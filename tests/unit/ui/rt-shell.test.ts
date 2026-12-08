@@ -172,7 +172,7 @@ describe('the title and the menu on the controller in real time', () => {
   it('offer Continue for the game loaded at the start, and a new game only after the question, with the token of the stored game', async () => {
     const h = harness();
     const first = await started(h, 12);
-    await stepThrough(first, 310);
+    await stepThrough(first, rt.SEASON_TICKS + 10);
     await first.dispatch({ type: 'pause' });
     await first.flush();
     first.dispose();
@@ -203,7 +203,7 @@ describe('the title and the menu on the controller in real time', () => {
     const states: readonly [RtStored, boolean, unknown][] = [
       [{ state: 'unknown' }, true, null],
       [{ state: 'empty' }, false, null],
-      [{ state: 'present', token: 'A', kind: 'ours', tick: 310, year: 1 }, true, { token: 'A', line: { kind: 'game', spot: { year: 1, season: 'growing' } }, endsGame: true }],
+      [{ state: 'present', token: 'A', kind: 'ours', tick: rt.SEASON_TICKS + 10, year: 1 }, true, { token: 'A', line: { kind: 'game', spot: { year: 1, season: 'growing' } }, endsGame: true }],
       [{ state: 'present', token: 'B', kind: 'readable', tick: 0, year: 1 }, true, { token: 'B', line: { kind: 'game', spot: { year: 1, season: 'sowing' } }, endsGame: false }],
       [{ state: 'present', token: 'B', kind: 'readable' }, false, { token: 'B', line: { kind: 'game', spot: null }, endsGame: false }],
       [{ state: 'present', token: 'C', kind: 'unreadable' }, false, { token: 'C', line: { kind: 'unreadable' }, endsGame: false }],

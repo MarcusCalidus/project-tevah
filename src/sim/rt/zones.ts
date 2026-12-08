@@ -1,4 +1,4 @@
-import { FIELD_ZONE_REACH_MM, HAUL_ZONE_REACH_MM, TAR_ZONE_REACH_MM, WOOD_ZONE_REACH_MM } from '../data/rt.ts';
+import { FIELD_ZONE_REACH_MM, HAUL_ZONE_REACH_MM, ROLE_ZONE, TAR_ZONE_REACH_MM, WOOD_ZONE_REACH_MM } from '../data/rt.ts';
 import { PRODUCED_MIN } from '../data/household.ts';
 import { HEX_COUNT, neighbours } from '../hex.ts';
 import type { RegionId, RegionStatus, RoleId } from '../ids.ts';
@@ -58,6 +58,37 @@ export function zoneKindOf(role: RoleId): ZoneKind | null {
       return 'fields';
     case 'hauler':
       return 'piles';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Rules section 4: whether a role works in a zone: `needed` (the feller, the tar gatherer), `optional`
+ * (the hauler), `fields` (the farmer: the household's fields when none is given), or `none` (the roles
+ * with a place of work of their own, `workPlaceOf`). Step 22c: on the `rt` object for the interface.
+ */
+export type ZoneRule = (typeof ROLE_ZONE)[RoleId];
+
+export function zoneRuleOf(role: RoleId): ZoneRule {
+  return ROLE_ZONE[role];
+}
+
+/**
+ * Rules section 5: the place a role without a zone works at (`zoneRuleOf` gives `none`): the building
+ * ground (the `ark` hex) for the hewer, the joiner and the pitch worker, home for the storekeeper, who
+ * stores the larder's food in the ark from there (tier 1 section 3: `store` is done at `home`); null for
+ * a role that works in a zone. Step 22c: on the `rt` object for the interface; the loops' own
+ * waiting place (loops.ts) is read from it.
+ */
+export function workPlaceOf(role: RoleId): number | null {
+  switch (role) {
+    case 'hewer':
+    case 'joiner':
+    case 'pitch_worker':
+      return getMap().ark;
+    case 'storekeeper':
+      return getMap().home;
     default:
       return null;
   }

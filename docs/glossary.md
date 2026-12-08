@@ -21,7 +21,8 @@ The fixed terms of the game in both languages. The `translator` and `content` ag
 | Sowing, Growing, Harvest, Fallow (the four seasons) | Aussaat, Wachstum, Ernte, Brache | working | Farming names (decision 21), as the texts have them (`season.*`). The wording is content and `needs-check` |
 | Family worship (the family's evening; `worship.title`) | Familienstudierabend | fixed | Decision 71, 2026-12-05: Marco's own word. The English stays "Family worship". Replaces „Gemeinsame Anbetung“ |
 | larder (fresh food) | Nahrung | working | Shown as "Food" / „Nahrung“ (`resource.larder`); the one-year store is "Ark stores" / „Archenvorrat“ (decision 29) |
-| pause / paused; resume | anhalten / angehalten; fortsetzen | working | The game in real time (`ui.rt.*`), step 29a. The buttons are „Anhalten“ and „Fortsetzen“ (`ui.rt.time.*`); a line that tells the player to resume says „fortsetzen“ |
+| pause / paused; resume | anhalten / angehalten; fortsetzen | working | The game in real time (`ui.rt.*`), step 29a. The time bar's buttons are infinitives: „Anhalten“, „Fortsetzen“ (`ui.rt.time.pause`, `ui.rt.time.resume`). In a sentence too, resume is always „fortsetzen“, never „weiterlaufen lassen“ or „weitermachen“, so that the text names the button's word |
+| commission (the game's word for what its instruction panels tell; `event.commission.*`) | Auftrag | working | As `event.commission.title` „Der Auftrag“; a line says „passt (noch nicht) zum Auftrag“, as `failure.design_mismatch.body` |
 | speed | Tempo | working | |
 | role (a member's standing work) | Arbeit; the roles as activities: Holzfällen, Transport, Behauen, Zimmern, Teersammeln, Teerkochen, Feldarbeit, Einlagern | working | Activity nouns, so that a role reads the same for a man and a wife. „Vorratshaltung“ stays the skill's name |
 | work zone | Arbeitsort (in a list: Ort) | working | |

@@ -61,7 +61,8 @@ describe('the hook’s own record', () => {
     c.dispose();
     // A reload loads the hook's own game.
     const again = await createRtController({ ...h.deps, stores: indexedDbHookStores(fake.factory) });
-    expect(causes(again.clock().pausedBy)).toEqual(['loaded']);
+    // Saved at the first tick's pause (a design section to set), it stands there again (controller-load-pauses.test.ts).
+    expect(causes(again.clock().pausedBy)).toEqual(['event:design_needed', 'loaded']);
     expect(again.view()?.tick).toBe(1);
     expect(again.stored()).toMatchObject({ state: 'present', kind: 'ours', turnBased: false });
     // And the turn-based game reads its own records as before.

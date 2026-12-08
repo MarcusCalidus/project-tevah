@@ -1,8 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { RtController } from '../../../src/app/rt-interface.ts';
+import type { RtController, RtControllerAction, TickedEvent } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
-import { seasonKey, unityKey } from '../../../src/i18n/keys.ts';
-import { DESIGN_PARAMETERS, SEASONS, rt } from '../../../src/sim/index.ts';
+import { FAILURE_HEADLINE_KEY, seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
+import { DESIGN_PARAMETERS, SEASONS, getMap, rt } from '../../../src/sim/index.ts';
+import { explorePlaces, zonePlaces } from '../../../src/ui/rt/places.ts';
 import type { RtPoint, RtView } from '../../../src/sim/index.ts';
 import { SAVE_3, harness, started, stepThrough, stepUntil } from '../app/rt/helpers.ts';
 import type { Harness } from '../app/rt/helpers.ts';
@@ -20,9 +21,18 @@ interface ScreenModule {
 }
 const MODULE = '../../../src/ui/rt/screen.ts';
 let mountRtScreen: ScreenModule['mountRtScreen'];
+/** What the notices' module tells of itself (src/ui/rt/notices.ts, loaded as the screen is). */
+interface NoticesModule {
+  MAX_PLAIN: number;
+  eventNoticeId(e: TickedEvent): string;
+}
+const NOTICES = '../../../src/ui/rt/notices.ts';
+let MAX_PLAIN: number;
+let eventNoticeId: NoticesModule['eventNoticeId'];
 beforeAll(async () => {
   installFakeDom();
   ({ mountRtScreen } = (await import(/* @vite-ignore */ MODULE)) as ScreenModule);
+  ({ MAX_PLAIN, eventNoticeId } = (await import(/* @vite-ignore */ NOTICES)) as NoticesModule);
 });
 
 let h: Harness;
@@ -176,7 +186,7 @@ describe('the season in a few lines', () => {
   it('stands when the game paused at a season\'s end, holds no count, and closing it does not start time', async () => {
     await closePanels();
     await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
-    let left = 400;
+    let left = rt.SEASON_TICKS + 100;
     while (left > 0 && !controller.clock().pausedBy.some((p) => p.cause === 'season_end')) {
       const result = await controller.step(left);
       left -= result.ran;
@@ -239,8 +249,9 @@ const noMap = () => ({
 const live = (): string => q('[data-live="rt"]').textContent;
 
 /**
- * Seed 12 to its alert along the lower river (about tick 1800): four work the fields, Ham explores towards the river, and Shem fells in
- * a wood there (hex 350), so the alert names him.
+ * Seed 12 to its alert along the lower river (with step 22b's values, at the end of the sixth season, tick 3600): four work the fields,
+ * Ham explores towards the river, and Shem fells in a wood there (hex 350), so the alert names him. Found through the controller: a
+ * survey of seeds 1 to 60 with this household over twelve seasons (seeds 5, 14, 28, 32, 33, 42, 51, 52 and 57 bring the same alert).
  */
 async function toAlert(): Promise<void> {
   await ready();
@@ -251,8 +262,10 @@ async function toAlert(): Promise<void> {
   await settle();
   await closePanels();
   expect((await controller.dispatch({ type: 'set_role', member: 'shem', role: 'feller', zone: rt.centreOf(350) })).ok).toBe(true);
-  await stepUntil(controller, (pause) => pause.cause === 'alert', 3000);
+  await stepUntil(controller, (pause) => pause.cause === 'alert', 8 * rt.SEASON_TICKS);
   await settle();
+  const named = controller.view()?.alerts.some((alert) => alert.members.length > 0) ?? false;
+  expect(named, `seed 12 no longer brings an alert that names a member by tick ${8 * rt.SEASON_TICKS}: find another seed`).toBe(true);
 }
 
 describe('the commission', () => {
@@ -269,8 +282,8 @@ describe('the commission', () => {
 describe('a failure (rules section 13)', () => {
   it('can be answered by staying where the game went back to: the panel closes, the game stays paused there, and Space resumes it', async () => {
     await ready();
-    // Nobody works the fields: the food runs out.
-    await stepUntil(controller, (pause) => pause.cause === 'failure', 2400);
+    // Nobody works the fields: the food runs out (seed 12: at the end of the fifth season).
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
     await settle();
     expect(controller.failure()?.failure.id).toBe('food_out');
     expect(root.dataset['panel']).toBe('failure');
@@ -423,7 +436,8 @@ describe('a list of places', () => {
     mount({ ...noMap(), canPick: true, pickPoint: () => Promise.resolve(wood) });
     await closePanels();
     const check = controller.checkRole('japheth', 'feller', wood);
-    expect(check?.ok === true && check.notes).toEqual(['region_threatened']);
+    // The question names exactly the regions the controller gives the yes for.
+    expect(check?.ok === true && check.consentFor).toEqual(['lower_river']);
     q('.rt-member[data-member="japheth"]').click();
     await settle();
     q('.rt-side [data-focus="role:feller"]').click();
@@ -454,11 +468,35 @@ describe('a list of places', () => {
   });
 });
 
+describe('the yes for land under threat is the controller\'s to ask for', () => {
+  it('a wood of the threatened region whose land reaches into safe land needs no yes: no question, the zone is set at once', async () => {
+    await toAlert();
+    await closePanels();
+    const view = controller.view() as RtView;
+    // The list's places in the lower river: each group of woods there reaches into land of a safe region (seed 12, the engine's answer).
+    const places = zonePlaces(view, 'feller');
+    const index = places.findIndex((place) => place.point && getMap().hexes[rt.hexAt(place.point)]?.region === 'lower_river');
+    expect(index, 'a wood of the lower river in the list').toBeGreaterThanOrEqual(0);
+    const place = places[index]!;
+    const check = controller.checkRole('japheth', 'feller', place.point);
+    expect(check?.ok === true && check.consentFor).toEqual([]);
+    q('.rt-member[data-member="japheth"]').click();
+    await settle();
+    q('.rt-side [data-focus="role:feller"]').click();
+    await settle();
+    root.querySelectorAll('.rt-side .rt-places .rt-choice')[index]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    const japheth = controller.view()?.members.find((m) => m.id === 'japheth');
+    expect([japheth?.role, japheth?.zone]).toEqual(['feller', place.point]);
+  });
+});
+
 describe('notices', () => {
   it('of an event says its line when it comes, and stays through the next season until it is dismissed', async () => {
     await ready();
-    // Seed 12: the season's last tick (299) threatens the upper river and tells unity in a word, in one moment; the next season begins.
-    await stepThrough(controller, 300 - (controller.view()?.tick ?? 0));
+    // Seed 12: the first season's last tick threatens the upper river and tells unity in a word, in one moment; the next season begins.
+    await stepThrough(controller, rt.SEASON_TICKS - (controller.view()?.tick ?? 0));
     await settle();
     expect(controller.view()?.season).toBe('growing');
     const notice = q('.rt-notice.is-event');
@@ -536,5 +574,993 @@ describe('notices', () => {
     }
     // Someone carried in the run, so that the tiles' lines changed while the nodes stayed.
     expect(carried).toBe(true);
+  });
+});
+
+/** Every action the screen sends to the controller, from now on. */
+function recordActions(): RtControllerAction[] {
+  const sent: RtControllerAction[] = [];
+  const dispatch = controller.dispatch.bind(controller);
+  (controller as { dispatch: RtController['dispatch'] }).dispatch = (action) => {
+    sent.push(action);
+    return dispatch(action);
+  };
+  return sent;
+}
+const memberOf = (id: string) => controller.view()?.members.find((m) => m.id === id);
+/** The question's lines as they stand. */
+const questionLines = (): string[] => root.querySelectorAll('.rt-overlay .rt-question-line').map((line) => line.textContent);
+/** Opens a member's list: their tile, then the role's or the order's button. */
+async function openList(member: string, focus: string): Promise<void> {
+  q(`.rt-member[data-member="${member}"]`).click();
+  await settle();
+  q(`.rt-side [data-focus="${focus}"]`).click();
+  await settle();
+}
+/** From the alert of seed 12 (tick 3600): Shem called home, and time on until the lower river is unsafe (tick 4800). */
+async function toUnsafe(): Promise<void> {
+  await toAlert();
+  await closePanels();
+  expect((await controller.dispatch({ type: 'recall', region: 'lower_river' })).ok).toBe(true);
+  const unsafe = (): boolean => controller.view()?.regions.find((r) => r.id === 'lower_river')?.status === 'unsafe';
+  for (let i = 0; i < 40 && !unsafe(); i++) await stepThrough(controller, 50);
+  await settle();
+  expect(unsafe(), `seed 12: the lower river is not unsafe by tick ${controller.view()?.tick}`).toBe(true);
+  await closePanels();
+}
+/** The row of the explore list towards the south-east from home: on seed 12 that unexplored land lies along the lower river. */
+const SOUTH_EAST = '.rt-side [data-focus="place:edge:se"]';
+
+describe('a refused place in a list', () => {
+  it('is marked, says why in words under it, and neither a click nor a key gives the order', async () => {
+    await toUnsafe();
+    const sent = recordActions();
+    await openList('japheth', 'order:explore');
+    const row = q(SOUTH_EAST);
+    // The controller refuses that place, and the row says so.
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    expect(row.classList.contains('is-refused')).toBe(true);
+    const note = row.querySelector('.rt-choice-note');
+    expect(note?.hidden).toBe(false);
+    expect(note?.textContent).toBe(t('ui.refusal.region_unsafe'));
+    // The other directions are not refused, and say nothing under them.
+    const others = root.querySelectorAll('.rt-side .rt-places .rt-choice').filter((node) => node !== row);
+    expect(others.length).toBeGreaterThan(0);
+    for (const other of others) expect([other.getAttribute('aria-disabled'), other.querySelector('.rt-choice-note')?.hidden]).toEqual(['false', true]);
+    row.click();
+    row.focus();
+    pressKey('Enter');
+    pressKey(' ');
+    await settle();
+    expect(sent.filter((action) => action.type === 'order')).toEqual([]);
+    expect(memberOf('japheth')?.order).toBeNull();
+    expect(root.dataset['panel']).toBe('');
+    expect(root.contains(row)).toBe(true);
+  });
+});
+
+describe('the question on the way through a list', () => {
+  it('an order towards land under threat asks with a line for the region; No gives nothing, Yes gives it with the yes', async () => {
+    await toAlert();
+    await closePanels();
+    const sent = recordActions();
+    // A place that needs no yes is sent at once, without one.
+    await openList('noah_wife', 'order:explore');
+    q('.rt-side [data-focus="place:edge:n"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    expect(sent.filter((a) => a.type === 'order')).toHaveLength(1);
+    expect('confirmed' in (sent[0] ?? {})).toBe(false);
+    sent.length = 0;
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(questionLines()).toEqual([
+      t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }),
+      t('ui.rt.confirm.only_with_yes'),
+      t('ui.rt.confirm.send_there', { member: t('member.japheth') }),
+    ]);
+    q('.rt-overlay [data-focus="question-no"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    expect(sent).toEqual([]);
+    expect(memberOf('japheth')?.order).toBeNull();
+    q(SOUTH_EAST).click();
+    await settle();
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: 'order', member: 'japheth', order: { kind: 'explore' }, confirmed: true });
+    expect(memberOf('japheth')?.order?.kind).toBe('explore');
+  });
+
+  it('a role\'s list asks too, where the controller gives the yes for a region, and the yes goes with the role', async () => {
+    await toAlert();
+    await closePanels();
+    const view = controller.view() as RtView;
+    const first = zonePlaces(view, 'feller')[0];
+    // The controller's answer, made to ask for the lower river at the list's first wood (seed 12's woods there reach into safe land).
+    const checkRole = controller.checkRole.bind(controller);
+    (controller as { checkRole: RtController['checkRole'] }).checkRole = (member, role, zone) => {
+      const check = checkRole(member, role, zone);
+      return check?.ok && JSON.stringify(zone) === JSON.stringify(first?.point) ? { ...check, consentFor: ['lower_river'] } : check;
+    };
+    const sent = recordActions();
+    await openList('japheth', 'role:feller');
+    root.querySelectorAll('.rt-side .rt-places .rt-choice')[0]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(questionLines()[0]).toBe(t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }));
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent).toEqual([{ type: 'set_role', member: 'japheth', role: 'feller', zone: first?.point, confirmed: true }]);
+  });
+
+  it('several warners unprepared, as the controller notes it, are asked about, and the yes is no yes for a region', async () => {
+    await ready();
+    const checkOrder = controller.checkOrder.bind(controller);
+    (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (member, order) => {
+      const check = checkOrder(member, order);
+      return check?.ok ? { ...check, notes: [...check.notes, 'several_warners'] } : check;
+    };
+    const sent = recordActions();
+    await openList('ham', 'order:explore');
+    q('.rt-side [data-focus="place:edge:n"]').click();
+    await settle();
+    expect(questionLines()).toEqual([t('ui.forecast.several_warn_unprepared'), t('ui.rt.confirm.send', { member: t('member.ham') })]);
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.type).toBe('order');
+    expect('confirmed' in (sent[0] ?? {})).toBe(false);
+  });
+
+  it('asks the controller again when Yes is pressed: land that turned unsafe meanwhile is refused in words, and nothing is given', async () => {
+    await toAlert();
+    await closePanels();
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    // Time runs on under the question: Shem comes home, and the lower river turns unsafe.
+    await controller.dispatch({ type: 'recall', region: 'lower_river' });
+    const unsafe = (): boolean => controller.view()?.regions.find((r) => r.id === 'lower_river')?.status === 'unsafe';
+    for (let i = 0; i < 40 && !unsafe(); i++) await stepThrough(controller, 50);
+    await settle();
+    expect(unsafe()).toBe(true);
+    const sent = recordActions();
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    // No yes for a region the controller no longer asks about: the order goes as it is, and the controller says why it is refused.
+    expect(sent.every((a) => !('confirmed' in a))).toBe(true);
+    expect(memberOf('japheth')?.order).toBeNull();
+    expect(q('.rt-notices .rt-refusal').hidden).toBe(false);
+    expect(q('.rt-notices .rt-refusal').textContent).toContain(t('ui.refusal.region_unsafe'));
+  });
+
+  it('where the regions to say yes to changed meanwhile, the question stands again with its new lines and nothing is sent', async () => {
+    await toAlert();
+    await closePanels();
+    let regions: string[] = ['lower_river'];
+    const checkOrder = controller.checkOrder.bind(controller);
+    (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (member, order) => {
+      const check = checkOrder(member, order);
+      return check?.ok && check.consentFor.length > 0 ? { ...check, consentFor: regions as never } : check;
+    };
+    const sent = recordActions();
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    expect(questionLines()).toHaveLength(3);
+    regions = ['lower_river', 'eastern_plain'];
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent).toEqual([]);
+    expect(root.dataset['panel']).toBe('question');
+    // A screen reader hears that the question changed.
+    expect(live()).toContain(t('ui.rt.confirm.changed'));
+    expect(questionLines()).toEqual([
+      t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }),
+      t('ui.rt.confirm.region_under_threat', { region_in: t('region.eastern_plain.in') }),
+      t('ui.rt.confirm.only_with_yes'),
+      t('ui.rt.confirm.send_there', { member: t('member.japheth') }),
+    ]);
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: 'order', member: 'japheth', confirmed: true });
+    expect(root.dataset['panel']).toBe('');
+    // The order given, the list closes as it does after a question asked once: Japheth's card stands without it.
+    expect(memberOf('japheth')?.order?.kind).toBe('explore');
+    expect(root.querySelector('.rt-side [data-focus="list-title"]')).toBeNull();
+    expect(q('.rt-side [data-focus="order:explore"]').hidden).toBe(false);
+  });
+
+  it('gives the focus back where it was: the row under the question, then the list\'s button in the card', async () => {
+    await toAlert();
+    await closePanels();
+    q('.rt-member[data-member="japheth"]').click();
+    await settle();
+    const explore = q('.rt-side [data-focus="order:explore"]');
+    explore.focus();
+    explore.click();
+    await settle();
+    const row = q(SOUTH_EAST);
+    row.focus();
+    row.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    q('.rt-overlay [data-focus="question-no"]').click();
+    await settle();
+    expect(fakeDocument.activeElement).toBe(row);
+    q('.rt-side [data-focus="list-back"]').click();
+    await settle();
+    expect(fakeDocument.activeElement?.dataset['focus']).toBe('order:explore');
+  });
+});
+
+describe('time under a question or a text', () => {
+  it('the pause key pauses and resumes there, nothing else gets through, and the panel says when the game stands and offers the toggle', async () => {
+    await toAlert();
+    await closePanels();
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    const note = q('.rt-overlay .rt-panel-time .rt-paused-note');
+    const why = q('.rt-overlay .rt-panel-why');
+    const toggle = q('.rt-overlay [data-focus="panel-time"]');
+    expect(controller.clock().running).toBe(false);
+    expect(note.hidden).toBe(false);
+    // Why it stands is shown, in the time bar's words (the time bar lies under the panel).
+    expect(why.hidden).toBe(false);
+    expect(why.textContent).toBe(q('.rt-why').textContent);
+    expect(note.textContent).toBe(t('ui.rt.panel.paused_note'));
+    expect(toggle.textContent).toBe(t('ui.rt.time.resume'));
+    // Space, with the focus on the question's No: time runs, the question stands.
+    q('.rt-overlay [data-focus="question-no"]').focus();
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    expect(root.dataset['panel']).toBe('question');
+    expect(note.hidden).toBe(true);
+    expect(why.hidden).toBe(true);
+    expect(toggle.textContent).toBe(t('ui.rt.time.pause'));
+    // A speed's key does not get through.
+    const speed = controller.clock().speed;
+    pressKey(speed === 4 ? '1' : '3');
+    await settle();
+    expect(controller.clock().speed).toBe(speed);
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(false);
+    expect(note.hidden).toBe(false);
+    expect(why.hidden).toBe(false);
+    expect(why.textContent).toBe(t('ui.rt.paused.player'));
+    // The toggle on the panel works by pointer.
+    toggle.click();
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    toggle.click();
+    await settle();
+    expect(controller.clock().running).toBe(false);
+    expect(root.dataset['panel']).toBe('question');
+    expect(memberOf('japheth')?.order).toBeNull();
+  });
+});
+
+describe('a picking on the map', () => {
+  it('ends when its list closes by another way (another tile, the drawer), and a late pick gives nothing', async () => {
+    await ready();
+    let cancelled = 0;
+    let picking: ((point: RtPoint | null) => void) | null = null;
+    dispose();
+    mount({ ...noMap(), canPick: true, pickPoint: () => new Promise<RtPoint | null>((resolve) => (picking = resolve)), cancelPick: () => cancelled++ });
+    await closePanels();
+    const sent = recordActions();
+    const role = memberOf('shem')?.role;
+    for (const away of [() => q('.rt-member[data-member="ham"]').click(), () => q('.rt-drawer-toggle').click()]) {
+      const before = cancelled;
+      await openList('shem', 'role:feller');
+      q('.rt-side [data-focus="list-pick"]').click();
+      await settle();
+      expect(picking).not.toBeNull();
+      away();
+      await settle();
+      expect(cancelled).toBe(before + 1);
+      // The map answers late anyway: Shem gets nothing, and the card stays where the player went.
+      const side = JSON.stringify(root.dataset['side']);
+      (picking as unknown as (point: RtPoint | null) => void)(rt.centreOf(249));
+      picking = null;
+      await settle();
+      expect(sent).toEqual([]);
+      expect(memberOf('shem')?.role).toBe(role);
+      expect(memberOf('shem')?.zone).toBeNull();
+      expect(JSON.stringify(root.dataset['side'])).toBe(side);
+      pressKey('Escape');
+      await settle();
+    }
+  });
+});
+
+describe('text that must stand', () => {
+  it("an alert's notice says in words when the region turns unsafe", async () => {
+    await toAlert();
+    const alert = controller.view()?.alerts[0];
+    const window = q('.rt-notices .rt-notice[data-notice="alert:lower_river"] .rt-notice-window');
+    expect(window.textContent).toBe(t('ui.rt.notice.unsafe_after', { season: t(seasonKey(alert!.unsafeAfter.season)), year: alert!.unsafeAfter.year }));
+  });
+
+  it('on a phone, the short copy of each alert in the card names its region', async () => {
+    await toAlert();
+    await closePanels();
+    // Constructed: a second alert, along the upper river, naming Japheth (seed 12 brings one alert; the controller's view is rewritten).
+    const real = controller.view.bind(controller);
+    (controller as { view: RtController['view'] }).view = () => {
+      const view = real();
+      return view && { ...view, alerts: [...view.alerts, { region: 'upper_river', members: ['japheth'], unsafeAfter: { season: 'harvest', year: 2 } }] };
+    };
+    windowSize = { width: 844, height: 390 };
+    q('.rt-member[data-member="shem"]').click();
+    await settle();
+    expect(root.dataset['layout']).toBe('phone');
+    expect(root.querySelectorAll('.rt-side .rt-side-alerts .rt-notice-region').map((node) => node.textContent)).toEqual([t('region.lower_river.name'), t('region.upper_river.name')]);
+    // Not at the edge, where the notice's line names it.
+    expect(root.querySelectorAll('.rt-notices .rt-notice-region')).toEqual([]);
+  });
+
+  it('after staying where a design that does not match took the game, the notice of the part to correct stands', async () => {
+    await ready();
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    // Constructed: seed 12 reaches no design failure in a short run, so the held failure is read as one of the design (the controller's
+    // answer rewritten here; nothing else changes).
+    const real = controller.failure.bind(controller);
+    (controller as { failure: RtController['failure'] }).failure = () => (real() ? { failure: { id: 'design_mismatch', params: { section: 'hull' } }, offers: [] } : null);
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    expect(root.querySelector('.rt-notice[data-notice="design_fix:hull"]')).toBeNull();
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    const notice = q('.rt-notices .rt-notice[data-notice="design_fix:hull"]');
+    expect(notice.querySelector('.t')?.textContent).toBe(t('ui.rt.notice.design_fix_line', { section: t(sectionKey('hull')) }));
+  });
+
+  it('the live region says that the game runs once when it starts again, not on every change of the screen while it runs', async () => {
+    await ready();
+    await controller.dispatch({ type: 'resume' });
+    await settle();
+    expect(live()).toBe(t('ui.rt.live.resumed'));
+    q('[data-live="rt"]').textContent = '';
+    // Changes of the screen while time runs: a speed, a tile, the drawer.
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    q('.rt-member[data-member="ham"]').click();
+    q('.rt-drawer-toggle').click();
+    h.advance(100);
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    expect(live()).toBe('');
+  });
+});
+
+describe('a notice with a text, on the screen', () => {
+  it('keeps its place while its text is unopened; once opened through its button and closed, it gives way as any other', async () => {
+    await ready();
+    // The events come through the controller's own seam, as the engine sends them: one with a text (the smith's offer), then more
+    // plain ones than the column holds (constructed: seed 12 brings no such run of events in a short game).
+    dispose();
+    let send: ((events: readonly TickedEvent[]) => void) | null = null;
+    const subscribe = controller.subscribeEvents.bind(controller);
+    (controller as { subscribeEvents: RtController['subscribeEvents'] }).subscribeEvents = (listener) => {
+      send = listener;
+      return subscribe(listener);
+    };
+    mount();
+    await closePanels();
+    const tick = controller.view()?.tick ?? 0;
+    const offer: TickedEvent = { tick, event: { id: 'smith_offer', params: {} } };
+    const learned = (n: number): TickedEvent => ({ tick, event: { id: 'skill_learned', params: { skill: 'log_sledges', n } } });
+    const deliver = async (events: readonly TickedEvent[]): Promise<void> => {
+      (send as unknown as (events: readonly TickedEvent[]) => void)(events);
+      await settle();
+    };
+    const offerNode = (): FakeElement | null => root.querySelector(`.rt-notices [data-notice="${eventNoticeId(offer)}"]`);
+    const plainShown = (): number => root.querySelectorAll('.rt-notices .rt-notice.is-event').filter((node) => node !== offerNode()).length;
+    await deliver([offer]);
+    expect(offerNode()).not.toBeNull();
+    await deliver(Array.from({ length: MAX_PLAIN + 3 }, (_, i) => learned(i)));
+    // Unopened, it stands beside as many plain notices as the column holds.
+    expect(offerNode()).not.toBeNull();
+    expect(plainShown()).toBe(MAX_PLAIN);
+    // The player opens its text with the notice's own button, and closes it again.
+    const open = offerNode()?.querySelector(`[data-focus="notice:${eventNoticeId(offer)}:0"]`);
+    expect(open?.textContent).toBe(t('ui.rt.notice.open_text'));
+    open?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    q(CLOSE).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    // Opened, it is a plain notice like the others: the oldest of more than the column holds, it gives way (U60: it stays until it is
+    // opened or dismissed), and the plain ones still stand as many as the column holds.
+    expect(offerNode()).toBeNull();
+    expect(plainShown()).toBe(MAX_PLAIN);
+  });
+});
+
+/** A question over the screen, now: the controller's check is made to note several warners, and Ham's explore list's north is chosen. */
+async function askAboutWarners(member = 'ham'): Promise<void> {
+  const checkOrder = controller.checkOrder.bind(controller);
+  (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (who, order) => {
+    const check = checkOrder(who, order);
+    return check?.ok ? { ...check, notes: [...check.notes, 'several_warners'] } : check;
+  };
+  await openList(member, 'order:explore');
+  q('.rt-side [data-focus="place:edge:n"]').click();
+  await settle();
+  expect(root.dataset['panel']).toBe('question');
+}
+/** Space and Enter with the focus on nothing, and Space held down: under a pause's own panel none starts time. */
+async function keysStartNothing(): Promise<void> {
+  fakeDocument.activeElement = fakeDocument.body;
+  for (const [key, repeat] of [[' ', false], ['Enter', false], [' ', true]] as const) {
+    pressKey(key, repeat);
+    await settle();
+    expect(controller.clock().running, `${key} under the ${root.dataset['panel']} panel`).toBe(false);
+  }
+  // The pause button stands only in a question and in a notice's text.
+  expect(root.querySelector('.rt-overlay [data-focus="panel-time"]')).toBeNull();
+}
+
+describe("a pause's own panel over a question or a text (rules section 15: these pauses always stop the game)", () => {
+  it("a season's end that comes while time runs under a question: its panel shows at once, nothing but its buttons starts time, and the question comes back and asks again", async () => {
+    await toAlert();
+    await closePanels();
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    const lines = questionLines();
+    expect(root.dataset['panel']).toBe('question');
+    // Under the question, Space starts time (the alert has no panel of its own).
+    q('.rt-overlay [data-focus="question-no"]').focus();
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    for (let frames = 0; controller.clock().running && frames < 5000; frames++) h.advance(100);
+    await settle();
+    expect(controller.clock().pausedBy.map((p) => p.cause)).toEqual(['season_end']);
+    expect(root.dataset['panel']).toBe('season');
+    await keysStartNothing();
+    // Its own close: the question stands again, as it was, and Yes asks the simulation again before anything is sent.
+    let asked = 0;
+    const checkOrder = controller.checkOrder.bind(controller);
+    (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (who, order) => {
+      asked++;
+      return checkOrder(who, order);
+    };
+    q(CLOSE).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(questionLines()).toEqual(lines);
+    expect(controller.clock().running).toBe(false);
+    // Paused at the season's end: the question says why, in the time bar's words.
+    expect(q('.rt-overlay .rt-panel-why').textContent).toBe(t('ui.rt.paused.season_end'));
+    const before = asked;
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(asked).toBeGreaterThan(before);
+    expect(memberOf('japheth')?.order?.kind).toBe('explore');
+  });
+
+  it('an event that always pauses, coming under a question: its panel shows, Space starts nothing, and the question comes back', async () => {
+    // At the start, past the commission: a question, then time on to the first tick's event (seed 12: a design section to set).
+    await closePanels();
+    await askAboutWarners();
+    pressKey(' ');
+    await settle();
+    for (let frames = 0; controller.clock().running && frames < 100; frames++) h.advance(100);
+    await settle();
+    expect(controller.clock().pausedBy.map((p) => [p.cause, p.event?.id])).toEqual([['event', 'design_needed']]);
+    expect(root.dataset['panel']).toBe('event');
+    await keysStartNothing();
+    q(CLOSE).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(q('.rt-overlay .rt-panel-why').textContent).toBe(t('ui.rt.paused.event', { title: t('ui.rt.event.design_needed') }));
+  });
+
+  it('an event with a text, coming while a notice\'s text is read: its text shows over it, and the text read comes back', async () => {
+    await ready();
+    // Constructed: Lamech's death pauses the game while the smith's offer is being read (seed 12 brings neither in a short game; the
+    // event comes through the controller's seam and its pause through the clock, as the controller gives them).
+    dispose();
+    let send: ((events: readonly TickedEvent[]) => void) | null = null;
+    const subscribe = controller.subscribeEvents.bind(controller);
+    (controller as { subscribeEvents: RtController['subscribeEvents'] }).subscribeEvents = (listener) => {
+      send = listener;
+      return subscribe(listener);
+    };
+    mount();
+    await closePanels();
+    const tick = controller.view()?.tick ?? 0;
+    const offer: TickedEvent = { tick, event: { id: 'smith_offer', params: {} } };
+    (send as unknown as (events: readonly TickedEvent[]) => void)([offer]);
+    await settle();
+    q(`.rt-notices [data-focus="notice:${eventNoticeId(offer)}:0"]`).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    const lamech = { id: 'lamech_death', params: {} } as const;
+    const real = controller.clock.bind(controller);
+    (controller as { clock: RtController['clock'] }).clock = () => ({ ...real(), running: false, pausedBy: [...real().pausedBy, { cause: 'event', tick, event: lamech }] });
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    expect(root.dataset['panel']).toBe('event');
+    expect(q('.rt-overlay').textContent).toContain(t('event.lamech_death.title'));
+    await keysStartNothing();
+    q(CLOSE).click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    expect(q('.rt-overlay').textContent).toContain(t('event.smith_offer.title'));
+  });
+
+  it('a failure that comes under a question: its panel shows, Space starts nothing, and staying brings the question back', async () => {
+    await ready();
+    for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife'] as const) await controller.dispatch({ type: 'set_role', member, role: 'farmer' });
+    // Seed 12 with four farmers and no worship: unity is lost at tick 7800.
+    await stepThrough(controller, 7700 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    await askAboutWarners('japheth');
+    pressKey(' ');
+    await settle();
+    for (let frames = 0; controller.clock().running && frames < 5000; frames++) h.advance(100);
+    await settle();
+    expect(controller.failure()).not.toBeNull();
+    expect(root.dataset['panel']).toBe('failure');
+    await keysStartNothing();
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(controller.clock().running).toBe(false);
+    expect(q('.rt-overlay .rt-panel-why').textContent).toBe(t('ui.rt.paused.failure', { headline: t(FAILURE_HEADLINE_KEY) }));
+  });
+
+  it('a failure that comes again at the same tick, after staying and letting time run, shows its panel again, and Space starts nothing', async () => {
+    await ready();
+    // Seed 12 with nobody at work: the food runs out at tick 3000, and with the same actions again at the same tick (rules section 13).
+    const failAgain = async (): Promise<void> => {
+      for (let frames = 0; controller.clock().running && frames < 20000; frames++) h.advance(100);
+      await settle();
+    };
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    const first = controller.failure();
+    const tick = controller.view()?.tick;
+    expect(root.dataset['panel']).toBe('failure');
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    fakeDocument.activeElement = fakeDocument.body;
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    await failAgain();
+    expect(controller.failure()?.failure).toEqual(first?.failure);
+    expect(controller.view()?.tick).toBe(tick);
+    expect(root.dataset['panel']).toBe('failure');
+    await keysStartNothing();
+    expect(root.dataset['panel']).toBe('failure');
+  });
+
+  it('a design that does not match, failing again at the same tick with the same name, shows its panel again', async () => {
+    await ready();
+    // Constructed as above: the held failure is read as one of the design (seed 12 reaches none in a short run).
+    const real = controller.failure.bind(controller);
+    (controller as { failure: RtController['failure'] }).failure = () => (real() ? { failure: { id: 'design_mismatch', params: { section: 'hull' } }, offers: [] } : null);
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    q('.rt-overlay [data-focus="restore:stay"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    expect(root.querySelector('.rt-notice[data-notice="design_fix:hull"]')).not.toBeNull();
+    await controller.dispatch({ type: 'resume' });
+    await settle();
+    for (let frames = 0; controller.clock().running && frames < 20000; frames++) h.advance(100);
+    await settle();
+    expect(controller.failure()?.failure.id).toBe('design_mismatch');
+    expect(root.dataset['panel']).toBe('failure');
+    await keysStartNothing();
+  });
+
+  it('the commission: neither Space nor Enter starts time under it', async () => {
+    expect(root.dataset['panel']).toBe('commission');
+    await keysStartNothing();
+  });
+});
+
+/** The notice at the edge whose id passes `which` (ids hold JSON, which a selector cannot name). */
+const noticeOf = (which: (id: string) => boolean): FakeElement => {
+  const node = root.querySelectorAll('.rt-notices .rt-notice').find((n) => which(n.dataset['notice'] ?? ''));
+  if (!node) throw new Error('no such notice');
+  return node;
+};
+
+describe('more of the way through a question', () => {
+  it('a pick of land to explore on the map asks before land under threat', async () => {
+    await toAlert();
+    const place = explorePlaces(controller.view() as RtView).find((p) => p.id === 'edge:se');
+    dispose();
+    mount({ ...noMap(), canPick: true, pickPoint: () => Promise.resolve(place?.point ?? null) });
+    await closePanels();
+    const sent = recordActions();
+    await openList('japheth', 'order:explore');
+    q('.rt-side [data-focus="list-pick"]').click();
+    await settle();
+    expect(root.dataset['panel']).toBe('question');
+    expect(questionLines()[0]).toBe(t('ui.rt.confirm.region_under_threat', { region_in: t('region.lower_river.in') }));
+    expect(sent).toEqual([]);
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    await settle();
+    expect(sent[0]).toMatchObject({ type: 'order', member: 'japheth', order: { kind: 'explore' }, confirmed: true });
+  });
+
+  it("when the same member's list changes during a pick (the worn tools' notice opens the smith's list), the pick ends and a late one gives nothing", async () => {
+    await ready();
+    let cancelled = 0;
+    let picking: ((point: RtPoint | null) => void) | null = null;
+    let send: ((events: readonly TickedEvent[]) => void) | null = null;
+    dispose();
+    const subscribe = controller.subscribeEvents.bind(controller);
+    (controller as { subscribeEvents: RtController['subscribeEvents'] }).subscribeEvents = (listener) => {
+      send = listener;
+      return subscribe(listener);
+    };
+    mount({ ...noMap(), canPick: true, pickPoint: () => new Promise<RtPoint | null>((resolve) => (picking = resolve)), cancelPick: () => cancelled++ });
+    await closePanels();
+    const sent = recordActions();
+    // Noah's list of woods, choosing on the map; the notice of worn tools then opens the smith's list for Noah (the member it falls to).
+    await openList('noah', 'role:feller');
+    q('.rt-side [data-focus="list-pick"]').click();
+    await settle();
+    expect(picking).not.toBeNull();
+    const view = controller.view() as RtView;
+    // Constructed: the tools' wear comes through the controller's seam, in the condition the view gives (seed 12 wears none so soon).
+    const worn: TickedEvent = { tick: view.tick, event: { id: 'tools_worn', params: { set: 'felling', condition: view.tools.felling } } };
+    (send as unknown as (events: readonly TickedEvent[]) => void)([worn]);
+    await settle();
+    const go = noticeOf((id) => id === eventNoticeId(worn)).querySelectorAll('button')[0];
+    expect(go?.textContent).toBe(t('ui.rt.notice.tools_go'));
+    go?.click();
+    await settle();
+    expect(q('.rt-side [data-focus="list-title"]').textContent).toBe(t('ui.rt.member.list_visit_smith'));
+    expect(cancelled).toBe(1);
+    (picking as unknown as (point: RtPoint | null) => void)(rt.centreOf(249));
+    await settle();
+    expect(sent).toEqual([]);
+    expect(q('.rt-side [data-focus="list-title"]').textContent).toBe(t('ui.rt.member.list_visit_smith'));
+  });
+
+  it('Space under a notice\'s text pauses and resumes, and is the panel\'s alone; a key held down toggles once', async () => {
+    await toAlert();
+    await closePanels();
+    const reminder = noticeOf((id) => id.includes(':warn_reminder:'));
+    reminder.querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    q('.rt-overlay [data-focus="panel-close"]').focus();
+    const first = pressKey(' ');
+    await settle();
+    expect(first.defaultPrevented).toBe(true);
+    expect(controller.clock().running).toBe(true);
+    expect(root.dataset['panel']).toBe('reading');
+    pressKey(' ', true);
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(false);
+    expect(root.dataset['panel']).toBe('reading');
+    // Outside every panel too, a key held down toggles once.
+    q(CLOSE).click();
+    await settle();
+    fakeDocument.activeElement = fakeDocument.body;
+    pressKey(' ');
+    await settle();
+    expect(controller.clock().running).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      expect(pressKey(' ', true).defaultPrevented).toBe(true);
+      await settle();
+      expect(controller.clock().running, `repeat ${i + 1}`).toBe(true);
+    }
+  });
+
+  it('a held Enter presses once: its repeats press nothing, on a panel\'s button or on the button the focus returns to', async () => {
+    await ready();
+    // The focus on the pause button (as a player leaves it), then a season's end with its panel.
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    q('[data-focus="time-toggle"]').focus();
+    await stepThrough(controller, rt.SEASON_TICKS - (controller.view()?.tick ?? 0));
+    await settle();
+    expect(root.dataset['panel']).toBe('season');
+    const close = q('.rt-overlay [data-focus="panel-close"]');
+    expect(fakeDocument.activeElement).toBe(close);
+    // The first keydown is the button's (the browser presses it): nothing takes it from the button.
+    const first = pressKey('Enter');
+    expect(first.defaultPrevented).toBe(false);
+    close.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('');
+    expect(fakeDocument.activeElement?.dataset['focus']).toBe('time-toggle');
+    // The repeats are taken before the button the focus returned to sees them: the browser presses nothing, and time stands.
+    for (let i = 0; i < 3; i++) {
+      expect(pressKey('Enter', true).defaultPrevented, `repeat ${i + 1}`).toBe(true);
+      await settle();
+    }
+    expect(controller.clock().running).toBe(false);
+    // Under a question or a text too, and on a list's row.
+    q('.rt-member[data-member="ham"]').click();
+    await settle();
+    q('.rt-side [data-focus="order:explore"]').focus();
+    expect(pressKey('Enter', true).defaultPrevented).toBe(true);
+    expect(pressKey('Enter').defaultPrevented).toBe(false);
+  });
+});
+
+describe('between the check at Yes and the order', () => {
+  it('no tick comes: with time running, the order is taken before the next frame, at the tick the check was made', async () => {
+    await toAlert();
+    await closePanels();
+    await openList('japheth', 'order:explore');
+    q(SOUTH_EAST).click();
+    await settle();
+    await controller.dispatch({ type: 'resume' });
+    for (let i = 0; i < 5; i++) h.advance(100);
+    expect(controller.clock().running).toBe(true);
+    let checkedAt = -1;
+    const checkOrder = controller.checkOrder.bind(controller);
+    (controller as { checkOrder: RtController['checkOrder'] }).checkOrder = (who, order) => {
+      checkedAt = controller.view()?.tick ?? -1;
+      return checkOrder(who, order);
+    };
+    q('.rt-overlay [data-focus="question-yes"]').click();
+    // Only microtasks: the controller's queue takes the action at once (a frame is a task of its own and comes after).
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(memberOf('japheth')?.order?.kind).toBe('explore');
+    expect(controller.view()?.tick).toBe(checkedAt);
+  });
+});
+
+describe("the interface's memory of notices", () => {
+  it('after a return to an earlier year, a notice that comes again at the same tick stands again, though it was dismissed', async () => {
+    await ready();
+    // Seed 12 with nobody at work: unity is told in a word at the end of the first season, and food runs out in year 2.
+    await stepThrough(controller, rt.SEASON_TICKS + 1 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    const threatened = (): FakeElement | undefined => root.querySelectorAll('.rt-notices .rt-notice').find((n) => (n.dataset['notice'] ?? '').includes(':unity_word:'));
+    const first = threatened();
+    expect(first).toBeDefined();
+    const name = first?.dataset['notice'];
+    first?.querySelectorAll('button').at(-1)?.click();
+    await settle();
+    expect(threatened()).toBeUndefined();
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    const offers = controller.failure()?.offers ?? [];
+    const year1 = offers.findIndex((point) => point.kind === 'year' && point.year === 1);
+    expect(year1).toBeGreaterThanOrEqual(0);
+    q(`.rt-overlay [data-focus="restore:${year1}"]`).click();
+    await settle();
+    await closePanels();
+    expect(controller.view()?.tick).toBeLessThan(rt.SEASON_TICKS);
+    await stepThrough(controller, rt.SEASON_TICKS + 1 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    expect(threatened()?.dataset['notice']).toBe(name);
+  });
+});
+
+/** Mounts the screen anew with the controller's event seam caught, so that a test can send events as the engine sends them. */
+async function mountWithSeam(map?: unknown): Promise<(events: readonly TickedEvent[]) => Promise<void>> {
+  dispose();
+  let send: ((events: readonly TickedEvent[]) => void) | null = null;
+  const subscribe = controller.subscribeEvents.bind(controller);
+  (controller as { subscribeEvents: RtController['subscribeEvents'] }).subscribeEvents = (listener) => {
+    send = listener;
+    return subscribe(listener);
+  };
+  mount(map);
+  await closePanels();
+  return async (events) => {
+    (send as unknown as (events: readonly TickedEvent[]) => void)(events);
+    await settle();
+  };
+}
+
+describe('the member last opened', () => {
+  it("is whoever's panel was opened last, by a tile too: the worn tools' notice opens the smith's errand for Ham", async () => {
+    await ready();
+    const deliver = await mountWithSeam();
+    q('.rt-member[data-member="ham"]').click();
+    await settle();
+    pressKey('Escape');
+    await settle();
+    expect(root.dataset['side']).toBe('');
+    // Constructed: the tools' wear comes through the controller's seam, in the condition the view gives (the event names no member).
+    const view = controller.view() as RtView;
+    const worn: TickedEvent = { tick: view.tick, event: { id: 'tools_worn', params: { set: 'felling', condition: view.tools.felling } } };
+    await deliver([worn]);
+    noticeOf((id) => id === eventNoticeId(worn)).querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(q('.rt-side .rt-side-head .hud-h').textContent).toBe(t('member.ham'));
+    expect(q('.rt-side [data-focus="list-title"]').textContent).toBe(t('ui.rt.member.list_visit_smith'));
+  });
+});
+
+describe("the interface's memory of notices, when another game is loaded", () => {
+  it('keeps nothing of the earlier game: a dismissed notice, an opened text and a closed pause of the same names stand again', async () => {
+    await ready();
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    const deliver = await mountWithSeam();
+    // Seed 12 to the end of the first season (a save moment): the season's panel, closed; unity told in a word, dismissed.
+    await stepThrough(controller, rt.SEASON_TICKS - (controller.view()?.tick ?? 0));
+    await settle();
+    const seasonEnd = controller.clock().pausedBy.find((pause) => pause.cause === 'season_end');
+    expect(seasonEnd).toBeDefined();
+    expect(root.dataset['panel']).toBe('season');
+    await closePanels();
+    const unity = (): FakeElement | undefined => root.querySelectorAll('.rt-notices .rt-notice').find((n) => (n.dataset['notice'] ?? '').includes(':unity_word:'));
+    const word = unity();
+    expect(word).toBeDefined();
+    const wordName = word?.dataset['notice'];
+    word?.querySelectorAll('button').at(-1)?.click();
+    await settle();
+    expect(unity()).toBeUndefined();
+    // A text, opened and closed (constructed through the seam: the smith's offer, at this tick).
+    const tick = controller.view()?.tick ?? 0;
+    const offer: TickedEvent = { tick, event: { id: 'smith_offer', params: {} } };
+    await deliver([offer]);
+    noticeOf((id) => id === eventNoticeId(offer)).querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    q(CLOSE).click();
+    await settle();
+    // The game saved at the season's end is loaded: another game, at the same tick (so only the load can make the screen forget). It
+    // stands at the season's end again (the controller makes the pause again from the state as saved), and the closed pause of the same
+    // name shows its panel again.
+    expect((await controller.dispatch({ type: 'load_save', replace: true })).ok).toBe(true);
+    await settle();
+    expect(controller.view()?.tick).toBe(tick);
+    expect(controller.clock().pausedBy).toEqual([seasonEnd, { cause: 'loaded', tick, event: null }]);
+    expect(root.dataset['panel']).toBe('season');
+    await closePanels();
+    // The same notices come again (as the engine would send them in the loaded game): the dismissed one stands, and the text, unopened,
+    // holds its place among more plain notices than the column holds.
+    const learned = (n: number): TickedEvent => ({ tick, event: { id: 'skill_learned', params: { skill: 'log_sledges', n } } });
+    await deliver([{ tick: Number(wordName?.split(':')[1]), event: { id: 'unity_word', params: { word: controller.view()!.unity } } }]);
+    expect(unity()?.dataset['notice']).toBe(wordName);
+    await deliver([offer, ...Array.from({ length: MAX_PLAIN + 2 }, (_, i) => learned(i))]);
+    expect(root.querySelector(`.rt-notices [data-notice="${eventNoticeId(offer)}"]`)).not.toBeNull();
+  });
+});
+
+describe("the interface's memory, when another game begins in the same screen", () => {
+  it('a new game shows its commission from its first step, though the last game\'s commission was read to its end or half way', async () => {
+    const firstStep = q('.rt-overlay').textContent;
+    expect(root.dataset['panel']).toBe('commission');
+    // Read to the end: the start's pause is closed, by the name a new game's start has too.
+    await closePanels();
+    expect((await controller.dispatch({ type: 'new_campaign', seed: 12, replace: true })).ok).toBe(true);
+    await settle();
+    expect(root.dataset['panel']).toBe('commission');
+    expect(q('.rt-overlay').textContent).toBe(firstStep);
+    // Read one step on, and another new game while this one's start still stands.
+    q('.rt-overlay [data-focus="commission-next"]').click();
+    await settle();
+    expect(q('.rt-overlay').textContent).not.toBe(firstStep);
+    expect((await controller.dispatch({ type: 'new_campaign', seed: 12, replace: true })).ok).toBe(true);
+    await settle();
+    expect(q('.rt-overlay').textContent).toBe(firstStep);
+    // A question asked and a refusal told in this game: neither stands in the next one.
+    await ready();
+    const dispatch = controller.dispatch.bind(controller);
+    (controller as { dispatch: RtController['dispatch'] }).dispatch = () => {
+      (controller as { dispatch: RtController['dispatch'] }).dispatch = dispatch;
+      return Promise.resolve({ ok: false, reason: 'campaign_complete' });
+    };
+    q('[data-focus="time-toggle"]').click();
+    await settle();
+    expect(q('.rt-refusal').hidden).toBe(false);
+    await askAboutWarners('japheth');
+    expect((await controller.dispatch({ type: 'new_campaign', seed: 12, replace: true })).ok).toBe(true);
+    await settle();
+    expect(q('.rt-overlay').textContent).toBe(firstStep);
+    await closePanels();
+    expect(root.dataset['panel']).toBe('');
+    expect(q('.rt-refusal').hidden).toBe(true);
+  });
+
+  it('a second load of the same save, at the same tick and while the first load still stands, keeps nothing of the first', async () => {
+    await ready();
+    const deliver = await mountWithSeam();
+    // Seed 12 to the end of the first season, a save moment.
+    await stepThrough(controller, rt.SEASON_TICKS - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    const tick = controller.view()?.tick ?? 0;
+    const word: TickedEvent = { tick: tick - 1, event: { id: 'unity_word', params: { word: controller.view()!.unity } } };
+    const unity = (): FakeElement | undefined => root.querySelectorAll('.rt-notices .rt-notice').find((n) => n.dataset['notice'] === eventNoticeId(word));
+    const loadAndDismiss = async (): Promise<void> => {
+      expect((await controller.dispatch({ type: 'load_save', replace: true })).ok).toBe(true);
+      await settle();
+      // Nothing of the game before stands over the screen, and the load is said.
+      expect(root.dataset['panel']).toBe('');
+      expect(live()).toContain(t('ui.rt.paused.loaded'));
+      expect(controller.view()?.tick).toBe(tick);
+      expect(controller.clock().pausedBy.some((pause) => pause.cause === 'loaded')).toBe(true);
+      await deliver([word]);
+      expect(unity()).toBeDefined();
+      unity()?.querySelectorAll('button').at(-1)?.click();
+      await settle();
+      expect(unity()).toBeUndefined();
+    };
+    await loadAndDismiss();
+    // A notice of the first load's game, left standing.
+    const learned: TickedEvent = { tick: tick - 1, event: { id: 'skill_learned', params: { skill: 'log_sledges' } } };
+    await deliver([learned]);
+    expect(root.querySelectorAll('.rt-notices .rt-notice').some((n) => n.dataset['notice'] === eventNoticeId(learned))).toBe(true);
+    // The second load: the first one's pause still stood (nothing resumed), with the same name as the second's. Nothing of the first
+    // game's notices stands, and what was dismissed in it stands again when told.
+    // And a text of the first game being read.
+    const offer: TickedEvent = { tick: tick - 1, event: { id: 'smith_offer', params: {} } };
+    await deliver([offer]);
+    noticeOf((id) => id === eventNoticeId(offer)).querySelectorAll('button')[0]?.click();
+    await settle();
+    expect(root.dataset['panel']).toBe('reading');
+    await loadAndDismiss();
+    expect(root.querySelectorAll('.rt-notices .rt-notice').some((n) => n.dataset['notice'] === eventNoticeId(learned))).toBe(false);
+  });
+});
+
+describe("the interface's memory after a return to the start of a year", () => {
+  it('keeps the unopened notices from before it, drops those after it, and a notice told at that very tick stands again though dismissed', async () => {
+    await ready();
+    const deliver = await mountWithSeam();
+    const YEAR_2 = 4 * rt.SEASON_TICKS;
+    await stepThrough(controller, YEAR_2 + 100 - (controller.view()?.tick ?? 0));
+    await settle();
+    await closePanels();
+    // Constructed through the seam, at ticks the state has passed: an offer told before the year's start (unopened), a skill learned at
+    // its first tick (dismissed), and one after it.
+    const offer: TickedEvent = { tick: YEAR_2 - 1, event: { id: 'smith_offer', params: {} } };
+    const atStart: TickedEvent = { tick: YEAR_2, event: { id: 'skill_learned', params: { skill: 'log_sledges' } } };
+    const after: TickedEvent = { tick: YEAR_2 + 50, event: { id: 'skill_learned', params: { skill: 'tar_boiling' } } };
+    await deliver([offer, atStart, after]);
+    const standing = (e: TickedEvent): boolean => root.querySelectorAll('.rt-notices .rt-notice').some((n) => n.dataset['notice'] === eventNoticeId(e));
+    expect([offer, atStart, after].map(standing)).toEqual([true, true, true]);
+    noticeOf((id) => id === eventNoticeId(atStart)).querySelectorAll('button').at(-1)?.click();
+    await settle();
+    expect(standing(atStart)).toBe(false);
+    // Seed 12 with nobody at work: the food runs out, and the failure offers the start of year 2.
+    await stepUntil(controller, (pause) => pause.cause === 'failure', 8 * rt.SEASON_TICKS);
+    await settle();
+    expect(root.dataset['panel']).toBe('failure');
+    const offers = controller.failure()?.offers ?? [];
+    const year2 = offers.findIndex((point) => point.kind === 'year' && point.year === 2);
+    expect(year2).toBeGreaterThanOrEqual(0);
+    q(`.rt-overlay [data-focus="restore:${year2}"]`).click();
+    await settle();
+    expect(controller.view()?.tick).toBe(YEAR_2);
+    // Before the point: still there, unopened. After it: gone.
+    expect(standing(offer)).toBe(true);
+    expect(standing(after)).toBe(false);
+    // Told again by the tick from the point on, with the same name: it stands.
+    await deliver([atStart]);
+    expect(standing(atStart)).toBe(true);
   });
 });

@@ -131,12 +131,16 @@ export function orderThreat(w: Working, m: WorkingMember, order: RtOrder): Regio
  * - `warn`: to an explored settlement, not in an `unsafe` region, that a way reaches.
  * - `visit_smith`: as `warn`, to a settlement with a smith, naming a set below full condition and none
  *   that is on its way to a smith with another member.
- * - `explore`: a point not in water, with explored land within one hex of it (its own hex or a
- *   neighbour), not in an `unsafe` region, whose nearest explored land a way reaches.
+ * - `explore`: a point with explored land within one hex of it (its own hex or a neighbour), not
+ *   in water the player sees (step 22c: only an explored hex is refused as `water`; for land that is
+ *   not explored the answer never depends on its terrain), not in an `unsafe` region, whose nearest
+ *   explored land a way reaches. The member walks to that land, never into water, and on arrival
+ *   everything within the reach of the point is explored, water too.
  * The note `several_warners`: a `warn` while another member is on that errand or has warned in this
  * season, and the household is not prepared for ridicule. Step 21, the note `region_threatened`: the
  * place lies in a `threatened` region that is not opened for the member (the way is looked for with
- * it opened); `act` takes such an order only with the player's yes (`confirmed`).
+ * it opened); `act` takes such an order only with the player's yes (`confirmed`). Step 22c: that region
+ * is named in `consentFor` (the region `orderThreat` gives the yes for).
  */
 export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderCheck {
   const map = getMap();
@@ -151,13 +155,16 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
     const hex = hexAt({ x: order.x, y: order.y });
     const h = map.hexes[hex];
     if (!h) return { ok: false, reason: 'invalid_value' };
-    if (h.terrain === 'water') return { ok: false, reason: 'water' };
-    if (w.explored[hex] !== 1 && !neighbours(hex).some((n) => w.explored[n] === 1)) return { ok: false, reason: 'deep_unexplored' };
+    // Step 22c (the lead's reading): the answer for land that is not explored never depends on its
+    // terrain. `deep_unexplored` comes first; `water` only where the player sees the water (explored).
+    const explored = w.explored[hex] === 1;
+    if (!explored && !neighbours(hex).some((n) => w.explored[n] === 1)) return { ok: false, reason: 'deep_unexplored' };
+    if (explored && h.terrain === 'water') return { ok: false, reason: 'water' };
     if (w.status[h.region] === 'unsafe') return { ok: false, reason: 'region_unsafe' };
     const open = openFor(w, m);
     const threatened = w.status[h.region] === 'threatened' && !open.includes(h.region);
     if (exploreTarget(w, m, order, threatened ? [...open, h.region] : null) === null) return { ok: false, reason: 'no_way' };
-    return { ok: true, notes: threatened ? ['region_threatened'] : [] };
+    return { ok: true, notes: threatened ? ['region_threatened'] : [], consentFor: threatened ? [h.region] : [] };
   }
   if (!map.settlements.includes(order.settlement)) return { ok: false, reason: 'not_a_settlement' };
   if (order.kind === 'visit_smith') {
@@ -176,7 +183,7 @@ export function checkOrderIn(w: Working, id: MemberId, given: unknown): OrderChe
     if (another) notes.push('several_warners');
   }
   if (place.threatened !== null) notes.push('region_threatened');
-  return { ok: true, notes };
+  return { ok: true, notes, consentFor: place.threatened === null ? [] : [place.threatened] };
 }
 
 /**

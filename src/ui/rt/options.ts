@@ -83,7 +83,10 @@ export function mountOptions(host: HTMLElement, deps: OptionsDeps): Mounted {
       toggle.setAttribute('aria-checked', String(entry.on));
       toggle.setAttribute('aria-describedby', line.id);
       toggle.dataset['role'] = `option-${entry.option}`;
-      toggle.append(el('span', 'rt-switch-name', keys.name), el('span', 'rt-switch-state', entry.on ? 'ui.plan.on' : 'ui.plan.off'));
+      // The switch's name is its name only: `aria-checked` says its state, so the word on it is hidden from assistive technology.
+      const state = el('span', 'rt-switch-state', entry.on ? 'ui.plan.on' : 'ui.plan.off');
+      state.setAttribute('aria-hidden', 'true');
+      toggle.append(el('span', 'rt-switch-name', keys.name), state);
       toggle.addEventListener('click', () => void deps.controller.dispatch(switchAction(entry)));
       panel.append(toggle, line);
       body.append(panel);

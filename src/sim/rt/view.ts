@@ -29,7 +29,7 @@ import { skillStatus, stageStatus } from '../status.ts';
 import type { SkillInfo, StageInfo } from '../status.ts';
 import type { DesignValues, Pile } from '../types.ts';
 import { practiceLevel, toolWordOf, unityWordOf } from '../work.ts';
-import { deepFreeze, isProtected } from '../world.ts';
+import { deepFreeze, isProtected, seasonOf, yearOf } from '../world.ts';
 import { working } from './draft.ts';
 import type { WorkingMember } from './draft.ts';
 import { centreOf } from './geometry.ts';
@@ -106,10 +106,19 @@ export interface RtViewMember {
   readonly recalled: boolean;
 }
 
-/** Step 21 (rules sections 11 and 17): an open alert, with everybody in danger from it now (none: it concerns nobody). */
+/**
+ * Step 21 (rules sections 11 and 17): an open alert, with everybody in danger from it now (none: it
+ * concerns nobody). There is one for every `threatened` region, whether it lists members or not.
+ */
 export interface RtViewAlert {
   readonly region: RegionId;
   readonly members: readonly MemberId[];
+  /**
+   * Step 22c (rules sections 11 and 17): the season and the year at whose end the region becomes
+   * `unsafe`, so that the window is told by the calendar, never as ticks or seconds. How long the region
+   * then stays `unsafe` is not told.
+   */
+  readonly unsafeAfter: { readonly season: SeasonId; readonly year: number };
 }
 
 /**
@@ -128,7 +137,10 @@ export interface RtView {
   readonly complete: boolean;
   readonly members: readonly RtViewMember[];
   readonly regions: readonly { readonly id: RegionId; readonly status: RegionStatus; readonly protected: boolean }[];
-  /** Step 21: the open alerts, in the order of the regions. How long is left of a window is never told here: the calendar tells it (rules section 11). */
+  /**
+   * Step 21: the open alerts, one for each `threatened` region, in the order of the regions. How long is
+   * left of a window is never told as time: each alert names the season at whose end it closes (step 22c).
+   */
   readonly alerts: readonly RtViewAlert[];
   /** 1 where the hex is explored, by hex index. */
   readonly explored: readonly number[];
@@ -251,7 +263,11 @@ export function view(state: RtState): RtView {
       recalled: m.recall !== null,
     })),
     regions: state.regions.map((r) => ({ id: r.id, status: r.status, protected: isProtected(r.id) })),
-    alerts: state.alerts.map((a) => ({ region: a.region, members: [...a.members] })),
+    alerts: state.alerts.map((a) => {
+      // The state's own record of the window: the index of the season at whose end the region becomes unsafe.
+      const end = state.regions.find((r) => r.id === a.region)?.changeAt ?? season;
+      return { region: a.region, members: [...a.members], unsafeAfter: { season: seasonOf(end), year: yearOf(end) } };
+    }),
     explored: [...state.explored],
     piles: state.piles.filter((p) => seen(p.hex)).map((p) => ({ hex: p.hex, logs: p.logs, rawTar: p.rawTar })),
     fields: state.fields.filter((f) => seen(f.hex)).map((f) => ({ hex: f.hex, sown: f.sown, tended: f.tended, reaped: f.reaped, bundled: f.bundled, household: !map.settlementFields.includes(f.hex) })),

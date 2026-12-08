@@ -30,7 +30,7 @@ import type { MenuExtra } from './menu.ts';
 import { mountOptions } from './options.ts';
 import { mountRtScreen } from './screen.ts';
 import type { RtScreen } from './screen.ts';
-import { actionOnOpen, designSource, hashOf, parseRtHash, restoreSource, rtScreenFor, skillsSource, titleSource } from './shell-logic.ts';
+import { actionOnOpen, covers, designSource, hashOf, parseRtHash, restoreSource, rtScreenFor, skillsSource, titleSource } from './shell-logic.ts';
 import type { RtScreenName } from './shell-logic.ts';
 import '../design/design.css';
 import '../play/play.css';
@@ -59,6 +59,8 @@ export interface RtShell {
   play(): RtScreen | null;
   /** The screen that shows now. */
   shown(): RtScreenName;
+  /** Opens a screen as a button of the strip or a notice would (the tests'; a screen the status refuses changes nothing). */
+  open(screen: RtScreenName, section?: SectionId): void;
   /** Draws again, for example after the language changed. */
   refresh(): void;
   dispose(): void;
@@ -98,43 +100,69 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   let closingSeen = false;
   /** Which closing panel opens first: the event, or (once the ark was looked at) the one on Genesis 6:22. */
   let closingPage: 'event' | 'did_so' = 'event';
-  /** What had the focus on the play screen when another screen opened over it, so that it has it again when that screen closes. */
-  let opener: string | undefined;
-  /** Where the earlier years go back to when they are closed without a return. */
-  let restoreFrom: RtScreenName = 'play';
-  /** Where the options go back to. */
-  let optionsFrom: RtScreenName = 'menu';
+  /** Where each screen was opened from, and what had the focus there: going back returns to that screen and that control. */
+  const openers: Partial<Record<RtScreenName, { readonly screen: RtScreenName; readonly key: string | undefined }>> = {};
+  /** The control that takes the focus once the screen going back to is drawn. */
+  let pendingFocus: { readonly screen: RtScreenName; readonly key: string | undefined } | null = null;
   let shown: RtScreenName = open;
   let play: RtScreen | null = null;
   let other: { key: string; node: HTMLElement; mounted: Mounted | DesignScreen; extra?: MenuExtra } | null = null;
 
-  function say(screen: RtScreenName): void {
-    live.textContent = '';
-    queueMicrotask(() => (live.textContent = t(SCREEN_NAMES[screen])));
-  }
-
-  function go(name: RtScreenName, section?: SectionId): void {
-    const status = controller.status().kind;
-    const pause = actionOnOpen(name, status, controller.clock().running);
-    if (pause) void controller.dispatch(pause);
-    if (name === 'design') designAt = section;
-    if (name === 'restore' && open !== 'restore') restoreFrom = shown === 'restore' ? 'play' : shown;
-    if (name === 'options' && shown !== 'options') optionsFrom = shown;
-    if (shown === 'play' && name !== 'play' && play) {
-      const active = document.activeElement;
-      opener = active instanceof HTMLElement && play.root.contains(active) ? active.dataset['focus'] : undefined;
+  /** The name the screen shown is said by: the title (no game, or a game loaded and not yet entered) by the game's title, not "Game menu". */
+  const nameOf = (screen: RtScreenName): TextKey => (screen === 'menu' && (resume || controller.status().kind === 'no_campaign') ? 'ui.game_title' : SCREEN_NAMES[screen]);
+  let announced: TextKey | null = null;
+  /** Says the screen shown once, when it changed (not on every change of the status, and not when the page opens). */
+  function announce(): void {
+    const name = nameOf(shown);
+    if (announced === null || name === announced) {
+      announced = name;
+      return;
     }
-    if (name !== 'menu' && name !== 'notes' && name !== 'options') resume = false;
-    if (shown === 'complete' && name !== 'complete') closingSeen = true;
-    open = name;
-    const hash = hashOf(name);
-    if (window.location.hash !== `#${hash}`) window.history.replaceState(null, '', `#${hash}`);
-    render();
-    say(shown);
+    announced = name;
+    live.textContent = '';
+    queueMicrotask(() => (live.textContent = t(name)));
   }
 
-  /** Back from a screen: to the game, or to the title while there is none. */
-  const back = (): void => go(controller.status().kind === 'no_campaign' ? 'menu' : 'play');
+  /** The `data-focus` (play screen) or `data-role` (other screens) of the control that has the focus now. */
+  function focusedKey(): string | undefined {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) return undefined;
+    if (play && play.root.contains(active)) return active.dataset['focus'];
+    if (other && other.node.contains(active)) return active.dataset['role'] ?? active.dataset['focus'];
+    return undefined;
+  }
+
+  /**
+   * Shows a screen if the controller's status lets it show (`rtScreenFor`); a request the status refuses changes nothing: no hash, no
+   * word in the live region, nothing kept for later. Returns whether the screen shows now.
+   */
+  function show(name: RtScreenName, section: SectionId | undefined, focus: { readonly screen: RtScreenName; readonly key: string | undefined } | null): boolean {
+    const status = controller.status().kind;
+    const seen = closingSeen || (shown === 'complete' && name !== 'complete');
+    if (rtScreenFor(status, name, seen) !== name) return false;
+    closingSeen = seen;
+    if (name === 'design') designAt = section;
+    if (name !== 'menu' && name !== 'notes' && name !== 'options') resume = false;
+    pendingFocus = focus;
+    open = name;
+    render();
+    return true;
+  }
+
+  /** Opens a screen from the one shown; going back from it returns there, to the control that opened it. */
+  function go(name: RtScreenName, section?: SectionId): void {
+    const from = { screen: shown, key: focusedKey() };
+    if (!show(name, section, null)) return;
+    if (from.screen !== name) openers[name] = from;
+  }
+
+  /** Back from a screen: to where it was opened from (if that may show now), else to the game, or to the title while there is none. */
+  function back(from: RtScreenName = shown): void {
+    const opener = openers[from];
+    delete openers[from];
+    if (opener && opener.screen !== from && show(opener.screen, opener.screen === 'design' ? designAt : undefined, opener)) return;
+    show(controller.status().kind === 'no_campaign' ? 'menu' : 'play', undefined, null);
+  }
 
   function closeOther(): void {
     if (!other) return;
@@ -165,7 +193,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
           mounted: mountDesignScreen(node, {
             host: designSource(controller),
             plan: deps.arkSketch,
-            onClose: () => go('play'),
+            onClose: () => back('design'),
             // Until the map is mounted under the game in real time, the design goes back to the game, not to a map.
             ...(deps.map ? {} : { closeLabel: t('ui.menu.back') }),
             ...(designAt ? { open: designAt } : {}),
@@ -174,7 +202,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
         };
       }
       case 'notes':
-        return { mounted: mountNotes(node, { onBack: back }) };
+        return { mounted: mountNotes(node, { onBack: () => back('notes') }) };
       case 'skills': {
         const source = skillsSource(controller);
         return {
@@ -182,7 +210,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
             skills: source.skills,
             focus: source.focus,
             onFocus: source.onFocus,
-            onBack: () => go('play'),
+            onBack: () => back('skills'),
             ...(source.readOnly ? { readOnly: true } : {}),
           }),
         };
@@ -197,7 +225,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
               deps.setLanguage(language);
               refresh();
             },
-            onBack: () => go(optionsFrom === 'options' ? 'menu' : optionsFrom),
+            onBack: () => back('options'),
           }),
         };
       case 'complete':
@@ -217,9 +245,13 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
           mounted: mountRestore(node, {
             years: source.years,
             token: source.token,
+            ...(source.season ? { season: { ...source.season, onRestore: source.onSeason } } : {}),
             onRestore: source.onRestore,
-            onCancel: () => go(restoreFrom === 'restore' ? 'play' : restoreFrom),
-            onDone: () => go('play'),
+            onCancel: () => back('restore'),
+            onDone: () => {
+              delete openers.restore;
+              show('play', undefined, null);
+            },
           }),
         };
       }
@@ -247,7 +279,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
             return result;
           },
           onPlay: () => go('play'),
-          onBack: () => go('play'),
+          onBack: () => back('menu'),
           onRestore: () => go('restore'),
           onNotes: () => go('notes'),
           extra: extra.node,
@@ -259,23 +291,17 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
 
   function mountOther(screen: RtScreenName): void {
     const status = controller.status().kind;
-    const state = screen === 'skills' ? JSON.stringify([controller.view()?.skills, controller.view()?.focus]) : screen === 'restore' ? JSON.stringify(controller.returnYears()) : '';
+    const state = screen === 'skills' ? JSON.stringify([controller.view()?.skills, controller.view()?.focus]) : screen === 'restore' ? JSON.stringify([controller.returnYears(), controller.view()?.year, controller.view()?.season]) : '';
     const key = `${screen}:${getLanguage()}:${status}:${String(resume)}:${screen === 'complete' ? closingPage : ''}:${screen === 'design' ? (designAt ?? '') : ''}:${state}`;
     if (other && other.key === key) return;
     closeOther();
     const node = h('div', screen === 'complete' ? 'shell-side closing' : 'shell-side');
     node.dataset['screen'] = screen;
     if (screen === 'design') node.className = 'screen game-screen design-screen';
-    if (screen === 'design') {
-      // The design screen has no Escape of its own on the turn-based page: here Escape goes back to the game, as on every other screen.
-      node.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return;
-        event.preventDefault();
-        go('play');
-      });
-    }
     slot.append(node);
     other = { key, node, ...mountSide(screen, node) };
+    // Every covering screen takes the focus when it opens: the control it gave itself, else its way back (the design gives itself none).
+    if (covers(screen) && !node.contains(document.activeElement)) node.querySelector<HTMLElement>('.step-back, [data-role="back"], button')?.focus({ preventScroll: true });
   }
 
   function newPlay(): RtScreen {
@@ -283,6 +309,8 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
       controller,
       ...(deps.map ? { map: deps.map } : {}),
       openScreen: (screen, section) => go(screen, section),
+      // A button that opens a screen stands only while the status would show that screen (no "Choose a skill" after a failure).
+      canOpen: (screen) => rtScreenFor(controller.status().kind, screen, true) === screen,
     });
     // The play screen stands first in the slot, under every other screen.
     slot.prepend(made.root);
@@ -297,24 +325,26 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
       play.dispose();
       play = null;
     }
+    const before = shown;
     const screen = rtScreenFor(status, open, closingSeen);
+    // `open` is always the screen shown, and the hash follows it (also when the status changed under a screen).
+    open = screen;
     shown = screen;
     host.dataset['shown'] = screen;
+    const hash = `#${hashOf(screen)}`;
+    if (window.location.hash !== hash) window.history.replaceState(null, '', hash);
+    // Whenever a covering screen comes to show, by whatever way, a game that runs is paused (closing it never starts time).
+    if (screen !== before || !rendered) {
+      const pause = actionOnOpen(screen, status, controller.clock().running);
+      if (pause) void controller.dispatch(pause);
+    }
+    rendered = true;
     if (screen === 'play' || screen === 'complete') {
       if (screen === 'play') closeOther();
-      const fresh = !play;
       if (!play) play = newPlay();
-      const wasActive = !fresh && !play.root.hidden;
       play.setActive(true);
       play.setClosing(screen === 'complete');
       if (screen === 'complete') mountOther(screen);
-      else if (!wasActive && opener) {
-        const key = opener;
-        opener = undefined;
-        // A row of the strip's "more" card is gone with the card: the focus goes to the button that opens it.
-        const target = play.root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`) ?? (key.startsWith('more-') ? play.root.querySelector<HTMLElement>('[data-focus="more"]') : null);
-        target?.focus({ preventScroll: true });
-      }
     } else {
       // The play screen of a game stands under every other screen from the start (hidden), so that it is there, as it was, on return.
       if (!play && status !== 'no_campaign') play = newPlay();
@@ -322,6 +352,24 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
       mountOther(screen);
     }
     if (screen !== 'design') document.documentElement.classList.remove('design-page');
+    if (pendingFocus && pendingFocus.screen === screen) focusOpener(screen, pendingFocus.key);
+    pendingFocus = null;
+    announce();
+  }
+  let rendered = false;
+
+  /** Gives the focus back to the control that opened a screen, on the screen it was opened from. */
+  function focusOpener(screen: RtScreenName, key: string | undefined): void {
+    if (key === undefined) return;
+    const escaped = CSS.escape(key);
+    if (screen === 'play' || screen === 'complete') {
+      if (!play) return;
+      // A row of the strip's "more" card is gone with the card: the focus goes to the button that opens it.
+      const target = play.root.querySelector<HTMLElement>(`[data-focus="${escaped}"]`) ?? (key.startsWith('more-') ? play.root.querySelector<HTMLElement>('[data-focus="more"]') : null);
+      target?.focus({ preventScroll: true });
+      return;
+    }
+    other?.node.querySelector<HTMLElement>(`[data-role="${escaped}"], [data-focus="${escaped}"]`)?.focus({ preventScroll: true });
   }
 
   function refresh(): void {
@@ -342,7 +390,6 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
       }
       lastStatus = status;
       render();
-      say(shown);
       return;
     }
     // Only what a screen of the shell reads may have changed (the skills, the years): it is drawn again where its key changed.
@@ -351,17 +398,32 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   const onHash = (): void => {
     const next = parseRtHash(window.location.hash);
     if (next && next !== open) go(next);
+    // A hash that names no screen, or one the status refuses, gives way to the screen shown.
+    const hash = `#${hashOf(shown)}`;
+    if (window.location.hash !== hash) window.history.replaceState(null, '', hash);
   };
   window.addEventListener('hashchange', onHash);
+  // Escape closes a covering screen from wherever the focus is while it shows (a screen's own Escape, such as a question's, comes first).
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !covers(shown)) return;
+    // The title (no game, or a game loaded and not yet entered) has nothing under it to go back to.
+    if (shown === 'menu' && (resume || controller.status().kind === 'no_campaign')) return;
+    event.preventDefault();
+    back(shown);
+  };
+  document.addEventListener('keydown', onKey);
   render();
 
   return {
     play: () => play,
     shown: () => shown,
+    open: (screen, section) => go(screen, section),
     refresh,
     dispose() {
       stop();
       window.removeEventListener('hashchange', onHash);
+      document.removeEventListener('keydown', onKey);
+      document.documentElement.classList.remove('design-page');
       closeOther();
       play?.dispose();
       host.replaceChildren();

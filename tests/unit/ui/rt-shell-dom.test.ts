@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { tokenOf } from '../../../src/app/controller/slot.ts';
 import type { RtController, RtControllerAction } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
+import { rt } from '../../../src/sim/index.ts';
 import type { SectionId } from '../../../src/sim/index.ts';
 import { SAVE_3, carried, harness, started, stepThrough } from '../app/rt/helpers.ts';
 import type { Harness } from '../app/rt/helpers.ts';
@@ -237,5 +238,63 @@ describe('the menu', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]?.type).toBe('delete_save');
     expect(controller.status().kind).toBe('no_campaign');
+  });
+});
+
+describe('step 29c’s cures on the stand-in document', () => {
+  it('a panel that holds the game closes the strip’s "more" card, which would stand under it and take no click', async () => {
+    h = harness();
+    controller = await started(h, 12);
+    const narrow = mountScreen({ width: 500, height: 800 });
+    await closePanels(narrow);
+    one(narrow, '.hud-buttons [data-focus="more"]').click();
+    await settle();
+    expect(narrow.dataset['popover']).toBe('true');
+    expect(narrow.querySelectorAll('.more-row')).toHaveLength(4);
+    // The first tick tells that the hull's design is needed: its panel holds the game.
+    await stepThrough(controller, 1);
+    await settle();
+    expect(narrow.dataset['panel']).toBe('event');
+    expect(narrow.dataset['popover']).toBe('false');
+    expect(narrow.querySelectorAll('.more-row')).toHaveLength(0);
+    expect(one(narrow, '.hud-buttons [data-focus="more"]').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('a switch of the options is named by its name only: the state word is hidden, aria-checked carries the state', async () => {
+    h = harness();
+    controller = await started(h, 12);
+    const optionsHost = host();
+    disposers.push(modules.options.mountOptions(optionsHost, { controller, sound: true, onSound: () => undefined, onLanguage: () => undefined, onBack: () => undefined }).dispose);
+    for (const option of ['pause_on_alert', 'pause_at_season_end']) {
+      const toggle = one(optionsHost, `[data-role="option-${option}"]`);
+      expect(toggle.getAttribute('role')).toBe('switch');
+      expect(one(toggle, '.rt-switch-state').getAttribute('aria-hidden')).toBe('true');
+      expect(one(toggle, '.rt-switch-name').getAttribute('aria-hidden')).toBeNull();
+    }
+  });
+
+  it('the question before deleting the saved game falls when the stored game changes under it, so that Yes never deletes another text', async () => {
+    h = harness();
+    controller = await started(h, 12);
+    await controller.flush();
+    const sent: RtControllerAction[] = [];
+    const extra = modules.menu.buildMenuExtra({ controller, onOptions: () => undefined, onDone: (action) => sent.push(action) });
+    disposers.push(extra.dispose);
+    host().append(extra.node);
+    const before = controller.stored();
+    one(extra.node, '[data-role="delete_saved"]').click();
+    await settle();
+    expect(extra.node.querySelector('[data-role="delete_saved-confirm"]') !== null).toBe(true);
+    // The game runs on to the next season's start, a save moment: another text is stored.
+    await stepThrough(controller, 2 * rt.SEASON_TICKS);
+    await controller.flush();
+    // Anything that has the menu drawn again (here a switch of the options).
+    await controller.dispatch({ type: 'set_option', option: 'pause_on_alert', on: false });
+    await settle();
+    const after = controller.stored();
+    expect(after.state === 'present' && before.state === 'present' && after.token !== before.token).toBe(true);
+    expect(extra.node.querySelector('[data-role="delete_saved-confirm"]') !== null).toBe(false);
+    expect(extra.node.querySelector('[data-role="delete_saved"]') !== null).toBe(true);
+    expect(sent).toEqual([]);
   });
 });

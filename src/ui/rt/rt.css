@@ -251,6 +251,18 @@
   display: none;
 }
 
+/* The region's name stands only in the phone's short row, where the heading and the line are left out. */
+.rt-side-alerts .rt-notice-region {
+  display: none;
+}
+
+.rt-play[data-layout='phone'] .rt-side-alerts .rt-notice-region {
+  display: block;
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .rt-side-body {
   display: flex;
   flex-direction: column;
@@ -616,6 +628,38 @@
   margin: 8px 0 4px;
   font-size: 0.875rem;
   font-style: italic;
+}
+
+/* Under a question or a text, time may run: the paused note when it stands, and the pause or resume beside it (the time bar is covered). */
+.rt-panel-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 12px;
+  margin-top: 8px;
+}
+
+.rt-panel-time-words {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+.rt-panel-time :is(.rt-paused-note, .rt-panel-why) {
+  margin: 0;
+}
+
+.rt-panel-why {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.rt-panel-time :is(.rt-paused-note, .rt-panel-why)[hidden] {
+  display: none;
+}
+
+.rt-panel-toggle {
+  flex: 0 0 auto;
 }
 
 .rt-failure-line,
