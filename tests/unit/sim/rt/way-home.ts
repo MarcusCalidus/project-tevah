@@ -37,8 +37,13 @@ export type Statuses = Readonly<Record<RegionId, RegionStatus>>;
 export const statusesOf = (regions: readonly { readonly id: RegionId; readonly status: RegionStatus }[]): Statuses =>
   Object.fromEntries(REGIONS.map((id) => [id, regions.find((r) => r.id === id)?.status ?? 'safe'])) as Statuses;
 
+const known = new Map<string, readonly boolean[]>();
+
 /** Decision 194: whether each hex has a way home with the regions at `status`. */
-export function hasWayHome(status: Statuses): boolean[] {
+export function hasWayHome(status: Statuses): readonly boolean[] {
+  const key = REGIONS.map((r) => status[r]).join(',');
+  const hit = known.get(key);
+  if (hit) return hit;
   const home = map.home;
   const out = new Array<boolean>(HEX_COUNT).fill(false);
   const safe = pieces((h) => LAND[h] === true && status[REGION_OF[h] as RegionId] === 'safe');
@@ -48,6 +53,7 @@ export function hasWayHome(status: Statuses): boolean[] {
     const via = pieces((h) => LAND[h] === true && (REGION_OF[h] === t || status[REGION_OF[h] as RegionId] === 'safe'));
     for (let h = 0; h < HEX_COUNT; h++) if (LAND[h] && REGION_OF[h] === t) out[h] = via[h] === via[home];
   }
+  known.set(key, out);
   return out;
 }
 
