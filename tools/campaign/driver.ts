@@ -1,5 +1,5 @@
 import type { FailureId } from '../../src/sim/index.ts';
-import type { FailureRecord, RefusalRecord, RunRecord, SeasonRecord } from './types.ts';
+import type { AnyUnitRecord, FailureRecord, RefusalRecord, RunRecord, TickRunRecord } from './types.ts';
 
 /**
  * The seam between the harness (command line, batches, reports, statistics, failure accounting) and an engine.
@@ -9,7 +9,8 @@ import type { FailureRecord, RefusalRecord, RunRecord, SeasonRecord } from './ty
 
 /**
  * What one `advance` call did. One call is one recording unit: for the season engine, one attempt at a
- * season (the plan, and when it fails, the restart and perhaps the return to the start of the year).
+ * season (the plan, and when it fails, the restart and perhaps the return to the start of the year); for the
+ * engine in ticks, one season of 300 ticks (or the part of it that was played when the run ended).
  *
  * - `playing`: the run goes on. `unit` is the played unit, if one was played.
  * - `complete`: the campaign is finished.
@@ -22,7 +23,7 @@ export interface StepOutcome {
   /** Failures that happened in this call, in order. */
   readonly failures: readonly FailureRecord[];
   /** The unit played in this call, null when none was. */
-  readonly unit: SeasonRecord | null;
+  readonly unit: AnyUnitRecord | null;
   /** The run went back to an earlier point: units from this turn on are taken out of the record. Null when it did not. */
   readonly rollbackTo: number | null;
   readonly refusal: RefusalRecord | null;
@@ -39,6 +40,8 @@ export interface RunSession {
   position(): { readonly turn: number; readonly year: number };
   /** The campaign as text, for the determinism check (two runs of one seed are compared byte for byte). */
   serialize(): string;
+  /** The engine's own part of the run record, for an engine that has one (the engine in ticks). */
+  own?(): TickRunRecord;
 }
 
 /** An engine under one named strategy (or policy): what the harness needs to play one campaign with it. */

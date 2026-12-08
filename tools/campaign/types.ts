@@ -1,4 +1,5 @@
-import type { FailureId, SkillId, StageId, TaskId, UnityWord } from '../../src/sim/index.ts';
+import { MEMBERS, rt } from '../../src/sim/index.ts';
+import type { FailureId, MemberId, RtAction, RtActRefusal, RtRoleId, SkillId, StageId, TaskId, UnityWord } from '../../src/sim/index.ts';
 
 /** Stocks the harness watches. Each is empty when below one unit. */
 export const STOCK_KEYS = ['logsPiles', 'logsSite', 'beams', 'rawTarPiles', 'rawTarSite', 'pitch', 'larder', 'stores'] as const;
@@ -41,6 +42,102 @@ export interface SeasonOwnRecord {
 /** One played season: the shared unit record and the season engine's own part. */
 export type SeasonRecord = UnitRecord & SeasonOwnRecord;
 
+/*
+ * The engine in ticks: what a season of real time has that the season engine has not. Its own part sits under the key
+ * `rt` of a unit, a band, a run and a summary, so that the season engine's records keep every byte they had.
+ */
+
+/**
+ * Where the household's time goes, as member-ticks: every member counts once in every tick, so the values of a unit
+ * add up to eight times its ticks.
+ * - `walk_out`: walking without a load to work or to a pile; `walk_home`: walking home without a load (for the
+ *   family, or with no work); `walk_loaded`: any walk with a load (logs, raw tar, the crop).
+ * - The work at a place, by what the member was doing: `fell` … `store`.
+ * - `errand`: a direct order under way (walking to it, at it, walking home from it), whatever its kind.
+ * - `at_home`: the family at home together for its evening and its rest, as one share of time (never a count).
+ * - `talk`, `comfort`: talking a disagreement through, comforting one another.
+ * - `idle_<reason>`: idle or waiting, by the reason the roster shows; `idle_none` is idle with no reason.
+ */
+export const TIME_KEYS = [
+  'walk_out',
+  'walk_home',
+  'walk_loaded',
+  'fell',
+  'hew',
+  'join',
+  'gather_tar',
+  'boil_tar',
+  'coat',
+  'sow',
+  'tend',
+  'reap',
+  'store',
+  'errand',
+  'at_home',
+  'talk',
+  'comfort',
+  ...rt.IDLE_REASONS.map((why) => `idle_${why}` as const),
+  'idle_none',
+] as const;
+export type TimeKey = (typeof TIME_KEYS)[number];
+
+/** A member's standing role, or `none`. */
+export const ROLE_KEYS = [...rt.ROLES, 'none'] as const;
+export type RoleKey = RtRoleId | 'none';
+
+/**
+ * What the household produced, in units of the material: logs felled, loads brought to the site, beams hewn and built
+ * in, raw tar gathered, pitch boiled and coated, food reaped, carried home and stored.
+ */
+export const PRODUCT_KEYS = [
+  'logs_felled',
+  'logs_hauled',
+  'raw_tar_hauled',
+  'beams_hewn',
+  'beams_joined',
+  'raw_tar_gathered',
+  'pitch_boiled',
+  'pitch_coated',
+  'food_reaped',
+  'food_carried',
+  'food_stored',
+] as const;
+export type ProductKey = (typeof PRODUCT_KEYS)[number];
+
+/** An action of the policy that the engine refused: a failure of the policy, never of the player. */
+export interface ActionRefusalRecord {
+  readonly tick: number;
+  readonly action: RtAction;
+  readonly reason: RtActRefusal;
+}
+
+/** The tick engine's own part of a played season. */
+export interface TickUnit {
+  /** Ticks played in the season: 300, or fewer for the season in which the run ended. */
+  readonly ticks: number;
+  readonly time: Record<TimeKey, number>;
+  /** Member-ticks with each standing role. */
+  readonly roleTicks: Record<RoleKey, number>;
+  /** What each role produced (by the role of the member who did the work). */
+  readonly produced: Record<RoleKey, Record<ProductKey, number>>;
+  /** The lowest each stock stood at the end of any tick of the season. */
+  readonly low: Stocks;
+  /** Regions that became threatened in the season (alerts, concerning a member or not). */
+  readonly alerts: number;
+}
+
+export interface TickOwnRecord {
+  readonly rt: TickUnit;
+}
+
+/** One played season of the engine in ticks: the shared unit record and its own part. */
+export type TickRecord = UnitRecord & TickOwnRecord;
+
+/** A played unit of either engine. */
+export type AnyUnitRecord = SeasonRecord | TickRecord;
+
+export const MEMBER_COUNT = MEMBERS.length;
+
 export interface BandRecord {
   /** 0 for years 1 to 5. */
   readonly band: number;
@@ -55,9 +152,21 @@ export interface BandRecord {
   /** Region-seasons: the number of regions threatened (unsafe), summed over the seasons of the band. */
   readonly regionsThreatened: number;
   readonly regionsUnsafe: number;
-  /** Season engine's own (path cost of a haul): see `SeasonOwnRecord`. */
-  readonly maxHaulCost: number;
+  /** Season engine's own (path cost of a haul): see `SeasonOwnRecord`. Absent in a band of the engine in ticks. */
+  readonly maxHaulCost?: number;
   readonly larderShortSeasons: number;
+  /** The engine in ticks: its own part, summed over the band (absent in a band of the season engine). */
+  readonly rt?: TickBand;
+}
+
+/** The tick engine's own part of a five-year band: the units' parts summed, and the stocks' low points. */
+export interface TickBand {
+  readonly ticks: number;
+  readonly time: Record<TimeKey, number>;
+  readonly roleTicks: Record<RoleKey, number>;
+  readonly produced: Record<RoleKey, Record<ProductKey, number>>;
+  readonly low: Stocks;
+  readonly alerts: number;
 }
 
 /** A refusal of the simulation that is not a failure; today only `campaign_complete`. */
@@ -89,4 +198,19 @@ export interface RunRecord {
   readonly skills: readonly { readonly skill: SkillId; readonly turn: number }[];
   readonly larderShortTurns: readonly number[];
   readonly bands: readonly BandRecord[];
+  /** The engine in ticks: its own part of the run (absent in a run of the season engine). */
+  readonly rt?: TickRunRecord;
+}
+
+/** The tick engine's own part of a run. */
+export interface TickRunRecord {
+  /** Ticks played: the state's tick at the end of the run. */
+  readonly ticks: number;
+  /** The year in which each stage was finished, by the stage's finishing tick; null when it was not. */
+  readonly stageYears: Record<StageId, number | null>;
+  /** Actions the policy sent that the engine refused. A careful player's run has none. */
+  readonly refusedActions: readonly ActionRefusalRecord[];
+  /** Ticks in which a member stood idle with no reason (at most the first 20), and how many there were. */
+  readonly idleWithoutReason: readonly { readonly tick: number; readonly member: MemberId }[];
+  readonly idleWithoutReasonTicks: number;
 }

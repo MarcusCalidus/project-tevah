@@ -1,7 +1,7 @@
 import { TASKS, UNITY_WORDS, yearOf } from '../../src/sim/index.ts';
 import type { TaskId, UnityWord } from '../../src/sim/index.ts';
-import { STOCK_KEYS } from './types.ts';
-import type { BandRecord, SeasonRecord, StockKey, Stocks } from './types.ts';
+import { PRODUCT_KEYS, ROLE_KEYS, STOCK_KEYS, TIME_KEYS } from './types.ts';
+import type { AnyUnitRecord, BandRecord, ProductKey, RoleKey, StockKey, Stocks, TickBand, TickUnit } from './types.ts';
 
 /** Years in one band of the report. */
 export const BAND_YEARS = 5;
@@ -23,7 +23,7 @@ export function bandOf(turn: number): number {
   return Math.floor((yearOf(turn) - 1) / BAND_YEARS);
 }
 
-function zero<K extends string>(keys: readonly K[]): Record<K, number> {
+export function zero<K extends string>(keys: readonly K[]): Record<K, number> {
   return Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
 }
 
@@ -34,11 +34,11 @@ export const emptyStocks = (): Stocks => zero(STOCK_KEYS);
 export const emptyTasks = (): Record<TaskId, number> => zero(TASKS);
 
 /** Groups the played seasons (in turn order) into five-year bands. */
-export function toBands(seasons: readonly SeasonRecord[]): BandRecord[] {
+export function toBands(seasons: readonly AnyUnitRecord[]): BandRecord[] {
   const bands: BandRecord[] = [];
   let i = 0;
   while (i < seasons.length) {
-    const first = seasons[i] as SeasonRecord;
+    const first = seasons[i] as AnyUnitRecord;
     const band = bandOf(first.turn);
     const memberSeasons = emptyTasks();
     const empty = zero(STOCK_KEYS);
@@ -49,34 +49,53 @@ export function toBands(seasons: readonly SeasonRecord[]): BandRecord[] {
     let short = 0;
     let count = 0;
     let last = first;
-    while (i < seasons.length && bandOf((seasons[i] as SeasonRecord).turn) === band) {
-      const s = seasons[i] as SeasonRecord;
+    const own: TickUnit[] = [];
+    while (i < seasons.length && bandOf((seasons[i] as AnyUnitRecord).turn) === band) {
+      const s = seasons[i] as AnyUnitRecord;
       for (const t of TASKS) memberSeasons[t] += s.tasks[t];
       for (const k of STOCK_KEYS) if (s.stocks[k] < 1) empty[k] += 1;
       words[s.unity] += 1;
       threatened += s.regionsThreatened;
       unsafe += s.regionsUnsafe;
-      haul = Math.max(haul, s.maxHaulCost);
+      if ('maxHaulCost' in s) haul = Math.max(haul, s.maxHaulCost);
+      if ('rt' in s) own.push(s.rt);
       if (s.larderShort) short += 1;
       count += 1;
       last = s;
       i += 1;
     }
-    bands.push({
-      band,
-      firstYear: band * BAND_YEARS + 1,
-      seasons: count,
-      memberSeasons,
-      stocksEnd: last.stocks,
-      emptySeasons: empty,
-      unityWords: words,
-      regionsThreatened: threatened,
-      regionsUnsafe: unsafe,
-      maxHaulCost: haul,
-      larderShortSeasons: short,
-    });
+    // The season engine's band keeps its keys in their order; the engine in ticks has no haul cost and adds its own part.
+    const shared = { band, firstYear: band * BAND_YEARS + 1, seasons: count, memberSeasons, stocksEnd: last.stocks, emptySeasons: empty, unityWords: words, regionsThreatened: threatened, regionsUnsafe: unsafe };
+    bands.push('rt' in first ? { ...shared, larderShortSeasons: short, rt: tickBand(own) } : { ...shared, maxHaulCost: haul, larderShortSeasons: short });
   }
   return bands;
+}
+
+export const emptyTime = (): Record<(typeof TIME_KEYS)[number], number> => zero(TIME_KEYS);
+export const emptyRoles = (): Record<RoleKey, number> => zero(ROLE_KEYS);
+export const emptyProduced = (): Record<RoleKey, Record<ProductKey, number>> =>
+  Object.fromEntries(ROLE_KEYS.map((r) => [r, zero(PRODUCT_KEYS)])) as Record<RoleKey, Record<ProductKey, number>>;
+
+/** The tick engine's parts of a band's seasons, summed; the stocks' low points are the lowest of the band. */
+export function tickBand(units: readonly TickUnit[]): TickBand {
+  const time = emptyTime();
+  const roleTicks = emptyRoles();
+  const produced = emptyProduced();
+  const low = Object.fromEntries(STOCK_KEYS.map((k) => [k, Infinity])) as Stocks;
+  let ticks = 0;
+  let alerts = 0;
+  for (const u of units) {
+    ticks += u.ticks;
+    alerts += u.alerts;
+    for (const k of TIME_KEYS) time[k] += u.time[k];
+    for (const r of ROLE_KEYS) {
+      roleTicks[r] += u.roleTicks[r];
+      for (const p of PRODUCT_KEYS) produced[r][p] += u.produced[r][p];
+    }
+    for (const k of STOCK_KEYS) low[k] = Math.min(low[k], u.low[k]);
+  }
+  for (const k of STOCK_KEYS) if (low[k] === Infinity) low[k] = 0;
+  return { ticks, time, roleTicks, produced, low, alerts };
 }
 
 /** Which third (0, 1 or 2) of a campaign of `count` bands a band falls into. */
