@@ -16,6 +16,7 @@ test.describe.configure({ timeout: 120_000 });
 
 interface MapApi {
   stats(): { groundMarks: number };
+  setMemberMark(p: { x: number; y: number } | null): void;
   screenOfPoint(p: { x: number; y: number }): { x: number; y: number; visible: boolean } | null;
   pickPoint(x: number, y: number): { point: { x: number; y: number }; hex: number } | null;
   onGroundTapped(fn: (pick: { point: { x: number; y: number }; hex: number }) => void): () => void;
@@ -103,8 +104,15 @@ for (const which of ['demo', 'water', 'mist'] as const) {
     expect(await data(page, 'aim-mark')).toBe(zone.split(',').slice(0, 2).join(','));
     // Strokes with gaps: more by the river, fewer where the ark's ground (demo) or the mist (mist) take part of the outline.
     expect(Number(await data(page, 'zone-strokes'))).toBeGreaterThanOrEqual(which === 'water' ? 4 : 2);
-    // Three marks, each draped and seen through what stands in front (the flat forms only in the planning view).
-    expect(await groundMarksDrawn(page)).toBe(6);
+    // Three marks, each draped and seen through what stands in front (the flat forms only in the
+    // planning view). The hook's member may stand at the zone's point, so its mark is set 30 m off first.
+    const [ax, ay] = zone.split(',').map(Number) as [number, number];
+    const setMember = (p: { x: number; y: number }): Promise<void> => page.evaluate((q) => (window as unknown as { __tevahMap: MapApi }).__tevahMap.setMemberMark(q), p);
+    await setMember({ x: ax + 30000, y: ay });
+    await expect.poll(() => groundMarksDrawn(page)).toBe(6);
+    // On the member's diamond the aim's gives way (their sides would cross at right angles).
+    await setMember({ x: ax, y: ay });
+    await expect.poll(() => groundMarksDrawn(page)).toBe(4);
     expect(await data(page, 'selected')).toBe('');
   });
 }
