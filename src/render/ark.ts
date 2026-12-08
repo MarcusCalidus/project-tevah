@@ -636,8 +636,8 @@ export class ArkLayer {
     this.input = input;
     if (!this.kit) return false;
     // The first ark after the kit came in (a page opened) or after `standNext` stands at once.
+    // Cleared only once a change is placed: a grow that changes nothing does not use it up.
     const first = !this.primed;
-    this.primed = true;
     // Most changes of progress change nothing drawn (a unit is many ticks of work): found without
     // making a key for every piece.
     const base = plan ? this.base(plan) : 0;
@@ -651,6 +651,7 @@ export class ArkLayer {
     let gone = false;
     for (const [key, e] of this.live) if (!wanted.has(key) ? e.waits === null : e.waits !== null) gone = true;
     if (added.length === 0 && !gone) return false;
+    this.primed = true;
     const jump = first || this.still || last === null || steppedBack(last, input) || added.filter(([, w]) => w.set === 'full').length > FADE_MOST;
     const fade = !jump && added.length > 0;
     const comingUp = added.map(([key]) => key);
@@ -846,6 +847,11 @@ export class ArkLayer {
       if (depth) (depth.userData['arkFade'] as { value: number }).value = e.alpha;
       const want = e.alpha < 1 ? depth : undefined;
       if (mesh.customDepthMaterial !== want) mesh.customDepthMaterial = want;
+      // Up: its shadow is the batch's plain one again, and the fade's depth material is let go.
+      if (e.alpha >= 1 && depth) {
+        depth.dispose();
+        this.trimDepth.delete(mesh);
+      }
     }
   }
 
@@ -1130,6 +1136,19 @@ export class ArkLayer {
         list.push(`${(b.material as Material).name}|${named.get(`${b.uuid}:${b.getGeometryIdAt(id)}`) ?? '?'}|${mat.elements.map((v) => v.toFixed(5)).join(',')}`);
       }
       out.push(list);
+    }
+    return out;
+  }
+
+  /** Each trimmed coat mesh with its alpha and the depth material its shadow is drawn with (for the unit tests). */
+  trimShadows(): { alpha: number; depth: Material | undefined; fade: number | null }[] {
+    const out: { alpha: number; depth: Material | undefined; fade: number | null }[] = [];
+    for (const e of this.live.values()) {
+      for (const mesh of e.meshes) {
+        const depth = mesh.customDepthMaterial;
+        const fade = depth ? ((depth.userData['arkFade'] as { value: number } | undefined)?.value ?? null) : null;
+        out.push({ alpha: e.alpha, depth, fade });
+      }
     }
     return out;
   }

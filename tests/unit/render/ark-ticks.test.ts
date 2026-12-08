@@ -1,4 +1,5 @@
 import { PerspectiveCamera } from 'three';
+import type { Material } from 'three';
 import { describe, expect, it } from 'vitest';
 import { arkPlan } from '../../../src/art/ark.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
@@ -138,6 +139,21 @@ describe('fed tick by tick, nothing shown goes back and nothing comes up too fas
         layer.step(0.1);
         const after = layer.drawn().filter((d) => d.geometry.startsWith('trim:') && d.alpha > 0 && d.alpha < 1);
         expect(after.length).toBeGreaterThan(0);
+        // Its shadow comes up with it: a depth material of its own whose fade is the piece's alpha.
+        const coming = layer.trimShadows().filter((t) => t.alpha < 1);
+        expect(coming.length).toBeGreaterThan(0);
+        const disposed = new Set<Material>();
+        for (const t of coming) {
+          expect(t.depth).toBeDefined();
+          expect(t.fade).toBeCloseTo(t.alpha, 6);
+          expect(t.fade as number).toBeLessThan(1);
+          t.depth?.addEventListener('dispose', () => disposed.add(t.depth as Material));
+        }
+        // At rest: no trimmed mesh keeps a depth material of its own, and those it had are let go.
+        layer.step(1 / 60);
+        layer.step(1);
+        expect(layer.trimShadows().every((t) => t.depth === undefined)).toBe(true);
+        expect(disposed.size).toBe(new Set(coming.map((t) => t.depth)).size);
       }
       layer.step(0.1);
     }
@@ -215,6 +231,34 @@ describe('the ark is the newest given, whoever gave it', () => {
     layer.update(at(900));
     expect(layer.growing).toBe(false);
     expect(lines(layer)).toEqual(lines(await freshAt(900)));
+  });
+
+  it('standNext is not used up by a view that changes nothing drawn', async () => {
+    const layer = await arkLayer('high');
+    focus(layer);
+    const a = upTo('frame') + 300;
+    layer.grow(arkInputOf(at(a)));
+    layer.standNext();
+    // The same ark again (a view equal to what is drawn): nothing placed.
+    expect(layer.grow(arkInputOf(at(a + 0.01)))).toBe(false);
+    layer.grow(arkInputOf(at(a + 15)));
+    expect(layer.growing).toBe(false);
+    expect(layer.drawn().every((d) => d.alpha === 1)).toBe(true);
+  });
+
+  it('standNext in the middle of a fade leaves nothing coming up after the next change', async () => {
+    const layer = await arkLayer('high');
+    focus(layer);
+    const a = upTo('frame') + 300;
+    layer.grow(arkInputOf(at(a)));
+    layer.grow(arkInputOf(at(a + 15)));
+    layer.step(0.1);
+    expect(layer.growing).toBe(true);
+    layer.standNext();
+    layer.grow(arkInputOf(at(a + 30)));
+    expect(layer.growing).toBe(false);
+    expect(layer.drawn().every((d) => d.alpha === 1)).toBe(true);
+    expect(lines(layer)).toEqual(lines(await freshAt(a + 30)));
   });
 
   it('after standNext the next change stands at once, however small', async () => {

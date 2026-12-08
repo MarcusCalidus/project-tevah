@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Camera, Object3D } from 'three';
+import type { Camera, Material, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
@@ -36,6 +36,7 @@ export interface ArkLayer {
   standNext(): void;
   drawOrder(camera: Camera): string[][];
   readonly hashed: string[];
+  trimShadows(): { alpha: number; depth: Material | undefined; fade: number | null }[];
   grow(input: ArkView): boolean;
   step(dt: number): boolean;
   setStill(still: boolean): void;
