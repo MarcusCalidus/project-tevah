@@ -70,6 +70,20 @@ export function rtCampaignFromState(input: RtState): RtCampaign {
   return deepFreeze({ formatVersion: RT_FORMAT_VERSION, current: state, seasonStarts: [state], yearStarts: [state], suggested: [] });
 }
 
+/**
+ * A campaign handed in, as the core may keep it (`owned`), part by part: a caller that replaced only
+ * the current state (`{ ...campaign, current }`) does not have every restore point copied on every tick.
+ */
+function ownedCampaign(input: RtCampaign): RtCampaign {
+  return deepFreeze({
+    formatVersion: input.formatVersion,
+    current: owned(input.current),
+    seasonStarts: owned(input.seasonStarts),
+    yearStarts: owned(input.yearStarts),
+    suggested: owned(input.suggested),
+  });
+}
+
 /** Whether a state stands at the first tick of a season, and of a year. */
 const seasonStart = (s: RtState): boolean => ticksIntoSeason(s.tick) === 0;
 const yearStart = (s: RtState): boolean => seasonStart(s) && seasonIndexOf(s.tick) % SEASONS_PER_YEAR === 0;
@@ -138,7 +152,7 @@ function restored(campaign: RtCampaign, failure: Failure): { readonly campaign: 
  * year is still possible). Pure.
  */
 export function tickCampaign(input: RtCampaign): RtCampaignTickResult {
-  const campaign = owned(input);
+  const campaign = ownedCampaign(input);
   if (campaign.current.complete) return deepFreeze({ ok: false, refusal: 'campaign_complete', campaign });
   const result = tick(campaign.current);
   if (!result.ok) {
@@ -153,7 +167,7 @@ export function tickCampaign(input: RtCampaign): RtCampaignTickResult {
 
 /** Rules section 4: an action of the player on the current state (`act`); the first that is taken clears the suggested roles. Pure. */
 export function actCampaign(input: RtCampaign, action: RtAction): RtCampaignActResult {
-  const campaign = owned(input);
+  const campaign = ownedCampaign(input);
   const result = act(campaign.current, action);
   if (!result.ok) return deepFreeze({ ok: false, reason: result.reason });
   return deepFreeze({ ok: true, campaign: { ...campaign, current: result.state, suggested: [] } });
@@ -171,7 +185,7 @@ export function returnYears(campaign: RtCampaign): number[] {
  * no such point. Pure.
  */
 export function returnTo(input: RtCampaign, point: RtRestorePoint): RtCampaign | null {
-  const campaign = owned(input);
+  const campaign = ownedCampaign(input);
   if (point.kind === 'season') return deepFreeze(backTo(campaign, thisSeason(campaign)));
   if (point.kind !== 'year' || !Number.isInteger(point.year)) return null;
   const state = campaign.yearStarts.find((s) => yearOfTick(s.tick) === point.year);

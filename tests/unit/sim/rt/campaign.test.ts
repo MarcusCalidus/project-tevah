@@ -112,6 +112,21 @@ describe('rules section 13: restore points', () => {
     if (!read.ok) return;
     expect(serializeRtCampaign(ticks(read.campaign, 400))).toBe(serializeRtCampaign(ticks(a, 400)));
   });
+
+  it('keeps the restore points as they are when the caller replaces only the current state, and never freezes what the caller hands in', () => {
+    const c = ticks(newRtCampaign(2), SEASON_TICKS + 5);
+    const mine = { ...c, current: { ...c.current, stock: { ...c.current.stock } } };
+    const r = tickCampaign(mine);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // The restore points are the very same data, not copies made at every tick.
+    expect(r.campaign.yearStarts[0]).toBe(c.yearStarts[0]);
+    expect(r.campaign.seasonStarts[1]).toBe(c.seasonStarts[1]);
+    expect(Object.isFrozen(mine)).toBe(false);
+    expect(Object.isFrozen(mine.current)).toBe(false);
+    expect(Object.isFrozen(mine.current.stock)).toBe(false);
+    expect(r.campaign.current.tick).toBe(c.current.tick + 1);
+  });
 });
 
 describe('rules section 13: a failure returns to its restore point', () => {
