@@ -214,6 +214,9 @@ export interface RenderStats {
   readonly groundMarks: number;
 }
 
+/** The parts of a `setRtView` call that are timed (RtStats.parts). */
+export type RtPart = 'keys' | 'ground' | 'land' | 'fields' | 'cover' | 'people' | 'ark' | 'eight';
+
 /** The game's time as the map is told it with each view of the game in real time. */
 export interface RtTime {
   readonly running: boolean;
@@ -247,6 +250,10 @@ export interface RtStats extends RtCounts {
   readonly arkChanged: number;
   /** How often the village people were placed. */
   readonly villagerBuilds: number;
+  /** How often the mist's points were laid (only where the land shown changed). */
+  readonly mistBuilds: number;
+  /** The most each part of a `setRtView` call took, milliseconds: the keys, the ground the figures walk round, the land (mist and washes), the fields, the objects, the village people, herds and Nephilim, the ark and its gear, the eight. */
+  readonly parts: Readonly<Record<RtPart, number>>;
   /** Figures placed at once: on the first view, a return or a load; while paused; under reduced motion. */
   readonly placedAtOnce: { readonly reset: number; readonly paused: number; readonly reduced: number };
   /** The Nephilim: places changed by walking, fadings away, comings back, and figures cut at once (never wanted). */
@@ -280,8 +287,8 @@ export interface MapView {
   setRtView(view: RtView, time: RtTime): void;
   /** For tests: where each figure of the game in real time is drawn (millimetres) and what it plays: the eight, then the Nephilim. */
   rtFigures(): readonly RtFigure[];
-  /** For tests and the numbers: how often each layer was due, what the last `setRtView` cost, and the Nephilim's giving way. */
-  rtStats(): RtStats;
+  /** For tests and the numbers: how often each layer was due, what the last `setRtView` cost, and the Nephilim's giving way. With `restart` the most any call and each part took start again from 0 after they are read. */
+  rtStats(restart?: boolean): RtStats;
   /**
    * Only the ark, from what is built (the design and the stages' progress: `arkInputOf` makes it of
    * either engine's view); the gear and everything else stay as the last view set them. Only the
@@ -695,6 +702,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   let mistTimer = 0;
   let mistInView = false;
   let mistPoints: Vector3[] = [];
+  /** How often the mist's points were laid (rtStats). */
+  let mistBuilds = 0;
   const mistSphere = new Sphere(new Vector3(), 1);
   const findMist = (): void => {
     mistInView = mistPoints.some((p) => viewFrustum.intersectsSphere(mistSphere.set(p, 1.1)));
@@ -1023,6 +1032,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   let rtArkChanged = 0;
   let rtLastMs = 0;
   let rtMostMs = 0;
+  const rtParts: Record<RtPart, number> = { keys: 0, ground: 0, land: 0, fields: 0, cover: 0, people: 0, ark: 0, eight: 0 };
   const busyNow = { hew: [] as boolean[], boil: [] as boolean[] };
   const busyLast = { hew: [] as boolean[], boil: [] as boolean[] };
   /** The orders of the season's plan the map shows (setPlan), only their tasks and hexes. */
@@ -1071,10 +1081,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     // Where a zone's outline may lie follows what is shown; the marks lie on the land as it is now.
     groundMarks.refresh(zoneGround(map, view), reshaped);
     overlay.set(fieldsFor(map, view), first || reduced());
-    mistPoints = map.hexes.filter((h) => !next(h.index)).map((h) => {
-      const c = hexCentre(map, h.index);
-      return new Vector3(c.x, 0, c.z);
-    });
+    // The mist's points change only where a hex was opened (or hidden again on a return to an earlier year).
+    if (first || opened.length > 0) {
+      mistPoints = map.hexes.filter((h) => !next(h.index)).map((h) => {
+        const c = hexCentre(map, h.index);
+        return new Vector3(c.x, 0, c.z);
+      });
+      mistBuilds++;
+    }
   };
   /** The fields' looks: the ground's fields, the crops and the planning view's fields. */
   const fieldsFrom = (view: GroundView): Map<number, FieldLook> => {
@@ -1117,22 +1131,34 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       rtLastTick = view.tick;
       rtStandNext = false;
       rtTime = { running: time.running, speed: time.speed };
+      let mark = started;
+      const part = (name: RtPart): void => {
+        const now = performance.now();
+        rtParts[name] = Math.max(rtParts[name], now - mark);
+        mark = now;
+      };
       const due = sync.next(view);
       const ground = sync.ground as GroundView;
+      part('keys');
       if (due.ground) {
         lastGround = ground;
         // What a figure walks round changed (the hull rose, the gear moved): the lines near it are sought again.
         if (poses.setGround(ground)) motion.reroute((path) => poses.pathNearSite(path));
       }
+      part('ground');
       if (due.mist || due.washes) landFrom(ground, due.first);
+      part('land');
       if (due.fields) fieldsFrom(ground);
+      part('fields');
       if (due.cover) objectsRef.current.update(ground, prevLooks);
+      part('cover');
       if (due.mist) {
         herds.update(ground);
         container.dataset['herds'] = String(herds.count);
         figures.setVillagers(ground);
       }
       if (due.mist || due.washes) nephilim.setRegions({ regions: view.regions, shown: shownAtFor(map, ground) });
+      part('people');
       if (due.ark) {
         if (ark.grow(arkInputOf(view))) rtArkChanged++;
         arkToPlanning();
@@ -1144,6 +1170,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         busyLast.boil = [...busy.boil];
         ark.setGear(ground, busy);
       }
+      part('ark');
       // The eight.
       rtMode = true;
       motion.setReduced(reduced() || !figuresMove);
@@ -1151,6 +1178,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       nephilim.setTime(rtTime);
       nephilim.setReduced(reduced() || !figuresMove);
       container.dataset['figures'] = String(motion.count);
+      part('eight');
       rtLastMs = performance.now() - started;
       rtMostMs = Math.max(rtMostMs, rtLastMs);
       if (still) queue.flush();
@@ -1168,8 +1196,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       }
       return out;
     },
-    rtStats(): RtStats {
-      return { ...sync.counts, places: poses.counts.tables, gear: ark.gearBuilds, arkChanged: rtArkChanged, villagerBuilds: figures.villagerBuilds, placedAtOnce: { ...motion.placed }, nephilim: { ...nephilim.counts }, lastMs: rtLastMs, mostMs: rtMostMs };
+    rtStats(restart = false): RtStats {
+      const stats: RtStats = { ...sync.counts, places: poses.counts.tables, gear: ark.gearBuilds, arkChanged: rtArkChanged, villagerBuilds: figures.villagerBuilds, mistBuilds, parts: { ...rtParts }, placedAtOnce: { ...motion.placed }, nephilim: { ...nephilim.counts }, lastMs: rtLastMs, mostMs: rtMostMs };
+      if (restart) {
+        rtMostMs = 0;
+        for (const k of Object.keys(rtParts) as RtPart[]) rtParts[k] = 0;
+      }
+      return stats;
     },
     setArk(input: ArkInput): void {
       // A frame only when a piece changed, or the planning view shows how much is built.

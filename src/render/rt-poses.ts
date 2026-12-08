@@ -261,6 +261,12 @@ export class RtPoses {
 
   /** A member's place at hex `at` for a picture. */
   private placeFor(view: RtView, m: RtViewMember, mi: number, at: number, picture: PlacePicture): { x: number; y: number; rotation: number; move: MotionMove; route: FigurePlace['route']; phase: number } {
+    // Resting at home: seated in the yard on the seats of the evening (they lie clear of the houses of the
+    // model set, which stand on more ground than the layout's own stay places keep clear of).
+    if (picture.kind === 'rest' && at === this.map.home) {
+      const s = homeSeat(this.map, m.id, mi, mi, this.members.length);
+      return { x: s.x, y: s.y, rotation: s.rotation, move: mi % 2 === 0 ? 'sit_a' : 'sit_b', route: null, phase: s.phase };
+    }
     if (picture.kind === 'seat' && at === this.map.home) {
       const d = view.disagreement;
       const couples: MemberId[] | null = d ? [d.a, `${d.a}_wife`, d.b, `${d.b}_wife`] : null;
