@@ -5,7 +5,7 @@
  *   paintGroundColour(ctx, req)  the ground's unlit surface colour, for the 3D terrain's texture
  *   paintRoughness(ctx, req)     roughness for the 3D material, as grey (black shiny, white matt)
  *   paintHeight(ctx, req)        the height field as grey, for looking at it (not needed by the scene)
- *   paintPlanning(ctx, req)      the flat planning view, with simple marks and the hex grid
+ *   paintPlanning(ctx, req)      the flat planning view, with simple marks (no hex lines: decision 156)
  *
  * req = { map, scale, x, y, width, height, fields?, grid? }
  *   map     the simulation's map (getMap())
@@ -16,8 +16,9 @@
  *           (0, 0) of `ctx`, so the canvas needs to be `width` × `height`. Use integers.
  *   fields  the crop state of each field hex (default bare); repaint a field's rectangle
  *           (`hexPixelRect`) when its state changes
- *   grid    draw the quiet hex grid into the picture (default: off for the ground colour, on for
- *           the planning view); it is left out over the river bed and paths
+ *   grid    draw the quiet hex grid into the picture (default off; no picture the game shows has
+ *           it since decision 156: only the art sheet's own grid pictures ask for it); it is left out
+ *           over the river bed and paths
  *
  * Guarantees, for every painter:
  *   - Same input, same pixels: no Math.random, no clock; every variation comes from hashes of world
@@ -68,7 +69,8 @@ function hidden(req: PaintRequest, wx: number, wy: number): boolean {
 
 // Hidden land is one plain meadow tone: it says nothing, and where the mist's edge thins it reads as
 // grass (a pale tone there, lit and grained by the ground's shader, would read as frost).
-const MIST_RGB = [(PALETTE.meadow.base >> 16) & 255, (PALETTE.meadow.base >> 8) & 255, PALETTE.meadow.base & 255] as const;
+export const HIDDEN_GROUND = PALETTE.meadow.base;
+const MIST_RGB = [(HIDDEN_GROUND >> 16) & 255, (HIDDEN_GROUND >> 8) & 255, HIDDEN_GROUND & 255] as const;
 
 function mistPixel(data: Uint8ClampedArray, o: number): void {
   data[o] = MIST_RGB[0];
@@ -180,7 +182,7 @@ export function paintHeight(ctx: Ctx, req: PaintRequest): void {
   });
 }
 
-/** The flat planning view: flat fills, the river as a band, one simple mark per hex, the hex grid. */
+/** The flat planning view: flat fills, the river as a band, one simple mark per hex; the hex grid only if asked for. */
 export function paintPlanning(ctx: Ctx, req: PaintRequest): void {
   const model = groundModel(req.map);
   const s = newSample();
@@ -190,7 +192,7 @@ export function paintPlanning(ctx: Ctx, req: PaintRequest): void {
     if (hidden(req, wx, wy)) return mistPixel(data, o);
     samplePlanning(model, wx, wy, s);
     planningColourOf(s, fields, data, o);
-    if (req.grid !== false && s.mat !== MAT.bed) blendGrid(data, o, gridCover(req.map, wx, wy, req.scale, gridWidth) * GRID_ALPHA);
+    if (req.grid === true && s.mat !== MAT.bed) blendGrid(data, o, gridCover(req.map, wx, wy, req.scale, gridWidth) * GRID_ALPHA);
   });
   for (const h of hexesNear(req)) {
     const index = h.row * req.map.cols + h.col;

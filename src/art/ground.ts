@@ -1107,7 +1107,11 @@ export function planningColourOf(s: Sample, field: (index: number) => FieldLook,
   out[o + 3] = 255;
 }
 
-/** The planning view's own sampling: flat fills by hex, the river as a flat band. */
+/**
+ * The planning view's own sampling: flat fills, the river as a flat band. Woods and hills are the
+ * land's own masses, as the 3D ground has them (sampleGround), with their uneven edges: no fill
+ * follows a hex's outline (decision 156).
+ */
 export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sample): void {
   const f = model.f;
   const own = clampIndex(model, wx, wy);
@@ -1119,13 +1123,11 @@ export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sa
   s.mat = MAT.meadow;
   s.shoal = 0;
   s.field = -1;
+  const hills = f.hills[own] ?? [];
+  if (hills.length > 0 && massAt(hills, wx, wy, false) + fbm(wx * 3, wy * 3, NOISE.edge, 2) * 0.18 > HILL_FOOT) s.mat = MAT.hill;
+  const woods = f.woods[own] ?? [];
+  if (woods.length > 0 && massAt(woods, wx, wy, false) + fbm(wx * 3.2, wy * 3.2, NOISE.edge + 1, 2) * 0.2 > WOOD_FLOOR) s.mat = MAT.forest;
   switch (terrain) {
-    case 'forest':
-      s.mat = MAT.forest;
-      break;
-    case 'hill':
-      s.mat = MAT.hill;
-      break;
     case 'field':
       if (plotDistance(lx, ly, f.plots[own]) < FIELD_EDGE) {
         s.mat = MAT.soil;
