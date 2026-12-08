@@ -11,7 +11,7 @@ import sim from './tools/eslint-rules/sim.ts';
 import simRt from './tools/eslint-rules/sim-rt.ts';
 import skips from './tools/eslint-rules/skips.ts';
 import vacuousTests from './tools/eslint-rules/vacuous-tests.ts';
-import asWritten from './tools/eslint-rules/as-written.ts';
+import asWrittenRule from './tools/eslint-rules/as-written.ts';
 
 const code = '{ts,js,mjs,cjs}';
 
@@ -59,7 +59,7 @@ export default tseslint.config(
   {
     plugins: {
       tevah: {
-        rules: { layers, 'no-canvas-text': canvasText, 'no-network': network, 'no-skipped-tests': skips, 'no-vacuous-tests': vacuousTests, 'no-import-meta-env': importMetaEnv, 'no-marker-characters': markers, 'fixture-only': fixtureOnly, hidden, sim, 'sim-rt': simRt, 'as-written': asWritten },
+        rules: { layers, 'no-canvas-text': canvasText, 'no-network': network, 'no-skipped-tests': skips, 'no-vacuous-tests': vacuousTests, 'no-import-meta-env': importMetaEnv, 'no-marker-characters': markers, 'fixture-only': fixtureOnly, hidden, sim, 'sim-rt': simRt, 'as-written': asWrittenRule },
       },
     },
     rules: {
