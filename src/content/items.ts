@@ -730,6 +730,14 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.houses.title', 'note.assumption.houses.body'],
     references: [],
   },
+  // The yard at the home in the title picture (docs/history-notes.md, B6). The sheep there (decision 186) are told in
+  // `note.assumption.title_picture_sheep` (step 31a), not here. No verse is told.
+  {
+    id: 'note.assumption.title_picture',
+    kind: 'note',
+    textKeys: ['note.assumption.title_picture.title', 'note.assumption.title_picture.body'],
+    references: [],
+  },
   {
     id: 'note.assumption.tree',
     kind: 'note',

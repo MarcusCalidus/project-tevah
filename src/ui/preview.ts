@@ -1,6 +1,6 @@
 /**
  * A development hook: mounts one of the side screens by name, with example `deps` made from a controller
- * (`?fixture=<name>&screen=<title|menu|notes|skills|failure|complete|restore>`). The controller is handed in by
+ * (`?fixture=<name>&screen=<title|credits|menu|notes|skills|failure|complete|restore>`; `credits` is the title with its credits open). The controller is handed in by
  * `src/app/main.ts`; this file knows it only through the small interface below. The play screen's shell does
  * the real wiring; this is for looking at each piece alone and for the browser tests.
  */
@@ -21,7 +21,7 @@ import { mountTitle } from './title/screen.ts';
 import type { ActionOutcome } from './title/screen.ts';
 import type { TitleAction } from './title/flow.ts';
 
-export const PREVIEW_SCREENS = ['title', 'menu', 'notes', 'skills', 'failure', 'complete', 'restore'] as const;
+export const PREVIEW_SCREENS = ['title', 'credits', 'menu', 'notes', 'skills', 'failure', 'complete', 'restore'] as const;
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number];
 export const isPreviewScreen = (name: string | null): name is PreviewScreen => PREVIEW_SCREENS.includes(name as PreviewScreen);
 
@@ -82,9 +82,11 @@ export function showPreview(app: HTMLElement, first: PreviewScreen, controller: 
     const view = controller.view();
     switch (screen) {
       case 'title':
+      case 'credits':
       case 'menu':
         return mountTitle(host, {
           mode: screen === 'menu' ? 'menu' : 'start',
+          ...(screen === 'credits' ? { credits: true } : {}),
           current: screen === 'menu' ? spot : () => null,
           stored: () => controller.stored(),
           notice: () => controller.notice(),
