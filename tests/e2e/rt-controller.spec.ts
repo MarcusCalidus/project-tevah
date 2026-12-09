@@ -18,8 +18,8 @@ type Window = { __tevahRt?: RtHooks };
 
 /**
  * A fixed seed for every test here that starts a new game. Without one the page draws a seed at random, and what a test meets in its
- * first season then differs from run to run: on about one seed in forty (64, 127, 138 and 149 among the first 150) a disagreement is
- * told at the first season's start, where two of these tests save.
+ * first season then differs from run to run: on about one seed in forty a disagreement is told at the first season's start, where
+ * two of these tests save (64, 127, 138 and 149 among the first 150, by a scan run once on 2026-12-09 and not kept).
  */
 const SEEDED = '&seed=12';
 
@@ -196,6 +196,8 @@ test('?rt=1 keeps its game in a record of its own: a stored turn-based game is n
     return { tick: rt.tick() ?? -1, standing: last.stoppedBy.map((pause) => pause.cause) };
   });
   const season = hidden.tick;
+  // On this seed nothing pauses in those seven ticks, so the game hidden there stands at no pause of its own.
+  expect(hidden.standing).toEqual([]);
   await hideAndShow(page);
   await expect(screen(page)).toHaveAttribute('data-rt-saving', 'ok');
   const after = await records(page, ['campaign', 'plan', DB.hook]);
