@@ -72,6 +72,11 @@ describe('which browser spec runs in which project', () => {
     expect(projectsOf('rt-rotate.spec.ts')).toEqual(['phone-portrait']);
   });
 
+  it('runs the sound of the game in real time (step 30) in the gate\'s three sizes, beside the turn-based sound spec', () => {
+    expect(projectsOf('rt-sound.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape']);
+    expect(projectsOf('sound.spec.ts')).toContain('desktop');
+  });
+
   it('runs the title screen\'s translated-text test in every project but the heavy map one, as on main', () => {
     const expected = projects.map((project) => project.name ?? '').filter((name) => name !== 'map-heavy');
     expect(projectsOf('pseudo.spec.ts')).toEqual(expected);

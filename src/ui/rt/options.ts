@@ -18,6 +18,9 @@ export interface OptionsDeps {
   /** Whether the sound is on (the title's switch, handed through: the sound itself is step 30's). */
   readonly sound: boolean;
   onSound(on: boolean): void;
+  /** Whether narration is on, and its switch (decisions 164 and 177): shown only where the shell hands it in (something can be spoken). */
+  readonly narration?: boolean;
+  onNarration?(on: boolean): void;
   /** Sets the language (and stores the option); the shell draws again afterwards. */
   onLanguage(language: 'en' | 'de'): void;
   onBack(): void;
@@ -32,6 +35,7 @@ export function mountOptions(host: HTMLElement, deps: OptionsDeps): Mounted {
   const mounted = mountRoot(host, 'options', deps.onBack);
   const { root } = mounted;
   let sound = deps.sound;
+  let narration = deps.narration ?? false;
 
   function render(): void {
     const focused = root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset['role'] : undefined;
@@ -88,6 +92,32 @@ export function mountOptions(host: HTMLElement, deps: OptionsDeps): Mounted {
       state.setAttribute('aria-hidden', 'true');
       toggle.append(el('span', 'rt-switch-name', keys.name), state);
       toggle.addEventListener('click', () => void deps.controller.dispatch(switchAction(entry)));
+      panel.append(toggle, line);
+      body.append(panel);
+    }
+    // Narration's own switch (decision 164), apart from the sound. It belongs to the page, not to the controller: no rule of the game
+    // depends on it. A scene without a spoken clip is shown as text whichever way it stands.
+    const onNarration = deps.onNarration;
+    if (onNarration) {
+      const panel = el('div', 'aside-panel rt-option');
+      panel.dataset['option'] = 'narration';
+      const line = el('p', 'rt-option-line', 'ui.rt.options.narration_line');
+      line.id = 'option-line-narration';
+      const toggle = el('button', 'aside-button rt-switch');
+      toggle.type = 'button';
+      toggle.setAttribute('role', 'switch');
+      toggle.setAttribute('aria-checked', String(narration));
+      toggle.setAttribute('aria-describedby', line.id);
+      toggle.dataset['role'] = 'option-narration';
+      // The state word is seen; a screen reader hears the state from `aria-checked`, not the word as well.
+      const state = el('span', 'rt-switch-state', narration ? 'ui.plan.on' : 'ui.plan.off');
+      state.setAttribute('aria-hidden', 'true');
+      toggle.append(el('span', 'rt-switch-name', 'ui.rt.options.narration'), state);
+      toggle.addEventListener('click', () => {
+        narration = !narration;
+        onNarration(narration);
+        render();
+      });
       panel.append(toggle, line);
       body.append(panel);
     }

@@ -49,9 +49,10 @@ const RT_PLAY = spec('rt-play'); // the play screen of the game in real time (st
 const RT_PLAY_COMPACT = spec('rt-play-compact'); // the same screen in a wide window of 600 to 739 px high: one project, `desktop`, which opens its own window
 const RT_ROTATE = spec('rt-rotate'); // the same screen on an upright phone: only the request to turn it
 const RT_SCREENS = spec('rt-screens'); // the other screens of the game in real time (step 29c): where rt-play runs
+const RT_SOUND = spec('rt-sound'); // the sound of the game in real time (step 30): the gate's three sizes (a phone fetches no recording)
 const NOT_GATE = [MAP_HEAVY, MAP_SMOKE, PLAY_NARROW];
 // The extra layout projects (no map suite) keep the layout, rotate, title, pseudo-language title and fixture walk specs.
-const layoutOnly = { testIgnore: [PLAY, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY_COMPACT, RT_ROTATE, ROTATE_SCREENS, MAP, MAP_TURN, MAP_MARKS, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, MAP_SMOKE] };
+const layoutOnly = { testIgnore: [PLAY, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY_COMPACT, RT_SOUND, RT_ROTATE, ROTATE_SCREENS, MAP, MAP_TURN, MAP_MARKS, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, MAP_SMOKE] };
 
 const projects: Project[] = [
   { name: 'desktop', testIgnore: [ROTATE_SCREENS, RT_ROTATE, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, ...NOT_GATE], use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { rotateScreen: false } },
@@ -88,12 +89,12 @@ const projects: Project[] = [
     use: { ...common, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: true },
     // The title screen is hidden on a portrait phone; rotate, pseudo and layout specs still run.
-    testIgnore: [PLAY, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY, RT_SCREENS, RT_PLAY_COMPACT, CLOSING, FONTS, ...INTERFACE, MAP, MAP_TURN, MAP_MARKS, MAP_TOUCH, MAP_PHONE, ...NOT_GATE],
+    testIgnore: [PLAY, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY, RT_SCREENS, RT_SOUND, RT_PLAY_COMPACT, CLOSING, FONTS, ...INTERFACE, MAP, MAP_TURN, MAP_MARKS, MAP_TOUCH, MAP_PHONE, ...NOT_GATE],
   },
   {
     // Stand-in for a low-end phone: the landscape phone with the CPU slowed down 6 times (tests/e2e/fixtures.ts).
     name: 'phone-landscape-slow',
-    testIgnore: [PLAY, PLAY_NARROW, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY, RT_SCREENS, RT_PLAY_COMPACT, RT_ROTATE, CLOSING, FONTS, ROTATE_SCREENS, MAP, MAP_TURN, MAP_MARKS, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, FIXTURE_WALK],
+    testIgnore: [PLAY, PLAY_NARROW, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY, RT_SCREENS, RT_SOUND, RT_PLAY_COMPACT, RT_ROTATE, CLOSING, FONTS, ROTATE_SCREENS, MAP, MAP_TURN, MAP_MARKS, MAP_TOUCH, MAP_PHONE, MAP_ROTATE, MAP_HEAVY, FIXTURE_WALK],
     use: {
       ...common,
       viewport: { width: 844, height: 390 },
