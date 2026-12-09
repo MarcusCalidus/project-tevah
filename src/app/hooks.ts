@@ -3,7 +3,7 @@ import { FIXTURES } from '../sim/index.ts';
 import type { Language } from '../i18n/index.ts';
 
 /** The side screens that `?screen=` can mount alone (the same names as `PREVIEW_SCREENS` in `src/ui/preview.ts`). */
-export const PREVIEW_NAMES = ['title', 'menu', 'notes', 'skills', 'failure', 'complete', 'restore'] as const;
+export const PREVIEW_NAMES = ['title', 'credits', 'menu', 'notes', 'skills', 'failure', 'complete', 'restore'] as const;
 export type PreviewName = (typeof PREVIEW_NAMES)[number];
 const isPreviewName = (name: string | null): name is PreviewName => (PREVIEW_NAMES as readonly string[]).includes(name ?? '');
 
@@ -12,7 +12,7 @@ export interface Hooks {
   readonly lang: Language | undefined;
   readonly seed: number | undefined;
   readonly fixture: string | undefined;
-  /** With a fixture: `design` opens the build-design screen first; one of the side screens (`title`, `menu`, `notes`, `skills`, `failure`, `complete`, `restore`) mounts that piece alone (`src/ui/preview.ts`). */
+  /** With a fixture: `design` opens the build-design screen first; one of the side screens (`title`, `credits`, `menu`, `notes`, `skills`, `failure`, `complete`, `restore`) mounts that piece alone (`src/ui/preview.ts`). */
   readonly screen: 'design' | PreviewName | undefined;
   readonly nosave: boolean;
   /** `failure=design_mismatch` with a fixture: the play screen opens on a failed season of that kind (`forced-failure.ts`). */

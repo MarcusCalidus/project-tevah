@@ -3340,6 +3340,97 @@
       "sha256": "a95edabf0215faa3b31b8e483312927ab9526226e0e128eec365608f0944fd74"
     },
     {
+      "path": "assets/textures/title/title_backdrop.webp",
+      "kind": "texture",
+      "title": "Title screen backdrop, 1920 x 1080: the ark under construction at evening, seen along the hull from its near end, the entrance with its ramp at the lowest deck, the family at work, the home and a few sheep (the sheep built by tools/blender/title_sheep.py)",
+      "source": "tools/blender/title_scene.py",
+      "author": "Project Tevah (own Blender script)",
+      "licence": "own",
+      "date": "2026-12-07",
+      "decision": 185,
+      "conversion": "the render of 2026-12-07 23:27 made by tools/blender/title_scene.py (the sheep by tools/blender/title_sheep.py) with Cycles at 2560 x 1440 and scaled to a WebP of 1920 x 1080, which the maintainer chose as candidate B (decision 185); taken byte for byte. The sample count and the WebP settings of that render are not on record",
+      "builtOn": [
+        {
+          "name": "Human Basemeshes (the figures' body)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/human-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "2 Human Head Basemeshes (the figures' head)",
+          "author": "pistachio (OpenGameArt)",
+          "page": "https://opengameart.org/content/2-human-head-basemeshes",
+          "licence": "CC0-1.0",
+          "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
+        },
+        {
+          "name": "Pine Bark (surface of logs and conifer bark)",
+          "author": "Dimitrios Savva, Poly Haven",
+          "page": "https://polyhaven.com/a/pine_bark",
+          "licence": "CC0-1.0",
+          "licencePage": "https://polyhaven.com/license"
+        },
+        {
+          "name": "Park Dirt (surface of trodden earth)",
+          "author": "Christopher Melani, Poly Haven",
+          "page": "https://polyhaven.com/a/park_dirt",
+          "licence": "CC0-1.0",
+          "licencePage": "https://polyhaven.com/license"
+        },
+        {
+          "name": "Grass004 (surface of the grass)",
+          "author": "ambientCG",
+          "page": "https://ambientcg.com/a/Grass004",
+          "licence": "CC0-1.0",
+          "licencePage": "https://docs.ambientcg.com/license/"
+        },
+        {
+          "name": "Grass Ground (surface of dry grass)",
+          "author": "Charlotte Baglioni, Poly Haven",
+          "page": "https://polyhaven.com/a/grass_ground",
+          "licence": "CC0-1.0",
+          "licencePage": "https://polyhaven.com/license"
+        },
+        {
+          "name": "White Plaster Rough 01 (surface of the mud plaster)",
+          "author": "Rob Tuytel, Poly Haven",
+          "page": "https://polyhaven.com/a/white_plaster_rough_01",
+          "licence": "CC0-1.0",
+          "licencePage": "https://polyhaven.com/license"
+        },
+        {
+          "name": "Rock Boulder Dry (surface of the rock)",
+          "author": "Dimitrios Savva, Rico Cilliers, Poly Haven",
+          "page": "https://polyhaven.com/a/rock_boulder_dry",
+          "licence": "CC0-1.0",
+          "licencePage": "https://polyhaven.com/license"
+        },
+        {
+          "name": "Farm Soil (surface of the soil)",
+          "author": "Amal Kumar, Poly Haven",
+          "page": "https://polyhaven.com/a/farm_soil",
+          "licence": "CC0-1.0",
+          "licencePage": "https://polyhaven.com/license"
+        },
+        {
+          "name": "Reed Roof 04 (surface of straw and reed)",
+          "author": "Rob Tuytel, Poly Haven",
+          "page": "https://polyhaven.com/a/reed_roof_04",
+          "licence": "CC0-1.0",
+          "licencePage": "https://polyhaven.com/license"
+        },
+        {
+          "name": "Rough Wood (surface of hewn wood)",
+          "author": "Rob Tuytel, Poly Haven",
+          "page": "https://polyhaven.com/a/rough_wood",
+          "licence": "CC0-1.0",
+          "licencePage": "https://polyhaven.com/license"
+        }
+      ],
+      "sha256": "5dae820e16f08e6ad373d7dd616c5b1536e9986f345644d4c9b23a651b6de6ca"
+    },
+    {
       "path": "assets/textures/wood_adzed/wood_adzed_color.webp",
       "kind": "texture",
       "title": "Fresh timber worked with an adze, grain along V, 1.0114 m per tile: colour detail (grey, multiplied onto the palette colour), 512 px",
@@ -3439,6 +3530,113 @@
       "date": "2026-12-06",
       "note": "Extracted by tools/blender/animals_base.py (--extract) from glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5), glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76) of the author's download folder linked from the pack's page (https://drive.google.com/drive/folders/1uJ3N5HfB7jKTseJUNQr3N4YaN0UuEtHk), downloaded 2026-12-06. That day the pack's page gave its licence as CC0, linking the CC0 deed, and the folder's License.txt (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) said CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). The originals are not kept in the repository.",
       "sha256": "21316b8a994cc2e649f9134efcf7fc65ea67d8a74f21e2490e6334c3469a3dd1"
+    }
+  ],
+  "credits": [
+    {
+      "page": "https://ambientcg.com/a/Grass004",
+      "work": "Grass004",
+      "by": "ambientCG"
+    },
+    {
+      "page": "https://bigsoundbank.com/forest-4-s2749.html",
+      "work": "Forest #4",
+      "by": "Joseph SARDIN"
+    },
+    {
+      "page": "https://bigsoundbank.com/outdoor-market-1-s2728.html",
+      "work": "Outdoor Market #1",
+      "by": "Joseph SARDIN"
+    },
+    {
+      "page": "https://freesound.org/people/bruno.auzet/sounds/718411/",
+      "work": "sweet wind in automn foliage",
+      "by": "bruno.auzet"
+    },
+    {
+      "page": "https://freesound.org/people/gadesound/sounds/653597/",
+      "work": "Forest stream",
+      "by": "gadesound"
+    },
+    {
+      "page": "https://freesound.org/people/swiftoid/sounds/182508/",
+      "work": "Sheep Herd",
+      "by": "swiftoid"
+    },
+    {
+      "page": "https://github.com/adobe-fonts/source-sans/releases/tag/3.052R",
+      "work": "Source Sans 3",
+      "by": "Paul D. Hunt, Adobe"
+    },
+    {
+      "page": "https://github.com/googlefonts/literata/releases/tag/3.103",
+      "work": "Literata",
+      "by": "TypeTogether"
+    },
+    {
+      "page": "https://opengameart.org/content/2-human-head-basemeshes",
+      "work": "2 Human Head Basemeshes",
+      "by": "pistachio"
+    },
+    {
+      "page": "https://opengameart.org/content/human-basemeshes",
+      "work": "Human Basemeshes",
+      "by": "pistachio"
+    },
+    {
+      "page": "https://polyhaven.com/a/farm_soil",
+      "work": "Farm Soil",
+      "by": "Amal Kumar"
+    },
+    {
+      "page": "https://polyhaven.com/a/grass_ground",
+      "work": "Grass Ground",
+      "by": "Charlotte Baglioni"
+    },
+    {
+      "page": "https://polyhaven.com/a/gravelly_sand",
+      "work": "Gravelly Sand",
+      "by": "Dario Barresi"
+    },
+    {
+      "page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "work": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+      "by": "Greg Zaal, Jarod Guest"
+    },
+    {
+      "page": "https://polyhaven.com/a/park_dirt",
+      "work": "Park Dirt",
+      "by": "Christopher Melani"
+    },
+    {
+      "page": "https://polyhaven.com/a/pine_bark",
+      "work": "Pine Bark",
+      "by": "Dimitrios Savva"
+    },
+    {
+      "page": "https://polyhaven.com/a/reed_roof_04",
+      "work": "Reed Roof 04",
+      "by": "Rob Tuytel"
+    },
+    {
+      "page": "https://polyhaven.com/a/rock_boulder_dry",
+      "work": "Rock Boulder Dry",
+      "by": "Dimitrios Savva, Rico Cilliers"
+    },
+    {
+      "page": "https://polyhaven.com/a/rough_wood",
+      "work": "Rough Wood",
+      "by": "Rob Tuytel"
+    },
+    {
+      "page": "https://polyhaven.com/a/white_plaster_rough_01",
+      "work": "White Plaster Rough 01",
+      "by": "Rob Tuytel"
+    },
+    {
+      "page": "https://quaternius.com/packs/ultimateanimatedanimals.html",
+      "work": "Ultimate Animated Animal Pack",
+      "by": "Quaternius"
     }
   ]
 }

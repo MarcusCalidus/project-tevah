@@ -134,3 +134,24 @@ export function t(key: TextKey, params?: Params): string {
   const text = current === 'de' ? (german[key] ?? english[key]) : english[key];
   return fill(text, params);
 }
+
+declare const writtenBrand: unique symbol;
+
+/**
+ * A name, a title, a licence's name or a version that is shown as it is written, in every language: the name of a third-party
+ * work and its maker, as the asset manifest and the package lock record them. Such a text is data of a module that a tool
+ * generates from those files (`src/ui/credits/data.ts`, written by `npm run assets:doc`), never a literal in code: only the
+ * generated module and the tests may cast to this type or to the credits' data types. Everywhere else the lint rule
+ * `tevah/as-written` (tools/eslint-rules/as-written.ts) refuses such a cast, an argument of `asWritten()` that is not a plain read
+ * of a field or holds any type assertion, `asWritten` handed on as a value, and a type that names the brand through another name.
+ */
+export type AsWritten = string & { readonly [writtenBrand]: true };
+
+/**
+ * Shows a text of a generated catalog as it is written (see `AsWritten`). In the pseudo-language it is marked as a looked-up
+ * line is, since it comes from a catalog of data as a line comes from the translation files; a string that code wrote itself
+ * cannot reach it without that type, so the browser test still finds every one.
+ */
+export function asWritten(value: AsWritten): string {
+  return current === 'xx' ? `${MARK_OPEN}${value}${MARK_CLOSE}` : value;
+}

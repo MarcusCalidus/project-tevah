@@ -22,6 +22,7 @@ import { mountRestore } from '../panels/restore.ts';
 import { keepReferencesWhole } from '../references.ts';
 import { mountSkills } from '../skills/screen.ts';
 import { mountTitle } from '../title/screen.ts';
+import { startTitleBackdrop } from '../title/backdrop.ts';
 import type { RtMapPort } from './ctx.ts';
 import { buildMenuExtra } from './menu.ts';
 import type { MenuExtra } from './menu.ts';
@@ -81,6 +82,8 @@ const SCREEN_NAMES: Readonly<Record<RtScreenName, TextKey>> = {
 
 export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   const { controller } = deps;
+  // The title's picture is asked for now, whatever screen opens first, so that it is never fetched after the game has loaded.
+  startTitleBackdrop();
   const slot = h('div', 'shell-slot');
   // Which screen opened, said politely (the play screen has its own region for what pauses the game).
   const live = h('div', 'visually-hidden');

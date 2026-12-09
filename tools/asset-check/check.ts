@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { checkCreditLinks, checkCredits, isCcBy } from '../assets/credits.ts';
+import { checkCreditLinks, checkCreditRecords, checkCredits, checkCreditsModule, isCcBy } from '../assets/credits.ts';
 
 /**
  * The asset policy (CONTRIBUTING section 4, decisions 36 to 38, docs/development.md "Assets").
@@ -498,7 +498,7 @@ export function checkManifest(root: string): string[] {
       return [`${MANIFEST_PATH} is not valid JSON: ${(error as Error).message}`];
     }
     if (!isObject(parsed) || !Array.isArray(parsed.files)) return [`${MANIFEST_PATH} must be an object with a "files" array.`];
-    for (const key of Object.keys(parsed)) if (key !== 'files' && key !== 'buildInputs') problems.push(`${MANIFEST_PATH}: unknown top-level key "${key}"`);
+    for (const key of Object.keys(parsed)) if (key !== 'files' && key !== 'buildInputs' && key !== 'credits') problems.push(`${MANIFEST_PATH}: unknown top-level key "${key}"`);
     entries = parsed.files;
     problems.push(...checkBuildInputs(root, parsed.buildInputs));
   }
@@ -767,6 +767,8 @@ export function checkAssets(root: string): string[] {
     ...(existsSync(e2e) ? checkBuild(e2e, root) : []),
     ...checkSource(root),
     ...checkCredits(root),
+    ...checkCreditRecords(root),
+    ...checkCreditsModule(root),
     ...checkCreditLinks(root),
   ];
 }

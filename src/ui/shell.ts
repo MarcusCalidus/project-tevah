@@ -25,6 +25,7 @@ import { mountPlayScreen } from './play/screen.ts';
 import type { PlayScreen } from './play/screen.ts';
 import { mountSkills } from './skills/screen.ts';
 import { mountTitle } from './title/screen.ts';
+import { startTitleBackdrop } from './title/backdrop.ts';
 import { keepReferencesWhole } from './references.ts';
 import './design/design.css';
 import './play/play.css';
@@ -69,6 +70,8 @@ export interface Shell {
 
 export function mountShell(app: HTMLElement, deps: ShellDeps): Shell {
   const { controller } = deps;
+  // The title's picture is asked for now, whatever screen opens first, so that it is never fetched after the game has loaded.
+  startTitleBackdrop();
   const palette = document.createElement('style');
   palette.textContent = deps.paletteCss;
   document.head.append(palette);
