@@ -16,6 +16,13 @@ const screen = (page: Page) => page.locator('.rt-screen');
 /** The hooks, as the page installs them (`src/app/rt/page.ts`). */
 type Window = { __tevahRt?: RtHooks };
 
+/**
+ * A fixed seed for every test here that starts a new game. Without one the page draws a seed at random, and what a test meets in its
+ * first season then differs from run to run: on about one seed in forty a disagreement is told at the first season's start, where
+ * two of these tests save (64, 127, 138 and 149 among the first 150, by a scan run once on 2026-12-09 and not kept).
+ */
+const SEEDED = '&seed=12';
+
 async function openRt(page: Page, query = ''): Promise<void> {
   await page.goto(`/?rt=1${query}`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
@@ -31,7 +38,7 @@ test('without ?rt=1 the page is the turn-based game: its title, and no hooks of 
 });
 
 test('with ?rt=1 the page is ready and paused at tick 0 with the play screen of step 29a, and step moves the tick and stops at the first pause', async ({ page }) => {
-  await openRt(page);
+  await openRt(page, SEEDED);
   await expect(screen(page)).toHaveAttribute('data-rt-tick', '0');
   await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
   await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'start');
@@ -47,30 +54,45 @@ test('with ?rt=1 the page is ready and paused at tick 0 with the play screen of 
   expect(places).toHaveLength(8);
 });
 
-test('a reload brings the saved game back where it was saved: a season’s start, from IndexedDB', async ({ page }) => {
-  await openRt(page);
-  const season = await page.evaluate(async () => {
+/** Plays a new game of this seed to its first season's start, reloads, and expects the game back there; gives the pauses it was saved at. */
+async function reloadAtSeasonStart(page: Page, seed: number): Promise<string[]> {
+  await openRt(page, `&seed=${seed}`);
+  const saved = await page.evaluate(async () => {
     const rt = (window as Window).__tevahRt;
-    if (!rt) return -1;
-    // Through every pause up to the first season's start, which is a save moment.
+    if (!rt) return { tick: -1, standing: [] as string[] };
+    // Through every pause up to the first season's start, which is a save moment. What the last step stopped at is what the game is
+    // saved at.
+    let standing: string[] = [];
     while ((rt.tick() ?? 0) < rt.seasonTicks) {
       const result = await rt.step(rt.seasonTicks - (rt.tick() ?? 0));
       if (result.ran === 0) break;
+      standing = result.stoppedBy.map((pause) => pause.cause);
     }
     await rt.flush();
-    return rt.tick();
+    return { tick: rt.tick() ?? -1, standing };
   });
-  expect(season).toBeGreaterThan(0);
+  expect(saved.tick).toBeGreaterThan(0);
   await expect(screen(page)).toHaveAttribute('data-rt-saving', 'ok');
   await page.reload();
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
-  await expect(screen(page)).toHaveAttribute('data-rt-tick', String(season));
-  await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'loaded');
+  await expect(screen(page)).toHaveAttribute('data-rt-tick', String(saved.tick));
+  // A loaded game stands at the pauses it was saved at, before `loaded` (step 29a, rules sections 15 and 18).
+  await expect(screen(page)).toHaveAttribute('data-rt-paused-by', [...saved.standing, 'loaded'].join(' '));
   await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+  return saved.standing;
+}
+
+test('a reload brings the saved game back where it was saved: a season’s start, from IndexedDB', async ({ page }) => {
+  expect(await reloadAtSeasonStart(page, 12)).toEqual([]);
+});
+
+test('a reload at a season’s start where an event was told stands at that event again, beside loaded', async ({ page }) => {
+  // Seed 64 is one on which a disagreement is told at the first season's start. Should the balance move it, take another seed.
+  expect(await reloadAtSeasonStart(page, 64)).toEqual(['event']);
 });
 
 test('resume at 4× moves the tick on in real time, and pause stops it', async ({ page }) => {
-  await openRt(page, '&nosave=1');
+  await openRt(page, `${SEEDED}&nosave=1`);
   await page.evaluate(async () => {
     const rt = (window as Window).__tevahRt;
     await rt?.step(1);
@@ -160,19 +182,22 @@ test('?rt=1 keeps its game in a record of its own: a stored turn-based game is n
   expect(before).toEqual({ campaign: TURN_BASED_SAVE, plan: null, [DB.hook]: null });
 
   // The game in real time does not see it: it starts a new game of its own, and saves it under its own key.
-  await openRt(page);
+  await openRt(page, SEEDED);
   await expect(screen(page)).toHaveAttribute('data-rt-tick', '0');
   await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'start');
-  const season = await page.evaluate(async () => {
+  const hidden = await page.evaluate(async () => {
     const rt = (window as Window).__tevahRt;
-    if (!rt) return -1;
+    if (!rt) return { tick: -1, standing: [] as string[] };
     while ((rt.tick() ?? 0) < rt.seasonTicks) {
       const result = await rt.step(rt.seasonTicks - (rt.tick() ?? 0));
       if (result.ran === 0) break;
     }
-    await rt.step(7);
-    return rt.tick();
+    const last = await rt.step(7);
+    return { tick: rt.tick() ?? -1, standing: last.stoppedBy.map((pause) => pause.cause) };
   });
+  const season = hidden.tick;
+  // On this seed nothing pauses in those seven ticks, so the game hidden there stands at no pause of its own.
+  expect(hidden.standing).toEqual([]);
   await hideAndShow(page);
   await expect(screen(page)).toHaveAttribute('data-rt-saving', 'ok');
   const after = await records(page, ['campaign', 'plan', DB.hook]);
@@ -183,7 +208,7 @@ test('?rt=1 keeps its game in a record of its own: a stored turn-based game is n
   await page.reload();
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(screen(page)).toHaveAttribute('data-rt-tick', String(season));
-  await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'loaded');
+  await expect(screen(page)).toHaveAttribute('data-rt-paused-by', [...hidden.standing, 'loaded'].join(' '));
 
   // Without the hook the turn-based game finds its own game as before, and nothing of the hook's.
   await page.goto('/?lang=en');
