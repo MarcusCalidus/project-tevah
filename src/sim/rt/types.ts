@@ -50,13 +50,16 @@ export interface RtEvent {
  * zone, a settlement's edge), named by the hex it lies in; or on a way, on the stretch from the
  * centre of hex `from` to the centre of its neighbour `to`, `mm` whole millimetres gone along it; or
  * (decision 193) on a line, straight across their zone from the centre of hex `from` to the centre of
- * hex `to`, any two hexes of it, `mm` whole millimetres gone along it (line.ts). A direction is the two
- * hexes, never an angle (rules section 16).
+ * hex `to`, any two hexes of it, `mm` whole millimetres gone along it (line.ts); or (step 22e) leaving
+ * such a line after a recall: from the point `at` millimetres along the line from `lineFrom` to `lineTo`
+ * straight to the middle of the land under that point, `gone` whole millimetres of the way there walked
+ * (line.ts `offLength`). A direction is the two hexes, never an angle (rules section 16).
  */
 export type RtWhere =
   | { readonly kind: 'place'; readonly hex: number }
   | { readonly kind: 'way'; readonly from: number; readonly to: number; readonly mm: number }
-  | { readonly kind: 'line'; readonly from: number; readonly to: number; readonly mm: number };
+  | { readonly kind: 'line'; readonly from: number; readonly to: number; readonly mm: number }
+  | { readonly kind: 'off_line'; readonly lineFrom: number; readonly lineTo: number; readonly at: number; readonly gone: number };
 
 /** What a member carries (rules sections 5 and 9): logs or raw tar for the site, the crop for home. */
 export interface RtLoad {

@@ -167,6 +167,7 @@ const builtOf = (s: RtState, material: 'beams' | 'pitch'): number => {
 /** Where a member stands, in words for the table. */
 export function whereOf(m: RtMember): string {
   const name = (hex: number) => (hex === map.home ? 'home' : hex === map.ark ? 'site' : map.householdFields.includes(hex) ? `field ${hex}` : `hex ${hex}`);
+  if (m.where.kind === 'off_line') return `off the way ${name(m.where.lineFrom)} to ${name(m.where.lineTo)}`;
   return m.where.kind === 'place' ? name(m.where.hex) : `on the way ${name(m.where.from)} to ${name(m.where.to)}`;
 }
 

@@ -3,6 +3,7 @@ import { LINE_MAX_MM } from '../../../../src/sim/data/rt.ts';
 import type { RegionId } from '../../../../src/sim/ids.ts';
 import { working } from '../../../../src/sim/rt/draft.ts';
 import type { WorkingMember } from '../../../../src/sim/rt/draft.ts';
+import { stateAt } from '../../../../src/sim/rt/clock.ts';
 import { escape } from '../../../../src/sim/rt/escape.ts';
 import { lineHexes, lineLength } from '../../../../src/sim/rt/line.ts';
 import { entryCost } from '../../../../src/sim/rt/network.ts';
@@ -98,16 +99,18 @@ describe('decisions 193 and 194: a member on a line when the alert comes is out 
       const plan = escape(w, w.members.find((x) => x.id === 'japheth') as WorkingMember);
       expect(plan, `${a}-${b}`).not.toBeNull();
       if (plan === null) continue;
-      const out = Math.ceil(plan.out / 1000) - START;
+      const out = stateAt(plan.out) - START;
       expect(out, `${a}-${b}`).toBeLessThanOrEqual(LONGEST + OUT);
       worst = Math.max(worst, out);
       planned++;
     }
     // Measured: 21,044 of the lines in both directions touch a changeable region whose threat the course
-    // admits (those that touch only protected land are never under threat); the slowest is out in 532
-    // ticks, within the bound of 588.
+    // admits (those that touch only protected land are never under threat). The slowest is counted out of
+    // every threatened region in the state of tick 516 after the recall, within the bound of 588 (measured
+    // as 532 until step 22e, when `out` was the moment the centre beyond the border was reached, on a clock
+    // rounded up).
     expect(planned).toBe(21044);
-    expect(worst).toBe(532);
+    expect(worst).toBe(516);
   });
 
   it('is what the engine does: the twelve slowest lines, recalled half way, played tick by tick to the window’s end', () => {
