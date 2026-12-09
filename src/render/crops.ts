@@ -6,9 +6,9 @@
  *   growing   low green rows;
  *   ripe      tall golden rows where the grain still stands, short pale stubble where it is reaped
  *             (the objects layer lays the sheaves there).
- * The rows stop short of the plot's rim, so they never meet its bank, a path or a grid line; the rim
- * wanders as the ground painter's does (`plotEdge`), and each row ends a little short of it or a
- * little past its neighbour, so the plot has no drawn outline. Standing crop is not one smooth ridge:
+ * The rows stop short of the plot's bound (art/plots.ts), so they never meet it, a path or a
+ * neighbouring plot's rows, and each row ends a little short of it or a little past its neighbour,
+ * so the plot has no drawn outline. Standing crop is not one smooth ridge:
  * a row rises and falls from clump to clump, and breaks here and there where a few plants failed. The
  * rows all run one way, parallel; nothing crosses them. No row reaches into the mist that spills over
  * from a hidden hex beside its field (explored.ts `shownAt`). All fields are one mesh, rebuilt when a
@@ -19,12 +19,13 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from 'thr
 import type { Color } from 'three';
 import { features } from '../art/features.ts';
 import type { FieldLook } from '../art/ground.ts';
-import { furrowSpacing, plotDistance, plotEdge } from '../art/ground.ts';
+import { furrowSpacing } from '../art/ground.ts';
+import { newPlotPoint, pieceVersion, plotAt, ROWS_FROM } from '../art/plots.ts';
 import { hashInts } from '../art/hash.ts';
 import { valueNoise } from '../art/noise.ts';
 import { reapedFrom } from '../art/placement.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
-import { hexCentre } from './coords.ts';
+import { hexCentre, neighbourOf } from './coords.ts';
 import { shownAt, shownKey } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import { patchObject } from './shaders.ts';
@@ -34,13 +35,23 @@ import { tone } from './standins.ts';
 const ROW = { bare: { h: 0.008, w: 0.052 }, sown: { h: 0.008, w: 0.052 }, growing: { h: 0.014, w: 0.042 }, ripe: { h: 0.024, w: 0.046 }, stubble: { h: 0.005, w: 0.04 } } as const;
 type RowKind = keyof typeof ROW;
 const STEP = 0.016;
-/** How far the rows keep inside the plot's edge, and how much more a row's end may stop short of it. */
-const INSET = 0.03;
-const INSET_VARY = 0.03;
+/** How far a plot reaches from its hex's middle at most (world units), and the rows that cover it. */
+const REACH = 0.8;
+const ROWS = 18;
+const STEPS = Math.floor((2 * REACH) / STEP) + 1;
+const piece = newPlotPoint();
+/** A crop row begins this far past where the furrows reach their depth (art/plots.ts ROWS_FROM): all at one distance from the outline. */
+const ROWS_IN = 0.004;
 /** Standing crop: how far a clump's height and a row's width vary, and the share of the row left as gaps. */
 const CLUMP = 0.55;
 const WIDTH_VARY = 0.3;
 const GAP_SHARE = 0.16;
+/**
+ * A stretch of row shorter than this is left out (world units: 2 m; a ninth of the round of step 24's
+ * third review): where a row only just reaches into the soil at a plot's edge, a stub of a few points
+ * stood there by itself.
+ */
+export const ROW_LEAST = 0.1;
 
 type RowPoint = { x: number; z: number; y: number; h: number; w: number; t: number };
 
@@ -53,6 +64,8 @@ export class Crops {
   private readonly heights: HeightGrid;
   private readonly material: MeshStandardMaterial;
   private key = '';
+  /** The stretches of row the last build drew (their lengths, world units) and how many it left out as too short (ROW_LEAST): for the tests. */
+  readonly stretches = { drawn: [] as number[], short: 0 };
 
   constructor(map: GameMap, heights: HeightGrid) {
     this.map = map;
@@ -71,9 +84,13 @@ export class Crops {
     // The mist's spill reads only what is explored: the view's other parts are not needed here.
     const view = { explored: this.map.hexes.map((_, i) => (explored(i) ? 1 : 0)) } as Pick<PlayerView, 'explored'> as PlayerView;
     const clear = (x: number, z: number): boolean => shownAt(this.map, view, x, z);
-    const key = `${scale}|${shown.map(([h, l]) => `${h}:${l}:${shownKey(this.map, view, h)}`).join(',')}`;
+    // A field's rows reach over its neighbours: their mist, and so the land under it, is in the key too.
+    const around = (h: number): string => [0, 1, 2, 3, 4, 5].map((d) => neighbourOf(this.map, h, d)).map((n) => (n >= 0 ? shownKey(this.map, view, n) : '')).join('/');
+    const key = `${scale}|${shown.map(([h, l]) => `${h}:${l}:${shownKey(this.map, view, h)}:${around(h)}:${pieceVersion(this.map, h)}`).join(',')}`;
     if (key === this.key) return;
     this.key = key;
+    this.stretches.drawn.length = 0;
+    this.stretches.short = 0;
     const out = { pos: [] as number[], col: [] as number[], nor: [] as number[] };
     const plots = features(this.map).plots;
     const spacing = furrowSpacing(scale);
@@ -99,14 +116,17 @@ export class Crops {
       const across = { x: -Math.sin(plot.angle), z: Math.cos(plot.angle) };
       const reap = look === 'ripe' ? reapedFrom(this.map, hex) : Infinity;
       const reaped = (t: number): boolean => look === 'ripe' && (reap >= 0 ? t > reap : t < reap);
-      for (let k = -14; k <= 14; k++) {
+      const soil = this.soilOf(hex, spacing);
+      for (let k = -ROWS; k <= ROWS; k++) {
         const a = (0.25 + k - plot.phase) * spacing;
-        if (Math.abs(a) > 0.5) continue;
+        if (Math.abs(a) > REACH) continue;
         // The stretch of this row inside the plot, split where the reaping has got to.
         let run: RowPoint[] = [];
         let runKind: RowKind = look;
         const flush = (): void => {
-          if (run.length >= 3) {
+          if (run.length >= 3 && (run.length - 1) * STEP < ROW_LEAST) this.stretches.short++;
+          if (run.length >= 3 && (run.length - 1) * STEP >= ROW_LEAST) {
+            this.stretches.drawn.push((run.length - 1) * STEP);
             // Each row thins out at its ends instead of stopping square.
             const n = run.length;
             run = run.map((p, i) => ({ ...p, h: p.h * Math.min(1, (Math.min(i, n - 1 - i) + 0.5) / 3) }));
@@ -116,14 +136,14 @@ export class Crops {
           run = [];
         };
         let i = 0;
-        for (let t = -0.5; t <= 0.5; t += STEP, i++) {
+        for (; i < STEPS; i++) {
+          const t = -REACH + i * STEP;
           const lx = along.x * t + across.x * a;
           const lz = along.z * t + across.z * a;
           const x = centre.x + lx;
           const z = centre.z + lz;
-          // The plot's own wandering rim (as painted), and each row's end a little short of it.
-          const inset = INSET + INSET_VARY * valueNoise(x * 9 + k * 1.7, z * 9, 37 + hex);
-          if (plotDistance(lx, lz, plot) > plotEdge(x, z) - inset) {
+          // The plot's own soil (as painted), and each row's end a little short of its bound.
+          if (!(soil[(k + ROWS) * STEPS + i] as number)) {
             flush();
             continue;
           }
@@ -162,6 +182,39 @@ export class Crops {
     this.mesh.geometry.dispose();
     this.mesh.geometry = geo;
   }
+
+  /**
+   * Which points of a field's rows lie on its own soil, a little short of its bound (each row's end
+   * a little short of it or a little past its neighbour): the same for every crop, so worked out
+   * once for each field and furrow spacing.
+   */
+  private soilOf(hex: number, spacing: number): Uint8Array {
+    // A piece that changed as land beside it was explored (art/plots.ts showPlots) has its rows anew.
+    const key = `${hex}:${spacing}:${pieceVersion(this.map, hex)}`;
+    const hit = this.soil.get(key);
+    if (hit) return hit;
+    const plot = features(this.map).plots[hex];
+    const out = new Uint8Array((2 * ROWS + 1) * STEPS);
+    if (plot) {
+      const centre = hexCentre(this.map, hex);
+      const ca = Math.cos(plot.angle);
+      const sa = Math.sin(plot.angle);
+      for (let k = -ROWS; k <= ROWS; k++) {
+        const a = (0.25 + k - plot.phase) * spacing;
+        if (Math.abs(a) > REACH) continue;
+        for (let i = 0; i < STEPS; i++) {
+          const t = -REACH + i * STEP;
+          const x = centre.x + ca * t - sa * a;
+          const z = centre.z + sa * t + ca * a;
+          out[(k + ROWS) * STEPS + i] = plotAt(this.map, x, z, piece) && piece.owner === hex && piece.edge >= ROWS_FROM + ROWS_IN ? 1 : 0;
+        }
+      }
+    }
+    this.soil.set(key, out);
+    return out;
+  }
+
+  private readonly soil = new Map<string, Uint8Array>();
 
   /**
    * One row: a low ridge, two slopes from the soil up to the crest. The normals are set smoothly

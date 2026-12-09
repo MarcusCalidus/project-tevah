@@ -15,7 +15,8 @@ import { hiddenByTrees } from '../../../src/art/sight.ts';
 import { hashInts } from '../../../src/art/hash.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { hexSteps, nephilimOf, villageLayout } from '../../../src/art/people.ts';
-import { coverAt, homeLayout, settlementLayout, standAt, timberLevel, TIMBER_LEVELS } from '../../../src/art/placement.ts';
+import { coverAt, homeLayout, onFieldEdge, settlementLayout, standAt, timberLevel, TIMBER_LEVELS } from '../../../src/art/placement.ts';
+import { pieceSigned } from '../../../src/art/plots.ts';
 import { shownAt, shownAtFor, shownHex } from '../../../src/render/explored.ts';
 import { familyHexes, familyOf, peopleOf, shownPeople } from '../../../src/render/figures.ts';
 import { CameraRig } from '../../../src/render/camera.ts';
@@ -143,7 +144,12 @@ function expectFair(v: PlayerView, places: readonly FigurePlace[], what: string)
     if (s.mat === MAT.stain) expect(p.doing, `${what}: ${p.member} on the stain`).toBe('gather_tar');
     // A tar gatherer with no part of the seep's crust behind the head.
     if (p.doing === 'gather_tar') expect(roundBehindHead(map, p.x, p.y, 1.62, seepRim(p.hex)), `${what}: ${p.member} framed by the crust`).toBe(false);
-    expect([MAT.soil, MAT.bed, MAT.wet, MAT.tar, MAT.bank], `${what}: ${p.member} ${p.doing} on ground ${s.mat}`).not.toContain(s.mat);
+    // Since step 24 a member on a field's hex may stand on its piece's edge (bound or headland), never on a bank or the rows.
+    const bound = map.hexes[p.hex]?.terrain === 'field' && onFieldEdge(map, p.x, p.y);
+    if (!bound) expect([MAT.soil, MAT.bed, MAT.wet, MAT.tar, MAT.bank], `${what}: ${p.member} ${p.doing} on ground ${s.mat}`).not.toContain(s.mat);
+    // Never on the rows, measured from the ground as painted: on a plot's soil only where no furrow is
+    // drawn yet (the headland), whatever onFieldEdge says (fault 5 of the review of step 24).
+    if (s.mat === MAT.soil) expect(Math.abs(s.aux), `${what}: ${p.member} ${p.doing} on a furrow`).toBe(0);
     for (const q of places.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y), `${what}: ${p.member} and ${q.member}`).toBeGreaterThanOrEqual(0.04);
     if (p.hex === map.home) {
       for (const b of home.buildings) {
@@ -209,6 +215,8 @@ describe('the plan reaches the map: each member works where the order sends them
         // Where the work is: in the order's hex, or on the building ground for the site's tasks.
         const h = map.hexes[p.hex] as { col: number; row: number };
         if (footprint.has(p.hex)) expect(footprint.has(hexIndexAt(map, p.x, p.y))).toBe(true);
+        // A field's piece may reach a little past its hex (step 24): at work there, the member stands at it.
+        else if (c.task === 'farm') expect(pieceSigned(map, p.hex, p.x, p.y)).toBeGreaterThan(-0.08);
         else expect(Math.hypot(p.x - worldCentre(h.col, h.row).x, p.y - worldCentre(h.col, h.row).y)).toBeLessThan(0.5);
         if (c.task === 'fell') {
           // Beside a standing tree.
@@ -295,6 +303,13 @@ describe('the plan reaches the map: each member works where the order sends them
             expect(hull && old[4] > hull.x0 && old[4] < hull.x1 && old[5] > hull.y0 && old[5] < hull.y1).toBe(true);
             expect(row[3]).toBe('hew');
             expect(siteWork(map, v).spots.some((s) => s.legacy && Math.abs(s.x - (row[4] as number)) < 1e-6 && Math.abs(s.y - (row[5] as number)) < 1e-6)).toBe(true);
+            return;
+          }
+          if (old[2] === 'farm') {
+            // Step 24 made the fields joined plots: a member at work on one stands at its new outline
+            // (checked as fair ground by the other tests); who, where and what are as before.
+            expect(row.slice(0, 4), `${f} ${phase} ${old[0]}`).toEqual(old.slice(0, 4));
+            compared++;
             return;
           }
           expect(row, `${f} ${phase} ${old[0]}`).toEqual(old);
@@ -800,7 +815,9 @@ describe('nothing hidden leaks, and nothing is drawn from a stale cache', () => 
         const places = familyOf(changed, v, 'auto', Object.fromEntries(MEMBERS.map((m) => [m, orderOf('explore', h.index)])) as PlannedOrders);
         places.forEach((p, i) => {
           sampleGround(model, p.x, p.y, 64, s);
-          expect([MAT.bed, MAT.wet, MAT.bank, MAT.tar], `${h.index}: ${p.member} in water or tar`).not.toContain(s.mat);
+          // On a field's hex its piece's edge is fair ground (step 24), a bank on it is not.
+          const bound = changed.hexes[p.hex]?.terrain === 'field' && onFieldEdge(changed, p.x, p.y);
+          if (!bound) expect([MAT.bed, MAT.wet, MAT.bank, MAT.tar], `${h.index}: ${p.member} in water or tar`).not.toContain(s.mat);
           for (const q of places.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y), `${h.index}: ${p.member} on ${q.member}`).toBeGreaterThanOrEqual(0.04);
           const c = map.hexes[p.hex] as { col: number; row: number };
           expect(Math.hypot(p.x - worldCentre(c.col, c.row).x, p.y - worldCentre(c.col, c.row).y)).toBeLessThan(0.5);

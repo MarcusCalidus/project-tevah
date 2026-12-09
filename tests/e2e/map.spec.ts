@@ -101,6 +101,21 @@ test('nothing is drawn while nothing moves', async ({ page }, testInfo) => {
   expect(Number(await data(page, 'frames'))).toBe(frames);
 });
 
+test('the mist’s edge stands still for reduced motion and in a still picture, also while the map moves', async ({ page }, testInfo) => {
+  type Clock = { __tevahMap: { mistClock: { still: boolean; time: number } } };
+  const clock = (): Promise<{ still: boolean; time: number }> => page.evaluate(() => (window as unknown as Clock).__tevahMap.mistClock);
+  for (const [query, reduce] of [['&quality=high&still=1', false], ['&quality=high', true]] as const) {
+    await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
+    await openMapShown(page, testInfo, query);
+    const before = Number(await data(page, 'frames'));
+    // Frames are drawn (the arrow keys pan the map): the mist's clock does not run in them.
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => Number(await data(page, 'frames'))).toBeGreaterThan(before);
+    await page.waitForTimeout(500);
+    expect(await clock()).toEqual({ still: true, time: 0 });
+  }
+});
+
 test('the report of what is in view draws nothing and asks for no frame', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openMapShown(page, testInfo);

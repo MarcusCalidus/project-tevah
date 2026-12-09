@@ -5,12 +5,19 @@
  * refined. Trees, buildings and piles are ignored on purpose: a tap on a tree's crown selects the
  * ground behind it in the line of sight, and a hex hidden behind a wood can still be reached. The
  * hex under the ground point is the nearest hex to the tap, so a hex smaller than a fingertip is
- * still chosen; a tap just off the map's rim gives the nearest hex on the map.
+ * still chosen; a tap just off the map's rim gives the nearest hex on the map. A tap on a field's
+ * piece gives the field.
+ *
+ * For the game in real time a tap gives the point on the ground as well (`pickGround`), in the
+ * simulation's millimetres, with the hex it lies in. Hidden land is level under the mist, and the ray
+ * meets it there as drawn. A point off the map (the land beyond the rim, the haze) is no point.
  */
 
 import { Vector3 } from 'three';
 import type { Ray } from 'three';
-import { nearestHex } from './coords.ts';
+import { hexAtPoint, mmOfScene, nearestHex } from './coords.ts';
+import type { MmPoint } from './coords.ts';
+import { newPlotPoint, plotAt, shownToPlots } from '../art/plots.ts';
 import type { GameMap } from '../sim/index.ts';
 
 /** Where a ray meets the ground given by `height(x, z)`, or null if it never does within `maxDist`. */
@@ -57,9 +64,37 @@ export function groundHit(ray: Ray, height: (x: number, z: number) => number, ma
   return null;
 }
 
-/** The hex a ray picks: the one under its ground point, or the nearest one on the map just off its rim. -1 for none. */
-export function pickHex(map: Pick<GameMap, 'cols' | 'rows'>, ray: Ray, height: (x: number, z: number) => number, flatY: number | null = null): number {
+/**
+ * The hex a ray picks: the one under its ground point, or the nearest one on the map just off its rim.
+ * -1 for none. With `pieces`, a point on a field's piece gives the field's hex, also where the piece
+ * reaches a little into plain beside it (art/plots.ts).
+ */
+export function pickHex(map: Pick<GameMap, 'cols' | 'rows'>, ray: Ray, height: (x: number, z: number) => number, flatY: number | null = null, pieces: GameMap | null = null): number {
   const hit = groundHit(ray, height, 400, flatY);
   if (!hit) return -1;
+  // Only a shown field's piece (a hidden field has none, art/plots.ts showPlots; held here as well).
+  if (pieces && plotAt(pieces, hit.x, hit.z, piece) && shownToPlots(pieces, piece.owner)) return piece.owner;
   return nearestHex(map, hit.x, hit.z);
+}
+
+const piece = newPlotPoint();
+
+/**
+ * What a tap on the ground gives in the game in real time: the point in the simulation's whole
+ * millimetres and the hex it lies in. Shaped to grow: a member or a zone under the tap come with the
+ * figures' places (step 25).
+ */
+export interface GroundPick {
+  readonly point: MmPoint;
+  readonly hex: number;
+}
+
+/** The ground point a ray picks, or null where it meets no land of the map (also just off the rim, where pickHex still gives the nearest hex). */
+export function pickGround(map: Pick<GameMap, 'cols' | 'rows'>, ray: Ray, height: (x: number, z: number) => number, flatY: number | null = null): GroundPick | null {
+  const hit = groundHit(ray, height, 400, flatY);
+  if (!hit) return null;
+  const hex = hexAtPoint(map, hit.x, hit.z);
+  if (hex < 0) return null;
+  // `| 0` makes the index of hex 0 a plain 0 (hexAtPoint can give -0 there).
+  return { point: mmOfScene(hit.x, hit.z), hex: hex | 0 };
 }

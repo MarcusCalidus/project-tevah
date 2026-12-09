@@ -20,6 +20,12 @@ export interface Quality {
   readonly pixelRatioCap: number;
   /** The water's slow shimmer (always off for reduced motion and for still pictures). */
   readonly shimmer: boolean;
+  /**
+   * Whether the mist's slow drift gets frames of its own while mist is in view (a few a second): at the
+   * high level only, since mist is in view nearly always and each frame draws the whole map. Without
+   * them it drifts only in frames drawn for something else. Always still for reduced motion.
+   */
+  readonly mistFrames: boolean;
   /** Ground texture: pixels per hex width of the refined colour picture. */
   readonly groundScale: number;
   /** Spacing of the terrain mesh's vertices, world units. */
@@ -39,9 +45,9 @@ export interface Quality {
 }
 
 export const QUALITIES: Readonly<Record<QualityName, Quality>> = {
-  low: { name: 'low', shadowMap: 0, treeShare: 0.6, treeDetail: 'coarse', pixelRatioCap: 1.25, shimmer: false, groundScale: 64, meshStep: 0.1, closeDetail: false, antialias: false, groundCover: 0.3, herdAnimate: 4 },
-  medium: { name: 'medium', shadowMap: 1024, treeShare: 0.85, treeDetail: 'fine', pixelRatioCap: 1.5, shimmer: true, groundScale: 96, meshStep: 0.07, closeDetail: true, antialias: true, groundCover: 0.7, herdAnimate: 8 },
-  high: { name: 'high', shadowMap: 2048, treeShare: 1, treeDetail: 'fine', pixelRatioCap: 2, shimmer: true, groundScale: 128, meshStep: 0.05, closeDetail: true, antialias: true, groundCover: 1, herdAnimate: 12 },
+  low: { name: 'low', shadowMap: 0, treeShare: 0.6, treeDetail: 'coarse', pixelRatioCap: 1.25, shimmer: false, mistFrames: false, groundScale: 64, meshStep: 0.1, closeDetail: false, antialias: false, groundCover: 0.3, herdAnimate: 4 },
+  medium: { name: 'medium', shadowMap: 1024, treeShare: 0.85, treeDetail: 'fine', pixelRatioCap: 1.5, shimmer: true, mistFrames: false, groundScale: 96, meshStep: 0.07, closeDetail: true, antialias: true, groundCover: 0.7, herdAnimate: 8 },
+  high: { name: 'high', shadowMap: 2048, treeShare: 1, treeDetail: 'fine', pixelRatioCap: 2, shimmer: true, mistFrames: true, groundScale: 128, meshStep: 0.05, closeDetail: true, antialias: true, groundCover: 1, herdAnimate: 12 },
 };
 
 export function isQualityName(value: unknown): value is QualityName {

@@ -13,13 +13,17 @@
  */
 
 import type { GameMap } from '../sim/index.ts';
-import { features, neighbourAt } from './features.ts';
+import { features, nearest, neighbourAt, newNear } from './features.ts';
 import type { Point } from './hex.ts';
-import { buildingGround, FIELD_EDGE, groundModel, heightAt, MAT, newSample, onBuildingGround, plotDistance, riverHalfWidth, sampleGround, WOOD_FLOOR } from './ground.ts';
+import { buildingGround, groundModel, heightAt, MAT, newSample, onBuildingGround, PATH_WIDTH, PATH_WOBBLE, riverHalfWidth, sampleGround, WOOD_FLOOR } from './ground.ts';
+import { BOUND_OUTER, BOUND_SHARED, boundWidth, newPlotPoint, onSoil, pieceOutline, piecesAround, plotAt, plotClearance, ROWS_EASE, ROWS_FROM, shownToPlots } from './plots.ts';
+
+/** Things on open ground keep this far from field land (its pieces and their bounds), world units. */
+const FIELD_CLEAR = 0.06;
 import { arkExtent } from './ark.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
-import { fbm } from './noise.ts';
+import { fbm, valueNoise } from './noise.ts';
 
 // ----- Trees -----
 
@@ -501,80 +505,232 @@ export interface EdgePiece {
   readonly y: number;
   /** Turn of the piece about the vertical: its length runs along the plot's outline. */
   readonly rotation: number;
-  /** Length in world units (a piece of the model set is 4 m, 0.2). */
+  /** Length in world units. */
   readonly length: number;
-  readonly kind: 'bank' | 'hedge';
+  /** Width in world units: the bound's there, on both sides of a shared line. */
+  readonly width: number;
+  /** Height as a share of BERM_HEIGHT (it stays lower than a knee). */
+  readonly height: number;
+  /** Which run of berm along the outline it belongs to (pieces of one run follow one another and are drawn as one berm). */
+  readonly run: number;
 }
 
-/** Points along a plot's outline at hex distance measure `level` (FIELD_EDGE on the soil's edge), from its middle outwards. */
-function plotOutline(map: GameMap, index: number, level: number, n: number): Point[] {
-  const hex = map.hexes[index];
-  const plot = features(map).plots[index];
-  if (!hex || !plot) return [];
-  const c = worldCentre(hex.col, hex.row);
-  const out: Point[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const dx = Math.cos(a);
-    const dy = Math.sin(a);
-    let lo = 0;
-    let hi = 0.5;
-    for (let k = 0; k < 24; k++) {
-      const mid = (lo + hi) / 2;
-      if (plotDistance(dx * mid, dy * mid, plot) < level) lo = mid;
-      else hi = mid;
-    }
-    out.push({ x: c.x + dx * lo, y: c.y + dy * lo });
-  }
-  return out;
-}
+/** The berm's height at its crest where it is highest, over the bound's own rise (world units: one is about 20 m, so 0.22 m; with the rise 0.46 m, below the knee). */
+export const BERM_HEIGHT = 0.011;
+/** How wide a berm is drawn, as a share of its bound's width, and how high, as a share of its piece's height (render/berms.ts). */
+export const BERM_SECTION = { wide: 1.2, low: 0.7 } as const;
+/** No part of a berm comes nearer than this to a point where three pieces of land meet (world units), so berms never join there. */
+export const BANK_JUNCTION_CLEAR = 0.05;
+/** No berm's end comes nearer than this to another berm's side (world units): no T where two bounds meet, from any side. */
+export const BANK_T_CLEAR = 0.04;
+/** A berm keeps this far from the edge of a worn path (world units): where a path comes to a field, it passes between two ends. */
+export const BANK_PATH_CLEAR = 0.035;
+/**
+ * A run of berm shorter than this is left out (world units): with its two ends eased down over
+ * END_EASE each (render/berms.ts) a shorter one stood as a single lump (0.07 before the cure round of
+ * step 24, 0.14 in it; the lump between two plots of the home fields was a run of 0.15 cut short at
+ * both ends by the clearance round a point where three pieces meet).
+ */
+export const BERM_RUN_MIN = 0.22;
+/** No run of berm is longer than this share of its piece's outline: a long one is cut, with a gap of BERM_GAP between (world units). */
+export const BERM_RUN_SHARE = 0.2;
+const BERM_GAP = [0.07, 0.17] as const;
+/**
+ * Where the bound runs free of berm: a still noise over the land, the same from both sides of a shared
+ * line, of BERM_FREE_CELLS per world unit; below BERM_FREE the bound is bare. With the gaps at
+ * junctions and paths, at least a third of every piece's outline stays free (life.test.ts).
+ */
+const BERM_FREE_CELLS = 3.2;
+const BERM_FREE = 0.42;
+/** The outline is followed in this many steps round a piece. */
+const BERM_STEPS = 160;
+/** A bound narrower than this share of its widest gets no berm: the gaps, and where it thins out. */
+const BANK_MIN_SHARE = 0.45;
 
 /**
- * The edge of a field's plot: low earth banks with grass on top, end to end along the plot's
- * outline, and on one stretch of it a hedge instead. A piece is left out where a path comes in, so
- * no bank or hedge lies across a way.
+ * The bound of a field's piece as a low, uneven berm of earth and grass (art/plots.ts), in runs along
+ * the piece's outline: inside the piece at the field land's edge, on the line itself between two
+ * pieces (laid by the piece of the lower hex index, so never twice). A run is as wide as the bound
+ * and is broken where the bound has a gap, round a point where three pieces of land meet (no part of
+ * it within BANK_JUNCTION_CLEAR + BANK_T_CLEAR, so no end stands against another bound's berm), where
+ * a path comes in (it keeps BANK_PATH_CLEAR from the path's edge as the ground draws it, so the path
+ * passes between two ends), and on land not shown. Each run is cut into pieces of uneven length and
+ * height; the renderer joins a run's pieces into one berm and sets stones in it. No hedge, fence or post.
  */
 export function fieldEdgeLayout(map: GameMap, index: number): EdgePiece[] {
   const hex = map.hexes[index];
-  if (!hex || hex.terrain !== 'field') return [];
-  const ring = plotOutline(map, index, FIELD_EDGE + 0.028, 96);
+  if (!hex || hex.terrain !== 'field' || !shownToPlots(map, index)) return [];
+  const p = newPlotPoint();
+  const ring = pieceOutline(map, index, BERM_STEPS, p);
   if (ring.length < 3) return [];
+  const c = worldCentre(hex.col, hex.row);
+  const f = features(map);
+  const near = newNear();
   const v = new Variation(hashInts(hex.col, hex.row, SALT.fieldEdge));
-  const hedgeFrom = v.next();
-  const hedgeShare = v.next() < 0.55 ? v.range(0.2, 0.38) : 0;
-  const model = groundModel(map);
-  const s = newSample();
-  const out: EdgePiece[] = [];
-  // Walk the outline in pieces of about 0.17 world units.
-  const lengths = ring.map((p, i) => {
-    const q = ring[(i + 1) % ring.length] as Point;
-    return Math.hypot(q.x - p.x, q.y - p.y);
+  const pathClear = PATH_WIDTH / 2 + PATH_WOBBLE + BANK_PATH_CLEAR;
+  // Each step of the outline: where its berm's middle line lies, how wide it is, or null for none.
+  const at = ring.map((o): { x: number; y: number; width: number; shared: boolean } | null => {
+    const r = Math.hypot(o.x - c.x, o.y - c.y) || 1;
+    const nx = (c.x - o.x) / r;
+    const ny = (c.y - o.y) / r;
+    plotAt(map, o.x + nx * 0.006, o.y + ny * 0.006, p);
+    const shared = p.owner === index && p.shared;
+    if (shared) {
+      // The piece across the line lays it when its index is the lower.
+      plotAt(map, o.x - nx * 0.006, o.y - ny * 0.006, p);
+      if (p.owner >= 0 && p.owner < index) return null;
+    }
+    const width = boundWidth(o.x, o.y, shared);
+    if (width < (shared ? BOUND_SHARED : BOUND_OUTER)[1] * BANK_MIN_SHARE) return null;
+    const x = shared ? o.x : o.x + nx * width * 0.5;
+    const y = shared ? o.y : o.y + ny * width * 0.5;
+    const h = hexAtWorld(x, y);
+    if (h.col < 0 || h.row < 0 || h.col >= map.cols || h.row >= map.rows || !shownToPlots(map, h.row * map.cols + h.col)) return null;
+    // Clear of a junction with its whole width, and of every path as drawn.
+    if (nearJunction(map, x, y, p, BANK_JUNCTION_CLEAR + BANK_T_CLEAR + width * BERM_SECTION.wide)) return null;
+    const segs = f.pathNear[h.row * map.cols + h.col] ?? [];
+    if (segs.length > 0) {
+      nearest(f.paths, segs, x, y, near);
+      if (near.d < pathClear + (shared ? width : width / 2) * BERM_SECTION.wide) return null;
+    }
+    // Bare here and there, by the still noise (the same from both sides of a shared line).
+    if (valueNoise(o.x * BERM_FREE_CELLS, o.y * BERM_FREE_CELLS, SALT.fieldEdge * 97 + 5) < BERM_FREE) return null;
+    return { x, y, width: shared ? width * 2 : width, shared };
   });
-  const total = lengths.reduce((a, b) => a + b, 0);
-  const count = Math.max(6, Math.round(total / 0.17));
-  const piece = total / count;
-  let i = 0;
-  let along = 0;
-  for (let k = 0; k < count; k++) {
-    const want = (k + 0.5) * piece;
-    while (i < ring.length - 1 && along + (lengths[i] as number) < want) along += lengths[i++] as number;
-    const p = ring[i] as Point;
-    const q = ring[(i + 1) % ring.length] as Point;
-    const t = ((want - along) / ((lengths[i] as number) || 1)) as number;
-    const x = p.x + (q.x - p.x) * t;
-    const y = p.y + (q.y - p.y) * t;
-    sampleGround(model, x, y, 64, s);
-    if (s.wear > 0.05) continue;
-    // A worn path a little further out counts too: the way comes in there.
-    const ox = x + (x - (worldCentre(hex.col, hex.row).x)) * 0.12;
-    const oy = y + (y - (worldCentre(hex.col, hex.row).y)) * 0.12;
-    sampleGround(model, ox, oy, 64, s);
-    if (s.wear > 0.05) continue;
-    const share = ((k / count - hedgeFrom + 1) % 1);
-    const kind = share < hedgeShare ? 'hedge' : 'bank';
-    out.push({ x, y, rotation: -Math.atan2(q.y - p.y, q.x - p.x), length: piece * (kind === 'hedge' ? 1.08 : 1.35), kind });
+  let outline = 0;
+  for (let i = 0; i < ring.length; i++) outline += Math.hypot((ring[(i + 1) % ring.length] as Point).x - (ring[i] as Point).x, (ring[(i + 1) % ring.length] as Point).y - (ring[i] as Point).y);
+  const runMost = BERM_RUN_SHARE * outline;
+  // Runs: the steps with a berm, one after another round the outline (never closed into a ring).
+  const n = at.length;
+  let first = at.findIndex((a) => a === null);
+  if (first < 0) {
+    at[0] = null;
+    first = 0;
+  }
+  const out: EdgePiece[] = [];
+  let run = 0;
+  for (let k = 1; k <= n; k++) {
+    const i0 = (first + k) % n;
+    if (!at[i0]) continue;
+    const steps: { x: number; y: number; width: number }[] = [];
+    while (k <= n && at[(first + k) % n]) steps.push(at[(first + k++) % n] as { x: number; y: number; width: number });
+    let length = 0;
+    for (let j = 1; j < steps.length; j++) length += Math.hypot((steps[j] as Point).x - (steps[j - 1] as Point).x, (steps[j] as Point).y - (steps[j - 1] as Point).y);
+    if (length < BERM_RUN_MIN) continue;
+    // A long run is cut into berms of uneven length, none longer than runMost, with gaps between.
+    const along = [0];
+    for (let j = 1; j < steps.length; j++) along.push((along[j - 1] as number) + Math.hypot((steps[j] as Point).x - (steps[j - 1] as Point).x, (steps[j] as Point).y - (steps[j - 1] as Point).y));
+    const cuts: [number, number][] = [];
+    for (let from = 0; from < steps.length - 1; ) {
+      const left = length - (along[from] as number);
+      if (left < BERM_RUN_MIN) break;
+      const want = left <= runMost ? left : v.range(BERM_RUN_MIN, Math.max(BERM_RUN_MIN, runMost));
+      let to = from;
+      while (to < steps.length - 1 && (along[to] as number) - (along[from] as number) < want) to++;
+      cuts.push([from, to]);
+      const gap = v.range(BERM_GAP[0], BERM_GAP[1]);
+      from = to;
+      while (from < steps.length - 1 && (along[from] as number) - (along[to] as number) < gap) from++;
+    }
+    for (const [c0, c1] of cuts) {
+      // Pieces of uneven length along the berm, each a little higher or lower than the last.
+      let j = c0;
+      while (j < c1) {
+        const want = v.range(0.04, 0.1);
+        let k2 = j;
+        let got = 0;
+        while (k2 < c1 && got < want) {
+          got += Math.hypot((steps[k2 + 1] as Point).x - (steps[k2] as Point).x, (steps[k2 + 1] as Point).y - (steps[k2] as Point).y);
+          k2++;
+        }
+        // A short rest at the berm's end goes with the piece before it.
+        if (c1 - k2 < 2) k2 = c1;
+        const a = steps[j] as { x: number; y: number; width: number };
+        const b = steps[k2] as { x: number; y: number; width: number };
+        let w = 0;
+        for (let q = j; q <= k2; q++) w += (steps[q] as { width: number }).width;
+        out.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, rotation: -Math.atan2(b.y - a.y, b.x - a.x), length: Math.hypot(b.x - a.x, b.y - a.y), width: w / (k2 - j + 1), height: v.range(0.55, 1), run });
+        j = k2;
+      }
+      run++;
+    }
   }
   return out;
+}
+
+const edgeLayouts = new WeakMap<GameMap, Map<number, { version: string; pieces: EdgePiece[] }>>();
+
+/** Which hexes within two of (col, row) are shown to the plots, as a key. */
+function shownRound(map: GameMap, col: number, row: number): string {
+  let key = '';
+  for (let r = row - 2; r <= row + 2; r++) for (let c = col - 2; c <= col + 2; c++) key += c < 0 || r < 0 || c >= map.cols || r >= map.rows ? '-' : shownToPlots(map, r * map.cols + c) ? '1' : '0';
+  return key;
+}
+
+/**
+ * Whether a point lies on one of the fields' banks (as `fieldEdgeLayout` lays them), or within
+ * `margin` of one: a member at work on a field may stand on its bound, never on a bank.
+ */
+export function onFieldBank(map: GameMap, x: number, y: number, margin = 0): boolean {
+  let all = edgeLayouts.get(map);
+  if (!all) {
+    all = new Map();
+    edgeLayouts.set(map, all);
+  }
+  for (const f of map.fields) {
+    const hex = map.hexes[f];
+    if (!hex) continue;
+    const c = worldCentre(hex.col, hex.row);
+    if (Math.abs(c.x - x) > 1.2 || Math.abs(c.y - y) > 1.2) continue;
+    // The layout drops its pieces on hexes not shown (fieldEdgeLayout), which a piece's version does not
+    // count (hidden land is open land to the plots): what is shown round the field is in the key too.
+    const version = `${piecesAround(map, f)}:${shownRound(map, hex.col, hex.row)}`;
+    let laid = all.get(f);
+    if (!laid || laid.version !== version) {
+      laid = { version, pieces: fieldEdgeLayout(map, f) };
+      all.set(f, laid);
+    }
+    const pieces = laid.pieces;
+    for (const e of pieces) {
+      const ux = Math.cos(-e.rotation);
+      const uy = Math.sin(-e.rotation);
+      const dx = x - e.x;
+      const dy = y - e.y;
+      if (Math.abs(dx * ux + dy * uy) <= e.length / 2 + margin && Math.abs(-dx * uy + dy * ux) <= e.width / 2 + margin) return true;
+    }
+  }
+  return false;
+}
+
+/** A person at work on a field stands at most this far in from its outline (world units): on its bound or its headland, short of the rows (plots.ts ROWS_FROM). */
+export const HEADLAND = ROWS_FROM - ROWS_EASE - 0.01;
+
+/**
+ * Whether a point is on a field's edge where a person may stand: on a piece's bound or its headland,
+ * off the banks. No crop row stands there (render/crops.ts keeps its rows further in).
+ */
+export function onFieldEdge(map: GameMap, x: number, y: number): boolean {
+  return plotAt(map, x, y, edgePoint) && edgePoint.edge < HEADLAND && !onFieldBank(map, x, y, BANK_CLEAR);
+}
+const edgePoint = newPlotPoint();
+/** A person on a field's edge keeps this far from a bank (world units). */
+const BANK_CLEAR = 0.012;
+
+/** Whether three pieces of land (field pieces, or field land and other land) meet within `clear` of a point. */
+function nearJunction(map: GameMap, x: number, y: number, p: ReturnType<typeof newPlotPoint>, clear = BANK_JUNCTION_CLEAR): boolean {
+  // Round the circle finely, and round one of half its radius: a thin wedge of a third owner, or one
+  // that meets the others well inside the circle, is found too (the second review of step 24 found a
+  // berm 0.052 from a junction with twelve points on the circle alone).
+  const seen = new Set<number>();
+  for (const [n, r] of [[24, 1], [12, 0.5]] as const) {
+    for (let k = 0; k < n; k++) {
+      const a = ((k + (r < 1 ? 0.5 : 0)) / n) * Math.PI * 2;
+      plotAt(map, x + Math.cos(a) * clear * r, y + Math.sin(a) * clear * r, p);
+      seen.add(p.owner);
+      if (seen.size >= 3) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -607,7 +763,7 @@ export function sheafLayout(map: GameMap, index: number): ThingPlace[] {
     const w = v.range(-0.2, 0.2);
     const x = ca * u - sa * w;
     const y = sa * u + ca * w;
-    if (Math.hypot(x, y) < 0.09 || plotDistance(x, y, plot) > FIELD_EDGE - 0.08) continue;
+    if (Math.hypot(x, y) < 0.09 || !onSoil(map, c.x + x, c.y + y, 0.06, index)) continue;
     if (out.some((o) => Math.hypot(o.x - c.x - x, o.y - c.y - y) < 0.12)) continue;
     out.push({ x: c.x + x, y: c.y + y, rotation: -plot.angle + v.range(-0.15, 0.15), scale: v.range(0.55, 0.72), variation: v.next() });
   }
@@ -665,7 +821,7 @@ export function scatterAt(map: GameMap, index: number): ScatterPlace[] {
       if (s.wear > 0.02) continue;
       const open = s.mat === MAT.meadow || s.mat === MAT.hill;
       if (!open) continue;
-      if (hex.terrain === 'field' && plotDistance(lx, ly, features(map).plots[index]) < FIELD_EDGE + 0.1) continue;
+      if (plotClearance(map, x, y) < FIELD_CLEAR) continue;
       // How much life the ground holds here: a little on open meadow, more on hills and at a wood's edge.
       const edge = s.wood > 0.05 ? Math.min(1, s.wood / WOOD_FLOOR) : 0;
       const density = 0.006 + 0.03 * s.mass + 0.07 * edge + (hex.terrain === 'hill' ? 0.012 : 0);
@@ -722,12 +878,7 @@ function freeGround(map: GameMap, index: number, x: number, y: number, s: Return
   if (s.mat === MAT.site || s.mat === MAT.clay || s.mat === MAT.soil || s.mat === MAT.bank || s.mat === MAT.tar || s.mat === MAT.stain || s.mat === MAT.cut) return false;
   const g = buildingGround(map);
   if (g && onBuildingGround(g, x, y)) return false;
-  const hex = map.hexes[index];
-  if (hex?.terrain === 'field') {
-    const c = worldCentre(hex.col, hex.row);
-    if (plotDistance(x - c.x, y - c.y, features(map).plots[index]) < FIELD_EDGE + 0.1) return false;
-  }
-  return true;
+  return plotClearance(map, x, y) >= FIELD_CLEAR;
 }
 
 /** Whether a local point lies inside its hex (apothem 0.5) and outside its middle. */

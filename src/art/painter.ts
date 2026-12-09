@@ -5,7 +5,7 @@
  *   paintGroundColour(ctx, req)  the ground's unlit surface colour, for the 3D terrain's texture
  *   paintRoughness(ctx, req)     roughness for the 3D material, as grey (black shiny, white matt)
  *   paintHeight(ctx, req)        the height field as grey, for looking at it (not needed by the scene)
- *   paintPlanning(ctx, req)      the flat planning view, with simple marks and the hex grid
+ *   paintPlanning(ctx, req)      the flat planning view, with simple marks (no hex lines: decision 156)
  *
  * req = { map, scale, x, y, width, height, fields?, grid? }
  *   map     the simulation's map (getMap())
@@ -16,8 +16,9 @@
  *           (0, 0) of `ctx`, so the canvas needs to be `width` × `height`. Use integers.
  *   fields  the crop state of each field hex (default bare); repaint a field's rectangle
  *           (`hexPixelRect`) when its state changes
- *   grid    draw the quiet hex grid into the picture (default: off for the ground colour, on for
- *           the planning view); it is left out over the river bed and paths
+ *   grid    draw the quiet hex grid into the picture (default off; no picture the game shows has
+ *           it since decision 156: only the art sheet's own grid pictures ask for it); it is left out
+ *           over the river bed and paths
  *
  * Guarantees, for every painter:
  *   - Same input, same pixels: no Math.random, no clock; every variation comes from hashes of world
@@ -68,7 +69,8 @@ function hidden(req: PaintRequest, wx: number, wy: number): boolean {
 
 // Hidden land is one plain meadow tone: it says nothing, and where the mist's edge thins it reads as
 // grass (a pale tone there, lit and grained by the ground's shader, would read as frost).
-const MIST_RGB = [(PALETTE.meadow.base >> 16) & 255, (PALETTE.meadow.base >> 8) & 255, PALETTE.meadow.base & 255] as const;
+export const HIDDEN_GROUND = PALETTE.meadow.base;
+const MIST_RGB = [(HIDDEN_GROUND >> 16) & 255, (HIDDEN_GROUND >> 8) & 255, HIDDEN_GROUND & 255] as const;
 
 function mistPixel(data: Uint8ClampedArray, o: number): void {
   data[o] = MIST_RGB[0];
@@ -180,7 +182,7 @@ export function paintHeight(ctx: Ctx, req: PaintRequest): void {
   });
 }
 
-/** The flat planning view: flat fills, the river as a band, one simple mark per hex, the hex grid. */
+/** The flat planning view: flat fills, the river as a band, one simple mark per hex; the hex grid only if asked for. */
 export function paintPlanning(ctx: Ctx, req: PaintRequest): void {
   const model = groundModel(req.map);
   const s = newSample();
@@ -190,7 +192,7 @@ export function paintPlanning(ctx: Ctx, req: PaintRequest): void {
     if (hidden(req, wx, wy)) return mistPixel(data, o);
     samplePlanning(model, wx, wy, s);
     planningColourOf(s, fields, data, o);
-    if (req.grid !== false && s.mat !== MAT.bed) blendGrid(data, o, gridCover(req.map, wx, wy, req.scale, gridWidth) * GRID_ALPHA);
+    if (req.grid === true && s.mat !== MAT.bed) blendGrid(data, o, gridCover(req.map, wx, wy, req.scale, gridWidth) * GRID_ALPHA);
   });
   for (const h of hexesNear(req)) {
     const index = h.row * req.map.cols + h.col;
@@ -198,11 +200,74 @@ export function paintPlanning(ctx: Ctx, req: PaintRequest): void {
     const terrain = req.map.hexes[index]?.terrain;
     const pen = new Pen(ctx, h.centre.x, h.centre.y, req.scale);
     const v = new Variation(hashInts(h.col, h.row, SALT.marks));
-    if (terrain === 'forest') woodMark(pen, v);
-    else if (terrain === 'hill') hillMark(pen, v);
+    // A wood's or a hill's mark stands off the hex's middle, each its own way and a little larger or
+    // smaller (markPlaces), so the marks do not line up in the hex grid's rows.
+    // A wood or a hill whose painted land has no room for its mark goes without one.
+    const at = markPlaces(req.map).get(index);
+    const off = at ? new Pen(ctx, h.centre.x + at.dx * req.scale, h.centre.y + at.dy * req.scale, req.scale * at.size) : null;
+    if (terrain === 'forest' && off) woodMark(off, v);
+    else if (terrain === 'hill' && off) hillMark(off, v);
     else if (terrain === 'home') blockMark(pen, PALETTE.household.base, 0.36);
     else if (terrain === 'settlement') blockMark(pen, PALETTE.roof.shade, 0.3);
   }
+}
+
+/** How far a wood's or a hill's mark stands off its hex's middle at most (world units, a hex is 1 across), and how much larger or smaller it is drawn. */
+export const MARK_OFF = [0, 0.3] as const;
+export const MARK_SIZE = [0.88, 1.12] as const;
+/** How far a mark reaches from its middle at its own size (world units: both marks are about 0.6 across). */
+export const MARK_REACH = 0.3;
+
+const markPlacesOf = new WeakMap<GameMap, Map<number, { dx: number; dy: number; size: number }>>();
+
+/**
+ * Where each wood's and hill's planning mark stands, off its hex's middle, and how large it is drawn:
+ * for the whole map at once and in the hexes' order, so that every strip of the picture paints the
+ * same. Each takes the first of a few places from the map's hash (up to MARK_OFF[1] off, its own
+ * size from MARK_SIZE) where all of it lies on land of its own kind and it keeps clear of the marks
+ * already placed round it; else it stands smaller, at its hex's middle, or, with no room for it there
+ * either, it is left out.
+ */
+export function markPlaces(map: GameMap): Map<number, { dx: number; dy: number; size: number }> {
+  let out = markPlacesOf.get(map);
+  if (out) return out;
+  out = new Map();
+  const placed: { x: number; y: number; r: number }[] = [];
+  // What the planning picture paints at a point: a mark lies all on its own land as painted (a wood's
+  // or a hill's mass, never the building ground, the river or a field that reaches into the hex).
+  const model = groundModel(map);
+  const sample = newSample();
+  const kindAt = (x: number, y: number): string | undefined => {
+    const { col, row } = hexAtWorld(x, y);
+    if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) return undefined;
+    samplePlanning(model, x, y, sample);
+    return sample.mat === MAT.forest ? 'forest' : sample.mat === MAT.hill ? 'hill' : undefined;
+  };
+  for (const h of map.hexes) {
+    if (h.terrain !== 'forest' && h.terrain !== 'hill') continue;
+    const c = worldCentre(h.col, h.row);
+    const place = new Variation(hashInts(h.col, h.row, SALT.markPlace));
+    const size = place.range(MARK_SIZE[0], MARK_SIZE[1]);
+    const fits = (x: number, y: number, size: number): boolean => {
+      const reach = MARK_REACH * size;
+      if (!placed.every((q) => Math.hypot(q.x - x, q.y - y) >= q.r + reach + 0.04)) return false;
+      for (const f of [1, 0.6]) for (let j = 0; j < 32; j++) if (kindAt(x + Math.cos((j / 32) * Math.PI * 2) * reach * f, y + Math.sin((j / 32) * Math.PI * 2) * reach * f) !== h.terrain) return false;
+      return kindAt(x, y) === h.terrain;
+    };
+    let chosen: { dx: number; dy: number; size: number } | null = null;
+    for (let k = 0; k < 10 && !chosen; k++) {
+      const a = place.range(0, Math.PI * 2);
+      const r = place.range(MARK_OFF[1] * 0.35, MARK_OFF[1]);
+      if (fits(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, size)) chosen = { dx: Math.cos(a) * r, dy: Math.sin(a) * r, size };
+    }
+    // Else smaller, at its hex's middle; a wood or a hill whose painted land has no room for one goes without.
+    for (const smaller of [MARK_SIZE[0], 0.75, 0.62]) if (!chosen && fits(c.x, c.y, smaller)) chosen = { dx: 0, dy: 0, size: smaller };
+    if (!chosen) continue;
+    out.set(h.index, chosen);
+    placed.push({ x: c.x + chosen.dx, y: c.y + chosen.dy, r: MARK_REACH * chosen.size });
+  }
+  markPlacesOf.set(map, out);
+  return out;
 }
 
 /** The hexes whose marks may reach into the rectangle. */

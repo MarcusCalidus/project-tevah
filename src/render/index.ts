@@ -18,6 +18,22 @@
  *                               decides, usually in its onHexTapped handler.
  *   view.setPath(hexes)         a path preview through these hexes (dotted, ending in a small hollow
  *                               diamond), or null for none.
+ *   For the game in real time (groundmarks.ts, decision 176), in the simulation's own measure: points
+ *   { x, y } in whole millimetres as the engine tells them (src/sim/rt/geometry.ts), lengths in
+ *   millimetres. Each mark comes up and goes over 0.45 s (at once for reduced motion and a still map).
+ *   view.setMemberMark(point)   a selected member's mark: a small hollow diamond at the feet, heavier and
+ *                               in another colour than a path's end; null for none. Set it again as
+ *                               often as the member moves: it is moved, not made anew, and does not fade
+ *                               in again.
+ *   view.setZoneMark(zone)      a work zone's outline, { centre, reachMm }, soft and uneven with gaps,
+ *                               never over water or hidden land; null for none.
+ *   view.setAimMark(point)      the small hollow diamond of a path's end by itself, where an errand or a
+ *                               zone is being aimed at; no route line leads to it (decision 128).
+ *   view.pickPoint(cx, cy)      what lies under a point of the page (client pixels): { point, hex }, the
+ *                               ground point in millimetres and its hex, or null off the map's land.
+ *   view.screenOfPoint(point)   as screenOf, for a ground point in millimetres.
+ *   view.onGroundTapped(fn)     fn({ point, hex }) after a short tap or click on the map's land, beside
+ *                               onHexTapped (which still gets the hex, and the nearest hex just off the rim).
  *   view.moveTo(hex, opts?)     moves the camera to a hex (eased unless reduced motion), optionally to
  *                               a zoom from 0 (closest) to 1 (farthest, the planning view). The view
  *                               keeps facing the way the player turned it.
@@ -62,17 +78,27 @@
  * `data-herds` (the herd animals standing on the map) and `data-herds-moving` (how many moved in the
  * last frame drawn: 0 while they hold still).
  *
+ * With MapOptions.marks (the page's `?marks=`, for pictures and tests only, marks-demo.ts) the new
+ * marks are set at fixed places and the container also carries `data-member-mark`, `data-aim-mark`
+ * (`x,y` in millimetres, or empty), `data-zone-mark` (`x,y,reach`, or empty), `data-zone-strokes` (the
+ * outline's strokes drawn), `data-marks-level` (how far member, zone and aim have come up, two
+ * decimals each) and `data-ground-tap` (the last ground point tapped, `x,y`). Without it none of these.
+ *
  * The renderer works from the map and a PlayerView only, never from the full game state.
  */
 
-import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, MathUtils, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, MathUtils, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, Sphere, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import type { FieldLook } from '../art/ground.ts';
-import { MIST } from '../art/overlays.ts';
+import { MIST } from '../art/palette.ts';
+import { HIDDEN_GROUND } from '../art/painter.ts';
+import { plainOf } from './fields.ts';
+import { THREAT_WASH, UNSAFE_WASH } from '../art/washes.ts';
 import { getMap } from '../sim/index.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { MeshStandardMaterial, Texture } from 'three';
 import { CameraDriver, CameraRig, facesNorth, OpeningView } from './camera.ts';
-import { hexCentre, mapRect } from './coords.ts';
+import { hexCentre, mapRect, sceneOfMm, unitsOfMm } from './coords.ts';
+import type { MmPoint } from './coords.ts';
 import { HeightGrid } from './heights.ts';
 import { MapInput } from './input.ts';
 import { Marks } from './marks.ts';
@@ -81,9 +107,14 @@ import { groundLayers, loadCatalog, loadSky, TextureStore } from './assets.ts';
 import { loadModels } from './modelfiles.ts';
 import { standInLibrary } from './models.ts';
 import { grassFade, ObjectLayer } from './objects.ts';
-import { Overlay, rimCrossings } from './overlay.ts';
+import { Overlay } from './overlay.ts';
 import { PaintQueue } from './painting.ts';
-import { groundHit, pickHex } from './pick.ts';
+import { groundHit, pickGround, pickHex } from './pick.ts';
+import type { GroundPick } from './pick.ts';
+import { GroundMarks, wornWays, zoneGround, zoneSeed } from './groundmarks.ts';
+import { demoMarks } from './marks-demo.ts';
+import type { MarksDemo } from './marks-demo.ts';
+import { familyOf } from './figures.ts';
 import { Planning } from './planning.ts';
 import { deviceFacts } from './device.ts';
 import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './quality.ts';
@@ -96,13 +127,13 @@ import { Figures } from './figures.ts';
 import { Herds } from './herds.ts';
 import { ArkLayer } from './ark.ts';
 import type { ArkInput } from './ark.ts';
-import { shownAt, shownHex } from './explored.ts';
+import { fieldsFor, shownAt, shownHex } from './explored.ts';
 import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
 import { setContactLevel } from './contact.ts';
 import { riverCourse } from '../art/placement.ts';
 import { plannedOrders } from '../art/family.ts';
 import type { Phase, PlannedOrders } from '../art/family.ts';
-import { riverMesh, skyEnvironment } from './water.ts';
+import { riverGeometry, riverMesh, skyEnvironment } from './water.ts';
 import { sceneReport, sightsOf } from './inview.ts';
 import type { SceneReport, Sights } from './inview.ts';
 
@@ -111,6 +142,10 @@ export type { Phase, PlannedOrders } from '../art/family.ts';
 export { QUALITY_NAMES } from './quality.ts';
 export type { ModelKind } from './models.ts';
 export type { SceneReport, WorkKind } from './inview.ts';
+export type { MmPoint } from './coords.ts';
+export type { GroundPick } from './pick.ts';
+export type { MarksDemo } from './marks-demo.ts';
+export { MARKS_DEMOS, isMarksDemo } from './marks-demo.ts';
 export type { ArkInput } from './ark.ts';
 export { arkInputOf } from './ark.ts';
 export { WORK_KINDS } from './inview.ts';
@@ -131,6 +166,11 @@ export interface MapOptions {
   readonly turn?: boolean;
   /** Load the model set, textures and sky that assets/manifest.json lists (default true); false keeps the stand-ins. */
   readonly assets?: boolean;
+  /**
+   * For pictures and browser tests only (the page's `?marks=`): the new marks set at fixed places
+   * (marks-demo.ts), and the container's data attributes that say what they hold. Off by default.
+   */
+  readonly marks?: MarksDemo;
   /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest). */
   readonly start?: { readonly hex?: number; readonly zoom?: number; readonly toward?: number };
 }
@@ -160,6 +200,14 @@ export interface RenderStats {
   /** The ark's instances and triangles shown, and whether its far stand-ins are in use. */
   readonly arkTriangles: number;
   readonly arkFar: boolean;
+  /** Meshes of the marks of the game in real time drawn now (groundmarks.ts): 0 while none is set. */
+  readonly groundMarks: number;
+}
+
+/** A work zone's outline as the map takes it: the zone's point and its reach, in millimetres. */
+export interface ZoneMark {
+  readonly centre: MmPoint;
+  readonly reachMm: number;
 }
 
 export interface MapView {
@@ -181,6 +229,16 @@ export interface MapView {
   arkStandsNext(): void;
   setSelection(hex: number | null): void;
   setPath(hexes: readonly number[] | null): void;
+  /** A selected member's diamond at a point in millimetres, or none. Cheap to set again as the member moves. */
+  setMemberMark(point: MmPoint | null): void;
+  /** A work zone's outline, or none. */
+  setZoneMark(zone: ZoneMark | null): void;
+  /** The diamond of a path's end by itself at the point being aimed at, or none. */
+  setAimMark(point: MmPoint | null): void;
+  /** The ground under a point of the page (client pixels): its point in millimetres and its hex; null off the map's land. */
+  pickPoint(clientX: number, clientY: number): GroundPick | null;
+  /** Where a ground point (millimetres) is on screen, in CSS pixels of the container, and whether it is in view. */
+  screenOfPoint(point: MmPoint): { x: number; y: number; visible: boolean } | null;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
   /** Whether the view may turn at all (MapOptions.turn): the compass is shown only then. */
   readonly canTurn: boolean;
@@ -196,12 +254,19 @@ export interface MapView {
   setQuality(name: QualityName): void;
   /** What the family is shown doing: the day's work, the evening, or 'auto' (art/family.ts eveningShown). */
   setPhase(phase: Phase): void;
-  /** For tests: the opacity (0 to 1) of the region overlay's picture at a ground point (scene x, z). */
-  probeOverlay(x: number, z: number): number;
-  /** For tests: where a worn path or the river crosses a region's rim (world x, y), with the rim's edge. */
-  rimCrossings(): { x: number; y: number; ax: number; ay: number; bx: number; by: number; cx: number; cy: number; unsafe: boolean; river: boolean }[];
+  /**
+   * For tests: the fields over the ground at a point (scene x, z) as the shaders read them now
+   * (fields.ts, overlay.ts): the mist's stored byte (0 to 1) and the two washes' strengths (0 to 1).
+   */
+  probeField(x: number, z: number): { mist: number; threatened: number; unsafe: number };
+  /** For tests, beside probeField: where a ground point in scene units (x, z, on the land as drawn) is on the screen, CSS pixels (screenOfPoint takes millimetres). */
+  screenOfScene(x: number, z: number): { x: number; y: number; visible: boolean };
+  /** For tests: whether the mist's drift stands still (reduced motion, a still picture) and its clock now, seconds. */
+  readonly mistClock: { readonly still: boolean; readonly time: number };
   readonly quality: QualityName;
   onHexTapped(fn: (hex: number) => void): () => void;
+  /** fn({ point, hex }) after a short tap or click on the map's land (never after a drag). */
+  onGroundTapped(fn: (pick: GroundPick) => void): () => void;
   onCameraChanged(fn: (info: CameraInfo) => void): () => void;
   stats(): RenderStats;
   dispose(): void;
@@ -252,6 +317,8 @@ const FIGURE_FPS_LOW = 20;
 const PAINT_FRAME_MS = 300;
 /** Interval of the water's shimmer frames, milliseconds. */
 const SHIMMER_MS = 90;
+/** Interval of the frames that only move the mist's slow drift (where the level draws them), milliseconds. */
+const MIST_MS = 200;
 
 export function mountMap(container: HTMLElement, options: MapOptions = {}): MapView {
   const map = options.map ?? getMap();
@@ -294,10 +361,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const scene = new Scene();
   scene.background = haze;
   scene.fog = new Fog(haze, 10, 60);
-  shared.uGrid.value.copy(tone('border', 'base'));
   // Low mist: the palette's fog tone mixed towards the sky's haze, so it reads as cloud, never as snow.
   shared.uMist.value.set(MIST);
-  shared.uUnsafe.value.copy(tone('unsafe', 'base'));
+  // The one plain tone of hidden land, toward which the ground turns at the frontier (fields.ts).
+  shared.uPlain.value.set(HIDDEN_GROUND);
+  // The region washes (art/washes.ts).
+  shared.uThreat.value.set(THREAT_WASH);
+  shared.uUnsafe.value.set(UNSAFE_WASH);
   shared.uEdge.value.copy(haze);
   const rect = mapRect(map);
   shared.uMapRect.value.set(rect.x0, rect.z0, rect.x1, rect.z1);
@@ -385,10 +455,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const groundRect = { x0: rect.x0 - MARGIN, z0: rect.z0 - MARGIN, x1: rect.x1 + MARGIN, z1: rect.z1 + MARGIN };
   let heights = HeightGrid.forMap(map, groundRect, quality.meshStep);
   const level = heights.smoothed();
-  const overlay = new Overlay(map, quality.name === 'low' ? 48 : 72, invalidate);
+  const overlay = new Overlay(map, invalidate);
+  overlay.set(fieldsFor(map, null), true);
   // Hidden land lies level under the mist (heights.ts reveal): before any view, all but home and the building ground.
   let shownNow = (hex: number): boolean => shownHex(map, null, hex);
-  heights.reveal(map, shownNow);
+  heights.reveal(map, shownNow, plainOf(fieldsFor(map, null)));
   const terrain = new Terrain(map, heights, quality, queue, overlay.rect, invalidateSoon);
   terrain.setShown(shownNow, []);
   terrain.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
@@ -411,11 +482,33 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   herds.setStill(still);
   ground.add(herds.group);
   scene.add(ground);
-  const planning = new Planning(map, overlay.rect, quality.name === 'low' ? 40 : 56, overlay.texture, queue, invalidate);
+  // The planning picture reaches a little beyond the map's rim, as the view has always shown it.
+  const planning = new Planning(map, { x0: rect.x0 - 0.25, z0: rect.z0 - 0.25, x1: rect.x1 + 0.25, z1: rect.z1 + 0.25 }, quality.name === 'low' ? 40 : 56, queue, invalidate);
   planning.setShown(shownNow, []);
   planning.paint(30);
   scene.add(planning.mesh);
   const marks = new Marks(map, heights, 0);
+  // The marks of the game in real time, beside the old ones (groundmarks.ts); nothing is drawn until one is set.
+  const groundMarks = new GroundMarks(heights, 0, zoneGround(map, null), wornWays(map).beside);
+  scene.add(groundMarks.group);
+  /** The page's `?marks=` hook (marks-demo.ts): only then are the marks' data attributes written. */
+  const marksHook = options.marks;
+  /** What the marks were last given, in millimetres, for the hook's attributes. */
+  const marksGiven: { member: MmPoint | null; zone: ZoneMark | null; aim: MmPoint | null } = { member: null, zone: null, aim: null };
+  const mmText = (p: MmPoint | null): string => (p ? `${p.x},${p.y}` : '');
+  const reportMarks = (): void => {
+    if (!marksHook) return;
+    const st = groundMarks.state;
+    const put = (key: string, value: string): void => {
+      if (container.dataset[key] !== value) container.dataset[key] = value;
+    };
+    put('memberMark', st.member ? mmText(marksGiven.member) : '');
+    put('aimMark', st.aim ? mmText(marksGiven.aim) : '');
+    put('zoneMark', st.zone && marksGiven.zone ? `${mmText(marksGiven.zone.centre)},${marksGiven.zone.reachMm}` : '');
+    put('zoneStrokes', String(st.zone ? st.zone.strokes : 0));
+    put('marksLevel', [st.levels.member, st.levels.zone, st.levels.aim].map((v) => v.toFixed(2)).join(','));
+  };
+  const validMm = (p: MmPoint | null): MmPoint | null => (p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null);
   const crops = new Crops(map, heights);
   ground.add(crops.mesh);
   const exploredOf = (view: PlayerView) => (hex: number): boolean => (view.explored[hex] ?? 0) > 0;
@@ -445,8 +538,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     height = Math.max(1, Math.round(r.height));
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap));
     renderer.setSize(width, height, false);
-    shared.uPixelRatio.value = renderer.getPixelRatio();
     rig.resize(width, height);
+    // The planning view's scale for this size: the marks keep their least size there.
+    groundMarks.setPlanningScale(rig.pxPerUnit(rig.distOf(1)));
     // Until the camera has been moved, the opening view is set again for the new size.
     driver.set(opening.afterResize(driver.state));
     // The zoom and the hex in the middle belong to the size too: report them again on the next frame.
@@ -459,10 +553,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const planningAmount = (): number => rig.planningOf(driver.state.dist);
   const pickAt = (px: number, py: number): number => {
     const flat = planningAmount() > 0.5;
-    return pickHex(map, rig.ray(driver.state, px, py), heightAtPoint, flat ? 0 : null);
+    return pickHex(map, rig.ray(driver.state, px, py), heightAtPoint, flat ? 0 : null, map);
   };
 
   const tapped = new Set<(hex: number) => void>();
+  const groundTapped = new Set<(pick: GroundPick) => void>();
+  const groundAt = (px: number, py: number): GroundPick | null => pickGround(map, rig.ray(driver.state, px, py), heightAtPoint, planningAmount() > 0.5 ? 0 : null);
   const moved = new Set<(info: CameraInfo) => void>();
   const input = new MapInput(glCanvas, {
     rig,
@@ -487,6 +583,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     // The land under the pointer, so the very point grabbed stays under it (the level picture in the planning view).
     anchor: (px, py) => (planningAmount() > 0.5 ? rig.onPlane(driver.state, px, py, 0) : (groundHit(rig.ray(driver.state, px, py), heightAtPoint) ?? rig.onPlane(driver.state, px, py, 0))),
     tap: (px, py) => {
+      const ground = groundTapped.size > 0 || marksHook ? groundAt(px, py) : null;
+      if (ground) {
+        if (marksHook) container.dataset['groundTap'] = mmText(ground.point);
+        for (const fn of groundTapped) fn(ground);
+      }
       const hex = pickAt(px, py);
       if (hex < 0) return;
       for (const fn of tapped) fn(hex);
@@ -517,8 +618,32 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (!shimmerTimer && shimmerWanted()) shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
   };
   if (still) shared.uTime.value = 12.3;
+
+  // ----- The mist's drift -----
+  // The mist's clock runs only while motion is allowed, by the time between frames (never more than a
+  // tenth of a second at once), so its edge never jumps; for reduced motion and a still picture it
+  // stands still. Where the level allows (quality.mistFrames) and mist is in view, a few frames a
+  // second keep it drifting; elsewhere it drifts only in frames drawn for something else.
+  let mistTimer = 0;
+  let mistInView = false;
+  let mistPoints: Vector3[] = [];
+  const mistSphere = new Sphere(new Vector3(), 1);
+  const findMist = (): void => {
+    mistInView = mistPoints.some((p) => viewFrustum.intersectsSphere(mistSphere.set(p, 1.1)));
+  };
+  const mistWanted = (): boolean => quality.mistFrames && mistInView && !reduced() && document.visibilityState === 'visible' && planningAmount() < 1;
+  const mistFrame = (): void => {
+    mistTimer = 0;
+    if (disposed || !mistWanted()) return;
+    invalidate();
+    mistTimer = window.setTimeout(mistFrame, MIST_MS);
+  };
+  const startMist = (): void => {
+    if (!mistTimer && mistWanted()) mistTimer = window.setTimeout(mistFrame, MIST_MS);
+  };
   const onMotion = (): void => {
     startShimmer();
+    startMist();
     invalidate();
   };
   motionQuery.addEventListener('change', onMotion);
@@ -608,19 +733,26 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     let moving = driver.step(dt, now);
     const cam = driver.state;
     if (marks.step(dt, reduced())) moving = true;
+    if (groundMarks.step(dt, reduced())) moving = true;
     // The lights change by a fade (never a step), also for reduced motion: a change of light is not movement.
     if (lights.step(dt)) moving = true;
     if (groundDetail.step(dt)) moving = true;
+    // A change of the mist and the washes eases in (overlay.ts); the mist's clock runs while motion is allowed.
+    if (overlay.step(dt, reduced())) moving = true;
+    if (!reduced()) shared.uMistTime.value += dt;
     shared.uGOn.value = groundDetail.value;
     shared.uGNormalOn.value = groundDetail.value;
     applyLights();
     rig.place(cam);
     findWater();
+    findMist();
     const zoom = rig.zoomOf(cam.dist);
     const plan = planningAmount();
-    shared.uZoom.value = zoom;
     planning.setAmount(plan);
     marks.setPlanning(plan);
+    groundMarks.setPlanning(plan);
+    groundMarks.setCamera(driver.yaw, rig.pxPerUnit(cam.dist));
+    reportMarks();
     ground.visible = plan < 1;
     // Haze with distance, measured from where the camera is.
     if (scene.fog instanceof Fog) {
@@ -679,6 +811,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (moving) invalidate();
     else {
       startShimmer();
+      startMist();
       if (animating) nextFigureFrame();
     }
   }
@@ -809,10 +942,15 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   /** The planning view's ark: its outline and how much of it is built. */
   const arkToPlanning = (): void => {
     const plan = ark.current;
-    planning.setArk(plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null);
+    const arkBox = plan ? { x0: plan.shape.west, x1: plan.shape.east, z0: plan.shape.rowY - plan.shape.halfWidth, z1: plan.shape.rowY + plan.shape.halfWidth, built: plan.built } : null;
+    planning.setArk(arkBox);
+    // The flat diamonds stand clear of that outline and of the line where its fill ends.
+    groundMarks.setOutline(arkBox ? { ...arkBox, fill: arkBox.built > 0 && arkBox.built < 1 ? arkBox.x0 + (arkBox.x1 - arkBox.x0) * arkBox.built : null } : null);
   };
   const viewApi: MapView = {
     setView(view: PlayerView, orders?: PlannedOrders | null): void {
+      // The first view is drawn as it is; later changes of the mist and the washes ease in.
+      const first = lastView === null;
       lastView = view;
       if (orders !== undefined) lastPlan = orders ? plannedOrders(orders) : null;
       // Exploration first: the land's shape and pictures, before anything is placed on it.
@@ -820,12 +958,25 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       const next = (hex: number): boolean => shownHex(map, view, hex);
       const opened = map.hexes.filter((h) => before(h.index) !== next(h.index)).map((h) => h.index);
       shownNow = next;
+      let reshaped = false;
       if (opened.length > 0) {
-        if (heights.reveal(map, next)) terrain.reshape();
+        reshaped = heights.reveal(map, next, plainOf(fieldsFor(map, view)));
+        if (reshaped) {
+          terrain.reshape();
+          // The water lies in its channel on the land as now shown (water.ts).
+          river.geometry.dispose();
+          river.geometry = riverGeometry(map, heights);
+        }
         terrain.setShown(next, opened);
         planning.setShown(next, opened);
       }
-      overlay.set(Overlay.looksOf(map, view));
+      // Where a zone's outline may lie follows what is shown; the marks lie on the land as it is now.
+      groundMarks.refresh(zoneGround(map, view), reshaped);
+      overlay.set(fieldsFor(map, view), first || reduced());
+      mistPoints = map.hexes.filter((h) => !next(h.index)).map((h) => {
+        const c = hexCentre(map, h.index);
+        return new Vector3(c.x, 0, c.z);
+      });
       const looks = fieldLooks(view);
       const changed = [...looks].filter(([hex, look]) => (prevLooks.get(hex) ?? 'bare') !== look).map(([hex]) => hex);
       prevLooks = looks;
@@ -839,6 +990,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       ark.update(view, lastPlan);
       arkToPlanning();
       container.dataset['figures'] = String(figures.count);
+      placeDemo();
+      reportMarks();
       if (still) queue.flush();
       invalidate();
     },
@@ -859,6 +1012,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       figures.update(lastView, lastPlan);
       ark.updateGear(lastView, lastPlan);
       container.dataset['figures'] = String(figures.count);
+      placeDemo();
       invalidate();
     },
     setSelection(hex: number | null): void {
@@ -871,6 +1025,44 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     setPath(hexes: readonly number[] | null): void {
       marks.setPath(hexes ? hexes.filter((h) => h >= 0 && h < map.hexes.length) : null);
       invalidate();
+    },
+    setMemberMark(point: MmPoint | null): void {
+      const p = validMm(point);
+      marksGiven.member = p;
+      groundMarks.setMember(p ? sceneOfMm(p) : null);
+      if (reduced()) groundMarks.step(1, true);
+      reportMarks();
+      invalidate();
+    },
+    setZoneMark(zone: ZoneMark | null): void {
+      const c = zone ? validMm(zone.centre) : null;
+      const z = c && zone && Number.isFinite(zone.reachMm) && zone.reachMm > 0 ? { centre: c, reachMm: zone.reachMm } : null;
+      marksGiven.zone = z;
+      groundMarks.setZone(z ? { centre: sceneOfMm(z.centre), reach: unitsOfMm(z.reachMm), seed: zoneSeed(z.centre.x, z.centre.y) } : null);
+      if (reduced()) groundMarks.step(1, true);
+      reportMarks();
+      invalidate();
+    },
+    setAimMark(point: MmPoint | null): void {
+      const p = validMm(point);
+      marksGiven.aim = p;
+      groundMarks.setAim(p ? sceneOfMm(p) : null);
+      if (reduced()) groundMarks.step(1, true);
+      reportMarks();
+      invalidate();
+    },
+    pickPoint(clientX: number, clientY: number): GroundPick | null {
+      const r = glCanvas.getBoundingClientRect();
+      return groundAt(clientX - r.left, clientY - r.top);
+    },
+    screenOfPoint(point: MmPoint): { x: number; y: number; visible: boolean } | null {
+      const p = validMm(point);
+      if (!p) return null;
+      const c = sceneOfMm(p);
+      const y = planningAmount() >= 1 ? 0 : heights.at(c.x, c.z);
+      rig.place(driver.state);
+      const s = rig.project(new Vector3(c.x, y, c.z));
+      return { x: s.x, y: s.y, visible: s.inFront && s.x >= 0 && s.y >= 0 && s.x <= width && s.y <= height };
     },
     moveTo(hex: number, opts?: { zoom?: number; instant?: boolean }): void {
       if (hex < 0 || hex >= map.hexes.length) return;
@@ -923,30 +1115,36 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       applyShadow();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap));
       renderer.setSize(width, height, false);
-      shared.uPixelRatio.value = renderer.getPixelRatio();
-      terrain.setQuality(quality);
+        terrain.setQuality(quality);
       figures.setQuality(quality);
       herds.setQuality(quality);
       ark.setQuality(quality);
       objectsRef.current.setQuality(quality, lastView);
       if (lastView) crops.set(prevLooks, exploredOf(lastView), quality.groundScale);
-      overlay.setScale(quality.name === 'low' ? 48 : 72);
       // The light a fresh start at this level has, by a fade; a level that uses the sky loads it first.
       settleLights();
       if (quality.name !== 'low') fetchSky();
 
       startShimmer();
+      startMist();
       invalidate();
     },
-    probeOverlay(x: number, z: number): number {
-      return overlay.alphaAt(x, z);
+    probeField(x: number, z: number) {
+      return overlay.probe(x, z);
     },
-    rimCrossings() {
-      return lastView ? rimCrossings(map, Overlay.looksOf(map, lastView)) : [];
+    screenOfScene(x: number, z: number): { x: number; y: number; visible: boolean } {
+      const plan = planningAmount();
+      rig.place(driver.state);
+      const p = rig.project(new Vector3(x, plan >= 1 ? 0 : heights.at(x, z), z));
+      return { x: p.x, y: p.y, visible: p.inFront && p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height };
+    },
+    get mistClock() {
+      return { still: reduced(), time: shared.uMistTime.value };
     },
     setPhase(next: Phase): void {
       phase = next;
       figures.setPhase(next);
+      placeDemo();
       invalidate();
     },
     get quality(): QualityName {
@@ -955,6 +1153,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     onHexTapped(fn: (hex: number) => void): () => void {
       tapped.add(fn);
       return () => tapped.delete(fn);
+    },
+    onGroundTapped(fn: (pick: GroundPick) => void): () => void {
+      groundTapped.add(fn);
+      return () => groundTapped.delete(fn);
     },
     onCameraChanged(fn: (info: CameraInfo) => void): () => void {
       moved.add(fn);
@@ -980,11 +1182,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         shadowMB,
         arkTriangles: ark.stats().triangles,
         arkFar: ark.stats().far,
+        groundMarks: groundMarks.drawn,
       };
     },
     dispose(): void {
       disposed = true;
       if (shimmerTimer) window.clearTimeout(shimmerTimer);
+      if (mistTimer) window.clearTimeout(mistTimer);
       if (figureTimer) window.clearTimeout(figureTimer);
       figures.dispose();
       herds.dispose();
@@ -1002,6 +1206,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       overlay.dispose();
       planning.dispose();
       marks.dispose();
+      groundMarks.dispose();
       crops.dispose();
       river.geometry.dispose();
       (river.material as { dispose(): void }).dispose();
@@ -1013,6 +1218,31 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     },
   };
   let prevLooks = new Map<number, FieldLook>();
+  /** Whether the hook's zone and aim have been set (on the first view). */
+  let demoPlaced = false;
+  /** The member's mark as the hook last set it. */
+  let demoMember: MmPoint | null = null;
+  /**
+   * The hook's marks (marks-demo.ts): the zone and the aim once, on the first view; the member's
+   * diamond at its figure's feet whenever the view, the plan or the phase moves the family, as the
+   * interface will move it with the member.
+   */
+  function placeDemo(): void {
+    if (!marksHook || !lastView) return;
+    const demo = demoMarks(map, marksHook, familyOf(map, lastView, phase, lastPlan));
+    if (!demoPlaced) {
+      demoPlaced = true;
+      viewApi.setZoneMark(demo.zone);
+      viewApi.setAimMark(demo.aim);
+    }
+    // Only while the member's mark is the hook's own: one set from outside (a test, a picture) stays.
+    const now = marksGiven.member;
+    if (now !== demoMember) return;
+    if (!now || now.x !== demo.member.x || now.y !== demo.member.y) {
+      viewApi.setMemberMark(demo.member);
+      demoMember = marksGiven.member;
+    }
+  }
 
   invalidate();
   return viewApi;

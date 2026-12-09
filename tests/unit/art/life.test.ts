@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { features } from '../../../src/art/features.ts';
-import { buildingGround, FIELD_EDGE, groundModel, hexDistance, MAT, newSample, onBuildingGround, plotDistance, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
+import { buildingGround, groundModel, heightAt, hexDistance, MAT, newSample, onBuildingGround, PATH_WIDTH, PATH_WOBBLE, riverHalfWidth, sampleGround } from '../../../src/art/ground.ts';
+import { BOUND_OUTER, BOUND_RISE, BOUND_SHARED, newPlotPoint, onSoil, pieceOutline, pieceSigned, plotAt, plotClearance } from '../../../src/art/plots.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
-import { coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
+import type { EdgePiece } from '../../../src/art/placement.ts';
+import { BANK_JUNCTION_CLEAR, BANK_PATH_CLEAR, BANK_T_CLEAR, BERM_HEIGHT, BERM_RUN_MIN, BERM_SECTION, BERM_RUN_SHARE, coverAt, fieldEdgeLayout, reapedFrom, scatterAt, settlementLayout, sheafLayout, siteLayout, standAt, STAND_STEP, TIMBER_LEVELS } from '../../../src/art/placement.ts';
 import { getMap } from '../../../src/sim/index.ts';
+import { PITCH_CLOSE } from '../../../src/render/camera.ts';
+import { bermGeometry } from '../../../src/render/berms.ts';
+import { HEIGHT_SCALE } from '../../../src/render/heights.ts';
 
 const map = getMap();
 const model = groundModel(map);
@@ -26,7 +31,8 @@ describe('life on open ground (scatterAt)', () => {
       expect(['forest', 'water', 'ford', 'home', 'ark', 'settlement']).not.toContain(hex.terrain);
       const c = worldCentre(hex.col, hex.row);
       expect(Math.hypot(p.x - c.x, p.y - c.y)).toBeGreaterThanOrEqual(0.11);
-      if (hex.terrain === 'field') expect(plotDistance(p.x - c.x, p.y - c.y, features(map).plots[p.hex])).toBeGreaterThanOrEqual(FIELD_EDGE + 0.1);
+      // Clear of field land, whichever hex it lies in: a piece may reach a little into plain beside it.
+      expect(plotClearance(map, p.x, p.y)).toBeGreaterThanOrEqual(0.06);
     }
   });
 
@@ -60,7 +66,8 @@ describe("the ground's dressing (coverAt)", () => {
       expect(s.wear).toBeLessThanOrEqual(0.02);
       expect([MAT.bed, MAT.soil, MAT.bank, MAT.clay, MAT.site, MAT.tar, MAT.stain, MAT.cut]).not.toContain(s.mat);
       if (site) expect(onBuildingGround(site, p.x, p.y)).toBe(false);
-      if (hex.terrain === 'field') expect(plotDistance(p.x - c.x, p.y - c.y, features(map).plots[p.hex])).toBeGreaterThanOrEqual(FIELD_EDGE + 0.1);
+      // Clear of field land, whichever hex it lies in: a piece may reach a little into plain beside it.
+      expect(plotClearance(map, p.x, p.y)).toBeGreaterThanOrEqual(0.06);
       expect(['home', 'ark', 'settlement', 'ford']).not.toContain(hex.terrain);
     }
   });
@@ -95,19 +102,197 @@ describe("the ground's dressing (coverAt)", () => {
 });
 
 describe('fields', () => {
-  it('lays banks and hedges along each plot, none where a path comes in', () => {
+  it('lays low banks along each piece’s bound, as wide as the bound, never twice and none where a path comes in', () => {
     const s = newSample();
+    const all: EdgePiece[] = [];
     for (const f of map.fields) {
       const pieces = fieldEdgeLayout(map, f);
-      expect(pieces.length).toBeGreaterThan(4);
-      const hex = map.hexes[f] as { col: number; row: number };
-      const c = worldCentre(hex.col, hex.row);
+      expect(pieces.length).toBeGreaterThan(2);
       for (const e of pieces) {
         sampleGround(model, e.x, e.y, 64, s);
         expect(s.wear).toBeLessThanOrEqual(0.05);
-        // On the plot's rim, inside the hex.
-        expect(Math.abs(plotDistance(e.x - c.x, e.y - c.y, features(map).plots[f]) - FIELD_EDGE - 0.028)).toBeLessThan(0.01);
-        expect(hexDistance(e.x - c.x, e.y - c.y)).toBeLessThan(0.5);
+        // On the bound of its own piece: within the bound's width of the outline.
+        expect(Math.abs(pieceSigned(map, f, e.x, e.y))).toBeLessThanOrEqual(BOUND_OUTER[1] + 0.012);
+        // Along the outline, not across it: both its ends lie on the bound too.
+        for (const end of [-0.5, 0.5]) expect(Math.abs(pieceSigned(map, f, e.x + Math.cos(-e.rotation) * e.length * end, e.y + Math.sin(-e.rotation) * e.length * end))).toBeLessThanOrEqual(BOUND_OUTER[1] + 0.012);
+        expect(e.width).toBeLessThanOrEqual(2 * BOUND_SHARED[1] + 1e-9);
+        // Lower than a knee: at most BERM_HEIGHT over the bound's own rise.
+        expect(e.height).toBeLessThanOrEqual(1);
+        expect(e.height).toBeGreaterThan(0);
+        all.push(e);
+      }
+    }
+    // A shared line's bank is laid by one of its two pieces only.
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) expect(Math.hypot((all[i] as EdgePiece).x - (all[j] as EdgePiece).x, (all[i] as EdgePiece).y - (all[j] as EdgePiece).y)).toBeGreaterThan(0.02);
+  });
+
+  it('keeps the berms lower than a knee: their height and the bound’s rise together under half a metre', () => {
+    // One world unit is about 20 m.
+    expect((BERM_HEIGHT + BOUND_RISE) * 20).toBeLessThan(0.5);
+    // And the mesh as drawn: its highest vertex over the land under it (which has the bound's rise in it).
+    let most = 0;
+    for (const f of map.fields) {
+      const ground = (x: number, z: number): number => heightAt(map, x, z) * HEIGHT_SCALE;
+      const g = bermGeometry(fieldEdgeLayout(map, f), ground, { x: 0, z: 0 }, 300 + f);
+      const pos = g?.getAttribute('position');
+      if (pos) for (let i = 0; i < pos.count; i++) most = Math.max(most, pos.getY(i) - ground(pos.getX(i), pos.getZ(i)));
+    }
+    expect(most).toBeGreaterThan(0);
+    expect((most + BOUND_RISE) * 20).toBeLessThan(0.5);
+  });
+
+  it('breaks the berms: none shorter than BERM_RUN_MIN or longer than BERM_RUN_SHARE of its piece’s outline, and a third of every outline free of berm', () => {
+    const p = newPlotPoint();
+    const all = map.fields.map((f) => ({ f, pieces: fieldEdgeLayout(map, f) }));
+    const shares: number[] = [];
+    let longest = 0;
+    for (const { f, pieces } of all) {
+      const ring = pieceOutline(map, f, 160, p);
+      let outline = 0;
+      for (let i = 0; i < ring.length; i++) outline += Math.hypot((ring[(i + 1) % ring.length] as { x: number }).x - (ring[i] as { x: number }).x, (ring[(i + 1) % ring.length] as { y: number }).y - (ring[i] as { y: number }).y);
+      // Each berm's length: its pieces, one after another.
+      const runs = new Map<number, number>();
+      for (const e of pieces) runs.set(e.run, (runs.get(e.run) ?? 0) + e.length);
+      for (const length of runs.values()) {
+        // A piece's ends lie on the outline's steps: a berm may fall a step short of the least.
+        expect(length, `a berm of ${f}`).toBeGreaterThanOrEqual(BERM_RUN_MIN - 0.03);
+        expect(length / outline, `a berm of ${f}`).toBeLessThanOrEqual(BERM_RUN_SHARE + 0.02);
+        longest = Math.max(longest, length / outline);
+      }
+      // The outline's steps that a berm lies on, its own or its neighbour's on a shared line.
+      let covered = 0;
+      for (const o of ring) {
+        const on = all.some(({ pieces: ps }) =>
+          ps.some((e) => {
+            const ux = Math.cos(-e.rotation);
+            const uy = Math.sin(-e.rotation);
+            const t = (o.x - e.x) * ux + (o.y - e.y) * uy;
+            const across = -(o.x - e.x) * uy + (o.y - e.y) * ux;
+            return Math.abs(t) <= e.length / 2 + 0.004 && Math.abs(across) <= e.width / 2 + 0.03;
+          }),
+        );
+        if (on) covered++;
+      }
+      shares.push(1 - covered / ring.length);
+      expect(1 - covered / ring.length, `free share of ${f}`).toBeGreaterThanOrEqual(1 / 3);
+    }
+    expect(longest).toBeGreaterThan(0.08);
+    expect(Math.max(...shares)).toBeLessThan(0.95);
+  });
+
+  it('keeps every part of a berm clear of a point where three pieces of land meet (no join, no T there)', () => {
+    const p = newPlotPoint();
+    let junctions = 0;
+    let nearest = Infinity;
+    for (const f of map.fields) {
+      const hex = map.hexes[f] as { col: number; row: number };
+      const c = worldCentre(hex.col, hex.row);
+      // The points where three owners (pieces or open land) lie within a step of one another.
+      const meet: [number, number][] = [];
+      for (let x = c.x - 0.75; x <= c.x + 0.75; x += 0.012) {
+        for (let z = c.y - 0.75; z <= c.y + 0.75; z += 0.012) {
+          const seen = new Set<number>();
+          for (const [dx, dz] of [[0, 0], [0.012, 0], [0, 0.012], [0.012, 0.012]] as const) {
+            plotAt(map, x + dx, z + dz, p);
+            seen.add(p.owner);
+          }
+          if (seen.size >= 3) meet.push([x + 0.006, z + 0.006]);
+        }
+      }
+      junctions += meet.length;
+      for (const e of fieldEdgeLayout(map, f)) {
+        const ux = Math.cos(-e.rotation);
+        const uy = Math.sin(-e.rotation);
+        for (let t = -0.5; t <= 0.5; t += 0.1) {
+          const x = e.x + ux * e.length * t;
+          const y = e.y + uy * e.length * t;
+          // As wide as it is drawn; what the code means (BANK_JUNCTION_CLEAR + BANK_T_CLEAR), less the
+          // grid's step that finds a junction here (0.012). It asked for 0.03 before the second review of step 24.
+          for (const [jx, jy] of meet) {
+            const d = Math.hypot(x - jx, y - jy) - (e.width / 2) * BERM_SECTION.wide;
+            nearest = Math.min(nearest, d);
+            expect(d, `berm of ${f} at ${x.toFixed(3)},${y.toFixed(3)}`).toBeGreaterThan(BANK_JUNCTION_CLEAR + BANK_T_CLEAR - 0.012);
+          }
+        }
+      }
+    }
+    expect(junctions).toBeGreaterThan(20);
+    expect(nearest).toBeLessThan(0.2);
+  });
+
+  it('keeps every berm off the worn paths as the ground draws them, so a path comes to a field between two ends', () => {
+    const paths = features(map).paths;
+    // Clear of the path's edge as the ground draws it (its half width and its wobble) by the number
+    // asked (0.035), with the berm as wide as it is drawn: measured from the path's half width alone,
+    // the test passed at BANK_PATH_CLEAR = 0 (the second review of step 24, mutation X2).
+    expect(BANK_PATH_CLEAR).toBeGreaterThanOrEqual(0.035);
+    const clear = PATH_WIDTH / 2 + PATH_WOBBLE + 0.035 - 0.004;
+    let near = 0;
+    for (const f of map.fields) {
+      for (const e of fieldEdgeLayout(map, f)) {
+        const ux = Math.cos(-e.rotation);
+        const uy = Math.sin(-e.rotation);
+        for (let t = -0.5; t <= 0.5; t += 0.1) {
+          for (const w of [-0.5, 0, 0.5]) {
+            const x = e.x + ux * e.length * t - uy * e.width * BERM_SECTION.wide * w;
+            const y = e.y + uy * e.length * t + ux * e.width * BERM_SECTION.wide * w;
+            let best = Infinity;
+            for (const c of paths) {
+              for (let i = 1; i < c.xs.length; i++) {
+                const ax = c.xs[i - 1] as number;
+                const ay = c.ys[i - 1] as number;
+                const dx = (c.xs[i] as number) - ax;
+                const dy = (c.ys[i] as number) - ay;
+                const q = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+                best = Math.min(best, Math.hypot(x - (ax + dx * q), y - (ay + dy * q)));
+              }
+            }
+            if (best < clear + 0.1) near++;
+            expect(best, `berm of ${f} at ${x.toFixed(3)},${y.toFixed(3)}`).toBeGreaterThanOrEqual(clear);
+          }
+        }
+      }
+    }
+    // Paths do come close to fields: the rule is tried.
+    expect(near).toBeGreaterThan(10);
+  });
+
+  it('never sets a bank’s end against another bank’s side near square, seen from any yaw the camera can take', () => {
+    const all = map.fields.flatMap((f) => fieldEdgeLayout(map, f));
+    const axis = (e: EdgePiece): [number, number] => [Math.cos(-e.rotation), Math.sin(-e.rotation)];
+    // The angle two ground directions make on screen, for a yaw and a pitch (the ground's depth is foreshortened by sin(pitch)).
+    const seen = (a: [number, number], b: [number, number], yaw: number, pitch: number): number => {
+      const c = Math.cos(yaw);
+      const s = Math.sin(yaw);
+      const k = Math.sin(pitch);
+      const ax = c * a[0] - s * a[1];
+      const ay = (s * a[0] + c * a[1]) * k;
+      const bx = c * b[0] - s * b[1];
+      const by = (s * b[0] + c * b[1]) * k;
+      return Math.acos(Math.min(1, Math.abs(ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by))));
+    };
+    const pitches = [PITCH_CLOSE, Math.PI / 5, Math.PI / 4, Math.PI / 3, Math.PI / 2];
+    for (const a of all) {
+      const [ux, uy] = axis(a);
+      for (const end of [-1, 1]) {
+        const ex = a.x + ux * end * (a.length / 2);
+        const ey = a.y + uy * end * (a.length / 2);
+        for (const b of all) {
+          if (b === a) continue;
+          const [vx, vy] = axis(b);
+          // The end's distance from b's body (its middle line, less half its width).
+          const t = Math.max(-b.length / 2, Math.min(b.length / 2, (ex - b.x) * vx + (ey - b.y) * vy));
+          const d = Math.hypot(ex - (b.x + vx * t), ey - (b.y + vy * t)) - b.width / 2;
+          if (d > BANK_T_CLEAR) continue;
+          // Against b's side: an end that meets b's end is a bend of one line (the next bank along it), not a T.
+          if (Math.abs(t) > b.length / 2 - BANK_T_CLEAR) continue;
+          for (const pitch of pitches) {
+            for (let k = 0; k < 72; k++) {
+              const angle = seen([ux, uy], [vx, vy], (k / 72) * Math.PI * 2, pitch);
+              expect(angle, `bank at ${a.x.toFixed(2)},${a.y.toFixed(2)} against ${b.x.toFixed(2)},${b.y.toFixed(2)}`).toBeLessThan(Math.PI / 2 - Math.PI / 9);
+            }
+          }
+        }
       }
     }
   });
@@ -124,7 +309,7 @@ describe('fields', () => {
         const ly = t.y - c.y;
         const u = Math.cos(plot.angle) * lx + Math.sin(plot.angle) * ly;
         expect(reap >= 0 ? u > reap : u < reap).toBe(true);
-        expect(plotDistance(lx, ly, plot)).toBeLessThan(FIELD_EDGE);
+        expect(onSoil(map, t.x, t.y, 0, f)).toBe(true);
       }
     }
   });
