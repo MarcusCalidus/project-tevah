@@ -1,5 +1,6 @@
 /**
- * The player's options, stored apart from saved games (CONTRIBUTING section 5): the language and whether the sound is on.
+ * The player's options, stored apart from saved games (CONTRIBUTING section 5): the language, whether the sound is on, and
+ * (for the game in real time, docs/rtwp-rules.md section 15 and decisions 174, 200 and 201) when the game pauses by itself.
  * One small JSON text under one key. A value that is not there, or is of the wrong kind, is read as not set: an old
  * text from before an option existed keeps loading, with that option at its default.
  */
@@ -10,7 +11,16 @@ export interface Options {
   readonly lang?: string;
   /** Whether the sound is on. Not stored until the player has chosen. */
   readonly sound?: boolean;
+  /** Real time: whether an alert that concerns a member pauses the game (rules section 15, decision 174). On when not stored. */
+  readonly pauseOnAlert?: boolean;
+  /** Real time: whether the game pauses at each season's end (decisions 200 and 201). Off when not stored. */
+  readonly pauseAtSeasonEnd?: boolean;
+  /** Whether a scene with a spoken clip is read aloud (decisions 72 and 164: narration has its own switch). On when not stored, as the sound. */
+  readonly narration?: boolean;
 }
+
+/** The options that are switches, read with the same rule: a value of another kind counts as not set. */
+const SWITCHES = ['sound', 'pauseOnAlert', 'pauseAtSeasonEnd', 'narration'] as const;
 
 /** What a `Storage` is asked for here. */
 export type OptionsStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -22,9 +32,14 @@ export function readOptions(storage: OptionsStorage | undefined): Options {
     const raw = storage.getItem(OPTIONS_KEY);
     const parsed: unknown = raw === null ? undefined : JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return {};
-    const lang = 'lang' in parsed && typeof parsed.lang === 'string' ? parsed.lang : undefined;
-    const sound = 'sound' in parsed && typeof parsed.sound === 'boolean' ? parsed.sound : undefined;
-    return { ...(lang !== undefined ? { lang } : {}), ...(sound !== undefined ? { sound } : {}) };
+    const record = parsed as Record<string, unknown>;
+    const lang = typeof record['lang'] === 'string' ? record['lang'] : undefined;
+    const options: { -readonly [K in keyof Options]: Options[K] } = lang !== undefined ? { lang } : {};
+    for (const name of SWITCHES) {
+      const value = record[name];
+      if (typeof value === 'boolean') options[name] = value;
+    }
+    return options;
   } catch {
     // Storage may be blocked, or hold something else: the game then starts with its defaults.
     return {};
@@ -43,3 +58,12 @@ export function writeOptions(storage: OptionsStorage | undefined, change: Option
 
 /** The sound is on for a new player (decision 94) and for an old stored text that does not say. */
 export const soundIsOn = (options: Options): boolean => options.sound !== false;
+
+/** Real time: an alert that concerns a member pauses the game unless the player has turned it off (decision 174). */
+export const pausesOnAlert = (options: Options): boolean => options.pauseOnAlert !== false;
+
+/** Real time: the game pauses at each season's end only once the player has turned it on (decision 200). */
+export const pausesAtSeasonEnd = (options: Options): boolean => options.pauseAtSeasonEnd === true;
+
+/** Narration is on unless the player has turned it off (the lead's reading for step 30, as the sound is on for a new player). */
+export const narrationIsOn = (options: Options): boolean => options.narration !== false;

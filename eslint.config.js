@@ -8,8 +8,10 @@ import importMetaEnv from './tools/eslint-rules/env.ts';
 import layers from './tools/eslint-rules/layers.ts';
 import network from './tools/eslint-rules/network.ts';
 import sim from './tools/eslint-rules/sim.ts';
+import simRt from './tools/eslint-rules/sim-rt.ts';
 import skips from './tools/eslint-rules/skips.ts';
 import vacuousTests from './tools/eslint-rules/vacuous-tests.ts';
+import asWrittenRule from './tools/eslint-rules/as-written.ts';
 
 const code = '{ts,js,mjs,cjs}';
 
@@ -57,7 +59,7 @@ export default tseslint.config(
   {
     plugins: {
       tevah: {
-        rules: { layers, 'no-canvas-text': canvasText, 'no-network': network, 'no-skipped-tests': skips, 'no-vacuous-tests': vacuousTests, 'no-import-meta-env': importMetaEnv, 'no-marker-characters': markers, 'fixture-only': fixtureOnly, hidden, sim },
+        rules: { layers, 'no-canvas-text': canvasText, 'no-network': network, 'no-skipped-tests': skips, 'no-vacuous-tests': vacuousTests, 'no-import-meta-env': importMetaEnv, 'no-marker-characters': markers, 'fixture-only': fixtureOnly, hidden, sim, 'sim-rt': simRt, 'as-written': asWrittenRule },
       },
     },
     rules: {
@@ -67,6 +69,8 @@ export default tseslint.config(
       'tevah/no-skipped-tests': ['error', { root: import.meta.dirname }],
       'tevah/no-vacuous-tests': 'error',
       'tevah/no-import-meta-env': ['error', { root: import.meta.dirname, allowed: 'src/i18n/index.ts' }],
+      // A text shown as written comes from the generated credits data only: no cast to its types (tools/eslint-rules/as-written.ts).
+      'tevah/as-written': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
       // A suppression says why, on the same line.
       '@typescript-eslint/ban-ts-comment': [
@@ -88,6 +92,11 @@ export default tseslint.config(
     // The translation layer imports the simulation's id types for its key tables and is held to the same rule.
     files: [`src/{ui,render,art,audio,i18n}/**/*.${code}`],
     rules: { 'tevah/hidden': ['error', { root: import.meta.dirname }] },
+  },
+  {
+    // The generated credits data is the one source of texts shown as written; tests hand the screen data of their own.
+    files: ['src/ui/credits/data.ts', 'tests/**/*.ts'],
+    rules: { 'tevah/as-written': 'off' },
   },
   {
     // The one file that makes the pseudo-language markers.
@@ -142,5 +151,10 @@ export default tseslint.config(
         })),
       ],
     },
+  },
+  {
+    // The engine in real time: only + − × ÷ and the square root, no Math function whose last digit may differ between machines.
+    files: [`src/sim/rt/**/*.${code}`],
+    rules: { 'tevah/sim-rt': 'error' },
   },
 );

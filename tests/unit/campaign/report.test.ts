@@ -122,8 +122,11 @@ describe('quick checks', () => {
     expect(checks.find((c) => c.name.startsWith('ignore'))?.ok).toBe(false);
   });
 
+  // The gate's own command, both engines. Since decision 192 a season of the engine in ticks is 600 ticks, so its quick
+  // checks play twice as many ticks as when this was written: about 85 seconds on a loaded machine (2026-12-08), past
+  // vitest's default of 60. The time follows LONG_PLAY_MS of tests/unit/sim/rt/helpers.ts; every check stays.
   it('the command exits with zero when every check passes', () => {
     const out = execFileSync(process.execPath, ['tools/campaign/index.ts', '--quick'], { stdio: 'pipe' }).toString();
     expect(out).toContain('quick ok');
-  });
+  }, 180_000);
 });

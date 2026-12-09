@@ -1,17 +1,17 @@
 import { FOOD_PER_SEASON, LARDER_SPOILAGE, LARDER_SPOILAGE_KEPT, STORES_SPOILAGE, STORES_SPOILAGE_KEPT } from './data/food.ts';
 import { FORECAST_MAX_SEASONS } from './data/forecast.ts';
-import { FIELD_CARE_FACTOR, SKILL_DEFS } from './data/skills.ts';
+import { FIELD_CARE_FACTOR } from './data/skills.ts';
 import { STAGE_DEFS } from './data/stages.ts';
 import { SEASONS_PER_YEAR } from './data/time.ts';
 import { DESIGN_PARAMETERS } from './data/design.ts';
-import { currentStage, designMissingFor, sectionStages, stageAmount, stageFinished, stageList } from './design.ts';
-import { DESIGN_SECTIONS, MEMBERS, SEASONS, SKILLS, TOOL_SETS } from './ids.ts';
-import type { MaterialId, MemberId, RefusalReason, SectionId, SkillBranch, SkillId, StageId, ToolSet, UnityWord } from './ids.ts';
+import { currentStage, designMissingFor, sectionStages, stageAmount } from './design.ts';
+import { DESIGN_SECTIONS, MEMBERS, SEASONS, TOOL_SETS } from './ids.ts';
+import type { MaterialId, MemberId, RefusalReason, SectionId, StageId, ToolSet, UnityWord } from './ids.ts';
 import { getMap } from './mapgen.ts';
 import { doWork } from './resolve.ts';
 import type { Output } from './resolve.ts';
 import type { DesignValues, GameState, SeasonPlan } from './types.ts';
-import { canFocus, normalizePlan, toolWordOf, unityWordOf } from './work.ts';
+import { normalizePlan, toolWordOf, unityWordOf } from './work.ts';
 import { hexStatus, isSealed, seasonOf } from './world.ts';
 
 /** Section 12: the word for the household's unity (the number is never shown). */
@@ -24,62 +24,8 @@ export function isThreatened(state: GameState, hex: number): boolean {
   return hexStatus(state, hex) === 'threatened';
 }
 
-export interface SkillInfo {
-  readonly skill: SkillId;
-  readonly branch: SkillBranch;
-  readonly requires: SkillId | null;
-  readonly cost: number;
-  readonly points: number;
-  readonly learned: boolean;
-  /** Can be chosen as `focusSkill` now. */
-  readonly canFocus: boolean;
-}
-
-/** Section 6: every skill with its progress and whether it can be the focus. */
-export function skillStatus(state: GameState): SkillInfo[] {
-  return SKILLS.map((skill) => ({
-    skill,
-    branch: SKILL_DEFS[skill].branch,
-    requires: SKILL_DEFS[skill].requires,
-    cost: SKILL_DEFS[skill].cost,
-    points: state.skillPoints[skill],
-    learned: state.learned.includes(skill),
-    canFocus: canFocus(state, skill),
-  }));
-}
-
-export interface StageInfo {
-  readonly stage: StageId;
-  readonly section: SectionId;
-  readonly skill: SkillId;
-  readonly material: MaterialId;
-  /** `null` while its design section (or the hull) is not set. */
-  readonly amount: number | null;
-  readonly built: number;
-  readonly finished: boolean;
-  readonly current: boolean;
-  /**
-   * Section 8: the sections that must still be set before the stage can be worked on, the hull
-   * first; empty once it can be. The frame waits for the hull and the entrance (decision 91).
-   */
-  readonly designMissing: readonly SectionId[];
-}
-
-/** Section 7: the stages of the current design, with their progress; `current` marks the stage being built. */
-export function stageStatus(state: GameState): StageInfo[] {
-  const current = currentStage(state);
-  return stageList(state.design).map((stage) => ({
-    stage,
-    section: STAGE_DEFS[stage].section,
-    skill: STAGE_DEFS[stage].skill,
-    material: STAGE_DEFS[stage].material,
-    amount: stageAmount(state.design, stage),
-    built: state.built[stage],
-    finished: stageFinished(state, stage),
-    current: stage === current,
-    designMissing: designMissingFor(state.design, stage),
-  }));
-}
+export { skillStatus, stageStatus } from './status.ts';
+export type { SkillInfo, StageInfo } from './status.ts';
 
 export interface Forecast {
   /** What each member's order is expected to produce this season (orders that are not possible count as `stay`). */

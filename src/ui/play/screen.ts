@@ -14,6 +14,7 @@ import { h, redraw } from '../dom.ts';
 import { refusalAnnouncement } from '../../i18n/keys.ts';
 import { refusalText } from '../refusal.ts';
 import type { AnyRefusal } from '../refusal.ts';
+import { compassFor } from './compass.ts';
 import type { Ctx, MapPort, UiState } from './ctx.ts';
 import { buildHud } from './hud.ts';
 import { buildReport } from './report.ts';
@@ -120,6 +121,8 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   let stripWatch: ResizeObserver | undefined;
 
   const map = options.mountMap(mapHost);
+  // The compass is there only where the view may turn; with none, the screen is as it was before the view could turn.
+  const compass = compassFor(map);
 
   /**
    * A card that hangs from the strip and scrolls inside itself: `data-more` says whether there is more below (a soft fade at its lower edge, in CSS),
@@ -153,6 +156,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
 
   const ctx: Ctx = {
     host,
+    compass,
     ui,
     get layout() {
       return layoutFor(window.innerWidth, window.innerHeight);
@@ -651,6 +655,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     dispose() {
       stop();
       stripWatch?.disconnect();
+      compass?.dispose();
       document.removeEventListener('keydown', onKey);
       for (const query of queries) query.removeEventListener('change', onQuery);
       window.removeEventListener('resize', onQuery);

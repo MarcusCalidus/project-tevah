@@ -60,6 +60,23 @@ describe('which browser spec runs in which project', () => {
     }
   });
 
+  it('runs the controller of the game in real time (step 28) on the desktop only: it tests the controller, not a layout', () => {
+    expect(projectsOf('rt-controller.spec.ts')).toEqual(['desktop']);
+  });
+
+  it('runs the play screen of the game in real time (step 29a) in the gate\'s three sizes, on an upright tablet and in the narrow windows, its compact window on the desktop, and its rotate request on the upright phone', () => {
+    expect(projectsOf('rt-play.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape', 'tablet-portrait', 'desktop-narrow', 'tablet-slide-over']);
+    expect(projectsOf('rt-play-compact.spec.ts')).toEqual(['desktop']);
+    // The other screens of the game in real time (step 29c) run where its play screen runs.
+    expect(projectsOf('rt-screens.spec.ts')).toEqual(projectsOf('rt-play.spec.ts'));
+    expect(projectsOf('rt-rotate.spec.ts')).toEqual(['phone-portrait']);
+  });
+
+  it('runs the sound of the game in real time (step 30) in the gate\'s three sizes, beside the turn-based sound spec', () => {
+    expect(projectsOf('rt-sound.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape']);
+    expect(projectsOf('sound.spec.ts')).toContain('desktop');
+  });
+
   it('runs the title screen\'s translated-text test in every project but the heavy map one, as on main', () => {
     const expected = projects.map((project) => project.name ?? '').filter((name) => name !== 'map-heavy');
     expect(projectsOf('pseudo.spec.ts')).toEqual(expected);

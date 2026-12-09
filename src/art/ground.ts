@@ -13,11 +13,13 @@
  * 2. Masses: hill hexes raise one smooth mass each, set off their middle; neighbouring masses join
  *    into ridges and massifs, with rock on the steep sides and scree at the foot. Forest hexes lay a
  *    floor of needles that follows the wood's mass, not the hex outline.
- * 3. Features of one hex, kept inside its edges: a field's plot (soil with furrows at the plot's own
- *    angle and its crop, a bank of rough grass round it), the trodden yard of home and of a
- *    settlement, the levelled building ground with cut earth at its uphill (north) edge, a tar seep
- *    with stained ground round it. Furrows fade out before the plot's edge, so they never meet its
- *    bank, a path or a border.
+ * 3. The fields as joined plots (plots.ts): one piece per field hex, joined to its neighbours, with
+ *    an outline that follows no hex; soil with furrows at the plot's own angle and its crop, and a
+ *    low bound of rough grass and stones round it, uneven and with gaps. Furrows fade out before the
+ *    bound, so they never meet it, a path or a neighbouring plot's rows.
+ *    Features of one hex, kept inside its edges: the trodden yard of home and of a settlement, the
+ *    levelled building ground with cut earth at its uphill (north) edge, a tar seep with stained
+ *    ground round it.
  * 4. Worn paths from home: trodden earth.
  * 5. The river: a winding bed between banks, a darker channel swinging to the outside of bends, sand
  *    on the inside, wet edges; a ford spreads it wide and shallow over sand.
@@ -27,9 +29,11 @@
 
 import type { GameMap, TerrainId } from '../sim/index.ts';
 import { features, nearest, newNear } from './features.ts';
-import type { Features, Near, Plot } from './features.ts';
+import type { Features, Near } from './features.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
 import { fbm, hash2, NOISE } from './noise.ts';
+import { boundProfile, BOUND_RISE, newPlotPoint, plotAt, ROWS_EASE, ROWS_FROM } from './plots.ts';
+import type { PlotPoint } from './plots.ts';
 import { BUILDING_FEATHER, BUILDING_LEVEL, buildingGround, siteTracks, TRACK_EDGE, TRACK_HALF, trackDistance } from './site.ts';
 import type { BuildingGround } from './site.ts';
 
@@ -87,16 +91,11 @@ const CHANNEL_DEPTH = 0.04;
 /** A ford: how much wider, and how far along the river the widening reaches. */
 const FORD_WIDEN = 0.09;
 const FORD_REACH = 0.5;
-/** A field's plot keeps this far inside its hex edges; its outline is rounded and ragged. */
-const FIELD_INSET = 0.1;
-export const FIELD_ROUND = 0.45;
-const FIELD_RAGGED = 0.03;
-/** The plot's edge also wanders in and out over longer stretches, so no plot reads as a drawn oval. */
-const FIELD_WANDER = 0.032;
-/** Width and rise of the low bank of rough grass round a plot; how flat a plot is levelled. */
-const FIELD_BANK = 0.045;
-const FIELD_BANK_RISE = 0.012;
+/** How flat a plot is levelled, and how far round its outline the levelling eases out (world units). */
 const FIELD_LEVEL = 0.45;
+const FIELD_EASE = [-0.04, 0.05] as const;
+/** Next to the plot's bound its soil gives way to its grass over this much (world units); the furrows begin further in (plots.ts ROWS_FROM). */
+const SOIL_TUFTS = 0.05;
 /** Furrows: spacing in world units, never closer than this many texture pixels. */
 const FURROW_SPACING = 0.055;
 const FURROW_MIN_PX = 5;
@@ -107,6 +106,8 @@ const PATH_HALF = 0.007;
 const PATH_EDGE = 0.022;
 /** The full width of a worn path, its soft edges included (world units). */
 export const PATH_WIDTH = 2 * (PATH_HALF + PATH_EDGE);
+/** How far a path's worn edge wanders either way of its line (world units, at most). */
+export const PATH_WOBBLE = 0.012;
 /** How far the river's bank reaches beyond its water on each side (world units). */
 export const RIVER_BANK = BANK;
 const PATH_SINK = 0.005;
@@ -133,48 +134,6 @@ export function hexDistance(lx: number, ly: number): number {
   const b = Math.abs(lx * 0.5 + ly * 0.8660254);
   const c = Math.abs(-lx * 0.5 + ly * 0.8660254);
   return Math.max(a, b, c);
-}
-
-/** How far a plot may reach from its hex's middle (hex distance), so its bank stays inside the hex. */
-const PLOT_REACH = 0.37;
-
-const fract = (v: number): number => v - Math.floor(v);
-
-/**
- * A plot's distance measure, FIELD_EDGE on its edge. Without a plot: a hex with rounded corners.
- * With one: a rounded, slightly lopsided quadrilateral laid along the plot's own furrows, with an
- * uneven outline, its size and shape drawn from the plot's phase; never a copy of the hex outline,
- * never an oval. It never reaches further than PLOT_REACH from the middle.
- */
-export function plotDistance(lx: number, ly: number, plot?: Plot | null): number {
-  const hexD = hexDistance(lx, ly);
-  if (!plot) return hexD * (1 - FIELD_ROUND) + Math.hypot(lx, ly) * FIELD_ROUND * 0.93;
-  const ca = Math.cos(plot.angle);
-  const sa = Math.sin(plot.angle);
-  const k = plot.phase;
-  // Along the furrows and across them, the plot's middle set a little off the hex's middle.
-  const u = ca * lx + sa * ly - (fract(k * 5.3) - 0.5) * 0.05;
-  const v = -sa * lx + ca * ly - (fract(k * 9.1) - 0.5) * 0.04;
-  const a = 0.35 + 0.05 * fract(k * 7.13);
-  const b0 = 0.29 + 0.05 * fract(k * 3.71);
-  // Wider at one end than the other: a plot follows the lie of the land, not a ruler.
-  const b = b0 * (1 + (fract(k * 11.3) - 0.5) * 0.4 * Math.max(-1, Math.min(1, u / a)));
-  const n = 3.4;
-  const sd = Math.pow(Math.pow(Math.abs(u) / a, n) + Math.pow(Math.abs(v) / b, n), 1 / n);
-  const th = Math.atan2(v, u);
-  const wobble = 1 + 0.045 * Math.sin(2 * th + k * 20) + 0.035 * Math.sin(3 * th + k * 31) + 0.02 * Math.sin(5 * th + k * 47);
-  return Math.max(sd * wobble * FIELD_EDGE, (hexD * FIELD_EDGE) / PLOT_REACH);
-}
-
-/** The plot's edge, without its raggedness. */
-export const FIELD_EDGE = 0.5 - FIELD_INSET - FIELD_BANK;
-
-/**
- * The plot's edge as painted at a world point (in `plotDistance` terms): FIELD_EDGE wandering in and
- * out over longer stretches and ragged at close detail (finer than `minWave` left out).
- */
-export function plotEdge(wx: number, wy: number, minWave = 0): number {
-  return FIELD_EDGE + fbm(wx * 2.4, wy * 2.4, NOISE.soil + 12, 2) * FIELD_WANDER + fbm(wx * 6, wy * 6, NOISE.soil, 2, minWave) * FIELD_RAGGED;
 }
 
 // ----- The model of one map -----
@@ -250,6 +209,7 @@ export function riverHalfWidth(f: Features, curve: number, s: number): number {
 }
 
 const near: Near = newNear();
+const plotHere: PlotPoint = newPlotPoint();
 
 // ----- Height -----
 
@@ -276,14 +236,11 @@ export function heightAt(map: GameMap, wx: number, wy: number): number {
     h += massAt(hills, wx, wy, true) * HILL_LIFT + mass * (1 - rock) * HILL_ROCK;
   }
 
+  // A field's piece is levelled, easing out round its outline, with its low bound on it (plots.ts).
+  plotAt(model.map, wx, wy, plotHere);
+  if (plotHere.edge > FIELD_EASE[0]) h = h * (1 - smoothstep(FIELD_EASE[0], FIELD_EASE[1], plotHere.edge) * FIELD_LEVEL) + BOUND_RISE * boundProfile(plotHere);
+
   switch (terrain) {
-    case 'field': {
-      const pd = plotDistance(lx, ly, f.plots[own]);
-      const inside = smoothstep(FIELD_EDGE + FIELD_BANK, FIELD_EDGE, pd);
-      const bank = Math.max(0, 1 - Math.abs((pd - FIELD_EDGE) / FIELD_BANK - 0.5) * 2);
-      h = h * (1 - inside * FIELD_LEVEL) + FIELD_BANK_RISE * bank * bank * (3 - 2 * bank);
-      break;
-    }
     case 'settlement':
     case 'home': {
       // The yard is levelled; round a settlement the land is eased out a little further, so its pen
@@ -476,6 +433,22 @@ export function siteEdge(g: BuildingGround, wx: number, wy: number, minWave = 0)
 }
 
 /**
+ * The building ground's edge in the planning view: one rounded rectangle round both the ground and the
+ * strip the longest ark needs (joined as on the land they leave a narrower tab at the ground's end,
+ * which the flat picture shows as a step), with the land's wander without its finest octaves.
+ */
+export function planningSiteEdge(g: BuildingGround, wx: number, wy: number): number {
+  // The land's wander is a few pixels at the planning view's scale, so the flat picture's edge would
+  // run ruler-straight: it wanders PLANNING_SITE_SWAY times as far here.
+  const wander = edgeWander(wx, wy, PLANNING_SITE_WAVE) * PLANNING_SITE_SWAY;
+  const s = paintedStrip(g);
+  // The ground widened to the strip's ends: one rounded rectangle, with no step where the ground
+  // stopped and the strip went on.
+  const both = { x0: Math.min(g.x0, s.x0), x1: Math.max(g.x1, s.x1), y0: g.y0, y1: g.y1 };
+  return softMin(roundRectEdge(both, SITE_CORNER, wx, wy) + SITE_IN + wander, keepEdge(g, wx, wy, wander));
+}
+
+/**
  * What the building ground puts at a point: trodden earth inside its edge, with tufts of grass holding
  * on near the edge, the work tracks and the chips of the hewing; round it, grass worn by feet.
  */
@@ -647,25 +620,26 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
     if (wood > WOOD_FLOOR) s.mat = MAT.forest;
   }
 
-  switch (terrain) {
-    case 'field': {
-      const plot = f.plots[own];
-      const edge = plotEdge(wx, wy, minWave);
-      const pd = plotDistance(lx, ly, plot);
-      if (pd < edge && plot) {
-        s.mat = MAT.soil;
-        s.field = own;
-        s.shoal = smoothstep(edge - 0.05, edge, pd);
-        const across = -Math.sin(plot.angle) * lx + Math.cos(plot.angle) * ly;
-        // Furrows fade out before the plot's edge, so each ends inside it.
-        const fade = smoothstep(edge, edge - 0.07, pd);
-        s.aux = Math.sin((across / furrowSpacing(scale) + plot.phase) * Math.PI * 2) * fade;
-      } else if (pd < edge + FIELD_BANK) {
-        s.mat = MAT.bank;
-        s.aux = 1 - Math.abs((pd - edge) / FIELD_BANK - 0.5) * 2;
-      }
-      break;
+  // A field's piece (plots.ts): its soil, furrowed at the plot's own angle, and its bound.
+  const plot = plotAt(model.map, wx, wy, plotHere) ? f.plots[plotHere.owner] : null;
+  if (plot) {
+    if (plotHere.edge < plotHere.bound) {
+      s.mat = MAT.bank;
+      s.aux = boundProfile(plotHere);
+    } else {
+      const into = plotHere.edge - plotHere.bound;
+      const pc = model.map.hexes[plotHere.owner] as { col: number; row: number };
+      const o = worldCentre(pc.col, pc.row);
+      s.mat = MAT.soil;
+      s.field = plotHere.owner;
+      s.shoal = smoothstep(SOIL_TUFTS, 0, into);
+      const across = -Math.sin(plot.angle) * (wx - o.x) + Math.cos(plot.angle) * (wy - o.y);
+      // The furrows begin at one distance from the outline all round (a clean headland), each inside the plot.
+      s.aux = Math.sin((across / furrowSpacing(scale) + plot.phase) * Math.PI * 2) * smoothstep(ROWS_FROM - ROWS_EASE, ROWS_FROM, plotHere.edge);
     }
+  }
+
+  switch (terrain) {
     case 'settlement':
     case 'home': {
       const r = YARD_RADIUS[terrain] * (1 + fbm(wx * 2.6, wy * 2.6, NOISE.soil + 1, 3, minWave) * 0.32);
@@ -700,7 +674,7 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
     const paths = f.pathNear[own] ?? [];
     if (paths.length > 0) {
       nearest(f.paths, paths, wx, wy, near);
-      const wobble = fbm(wx * 7, wy * 7, NOISE.edge + 2, 2, minWave) * 0.012;
+      const wobble = fbm(wx * 7, wy * 7, NOISE.edge + 2, 2, minWave) * PATH_WOBBLE;
       s.wear = Math.max(s.wear, smoothstep(PATH_HALF + PATH_EDGE, PATH_HALF, near.d + wobble));
     }
   }
@@ -977,6 +951,9 @@ export function colourOf(s: Sample, wx: number, wy: number, scale: number, field
       step = meadowInto(col, wx, wy, scale, minWave);
       const rough = smoothstep(-0.35, 0.45, fbm(wx * 3.2, wy * 3.2, NOISE.grass + 15, 2));
       mixInto(col, col, C.bank, (0.08 + 0.3 * rough) * (0.6 + 0.4 * s.aux) + grain * 0.12);
+      // Stones picked off the plot and laid on its bound.
+      const stone = stoneAt(wx, wy, scale, STONE_SHARE * 3);
+      if (stone > 0) mixInto(col, col, C.stone, smoothstep(0, 0.3, stone) * 0.55);
       break;
     }
     case MAT.clay: {
@@ -1104,10 +1081,24 @@ export function planningColourOf(s: Sample, field: (index: number) => FieldLook,
   out[o] = col[0];
   out[o + 1] = col[1];
   out[o + 2] = col[2];
-  out[o + 3] = 255;
+  // The river is marked in the picture's alpha, which the planning view does not show: there the
+  // plain does not wash it out (render/shaders.ts planningFields), so it runs on to the mist.
+  out[o + 3] = s.mat === MAT.bed ? PLANNING_WATER_ALPHA : 255;
 }
 
-/** The planning view's own sampling: flat fills by hex, the river as a flat band. */
+/** How much further the building ground's edge wanders in the planning view than on the land. */
+const PLANNING_SITE_SWAY = 2.5;
+/** The building ground's edge in the planning view drops the wander's octaves finer than this (in each noise's own units). */
+const PLANNING_SITE_WAVE = 0.5;
+
+/** The planning picture's alpha on the river (255 elsewhere). */
+export const PLANNING_WATER_ALPHA = 128;
+
+/**
+ * The planning view's own sampling: flat fills, the river as a flat band. Woods and hills are the
+ * land's own masses, as the 3D ground has them (sampleGround), with their uneven edges: no fill
+ * follows a hex's outline (decision 156).
+ */
 export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sample): void {
   const f = model.f;
   const own = clampIndex(model, wx, wy);
@@ -1119,34 +1110,30 @@ export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sa
   s.mat = MAT.meadow;
   s.shoal = 0;
   s.field = -1;
+  const hills = f.hills[own] ?? [];
+  if (hills.length > 0 && massAt(hills, wx, wy, false) + fbm(wx * 3, wy * 3, NOISE.edge, 2) * 0.18 > HILL_FOOT) s.mat = MAT.hill;
+  const woods = f.woods[own] ?? [];
+  if (woods.length > 0 && massAt(woods, wx, wy, false) + fbm(wx * 3.2, wy * 3.2, NOISE.edge + 1, 2) * 0.2 > WOOD_FLOOR) s.mat = MAT.forest;
+  // The same pieces as on the land, as flat fills; their bounds stay grass, so each piece reads.
+  if (plotAt(model.map, wx, wy, plotHere) && plotHere.edge >= plotHere.bound) {
+    s.mat = MAT.soil;
+    s.field = plotHere.owner;
+  }
   switch (terrain) {
-    case 'forest':
-      s.mat = MAT.forest;
-      break;
-    case 'hill':
-      s.mat = MAT.hill;
-      break;
-    case 'field':
-      if (plotDistance(lx, ly, f.plots[own]) < FIELD_EDGE) {
-        s.mat = MAT.soil;
-        s.field = own;
-      }
-      break;
     case 'settlement':
     case 'home':
       if (Math.hypot(lx, ly * 1.1) < YARD_RADIUS[terrain]) s.mat = MAT.clay;
       break;
-    case 'ark': {
-      const g = buildingGround(model.map);
-      if (g && outsideGround(g, wx, wy) < 0.03) s.mat = MAT.site;
-      break;
-    }
     case 'tarpit':
       if (seepAt(lx, ly, wx, wy).d < 1) s.mat = MAT.tar;
       break;
     default:
       break;
   }
+  // The building ground on whatever hex it reaches, as on the land (sampleGround), with the land's
+  // wandering edge without its finest wander: no straight end and no corner of a hex.
+  const g = buildingGround(model.map);
+  if (g && (s.mat === MAT.meadow || s.mat === MAT.forest || s.mat === MAT.hill) && nearGround(g, wx, wy) && planningSiteEdge(g, wx, wy) < 0) s.mat = MAT.site;
   const river = f.riverNear[own] ?? [];
   if (river.length > 0) {
     nearest(f.river, river, wx, wy, near);

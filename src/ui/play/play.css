@@ -2940,3 +2940,112 @@ button.hud-season-chip[aria-expanded='true'] {
 .ref {
   white-space: nowrap;
 }
+
+/*
+ * The compass (src/ui/play/compass.ts), there only where the view may turn (`?turn=1`): a soft-cornered clay tile with a needle, one kite
+ * in one piece, long towards north, in the fired-clay accent, with one outline round the whole. No rose, no tick marks, no second colour, no
+ * seam, no dot, no letter (CONTRIBUTING section 3).
+ * It is 48 px, never smaller on a touch screen, and it does not scale with the map. The needle is turned by an SVG attribute, and nothing
+ * here has a transition on it: the camera's easing is the movement.
+ *
+ * Where it stands. In the wide, the compact and the landscape-phone layouts it hangs from the tracker's right edge, level with its first card: the
+ * left edge there holds the tracker, the family row is at the bottom and the notices, the selection panel and the plan are on the right, so
+ * this corner is free in every state, and it uses no height (the phone has none to spare). In the two upright layouts the dock is a column
+ * that can reach up to the head, so the compass stands in the head's own flow under the tracker: the dock ends below it and never covers it.
+ */
+.hud-compass {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-left: max(12px, env(safe-area-inset-left));
+  padding: 0;
+  color: var(--ui-text);
+  background: var(--tevah-parchment);
+  border: 3px solid var(--tevah-paper);
+  border-radius: 15px 17px 14px 16px / 16px 14px 17px 15px;
+  box-shadow: 0 3px 0 var(--ui-rim-deep), 0 5px 7px var(--ui-shadow);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.hud-compass:hover {
+  background: var(--tevah-parchment-pale);
+}
+
+.hud-compass:active {
+  box-shadow: inset 0 3px 5px var(--tevah-dusk);
+}
+
+.hud-compass:focus-visible {
+  outline: 3px solid var(--tevah-dusk);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--tevah-paper);
+}
+
+.hud-compass svg.compass-pic {
+  width: 38px;
+  height: 38px;
+  overflow: visible;
+}
+
+.compass-needle {
+  transition: none;
+}
+
+.compass-kite {
+  fill: var(--p-terra-hi);
+  stroke: var(--ui-rim-deep);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+/* At north the needle has nothing to show: the tile stays, calmer, with the kite less loud. */
+.hud-compass[data-north='true'] {
+  box-shadow: 0 2px 0 var(--ui-rim-deep);
+}
+
+.hud-compass[data-north='true'] svg.compass-pic {
+  opacity: 0.62;
+}
+
+.hud-compass[data-north='true'] .compass-kite {
+  fill: var(--tevah-household-light);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Only the colour of the kite eases (over more than 0.4 s, and not a brightening that flashes); the needle's turn is never eased here. */
+  .compass-kite {
+    transition: fill 0.5s ease-out;
+  }
+
+  .hud-compass svg.compass-pic {
+    transition: opacity 0.5s ease-out;
+  }
+}
+
+/* Beside the tracker: it is the tracker's last child and hangs from the tracker's right edge, whatever width the layout gives the tracker. */
+.hud-tracker.has-compass {
+  position: relative;
+}
+
+.hud-tracker > .hud-compass {
+  position: absolute;
+  top: 6px;
+  left: calc(100% + 8px);
+  margin-left: 0;
+}
+
+.play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='phone']) .hud-compass.is-alone {
+  position: static;
+  margin-left: max(12px, env(safe-area-inset-left));
+}
+
+.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-compass {
+  margin-left: max(12px, env(safe-area-inset-left));
+}
+
+.play-screen[data-layout='narrow'] .hud-compass {
+  margin-left: 8px;
+}

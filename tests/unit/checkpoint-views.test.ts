@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureState, getMap, playerView } from '../../src/sim/index.ts';
-import { arkShots, forestEdgeHex, mapShots, regionsHex, settlementHex } from '../../tools/checkpoint/views.ts';
+import { arkShots, forestEdgeHex, mapShots, regionsHex, settlementHex, titleShots } from '../../tools/checkpoint/views.ts';
 
 describe('the map checkpoint’s views', () => {
   const map = getMap();
@@ -50,5 +50,17 @@ describe('the ark step’s views', () => {
       ['player', false],
     ]);
     for (const s of done.filter((s) => s.name !== 'player')) expect(s.query).toMatch(/^fixture=complete&still=1&quality=high&hex=\d+&zoom=(0|0?\.\d{1,4})&panel=none$/);
+  });
+});
+
+describe('the title step’s views', () => {
+  it('shoots the title with nothing stored, with a stored game and unchecked, and the credits at their top and scrolled, in every viewport', () => {
+    const shots = titleShots();
+    expect(shots.map((s) => s.name)).toEqual(['title', 'title-saved', 'title-unchecked', 'credits', 'credits-scrolled']);
+    expect(shots.every((s) => s.everyViewport)).toBe(true);
+    expect(shots.find((s) => s.name === 'title-unchecked')?.query).toBe('content=unchecked');
+    for (const name of ['credits', 'credits-scrolled']) expect(shots.find((s) => s.name === name)?.query).toBe('fixture=start&screen=credits');
+    expect(shots.find((s) => s.name === 'credits-scrolled')?.scroll).toBe('credits');
+    expect(shots.filter((s) => s.scroll !== undefined)).toHaveLength(1);
   });
 });

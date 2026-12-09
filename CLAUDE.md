@@ -26,6 +26,7 @@ A merge into `main` publishes the game, so the order is always: gate, review by 
 
 - The lead agent plans, delegates, integrates and reviews. Worker tasks go to the subagents in `.claude/agents/`. Subagents do not start other subagents.
 - One branch per step (`step/NN-name`), one pull request per step.
+- **The real-time refactor (issue 37) is built on the branch `refactor/rtwp`** (decided 2026-12-07). Its steps are branches off it, and their pull requests go into `refactor/rtwp`, where CI runs the whole gate and publishes nothing. Nothing of it reaches `main` before the whole refactor has passed `npm run gate` and the maintainer's playtest. Until its last step the branch holds the turn-based game beside the new one: `docs/rtwp-plan.md` says what is built and what is not yet.
 - **Texts and notes about scripture are reviewed before they are pushed.** The repository is public. Anything that tells what a verse or a publication says (game texts, `docs/history-notes.md`, the glossary) is committed locally, checked by the `reviewer` agent for its shape against CONTRIBUTING section 1, corrected, and only then pushed.
 - After every step: update `docs/progress.md`. After every step that changes what is on screen: `npm run checkpoint -- <step>`.
 - Stop and ask the maintainer before: deleting files outside the build output, adding a dependency with a non-permissive license, changing a hard rule, or any change to theology, game rules or scope.
@@ -34,7 +35,8 @@ A merge into `main` publishes the game, so the order is always: gate, review by 
 
 - `docs/Noah's Ark Cubit by Cubit — Game Concept.md`: the concept. Source of truth for scope and decisions.
 - `docs/decisions.md`: the maintainer's decisions, with dates.
-- `docs/tier1-rules.md`: the detailed rules of tier 1.
+- `docs/rtwp-rules.md`: the rules of the game in real time with pause (issue 37), and `docs/rtwp-plan.md`: how and in which steps it is rebuilt.
+- `docs/tier1-rules.md`: the detailed rules of the turn-based tier 1, on which the real-time rules build.
 - `docs/rules-extract.md`: which rules of the Paul of Tarsus project apply here.
 - `docs/development.md`: the code's structure and the scripts.
 - `docs/content-check.md`: every text the maintainer still has to check on wol.jw.org.

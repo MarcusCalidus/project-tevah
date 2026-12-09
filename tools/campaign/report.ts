@@ -1,9 +1,11 @@
 import { FAILURES } from '../../src/sim/index.ts';
 import type { FailureId } from '../../src/sim/index.ts';
-import { TASKS, UNITY_WORDS } from '../../src/sim/index.ts';
+import { TASKS, UNITY_WORDS, rt } from '../../src/sim/index.ts';
 import { maxOf, median, minOf, summarizeBands, summarizeThird } from './stats.ts';
 import type { BandSummary, ThirdSummary } from './stats.ts';
 import type { RunRecord } from './types.ts';
+import { summarizeTicks, tickConsole, tickMarkdown } from './rt-report.ts';
+import type { TickSummary } from './rt-report.ts';
 
 export interface StrategySummary {
   readonly strategy: string;
@@ -22,6 +24,8 @@ export interface StrategySummary {
   readonly thirds: readonly ThirdSummary[];
   /** Per five-year band over all runs (Markdown and JSON only). */
   readonly bands: readonly BandSummary[];
+  /** The engine in ticks: its own summary (absent for the season engine, so that its report keeps its bytes). */
+  readonly rt?: TickSummary;
 }
 
 /** Summarizes the runs of one strategy. */
@@ -29,6 +33,7 @@ export function summarize(strategy: string, runs: readonly RunRecord[]): Strateg
   const years = runs.filter((r) => r.completed).map((r) => r.finishYear);
   const failures = Object.fromEntries(FAILURES.map((f) => [f, runs.reduce((sum, r) => sum + r.failureCounts[f], 0)])) as Record<FailureId, number>;
   const bands = runs.map((r) => r.bands);
+  const ticks = summarizeTicks(runs);
   return {
     strategy,
     runs: runs.length,
@@ -38,10 +43,12 @@ export function summarize(strategy: string, runs: readonly RunRecord[]): Strateg
     yearMin: minOf(years),
     yearMedian: median(years),
     yearMax: maxOf(years),
-    smithVisits: runs.reduce((sum, r) => sum + r.bands.reduce((n, b) => n + b.memberSeasons.visit_smith, 0), 0),
+    // Whole for the season engine; for the engine in ticks member-seasons are member-ticks ÷ rt.SEASON_TICKS, so round to two places.
+    smithVisits: Math.round(runs.reduce((sum, r) => sum + r.bands.reduce((n, b) => n + b.memberSeasons.visit_smith, 0), 0) * 100) / 100,
     failures,
     thirds: [0, 1, 2].map((t) => summarizeThird(bands, t)),
     bands: summarizeBands(bands),
+    ...(ticks === null ? {} : { rt: ticks }),
   };
 }
 
@@ -106,7 +113,9 @@ export function consoleTable(summaries: readonly StrategySummary[]): string {
 
 export function consoleReport(summaries: readonly StrategySummary[]): string {
   const sections = summaries.map((s) => [s.strategy, ...s.thirds.map((t) => `  ${thirdLine(t)}`)].join('\n'));
-  return `${consoleTable(summaries)}\n\nBottlenecks\n\n${sections.join('\n\n')}\n`;
+  const ticks = summaries.flatMap((s) => (s.rt ? [tickConsole(s.strategy, s.rt)] : []));
+  const rt = ticks.length === 0 ? '' : `\nEngine in ticks\n\n${ticks.join('\n\n')}\n`;
+  return `${consoleTable(summaries)}\n\nBottlenecks\n\n${sections.join('\n\n')}\n${rt}`;
 }
 
 /** The same tables as Markdown, for a balance report. */
@@ -121,6 +130,15 @@ export function markdownReport(summaries: readonly StrategySummary[], runs: read
     '',
   );
   for (const s of summaries) out.push(`### ${s.strategy}`, '', ...bandTable(s), '');
+  if (summaries.some((s) => s.rt)) {
+    out.push(
+      '## Engine in ticks',
+      '',
+      `One unit is a season of ${rt.SEASON_TICKS} ticks. Time is counted in member-ticks: each of the eight members once in every tick. No count of worship evenings or warning visits is kept: the time at home together and the time on errands are shares of time.`,
+      '',
+    );
+    for (const s of summaries) if (s.rt) out.push(...tickMarkdown(s.strategy, s.rt, runs.filter((r) => r.strategy === s.strategy)));
+  }
   const stuck = runs.filter((r) => r.stopReason === 'stuck');
   if (stuck.length > 0) {
     out.push('## Stuck runs', '', '| strategy | seed | failure | turn |', '| --- | ---: | --- | ---: |');
