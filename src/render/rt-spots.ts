@@ -5,8 +5,9 @@
  * places replace three of its spots in the real-time path only:
  *
  * - **Hewing** (`hewSpot`; joining before the walls have places is hewing at a trestle, with the
- *   adze): the layout stands a hewer 0.9 m off the end of a trestle's log, looking along it, so that the
- *   blade comes down short of the log's end. Here a hewer stands at the log's end, just aside of its
+ *   adze): until step 26f the layout stood a hewer 0.9 m off the end of a trestle's log, looking along it,
+ *   so that the blade came down short of the log's end; since its second round the layout's place is this
+ *   one (art/ark.ts HEW_STAND, HEW_SIDE; rt-hew-cross.test.ts holds them equal). A hewer stands at the log's end, just aside of its
  *   axis, looking along it, close enough that the blade comes down within the log's last half metre (as
  *   near as the clip lets it: see `HEW_END`). Never beside the log facing it: from most directions the
  *   log would lie behind the shoulders and reach out on both sides of the body, an upright over a level
@@ -38,16 +39,20 @@ const M = 1 / 20;
 /**
  * How far past the end of a trestle's log a hewer stands, along its axis, metres. The hewing clip
  * (tools/blender/figures_moves.py `hew`) brings the adze's edge down 0.62 m in front of the feet, the
- * spine stooped 38 degrees so that the head is about 0.45 m in front of them at 1.45 m: standing 0.5 m
- * past the end, the edge comes down 0.12 m inside the log's end, and the stooped head keeps clear of its
- * end face. (The clip strikes at knee height, 0.46 m; the trestle's log lies at 0.85 to 1.49 m: the
- * edge comes down under the log's end, never on its top. That is the art's to settle.)
+ * head 0.21 to 0.31 m in front of them, 1.27 to 1.48 m up (the eight members' figure files): standing
+ * 0.5 m past the end, the edge comes down 0.12 m inside the log's end, just outside the round the
+ * walkers keep from it (TRESTLE_KEEP). The log is hewn along its whole length since round 3 of step 26f,
+ * so no round end lies behind a hewer's head (tests/unit/render/rt-hew-cross.test.ts). The clip strikes at knee height, 0.46 m, and since step 26f the log lies low on the ground
+ * with its hewn top at that height (tools/blender/models_ark_gear.py `hewing`: axis 0.27 m up, the hewn
+ * half 0.38 m square, the round half 0.27 m across the half, its foot on the ground), so the edge comes down on its top; before,
+ * the log lay on trestles from 0.85 to 1.49 m up and the edge came down under it.
  */
 export const HEW_END = 0.5;
 /**
  * How far to the side of the log's axis a hewer stands, metres, the axis on the hewer's right (the adze
  * is in the right hand, its edge 0.08 m right of the middle): the edge comes down 0.12 m beside the
- * axis, inside the log's round (0.32 m), and the log seen end on reaches past one side of the body only.
+ * axis, on the log's hewn top (0.19 m to either side), and the log seen end on reaches past one side of
+ * the body only.
  */
 export const HEW_ASIDE = 0.2;
 
@@ -110,7 +115,7 @@ export function hewSpot(site: SiteWork, x: number, y: number): WorkPlace | null 
   return { x: px, y: py, rotation: Math.atan2(fx, fy) };
 }
 
-/** The round a figure keeps from a trestle's log, at every half metre along it, metres (the log is 0.64 m thick, the trestles' legs splay to 0.42 m). */
+/** The round a figure keeps from a trestle's log, at every half metre along it, metres (the log is 0.38 m wide and lies on the ground). */
 export const TRESTLE_KEEP = 0.5;
 
 /**

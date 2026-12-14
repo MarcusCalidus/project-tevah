@@ -153,8 +153,13 @@ def bay(kind):
         b1, b2 = kit.node(f"deck{k}_1", origin), kit.node(f"deck{k}_2", origin)
         hole = A.ramp_hole(k) if (kit.end and k > 1) else None
         ra, rb = U[A.REGION_1[0]], U[A.REGION_1[1]]
+        # One tone for the whole deck, the same in both kinds of bay (step 26f): each laid part had a
+        # tone of its own, and the west strip of the second part, darker, drew a line at every bay
+        # border of a whole deck. The tone is the middle of the fresh planks' usual range (`fresh_wood`);
+        # the bay's own draws are still taken, so nothing after them moves.
+        col = wood_col(col_mix(linear("wood_light"), linear("wood_end"), 0.35), k * 3, ground=False)
         for bb, xa, xb_ in ((b1, ra, rb), (b2, rb, BAY / 2), (b2, xlo, ra)):
-            col = wood_col(fresh_wood(rng), k * 3 + xa, ground=False)
+            fresh_wood(rng)
             if hole and xa < hole[1] and xb_ > hole[0]:
                 y_h0, y_h1 = hole[2], hole[3]
                 parts = [(xa, hole[0], -Y_IN, Y_IN), (hole[1], xb_, -Y_IN, Y_IN), (hole[0], hole[1], -Y_IN, y_h0), (hole[0], hole[1], y_h1, Y_IN)]

@@ -37,22 +37,21 @@ function positionsOf(file: string, material: string): Float32Array {
 const deg = (r: number): number => (r * 180) / Math.PI;
 
 describe('tools lying by themselves (render/tools.ts)', () => {
-  it('stand at a slant as placed: no handle within 25 degrees of level or of upright, from every placement of every fixture', () => {
-    let placed = 0;
-    for (const fixture of FIXTURES) {
-      for (const tool of siteWork(map, playerView(fixtureState(fixture))).tools) {
-        const file = FILES[tool.kind];
-        const axis = handleAxis(positionsOf(file, 'wood_hewn'), tool.kind === 'mallet' ? null : positionsOf(file, 'iron'));
-        // As objects.ts places it: the pose, then the turn about the upright and the scale.
-        const rim = tool.kind === 'axe' ? Math.max(...Array.from(positionsOf(file, 'bark_conifer')).filter((_, i) => i % 3 === 2)) : null;
-        const m = new Matrix4().makeRotationY(-tool.rotation).multiply(new Matrix4().makeScale(1.6, 1.6, 1.6)).multiply(posing(axis, tool.kind, rim));
+  it('pose each tool at a slant: no handle within 25 degrees of level or of upright, at every turn (since step 26f no tool is laid: tests/unit/art/tools-lying.test.ts)', () => {
+    // The building ground laid three tools until step 26f; it lays none now (a tool by itself shows a T
+    // from some side once the view turns), so the pose is held on its own, turned as objects.ts would.
+    expect(FIXTURES.every((f) => siteWork(map, playerView(fixtureState(f))).tools.length === 0)).toBe(true);
+    for (const kind of ['axe', 'adze', 'mallet'] as const) {
+      const file = FILES[kind];
+      const axis = handleAxis(positionsOf(file, 'wood_hewn'), kind === 'mallet' ? null : positionsOf(file, 'iron'));
+      const rim = kind === 'axe' ? Math.max(...Array.from(positionsOf(file, 'bark_conifer')).filter((_, i) => i % 3 === 2)) : null;
+      for (const turn of [-0.4, 0, 0.35, 0.4]) {
+        const m = new Matrix4().makeRotationY(-turn).multiply(new Matrix4().makeScale(1.6, 1.6, 1.6)).multiply(posing(axis, kind, rim));
         const rise = deg(riseOf(axis, m));
         expect(rise).toBeGreaterThanOrEqual(25);
         expect(rise).toBeLessThanOrEqual(65);
-        placed++;
       }
     }
-    expect(placed).toBeGreaterThan(0);
   });
 
   it('keeps the axe’s head in its block’s top and brings its handle down to the ground in front of the block, not through it', () => {

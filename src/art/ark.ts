@@ -761,12 +761,6 @@ const GEAR_SIZE: Readonly<Record<Exclude<GearKind, 'scaffold'>, { x: number; y: 
   hewing: { x: 3.6, y: 1.1 },
   climbPole: { x: 0.7, y: 0.15 },
 };
-/**
- * How the tools are turned (radians, placement.ts). Their handles lie in the view's direction (the
- * axe's comes down towards the viewer, the adze's and the mallet's rise away on to their logs;
- * render/tools.ts sets them at a slant), turned a little off it so none is seen end on.
- */
-const TOOL_SLANT = [0.4, -0.4, 0.35] as const;
 /** A pile of four or five logs (the map's log pile at its scale), half length and depth, metres. */
 const LOGS_SIZE = { x: 2.4, y: 1.4 };
 /** Where the staging stands off the wall (its middle, metres), and the row of the stacks and trestles. */
@@ -823,9 +817,24 @@ const EXTRA_LOGS_SIZE = { x: 1.6, y: 1.1 };
 export const NEAR_WORK = 1.5;
 /** Room left between two rooms beside the row, metres (a station's room holds its workers already). */
 const EXTRA_GAP = 0.45;
-/** How far a worker stands off the end of a trestle's log, and off a wall, metres. */
+/** The room a worker takes off the end of a trestle's log (for the stations' rooms), and how far one stands off a wall, metres. */
 const AT_END = 0.9;
 const OFF_WALL = 0.8;
+/**
+ * Where a hewer stands at the end of a log (step 26f, rounds 2 and 3): HEW_STAND past its end along its
+ * axis and HEW_SIDE off the axis, the axis on the right, looking along it, so that the hewing clip's adze
+ * (0.62 m in front of the feet, 0.08 m right of the middle: tools/blender/figures_moves.py `hew`) comes
+ * down on the log's hewn top, 0.12 m inside its end. The same place as the real-time one
+ * (render/rt-spots.ts `HEW_END`, `HEW_ASIDE`; tests/unit/render/rt-hew-cross.test.ts holds them equal).
+ * Until round 2 a hewer stood AT_END past the end on the axis, and the adze came down 0.28 m short of it.
+ * In round 3 the log's west end, round, lay 0.20 m from a head on the screen from yaw 225: the log is
+ * hewn along its whole length since (models_ark_gear.py `hewing`). Standing nearer (0.4 m past, 0.1 m
+ * aside) would have cleared it too, but puts the hewer inside the round the walkers keep from the log's
+ * end (render/rt-spots.ts TRESTLE_KEEP), and the routes cost more than their bound
+ * (tests/unit/render/rt-work.test.ts).
+ */
+export const HEW_STAND = 0.5;
+export const HEW_SIDE = 0.2;
 
 /** A pile of logs from the forest, waiting to be hewn (drawn by the map's objects, as every log pile). */
 export interface LogsPlace {
@@ -835,7 +844,7 @@ export interface LogsPlace {
   readonly rotation: number;
 }
 
-/** A tool laid by at the hewing trestle. */
+/** A tool laid by at the hewing trestle (none since step 26f: `layOutSite`). */
 export interface ToolPlace {
   readonly kind: 'axe' | 'adze' | 'mallet';
   readonly x: number;
@@ -1165,7 +1174,8 @@ function layOutSite(map: GameMap, view: GroundView): SiteWork {
   }
   // The strip at the wall's foot by the bay under work is the joiners' and coaters': no room there.
   if (work && shape) taken.push({ x0: work.x - NEAR_WORK * BAY_M * M - 0.05, x1: work.x + NEAR_WORK * BAY_M * M + 0.05, y0: wallY, y1: wallY + 2.0 * M });
-  // The tools south of the work's trestle.
+  // The ground south of the work's trestle, where its tools lay until step 26f: kept free, so that the
+  // rooms beside the row stay where they were.
   if (coreHewing) {
     const t = coreHewing as GearPlace;
     taken.push({ x0: t.x - 2.6 * M, x1: t.x + 2.6 * M, y0: t.y + 1.4 * M, y1: t.y + 3.2 * M });
@@ -1266,14 +1276,11 @@ function layOutSite(map: GameMap, view: GroundView): SiteWork {
     }
   }
   stations.sort((a, b) => (a.kind === b.kind ? a.index - b.index : a.kind < b.kind ? -1 : 1));
-  // The tools laid by, south of the work's hewing trestle. Each lies at a slant to the view (a handle
-  // level across the picture or straight into it, with its head across, would read as a T:
-  // CONTRIBUTING section 3), the axe with its head in the block.
+  // No tool lies by itself (step 26f; CONTRIBUTING section 3): a head stands square to its handle, and a
+  // camera that turns all round sees any tool laid by itself square across from some side, a T, however
+  // it slants (tests/unit/art/tools-lying.test.ts). The hewers hold their adzes; the axe, the adze and
+  // the mallet that lay by the work's trestle are left out.
   const tools: ToolPlace[] = [];
-  if (coreHewing) {
-    const t = coreHewing as GearPlace;
-    (['axe', 'adze', 'mallet'] as const).forEach((kind, k) => tools.push({ kind, x: t.x + (k - 1) * 1.4 * M, y: t.y + 2.3 * M, rotation: TOOL_SLANT[k] as number }));
-  }
   if (work && work.kind === 'coat_in' && shape) {
     gear.push({ kind: 'climbPole', level: 0, x: Math.min(shape.east - 0.04, work.x + 0.6 * M), y: wallY + 0.15 * M, rotation: 0, halfX: GEAR_SIZE.climbPole.x * M, halfY: GEAR_SIZE.climbPole.y * M });
   }
@@ -1282,11 +1289,11 @@ function layOutSite(map: GameMap, view: GroundView): SiteWork {
   // Without a plan, at the work's own trestle, as before plans reached the map; with one, at the stations.
   if (coreHewing) {
     const t = coreHewing as GearPlace;
-    for (const side of [1, -1]) spots.push({ doing: 'hew', x: t.x + side * (t.halfX + AT_END * M), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: -1, legacy: true });
+    for (const side of [1, -1]) spots.push({ doing: 'hew', x: t.x + side * (t.halfX + HEW_STAND * M), y: t.y + side * HEW_SIDE * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: -1, legacy: true });
   }
   for (const t of stations.filter((q) => q.kind === 'hewing')) {
     [1, -1].forEach((side, k) => {
-      spots.push({ doing: 'hew', x: t.x + side * (t.halfX + AT_END * M), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: t.index * 2 + k, legacy: false });
+      spots.push({ doing: 'hew', x: t.x + side * (t.halfX + HEW_STAND * M), y: t.y + side * HEW_SIDE * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: t.index * 2 + k, legacy: false });
     });
   }
   // At the entrance in the end wall, while it is built: off the west end, facing the wall (east).
@@ -1328,14 +1335,34 @@ function layOutSite(map: GameMap, view: GroundView): SiteWork {
   }
   if (corePot) {
     const p = corePot as GearPlace;
-    for (const side of [1, -1]) spots.push({ doing: 'boil_tar', x: p.x + side * (p.halfX + 0.7 * M), y: p.y + 0.2 * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: -1, legacy: true });
+    for (const side of [1, -1]) spots.push({ ...boilerAt(p, side), slot: -1, legacy: true });
   }
   for (const p of stations.filter((q) => q.kind === 'tarPot')) {
-    [1, -1].forEach((side, k) => spots.push({ doing: 'boil_tar', x: p.x + side * (p.halfX + 0.7 * M), y: p.y + 0.2 * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: p.index * 2 + k, legacy: false }));
+    [1, -1].forEach((side, k) => spots.push({ ...boilerAt(p, side), slot: p.index * 2 + k, legacy: false }));
   }
   const hull = shape ? { x0: shape.west, x1: shape.east, y0: shape.rowY - shape.halfWidth, y1: shape.rowY + shape.halfWidth } : null;
   return { gear, stations, logs, tar, tools, spots, hull };
 }
+
+/**
+ * A tar boiler's place at a pot, on its east (`side` 1) or west (−1) side (step 26f, rounds 2 and 3):
+ * BOIL_OUT from the pot's middle, BOIL_TURN off the line through it from east to west (the east one north
+ * of that line, the west one south: two people at a fire do not stand exactly opposite each other),
+ * facing the pot. BOIL_TURN lies halfway between two of the eight directions the camera is tested from,
+ * so that no one of them looks straight past a boiler's head at the round pot
+ * (tests/unit/art/tar-pot.test.ts). Until round 2 both stood 0.2 m south of that line, facing along it,
+ * and from yaw 90 and 270 the pot lay round a stooped head; in round 2 0.6 m aside (17.5 degrees).
+ */
+function boilerAt(p: GearPlace | StationPlace, side: number): { doing: 'boil_tar'; x: number; y: number; rotation: number } {
+  const dx = side * BOIL_OUT * Math.cos(BOIL_TURN) * M;
+  const dy = -side * BOIL_OUT * Math.sin(BOIL_TURN) * M;
+  return { doing: 'boil_tar', x: p.x + dx, y: p.y + dy, rotation: Math.atan2(-dx, -dy) };
+}
+
+/** How far a tar boiler's feet stand from the pot's middle, metres (`boilerAt`): as since round 2 (1.9 m along, 0.6 m aside). */
+export const BOIL_OUT = Math.hypot(1.9, 0.6);
+/** How far a tar boiler stands turned off the east–west line through the pot's middle, radians (`boilerAt`). */
+export const BOIL_TURN = Math.PI / 8;
 
 /** The footprints of the gear and the hull as round blocks and a rectangle (for the people's layout). */
 export function gearBlocks(site: SiteWork): { x: number; y: number; r: number }[] {
