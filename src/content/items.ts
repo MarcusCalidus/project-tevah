@@ -750,6 +750,15 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.roof_window.title', 'note.assumption.roof_window.body'],
     references: ['Genesis 6:16'],
   },
+  // Decision 237: the fodder troughs with hay and the tether posts drawn in the open holds (`open_holds` in
+  // `tools/blender/models_ark.py`). Genesis 6:14, 19-21 is cited, not told again; the open holds themselves are
+  // labelled by `note.assumption.design_options`.
+  {
+    id: 'note.assumption.hold_fittings',
+    kind: 'note',
+    textKeys: ['note.assumption.hold_fittings.title', 'note.assumption.hold_fittings.body'],
+    references: ['Genesis 6:14, 19-21'],
+  },
   // CONTRIBUTING section 4 (no rudder or sail: the lead's reading of docs/history-notes.md, B1);
   // decision 17 (no keel, no pointed bow). Genesis 6:14-16 is cited, not told again.
   {
