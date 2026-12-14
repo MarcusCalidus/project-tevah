@@ -3,7 +3,7 @@ import { PRODUCED_MIN } from '../data/household.ts';
 import { SEASON_TICKS, STAY_HORIZON_SEASONS } from '../data/rt.ts';
 import type { SeasonId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
-import { deepFreeze, owned } from '../world.ts';
+import { deepFreeze, isSealed, owned } from '../world.ts';
 import { act } from './act.ts';
 import { closeTick } from './ark.ts';
 import { cropLeft } from './loops.ts';
@@ -11,7 +11,7 @@ import { membersStep } from './members.ts';
 import { routineStep } from './routine.ts';
 import { seenState } from './seen.ts';
 import { endsSeason, seasonIndexOf, seasonOfTick, yearOfTick } from './time.ts';
-import type { RtAction, RtState, RtWorship } from './types.ts';
+import type { RtAction, RtEvent, RtState, RtWorship } from './types.ts';
 
 /*
  * Decision 204 (rules section 7): what a stay at home will cost, before the player chooses. Two choices
@@ -144,14 +144,31 @@ function quietEnd(s: RtState): RtState {
   };
 }
 
-/** One tick as `tick` plays it (tick.ts), with a quiet season's end; a design that fails its check is left unchecked (both plays alike). */
+/** The events of a quiet tick: none, one frozen empty list. */
+const NO_EVENTS: readonly RtEvent[] = deepFreeze([]);
+
+/**
+ * One tick as `tick` plays it (tick.ts), with a quiet season's end; a design that fails its check is left
+ * unchecked (both plays alike).
+ *
+ * Step 22h: the state it returns is not frozen all the way down, as the engine's states are: this play
+ * is seen by nobody, and the ticks' own code never writes into a state it is handed (the engine hands
+ * the members' part and the ark's part states it has not frozen either). Only the parts the ticks look
+ * up by identity are sealed (the explored land and the regions, for the ways: draft.ts `networkOf`; the
+ * design, for its facts: stages.ts `factsOf`), so that what is worked out once is found again. Freezing
+ * the rest (the timber and the piles are new arrays on most ticks) took about half of the time; what a
+ * tick gives does not depend on it.
+ */
 function quietTick(state: RtState): RtState {
   const routed = routineStep(state);
   const worked = membersStep(routed.state);
   const closed = closeTick(state, worked.state);
   let next = closed.ok ? closed.state : worked.state;
   if (endsSeason(state.tick)) next = quietEnd(next);
-  return deepFreeze({ ...next, tick: state.tick + 1, lastEvents: [] });
+  deepFreeze(next.explored);
+  deepFreeze(next.regions);
+  deepFreeze(next.design);
+  return { ...next, tick: state.tick + 1, lastEvents: NO_EVENTS };
 }
 
 /**
@@ -193,51 +210,102 @@ function stayOf(s: RtState): boolean {
 
 const allHome = (s: RtState): boolean => s.members.every((m) => m.where.kind === 'place' && m.where.hex === getMap().home);
 
+/** A quiet play (`quietTick`): where it stands, and the household's fields at each season's end it has passed, by the index of the season that ended. */
+interface Play {
+  state: RtState;
+  readonly ends: Map<number, Snapshot>;
+}
+
+/** Plays on until the tick `until` or the ark's completion, keeping the fields at each season's end passed. */
+function playOn(play: Play, until: number): void {
+  let s = play.state;
+  while (s.tick < until && !s.complete) {
+    s = quietTick(s);
+    if (s.tick % SEASON_TICKS === 0) play.ends.set(s.tick / SEASON_TICKS - 1, fieldsOf(s));
+  }
+  play.state = s;
+}
+
+/**
+ * Step 22h: what is kept beside a state the core sealed (the engine's own states are): the state as the
+ * player knows it, and the play without a stay from it, as far as an answer has needed it. That play is
+ * the same for the evening with every rotation and for comfort, and asked again it is played on from
+ * where it stopped. It is a pure function of the sealed state (which cannot change), so an answer is the
+ * same whether it is found here or played anew; it is found only through that very state object, so it
+ * cannot reach another state or another game, and it goes when the state goes (a WeakMap). Nothing is
+ * kept for a state the caller made (not sealed: it may still be changed).
+ */
+interface Kept {
+  readonly known: RtState;
+  readonly without: Play;
+}
+const keptBeside = new WeakMap<RtState, Kept>();
+
+function keptFor(input: RtState): Kept {
+  const found = keptBeside.get(input);
+  if (found) return found;
+  const known = knownState(owned(input));
+  const kept: Kept = { known, without: { state: known, ends: new Map() } };
+  if (isSealed(input)) keptBeside.set(input, kept);
+  return kept;
+}
+
+/** The ticks by which the judged seasons from `first` up to the tick `until` that are not `fallow` have ended (0 for none): `fallow` is not judged. */
+function judgedEnd(first: number, until: number): number {
+  let last = 0;
+  for (let k = first; k * SEASON_TICKS < until; k++) if (seasonOfTick(k * SEASON_TICKS) !== 'fallow') last = (k + 1) * SEASON_TICKS;
+  return last;
+}
+
 /**
  * Plays the stay that `action` brings about, and the same ticks without it, and compares what was
  * reaped, sown and tended (see the head of this file). Null where the action is refused, or where the
  * stay costs none of the harvest, the sowing and tending.
+ *
+ * Step 22h: the same answer as before, with less played. The play with the stay stops as soon as
+ * nothing it tells can change any more: everybody is back at work, the last one's coming home is known,
+ * and every judged season that is not `fallow` has ended (until step 22h it went on to the end of the
+ * season in which everybody was back at work, a `fallow` one too, which is not judged). The play
+ * without it goes only as far as the fields it is compared on, and is kept (`keptFor`).
  */
 function stayCost(input: RtState, action: RtAction): RtStayCost | null {
-  const state = owned(input);
-  const known = knownState(state);
-  const chosen = act(known, action);
+  const kept = keptFor(input);
+  const chosen = act(kept.known, action);
   if (!chosen.ok) return null;
-  const first = seasonIndexOf(state.tick);
+  const first = seasonIndexOf(input.tick);
   const horizon = (first + 1 + STAY_HORIZON_SEASONS) * SEASON_TICKS;
   // With the choice: until everybody is back at work after the stay, and on to the end of the season that holds that moment.
-  const ends = new Map<number, Snapshot>();
-  let a = chosen.state;
+  const a: Play = { state: chosen.state, ends: new Map() };
   let home = -1;
   let back = -1;
-  let held = stayOf(a);
-  if (!held) back = state.tick;
+  let held = stayOf(a.state);
+  if (!held) back = input.tick;
   let end = (first + 1) * SEASON_TICKS;
-  while (a.tick < end && !a.complete) {
-    a = quietTick(a);
-    if (home < 0 && held && allHome(a)) home = a.tick;
-    if (back < 0 && held && !stayOf(a)) {
-      back = a.tick;
+  while (a.state.tick < end && !a.state.complete) {
+    // Nothing left to tell: `home` and `back` are set for good (`end` no longer moves) and every judged season's fields are kept.
+    if (back >= 0 && home >= 0 && a.state.tick >= judgedEnd(first, end)) break;
+    playOn(a, a.state.tick + 1);
+    const s = a.state;
+    if (home < 0 && held && allHome(s)) home = s.tick;
+    if (back < 0 && held && !stayOf(s)) {
+      back = s.tick;
       // The seasons that begin before everybody is back at work are judged: on to the end of the one that holds `back`.
       end = Math.max(end, (seasonIndexOf(back - 1) + 1) * SEASON_TICKS);
     }
-    if (back < 0 && a.tick >= end) end = Math.min(horizon, end + SEASON_TICKS);
-    if (a.tick % SEASON_TICKS === 0) ends.set(a.tick / SEASON_TICKS - 1, fieldsOf(a));
-    held = held || stayOf(a);
+    if (back < 0 && s.tick >= end) end = Math.min(horizon, end + SEASON_TICKS);
+    held = held || stayOf(s);
   }
-  if (back < 0) back = a.tick;
-  // Without it, over the same ticks.
-  let b = known;
-  const without = new Map<number, Snapshot>();
-  while (b.tick < a.tick && !b.complete) {
-    b = quietTick(b);
-    if (b.tick % SEASON_TICKS === 0) without.set(b.tick / SEASON_TICKS - 1, fieldsOf(b));
-  }
+  if (back < 0) back = a.state.tick;
+  // The seasons judged: those that begin before the play would have ended (at `end`, or where the ark was completed).
+  const until = a.state.complete ? a.state.tick : end;
+  // Without it, over the same ticks, as far as the fields compared.
+  playOn(kept.without, Math.min(until, judgedEnd(first, until)));
+  const without = kept.without.ends;
   const found: { harvest: RtStayLoss | null; sowing: RtStayLoss | null; growing: RtStayLoss | null } = { harvest: null, sowing: null, growing: null };
-  for (let k = first; k * SEASON_TICKS < a.tick; k++) {
+  for (let k = first; k * SEASON_TICKS < until; k++) {
     const season = seasonOfTick(k * SEASON_TICKS);
     if (season === 'fallow' || found[season]) continue;
-    const withStay = ends.get(k);
+    const withStay = a.ends.get(k);
     const withoutStay = without.get(k);
     if (!withStay || !withoutStay) continue;
     let fields = 0;

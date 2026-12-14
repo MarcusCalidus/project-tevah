@@ -9,7 +9,9 @@ import type { SoundSituation } from './sound/index.ts';
 import type { ShortSound } from './sound/situation.ts';
 import { createAmbienceFiles } from './sound/ambience.ts';
 import { loadBytes } from './sound/load.ts';
-import { browserHost, isPhone } from './sound/browser.ts';
+import { browserHost, deviceMemoryGb, isPhone } from './sound/browser.ts';
+import { MUSIC_IN_BUILD } from './sound/music-build.ts';
+import { musicSource } from './sound/recorded.ts';
 import { sceneOfMap } from './sound/scene.ts';
 import { isFixture, parseMapHooks, yawRadians } from './map-page.ts';
 import { mountMap } from '../render/index.ts';
@@ -97,6 +99,7 @@ async function start(app: HTMLElement): Promise<void> {
     store: (on) => writeOptions(optionsStorage(), { sound: on }),
     phone: isPhone(),
     ambience: () => createAmbienceFiles(loadBytes),
+    music: musicSource(MUSIC_IN_BUILD, deviceMemoryGb(), loadBytes),
     scene: sceneOfMap(() => mounted),
   });
   // For the browser tests, as `__tevahMap` is for the map: what the interface last said is on the screen, as ids.

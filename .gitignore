@@ -11,3 +11,6 @@ blob-report/
 .claude/settings.local.json
 .claude/worktrees/
 tools/out/
+
+# The album recordings for a local playtest (step 33): made by `npm run music:import`, never committed.
+/local/

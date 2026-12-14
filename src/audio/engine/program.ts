@@ -55,6 +55,12 @@ export interface Program {
   playInterlude(id: string, options?: { readonly loop?: boolean }): void;
   endInterlude(): void;
   /**
+   * Seconds from the top to the end of the piece in between `id` as it was last begun, its tail rung out: the length of
+   * what plays it, its recording or its score (step 33). Nothing if it was never begun, or while it is not yet known what
+   * plays it.
+   */
+  interludeLength(id: string): number | undefined;
+  /**
    * Stops all music. `fadeMs` is the length of the fade, ten seconds at most; without it, or with something that
    * is no number, the music is gone within a quarter of a second.
    */
@@ -163,8 +169,11 @@ interface Main {
 const playing = (playback: Playback | undefined): playback is Playback => playback !== undefined && !playback.stopped;
 /** Begun and not over: its first bar has been heard. One that still waits out a breath or a pause is not sounding. */
 const sounding = (playback: Playback | undefined): boolean => playing(playback) && playback.startsIn() <= 0;
-/** The bar line at which a piece that is set aside now goes on: the one of the bar it is in. */
-const lineOf = (playback: Playback): number => Math.max(0, ...playback.timeline.barTimes.filter((time) => time <= playback.position() + 1e-6));
+/**
+ * The bar line at which a piece that is set aside now goes on: the one of the bar it is in, or where the piece itself
+ * says it goes on (a recording whose bars are not known goes on from where it is).
+ */
+const lineOf = (playback: Playback): number => playback.goesOnAt?.() ?? Math.max(0, ...playback.timeline.barTimes.filter((time) => time <= playback.position() + 1e-6));
 
 /** A piece in between: where it goes on if it was held, and the sound of it while it plays. */
 interface Aside {
@@ -190,6 +199,8 @@ export function createProgram(options: ProgramOptions = {}): Program {
   const missing = new Set<string>();
   /** The piece in between. */
   let aside: Aside | undefined;
+  /** The last playing of each piece in between, also once it is over: what it is long. */
+  const lastAside = new Map<string, Playback>();
   /** Whether the music is held: nothing plays and nothing begins. */
   let held = false;
   /** The main piece, once it has rung out by itself and is not played again. */
@@ -331,6 +342,7 @@ export function createProgram(options: ProgramOptions = {}): Program {
     });
     if (!wanted.playback) return false;
     aside = wanted;
+    lastAside.set(id, wanted.playback);
     return true;
   };
 
@@ -532,6 +544,7 @@ export function createProgram(options: ProgramOptions = {}): Program {
       held = false;
       if (start) resume(RETURN, RISE);
     },
+    interludeLength: (id) => lastAside.get(id)?.length?.(),
     open(starter) {
       if (start) return;
       start = starter;
