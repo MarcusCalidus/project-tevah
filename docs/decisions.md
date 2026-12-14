@@ -780,6 +780,29 @@ Said to the lead on 2026-12-14 in the session of the refactor, in this order. Ro
 | 121 | The asset check's limit for audio is 40 MiB | 228: to be raised as far as the music needs, with the number recorded when the music is added |
 | 113 | Phones keep the synthesized music for now | Unchanged |
 
+## 2026-12-14: merges into `refactor/rtwp` wait for the checks job, not for the browser tests
+
+Asked with the question tool on 2026-12-14 in the session of the refactor, after he had asked twice how long the refactor would still take and then, in his words: **"is CI always necessary for now?"** The question put to him said what a run costs (about 17 minutes for the job named `checks`: lint, type check, strings, content check, unit tests, the quick campaign and the build; up to 43 minutes for the browser tests in five jobs), that `refactor/rtwp` publishes nothing and only `main` does, and that on that day no browser job had failed on a reviewed pull request while the one failure had been in the checks job.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 232 | How merges into `refactor/rtwp` are gated from here | **"Checks job only (Recommended)"**: a step is merged into `refactor/rtwp` after its review and after CI's job `checks` has passed on its head commit. The browser jobs still run on every pull request; the lead reads them afterwards and cures a red one before the next step builds on it. The full gate stays required on `refactor/rtwp` before the closing steps and before anything goes to `main` | "Keep the full gate": every merge waits for all of CI. "Full gate once per batch": two or three reviewed steps on one integration branch, the whole gate once for the batch |
+
+The lead's notes, none of them decided:
+
+- **It holds for `refactor/rtwp` only, and for the refactor.** Nothing about `main` changes: the whole gate on the exact commit, the review, and the maintainer's own merge (decisions 165 and 222). CI's check named `gate` stays red until every job has passed, as before; it is no longer what a merge into `refactor/rtwp` waits for.
+- **"Cures a red one before the next step builds on it"** is read as: when a browser job fails on a commit that is already merged, the cure is the next thing merged, no other step's pull request is merged before it, and the failure with its cure is told in `docs/progress.md`. A failure that only a rerun cures (a test that times out on a loaded runner) is rerun once and recorded as such.
+- **"Before the closing steps"** is read as: before step 32a begins, the head of `refactor/rtwp` has one run in which every job of the gate passed, and each of the closing steps (32a to 32e) waits for the whole gate again.
+- The review stays as it is. On the same day the lead told him that it would stop asking for a second look at a small cure round whose first review found nothing that must be fixed and whose cure comes with a test that fails on the code before, and keep it for everything that touches a rule, a text about worship or the published game; he did not object. That is the lead's own way of working, not a decision.
+
+### What decision 232 does to earlier decisions
+
+| Earlier | What it said | Changed by |
+| --- | --- | --- |
+| CONTRIBUTING section 6 and CLAUDE.md, "The gate" | "`npm run gate` must pass before every merge" | 232: for a step's merge into `refactor/rtwp`, the checks job and the review; the whole gate before the closing steps and before `main` |
+| The decision of 2026-12-07 on CI in parts | CI's check named `gate` is green only when every job has succeeded | Unchanged; it is still what `main` requires |
+| 165, 222 | Nothing is merged into `main` by the lead during the refactor | Unchanged |
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
