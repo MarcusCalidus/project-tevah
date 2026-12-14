@@ -1,11 +1,14 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { arkPlan, BAY_M, DOOR_VARIANT, FAR_FLOOR_AT, SEAM_VARIANT, siteWork, stepNode } from '../../../src/art/ark.ts';
+import { arkPlan, BAY_M, DOOR_VARIANT, FAR_FLOOR_AT, HALF_HI, HALF_LO, SEAM_VARIANT, siteWork, stepNode } from '../../../src/art/ark.ts';
 import type { ArkPiece, ArkPlan } from '../../../src/art/ark.ts';
 import { buildingGround } from '../../../src/art/site.ts';
 import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView, StageId, StageInfo } from '../../../src/sim/index.ts';
+import stageEndsBefore from './ark-stage-ends.json';
+import { DESIGNS as VIEW_DESIGNS, stageAt, stageEnds } from './ark-views.ts';
 
 const map = getMap();
 const base = playerView(fixtureState('complete'));
@@ -489,5 +492,42 @@ describe('the gear and the people at the work', () => {
     const partial = siteWork(map, viewOf({ deck_count: 2, window_gap: 3, coating_sides: 'inside' }, {}));
     expect(partial).toEqual(none);
     expect(siteWork(map, viewOf({ hull_length: 250, hull_height: 40 }, {}))).toEqual(none);
+  });
+});
+
+describe('a deck is laid bay by bay from the west (step 26d)', () => {
+  it('places at the start and the end of every stage of every design what 57f792a0 placed (the plan, hashed)', () => {
+    // ark-stage-ends.json: the hashes of `arkPlan` at those points, made with the code of 57f792a0
+    // (tools/out/step26d/ends.ts, run there). Only which nodes stand in the middle of a deck changed.
+    const now = Object.fromEntries(stageEnds().map(({ name, view }) => [name, createHash('sha256').update(JSON.stringify(arkPlan(map, view))).digest('hex').slice(0, 16)]));
+    expect(Object.keys(now).length).toBe(60);
+    expect(now).toEqual(stageEndsBefore);
+  });
+
+  it('behind the front every bay whole, ahead every bay bare, the front bay with its first step and the half of the second toward the laid bays; the work in the front bay', () => {
+    for (const design of VIEW_DESIGNS) {
+      const n = (design.hull_length as number) / 25;
+      for (let k = 1; k <= (design.deck_count as number); k++) {
+        const stage = `deck_${k}` as StageId;
+        for (let done = 0; done < 2 * n; done++) {
+          const plan = arkPlan(map, stageAt(design, stage, (done + 0.5) / (2 * n)));
+          if (!plan) throw new Error('no plan');
+          const at = `${n} bays, deck ${k}, ${done} units`;
+          const front = Math.floor(done / 2);
+          for (let b = 0; b < n; b++) {
+            const here = plan.pieces.filter((p) => p.bay === b && p.node.startsWith(`deck${k}_`)).map((p) => p.node);
+            const half = b > plan.shape.doorBay ? HALF_HI : HALF_LO;
+            const want = b < front ? [`deck${k}_1`, `deck${k}_2`] : b === front && done % 2 === 1 ? [`deck${k}_1`, `deck${k}_2${half}`] : [];
+            // Under the deck above (none yet) nothing is hidden: the pieces are exactly these.
+            expect(here.sort(), `${at}, bay ${b}`).toEqual(want.sort());
+            expect(plan.pieces.some((p) => p.bay === b && p.mirror !== b > plan.shape.doorBay), `${at}, bay ${b} mirrored`).toBe(false);
+          }
+          expect(plan.work, at).toMatchObject({ stage, bay: front, step: done % 2, x: plan.shape.bayX[front] });
+          // Far out the same bays show the same nodes (low detail): a deck half laid does not jump with the zoom.
+          const deckOf = (l: readonly ArkPiece[]): string[] => l.filter((p) => p.node.startsWith(`deck${k}_`)).map((p) => `${p.node}@${p.bay}`).sort();
+          expect(deckOf(plan.far), at).toEqual(deckOf(plan.pieces));
+        }
+      }
+    }
   });
 });

@@ -324,3 +324,26 @@ describe('the building ground is re-laid only when what its layout reads changes
     }
   }, 900_000);
 });
+
+describe('a deck at its front draws the half of its second step (step 26d)', () => {
+  it('draws the front bay with its first step and the half of the second toward the laid bays, also mirrored, near and far', async () => {
+    const layer = await arkLayer();
+    const deck = base.stages.find((s) => s.stage === 'deck_1');
+    const plan0 = arkPlan(map, base);
+    if (!deck?.amount || !plan0) throw new Error('no deck');
+    const n = plan0.shape.bays;
+    const unit = deck.amount / (2 * n);
+    // The second step's pieces shown, by file (full or low detail alike) and node.
+    const names = (): string[] => [...new Set(layer.drawn().filter((d) => d.visible && /\|deck1_2/.test(d.geometry)).map((d) => d.geometry.replace(/\|\d+$/, '').replace('_lod1', '')))].sort();
+    layer.setStill(true);
+    for (const zoom of [0.2, 0.7]) {
+      // Bay 0 at the front (the west end bay, as it is): only the half of its second step.
+      layer.setFocus(plan0.shape.bayX[0] as number, plan0.shape.rowY, zoom, 0.9);
+      layer.grow(arkInputOf(viewAt(base, upTo('deck_1') + 1.5 * unit)));
+      expect(names(), `zoom ${zoom}`).toEqual(['end|deck1_2_lo']);
+      // The east end bay at the front (mirrored): every other bay whole, the end bay with its half.
+      layer.grow(arkInputOf(viewAt(base, upTo('deck_1') + (2 * n - 0.5) * unit)));
+      expect(names(), `zoom ${zoom}`).toEqual(['end|deck1_2', 'end~|deck1_2_hi', 'mid|deck1_2', 'mid~|deck1_2']);
+    }
+  });
+});

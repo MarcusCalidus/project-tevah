@@ -23,11 +23,19 @@
  *   entrance (the bays east of it are mirrored), and every build step with the bays west of a bay
  *   one step ahead of it.
  * - decks: every beam of a deck's laid part lies under that part's own planks (a beam set before its
- *   planks lies bare across the hull, and a row of bare beams is a ladder from the ends).
+ *   planks lies bare across the hull, and a row of bare beams is a ladder from the ends), also in each
+ *   half of the second part as a bay at the deck's front shows it.
+ * - a deck being laid (step 26d): the edges of its laid floor across the hull, through every bay of
+ *   both steps in every design, near and far, make no ladder, and there is exactly one of them.
  */
 import { describe, expect, it } from 'vitest';
+import { arkPlan, HALF_HI, HALF_LO, halfAt, nodeHalf } from '../../../src/art/ark.ts';
+import type { ArkPiece } from '../../../src/art/ark.ts';
+import { getMap } from '../../../src/sim/index.ts';
+import type { StageId } from '../../../src/sim/index.ts';
 import { glbNodes } from './ark-glb.ts';
 import type { NodeTris } from './ark-glb.ts';
+import { DESIGNS, stageAt } from './ark-views.ts';
 
 const C = 0.445;
 const BAY = 25 * C;
@@ -318,16 +326,30 @@ describe('the rooms stand alike in full and low detail', () => {
   });
 });
 
+/** The triangles of a node in one half of its own frame (art/ark.ts `halfAt`). */
+function halfTris(t: NodeTris, half: string): NodeTris {
+  const pos: number[] = [];
+  const material: string[] = [];
+  for (let i = 0; i < t.pos.length; i += 9) {
+    if (halfAt((t.pos[i]! + t.pos[i + 3]! + t.pos[i + 6]!) / 3) !== half) continue;
+    pos.push(...t.pos.subarray(i, i + 9));
+    material.push(t.material[i / 9] ?? '');
+  }
+  return { pos: Float64Array.from(pos), material };
+}
+
 describe('the decks lay no beam bare', () => {
   for (const file of FILES) {
     it(`${file}: each laid part's beams lie under its own planks`, () => {
       const all = glbNodes(file);
       const bad: string[] = [];
       for (const k of [1, 2, 3, 4]) {
-        for (const part of [1, 2]) {
-          const node = `deck${k}_${part}`;
-          const t = all.get(node);
-          if (!t) throw new Error(`${file}: no node ${node}`);
+        // The second part also as each of its halves, as a bay at the deck's front shows it (step 26d).
+        for (const [part, half] of [[1, ''], [2, ''], [2, HALF_LO], [2, HALF_HI]] as const) {
+          const node = `deck${k}_${part}${half}`;
+          const whole = all.get(`deck${k}_${part}`);
+          if (!whole) throw new Error(`${file}: no node ${node}`);
+          const t = half ? halfTris(whole, half) : whole;
           // the floor's top: the highest level faces that face up and reach across most of the width
           const tops: { x0: number; x1: number; y: number }[] = [];
           for (let i = 0; i < t.pos.length; i += 9) {
@@ -348,4 +370,93 @@ describe('the decks lay no beam bare', () => {
       expect(bad).toEqual([]);
     });
   }
+});
+
+/**
+ * A deck being laid (step 26d). Where a laid part of a floor meets a bare one, its edge runs straight
+ * across the hull: from above a line, from the ends and the sides a step down to the deck below. So
+ * every such edge counts as a bare cross line from every side the camera can look from. Laid step by
+ * step over all bays, a deck showed an edge in every bay (each bay's first part a strip with bare floor
+ * on both sides): a ladder. Laid bay by bay, the only edge is at the work's front.
+ */
+describe('a deck being laid stands as no ladder, with one edge at its front', () => {
+  /** The floor of a node (or of one half of it) in its own frame: the x spans of its top faces. */
+  const floors = new Map<string, [number, number][]>();
+  function floorOf(file: string, placed: string): [number, number][] {
+    const key = `${file}|${placed}`;
+    const hit = floors.get(key);
+    if (hit) return hit;
+    const { node, half } = nodeHalf(placed);
+    const t = glbNodes(file).get(node);
+    if (!t) throw new Error(`${file}: no node ${node}`);
+    const p = t.pos;
+    let top = -Infinity;
+    for (let i = 0; i < p.length; i += 9) {
+      const ys = [p[i + 1]!, p[i + 4]!, p[i + 7]!];
+      if (Math.max(...ys) - Math.min(...ys) < 1e-4) top = Math.max(top, ys[0]!);
+    }
+    const out: [number, number][] = [];
+    for (let i = 0; i < p.length; i += 9) {
+      const xs = [p[i]!, p[i + 3]!, p[i + 6]!];
+      const ys = [p[i + 1]!, p[i + 4]!, p[i + 7]!];
+      if (Math.max(...ys) - Math.min(...ys) > 1e-4 || Math.abs(ys[0]! - top) > 1e-3) continue;
+      if (half && halfAt((xs[0]! + xs[1]! + xs[2]!) / 3) !== half) continue;
+      out.push([Math.min(...xs), Math.max(...xs)]);
+    }
+    floors.set(key, out);
+    return out;
+  }
+
+  /** The edges of deck k's laid floor across the hull (metres from the west end), the hull's own ends left out. */
+  function deckEdges(pieces: readonly ArkPiece[], k: number, bays: number, low: boolean): number[] {
+    const spans: [number, number][] = [];
+    for (const p of pieces) {
+      if (p.bay < 0 || !new RegExp(`^deck${k}_`).test(p.node)) continue;
+      const file = `ark_bay_${p.file}${low ? '_lod1' : ''}`;
+      const mid = (p.bay + 0.5) * BAY;
+      for (const [a, b] of floorOf(file, p.node)) spans.push(p.mirror ? [mid - b, mid - a] : [mid + a, mid + b]);
+    }
+    spans.sort((a, b) => a[0] - b[0]);
+    const merged: [number, number][] = [];
+    for (const [a, b] of spans) {
+      const last = merged[merged.length - 1];
+      if (last && a <= last[1] + 0.05) last[1] = Math.max(last[1], b);
+      else merged.push([a, b]);
+    }
+    // The end walls' inner faces stand 0.12 m in from the hull's ends.
+    return merged.flat().filter((x) => x > 0.2 && x < bays * BAY - 0.2);
+  }
+
+  it('for every design the tests use, every deck, through each bay of both steps, near and far', () => {
+    const map = getMap();
+    const bad: string[] = [];
+    let looked = 0;
+    DESIGNS.forEach((design, d) => {
+      const decks = design.deck_count as number;
+      for (let k = 1; k <= decks; k++) {
+        const stage = `deck_${k}` as StageId;
+        const n = (design.hull_length as number) / 25;
+        const units = 2 * n;
+        for (let u = 0; u < units; u++) {
+          for (const f of [0, 0.5, 0.999]) {
+            const share = (u + f) / units;
+            const plan = arkPlan(map, stageAt(design, stage, share));
+            if (!plan) throw new Error('no plan');
+            for (const [set, list, low] of [['near', plan.pieces, false], ['far', plan.far, true]] as const) {
+              const edges = deckEdges(list, k, n, low);
+              const laid = list.some((p) => new RegExp(`^deck${k}_`).test(p.node));
+              const at = `design ${d} (${n} bays), deck ${k} at ${(share * 100).toFixed(1)}% (unit ${u}), ${set}`;
+              looked++;
+              const row = ladder(edges, 3);
+              if (row) bad.push(`${at}: a ladder of edges at ${row.map((x) => x.toFixed(2)).join(', ')}`);
+              if (laid && edges.length !== 1) bad.push(`${at}: ${edges.length} edges (${edges.map((x) => x.toFixed(2)).join(', ')}), not one`);
+              if (!laid && edges.length !== 0) bad.push(`${at}: edges without a laid floor`);
+            }
+          }
+        }
+      }
+    });
+    expect(looked).toBeGreaterThan(500);
+    expect(bad.slice(0, 12), `${bad.length} faults`).toEqual([]);
+  });
 });
