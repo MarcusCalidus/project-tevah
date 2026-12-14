@@ -486,6 +486,14 @@
   padding: 0 2px;
 }
 
+/*
+ * Comfort's line and its button read as one block, set off from what stands above (the rest switch in the overview, the errands in a
+ * member's panel): the group's gap and a little more above the line, and almost none between the line and its button.
+ */
+.rt-together .rt-stay-line {
+  margin: 6px 0 -4px;
+}
+
 .rt-worship,
 .rt-rest {
   display: flex;
