@@ -15,6 +15,7 @@ import { buildTimeline, positionAt } from '../music/timeline.ts';
 import type { Timeline } from '../music/timeline.ts';
 import { seededRandom } from '../rng.ts';
 import { CHECKS } from './checks.ts';
+import { addAlbum, albumMeasures } from './album.ts';
 
 /**
  * The audition page (development only, see index.html beside this file): every track and sound with play, stop
@@ -599,6 +600,11 @@ function build(root: HTMLElement): void {
     el('p', undefined, 'One piece at a time. A new piece lets the one before fade and begins after a breath. A piece in between plays once, and then the music goes on from the bar it had reached.'),
   );
   addGame(root, game);
+  root.append(
+    el('h2', undefined, 'The album\u2019s recordings (local playtest)'),
+    el('p', undefined, 'Each recording beside its synthesized score, at the game\u2019s level: the same music bus, limiter and volume. Choose the files below; the game section above plays them too, as the game would.'),
+  );
+  addAlbum(root, game, desk, el);
   root.append(el('h2', undefined, 'Sounds'));
   // The cues, which are played in between, and the short sounds, which are heard over the music.
   const sounds = CATALOG.filter((item) => item.kind !== 'music');
@@ -651,6 +657,7 @@ if (root) build(root);
  */
 Object.assign(window, {
   tevahAudition: {
+    ...albumMeasures,
     ids: (): string[] => rows.map((row) => row.entry.id),
     async render(id: string, mute: readonly PartId[] = []): Promise<{ sampleRate: number; channels: Float32Array[] }> {
       const row = rows.find((candidate) => candidate.entry.id === id);

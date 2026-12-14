@@ -77,8 +77,12 @@ export function kindOfFile(file: string): AssetKind | undefined {
   return undefined;
 }
 
-/** Folders, from the repository root only, that are not the repository's own files. `tools/out` is the output of the tools (git-ignored). */
-const SKIP_PATHS = new Set(['node_modules', '.git', 'dist', 'dist-e2e', 'coverage', 'playwright-report', 'test-results', '.claude', 'tools/out']);
+/**
+ * Folders, from the repository root only, that are not the repository's own files. `tools/out` is the output of the tools
+ * (git-ignored); `local` holds what is imported for a local playtest only, never committed and never in a build that is
+ * checked (git-ignored: the album's recordings of step 33, until the maintainer decides they go into the repository).
+ */
+const SKIP_PATHS = new Set(['node_modules', '.git', 'dist', 'dist-e2e', 'coverage', 'playwright-report', 'test-results', '.claude', 'tools/out', 'local']);
 const skipFolder = (root: string) => (path: string): boolean => SKIP_PATHS.has(posix(relative(root, path)));
 
 /** Files that are never looked at: editor litter. */
