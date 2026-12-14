@@ -2,10 +2,10 @@ import { DoubleSide, MeshStandardMaterial, ShaderChunk, ShaderLib, Texture } fro
 import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
 import { SUN_FROM } from '../../../src/art/light.ts';
-import { dressCard, ONE_NORMAL_CARDS } from '../../../src/render/cards.ts';
+import { dressCard, ONE_NORMAL_CARDS, STILL_NORMAL_CARDS } from '../../../src/render/cards.ts';
 import { PITCH_CLOSE, pitchAtZoom } from '../../../src/render/camera.ts';
 import { ENV, HEMI, SUN } from '../../../src/render/lighting.ts';
-import { FACE_FLIP, ONE_NORMAL, oneNormalBegin, patchObject } from '../../../src/render/shaders.ts';
+import { FACE_FLIP, ONE_NORMAL, oneNormalBegin, patchObject, STILL_NORMAL } from '../../../src/render/shaders.ts';
 import { readGlb } from '../glb.ts';
 
 /**
@@ -23,13 +23,13 @@ function cardMaterial(name: string): MeshStandardMaterial {
   return m;
 }
 
-/** The fragment shader three.js would compile for the material: its own text after the map's additions, every include put in. */
-function fragmentOf(m: MeshStandardMaterial): string {
+/** The shaders three.js would compile for the material: its own text after the map's additions; the fragment shader with every include put in. */
+function shadersOf(m: MeshStandardMaterial): { vertex: string; fragment: string } {
   const shader = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader } as unknown as WebGLProgramParametersWithUniforms;
   m.onBeforeCompile(shader, {} as WebGLRenderer);
   const chunks = ShaderChunk as unknown as Record<string, string>;
   const resolve = (text: string): string => text.replace(/^[ \t]*#include +<([\w./]+)>/gm, (_, name: string) => resolve(chunks[name] ?? ''));
-  return resolve(shader.fragmentShader);
+  return { vertex: shader.vertexShader, fragment: resolve(shader.fragmentShader) };
 }
 
 /**
@@ -59,11 +59,21 @@ function compiled(source: string, line: string, defines: ReadonlySet<string>): b
   throw new Error(`"${line}" is not in the shader`);
 }
 
-/** Whether the material's back faces are lit with the normal turned round (three.js's way for a double-sided material). */
-function flipsBack(m: MeshStandardMaterial): boolean {
+const definesOf = (m: MeshStandardMaterial): Set<string> => {
   const defines = new Set(Object.keys(m.defines ?? {}));
   if (m.side === DoubleSide) defines.add('DOUBLE_SIDED');
-  return compiled(fragmentOf(m), FACE_FLIP, defines);
+  defines.add('USE_BATCHING');
+  return defines;
+};
+
+/** Whether the material's back faces are lit with the normal turned round (three.js's way for a double-sided material). */
+function flipsBack(m: MeshStandardMaterial): boolean {
+  return compiled(shadersOf(m).fragment, FACE_FLIP, definesOf(m));
+}
+
+/** Whether the material's normals turn with a placed copy (three.js's own normal of a batch's or an instance's vertex). */
+function turnsWithPlant(m: MeshStandardMaterial): boolean {
+  return compiled(shadersOf(m).vertex, '#include <defaultnormal_vertex>', definesOf(m));
 }
 
 type V = [number, number, number];
@@ -83,6 +93,13 @@ const PITCHES = [PITCH_CLOSE, ...Array.from({ length: 13 }, (_, i) => pitchAtZoo
 const toCamera = (yaw: number, pitch: number): V => {
   const a = (yaw * Math.PI) / 180;
   return [-Math.sin(a) * Math.cos(pitch), Math.sin(pitch), Math.cos(a) * Math.cos(pitch)];
+};
+/** The facings of a placed plant tried (art/placement.ts cardFacing: all round), radians. */
+const FACINGS = Array.from({ length: 8 }, (_, i) => -Math.PI + (i * Math.PI) / 4);
+/** A direction turned as objects.ts turns a placed model (by -facing about the vertical; three.js: x' = x cos + z sin, z' = -x sin + z cos). */
+const turned = (v: V, facing: number): V => {
+  const r = -facing;
+  return [v[0] * Math.cos(r) + v[2] * Math.sin(r), v[1], -v[0] * Math.sin(r) + v[2] * Math.cos(r)];
 };
 
 /** The ground's plant models and the card material of each. */
@@ -115,7 +132,20 @@ describe('the plant cards are lit from every side as from the front (step 26b)',
       const m = cardMaterial(name);
       expect(m.defines?.[ONE_NORMAL], name).toBeUndefined();
       expect(flipsBack(m), name).toBe(true);
+      expect(turnsWithPlant(m), name).toBe(true);
     }
+  });
+
+  it('keeps the normals of grass, reeds and ferns as the model gives them however a plant is turned; the scrub’s turn with the bush', () => {
+    for (const name of ['grass_card', 'fern_card', 'reed_card']) {
+      expect(STILL_NORMAL_CARDS.has(name)).toBe(true);
+      const m = cardMaterial(name);
+      expect(m.defines?.[STILL_NORMAL], name).toBe('');
+      expect(turnsWithPlant(m), name).toBe(false);
+    }
+    expect(STILL_NORMAL_CARDS.has('scrub_card')).toBe(false);
+    expect(turnsWithPlant(cardMaterial('scrub_card'))).toBe(true);
+    expect(compiled(shadersOf(new MeshStandardMaterial()).vertex, '#include <defaultnormal_vertex>', new Set())).toBe(true);
   });
 
   it('changes nothing in three.js’s beginning of the normal but the guard round its one flip', () => {
@@ -127,9 +157,13 @@ describe('the plant cards are lit from every side as from the front (step 26b)',
     expect(compiled(guarded, FACE_FLIP, new Set(['DOUBLE_SIDED', ONE_NORMAL]))).toBe(false);
   });
 
-  it('gives every card of every plant model the light of its front from all eight directions and at every tilt', () => {
+  it('gives every card of every plant model, turned any way, the light it had facing south from all eight directions and at every tilt', () => {
     const flips = new Map<string, boolean>();
-    for (const material of new Set(Object.values(PLANTS))) flips.set(material, flipsBack(cardMaterial(material)));
+    const turns = new Map<string, boolean>();
+    for (const material of new Set(Object.values(PLANTS))) {
+      flips.set(material, flipsBack(cardMaterial(material)));
+      turns.set(material, turnsWithPlant(cardMaterial(material)));
+    }
     let worst = 1;
     let checked = 0;
     for (const [file, material] of Object.entries(PLANTS)) {
@@ -150,20 +184,51 @@ describe('the plant cards are lit from every side as from the front (step 26b)',
           if (Math.hypot(...face) < 1e-12) continue;
           for (const v of [a, b, c]) {
             const n = norm(at(v, p.normal));
-            const front = lit(n);
-            for (const yaw of YAWS) {
-              for (const pitch of PITCHES) {
-                const side = dot(face, toCamera(yaw, pitch)) >= 0 ? 1 : -1;
-                const shading: V = flips.get(material) && side < 0 ? [-n[0], -n[1], -n[2]] : n;
-                worst = Math.min(worst, lit(shading) / front);
-                checked++;
+            for (const facing of FACINGS) {
+              const own = turns.get(material) ? turned(n, facing) : n;
+              // Seen from the front: the light of the plant as drawn facing south, or for the scrub, whose normals turn with the bush, at its facing.
+              const front = lit(turns.get(material) ? own : n);
+              const placedFace = turned(face, facing);
+              for (const yaw of YAWS) {
+                for (const pitch of PITCHES) {
+                  const side = dot(placedFace, toCamera(yaw, pitch)) >= 0 ? 1 : -1;
+                  const shading: V = flips.get(material) && side < 0 ? [-own[0], -own[1], -own[2]] : own;
+                  worst = Math.min(worst, lit(shading) / front);
+                  checked++;
+                }
               }
             }
           }
         }
       }
     }
-    expect(checked).toBeGreaterThan(10_000);
+    expect(checked).toBeGreaterThan(100_000);
     expect(worst).toBeGreaterThanOrEqual(1 - TOLERANCE);
+  });
+
+  it('lights grass, reeds and ferns turned all round as they were lit facing south; the scrub as much on average', () => {
+    // Turned with the plant, the normals' lean toward the model's south would lean away from the sun for half of them.
+    const scrub: number[] = [];
+    for (const [file, material] of Object.entries(PLANTS)) {
+      const turns = turnsWithPlant(cardMaterial(material));
+      const normals = readGlb(file)
+        .filter((p) => p.material === material)
+        .flatMap((p) => Array.from({ length: p.normal.length / 3 }, (_, i) => norm([p.normal[i * 3] as number, p.normal[i * 3 + 1] as number, p.normal[i * 3 + 2] as number])));
+      const mean = (facing: number): number => normals.reduce((sum, n) => sum + lit(turns ? turned(n, facing) : n), 0) / normals.length;
+      const south = mean(0);
+      for (const f of FACINGS) {
+        if (STILL_NORMAL_CARDS.has(material)) expect(mean(f) / south, file).toBeGreaterThanOrEqual(1 - TOLERANCE);
+        else {
+          // The scrub's normals point out of the bush's middle and turn with it, so its sunny side stays the sunny side: a
+          // bush is lit as a body of its shape at its facing (an uneven bush from 0.81 to 1.13 of its light facing south).
+          expect(mean(f) / south, file).toBeGreaterThan(0.75);
+          expect(mean(f) / south, file).toBeLessThan(1.2);
+          scrub.push(mean(f) / south);
+        }
+      }
+    }
+    // Over its three models and all facings, the scrub is as light as facing south.
+    expect(scrub.length).toBe(3 * FACINGS.length);
+    expect(Math.abs(scrub.reduce((a, b) => a + b, 0) / scrub.length - 1)).toBeLessThan(TOLERANCE);
   });
 });

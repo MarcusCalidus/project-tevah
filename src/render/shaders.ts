@@ -219,8 +219,29 @@ export function oneNormalBegin(chunk: string): string {
   return chunk.replace(FACE_FLIP, `#ifndef ${ONE_NORMAL}\n\t\t${FACE_FLIP}\n\t\t#endif`);
 }
 
+/**
+ * The define of a material whose normals stay as the model gives them whatever way a placed copy is turned (cards.ts
+ * `STILL_NORMAL_CARDS`): the normal is taken into the view without the batch's or instance's own turn. For cards whose
+ * normal is the model's own light, not their face: a tuft turned all round is lit as one facing south.
+ */
+export const STILL_NORMAL = 'TEVAH_STILL_NORMAL';
+
+/** three.js's `defaultnormal_vertex`, but under STILL_NORMAL without the turn of the batch or the instance. */
+export const STILL_NORMAL_VERTEX = /* glsl */ `#ifdef ${STILL_NORMAL}
+  vec3 transformedNormal = normalMatrix * objectNormal;
+  #ifdef FLIP_SIDED
+    transformedNormal = - transformedNormal;
+  #endif
+  #ifdef USE_TANGENT
+    vec3 transformedTangent = ( modelViewMatrix * vec4( objectTangent, 0.0 ) ).xyz;
+  #endif
+#else
+  #include <defaultnormal_vertex>
+#endif`;
+
 function patchObjectVertex(shader: WebGLProgramParametersWithUniforms): void {
   shader.vertexShader = shader.vertexShader
+    .replace('#include <defaultnormal_vertex>', STILL_NORMAL_VERTEX)
     .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\nvarying float vStandMist;\nvarying float vStandUnsafe;\nvarying float vStandThreat;\n${NOISE}\n${FIELD}`)
     .replace('#include <project_vertex>', `${VERTEX_WORLD}\n${VERTEX_STAND}`);
 }

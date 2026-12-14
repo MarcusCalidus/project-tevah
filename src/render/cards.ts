@@ -5,7 +5,7 @@
  */
 
 import type { MeshStandardMaterial, Texture } from 'three';
-import { ONE_NORMAL } from './shaders.ts';
+import { ONE_NORMAL, STILL_NORMAL } from './shaders.ts';
 
 /**
  * Alpha test of a card material where it differs from 0.5: the grass tufts are a few pixels high
@@ -25,10 +25,21 @@ const CARD_ALPHA_TEST: Readonly<Record<string, number>> = { grass_card: 0.3, ree
  */
 export const ONE_NORMAL_CARDS: ReadonlySet<string> = new Set(['grass_card', 'scrub_card', 'fern_card', 'reed_card']);
 
+/**
+ * The cards among those whose normal is up and a little toward the model's south, the side of the map's first camera
+ * and of the sun (grass, reeds, ferns): the normal does not turn with a plant (shaders.ts `STILL_NORMAL`), so a plant
+ * turned all round (art/placement.ts `cardFacing`) is lit as one facing south, as they were drawn before the camera
+ * turned. Turned with the plant, half of them would lean their light away from the sun and the grass would go about a
+ * fifth darker. The scrub's normals point out of the bush's middle, so they turn with the bush and its sunny side stays
+ * the sunny side.
+ */
+export const STILL_NORMAL_CARDS: ReadonlySet<string> = new Set(['grass_card', 'fern_card', 'reed_card']);
+
 /** Sets up a card material with its picture: drawn with an alpha test, never blended; the ground's plants lit alike on both faces. */
 export function dressCard(m: MeshStandardMaterial, picture: Texture): void {
   m.map = picture;
   m.alphaTest = CARD_ALPHA_TEST[m.name] ?? 0.5;
   m.transparent = false;
   if (ONE_NORMAL_CARDS.has(m.name)) m.defines = { ...m.defines, [ONE_NORMAL]: '' };
+  if (STILL_NORMAL_CARDS.has(m.name)) m.defines = { ...m.defines, [STILL_NORMAL]: '' };
 }
