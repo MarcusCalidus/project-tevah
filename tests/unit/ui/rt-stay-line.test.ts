@@ -53,7 +53,7 @@ describe('the line, for every answer', () => {
     expect(keysOf(stayLine(cost({ tending: 'next' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.one', 'ui.rt.stay_fields.tending_next']);
     setLanguage('de');
     expect(say(stayLine(cost({ harvest: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('Solange alle zu Hause sind, ist niemand für die laufende Ernte auf den Feldern.');
-    expect(say(stayLine(cost({ tending: 'next' })) ?? { key: 'ui.rt.panel.close' })).toBe('Solange alle zu Hause sind, ist niemand für die bevorstehende Pflege der Saat auf den Feldern.');
+    expect(say(stayLine(cost({ tending: 'next' })) ?? { key: 'ui.rt.panel.close' })).toBe('Solange alle zu Hause sind, ist niemand für die bevorstehende Pflege auf den Feldern.');
   });
 
   it('names two in the order harvest, sowing, tending, as one sentence, and all three by name', () => {
@@ -63,7 +63,7 @@ describe('the line, for every answer', () => {
     expect(say(stayLine(cost({ harvest: 'next', sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('While everyone\'s home, nobody will be at the fields for the harvest about to begin or the sowing under way.');
     expect(keysOf(stayLine(cost({ harvest: 'next', sowing: 'this', tending: 'next' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.three']);
     setLanguage('de');
-    expect(say(stayLine(cost({ harvest: 'next', sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('Solange alle zu Hause sind, ist niemand für die bevorstehende Ernte und die laufende Aussaat auf den Feldern.');
+    expect(say(stayLine(cost({ harvest: 'next', sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('Solange alle zu Hause sind, ist niemand für die bevorstehende Ernte oder die laufende Aussaat auf den Feldern.');
   });
 
   it('says nothing where the engine answers null: no line that nothing will be lost', () => {
