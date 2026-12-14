@@ -297,11 +297,54 @@ describe('step 22c: what a role brings in a season, against the engine on the be
     const there = Math.min(larder - STORE_RESERVE, STORES_TARGET - stores);
     expect(told).toBeGreaterThan(0);
     expect(told).toBeLessThanOrEqual(there + 1e-9);
-    // Storing now has walks, so the outlook is an itinerary (whole ticks of arrival): it never tells more
-    // than the engine stores (to rounding, AT_PLACE), and tells at most WALKING of the amount less (a
-    // load taken up as the role is given is counted from home, one tick of storing short).
+    // Storing has walks, so the outlook is an itinerary in whole ticks; with the load taken up as the
+    // role is given counted from where the member is (step 22g), it tells what the engine stores, to
+    // rounding (AT_PLACE) both ways.
+    expect(Math.abs(told - done), `told ${told}, stored ${done}`).toBeLessThanOrEqual(AT_PLACE);
+  });
+
+  /*
+   * The review of step 22g: the outlook of a storekeeper with a load in hand later in the loop, from the
+   * state as it is, held against what the engine stores in the season's worth of ticks after it (the
+   * unity held as it was, so that the present pace is the one measured; the season's end spoils the
+   * stores, so the work of the tick that ends it is read before the spoilage). In the middle of the walk
+   * to the ark it is exact, to rounding. In the middle of storing it tells at most one tick of storing
+   * alone less (measured: 0.0375, a tick's work at this pace, at 400 and 700 ticks into the load), and on
+   * the walk home 0.54 less (measured at 900 ticks); never more than the engine stores, to rounding.
+   */
+  it.each([
+    ['in the middle of the walk to the ark', 20, 0, 'carry'],
+    ['in the middle of storing', 400, 0.0375, 'store'],
+    ['on the walk home for the next load', 900, 0.54, 'walk_to_work'],
+  ] as const)('a storekeeper %s', (_, pre, under, doing) => {
+    const g = atStage(newGame(1), 'coating');
+    let s = rtEngine.newRtGame(1);
+    s = { ...s, explored: s.explored.map(() => 1), design: g.design, built: g.built, passed: g.passed, learned: ['carpentry', 'tar_boiling', 'hull_coating', 'food_drying'], routine: { ...s.routine, dueSeason: 1_000_000, worshipKept: true } };
+    s = { ...s, tick: S, stock: { ...s.stock, larder: 1e5, stores: 0 } };
+    const r = rtEngine.act(s, { type: 'set_role', member: 'noah', role: 'storekeeper' });
+    if (!r.ok) throw new Error(r.reason);
+    s = r.state;
+    for (let i = 0; i < pre; i++) {
+      const t = rtEngine.tick(s);
+      if (!t.ok) throw new Error(t.failure.id);
+      s = t.state;
+    }
+    const noah = s.members.find((m) => m.id === 'noah');
+    expect(noah?.doing).toBe(doing);
+    expect(noah?.load !== null).toBe(doing !== 'walk_to_work');
+    const told = rtEngine.view(s).members.find((m) => m.id === 'noah')?.brings?.gives.find((a) => a.resource === 'stores')?.amount ?? 0;
+    let done = 0;
+    let at = s;
+    for (let i = 0; i < S; i++) {
+      const t = rtEngine.tick(at);
+      if (!t.ok) throw new Error(t.failure.id);
+      const next = { ...t.state, unity: s.unity };
+      done += (at.tick + 1) % S === 0 ? next.stock.stores / (1 - STORES_SPOILAGE) - at.stock.stores : next.stock.stores - at.stock.stores;
+      at = next;
+    }
+    expect(told).toBeGreaterThan(0);
     expect(told - done, `told ${told}, stored ${done}`).toBeLessThanOrEqual(AT_PLACE);
-    expect(done - told, `told ${told}, stored ${done}`).toBeLessThanOrEqual(WALKING * told);
+    expect(done - told, `told ${told}, stored ${done}`).toBeLessThanOrEqual(under + AT_PLACE);
   });
 
   it('the outlook is the same whatever the hidden values: the bench case of a feller with unity and the tools at other values of the same words', () => {
