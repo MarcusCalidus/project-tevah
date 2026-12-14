@@ -790,7 +790,7 @@ Asked with the question tool on 2026-12-14 in the session of the refactor, after
 
 The lead's notes, none of them decided:
 
-- **It holds for `refactor/rtwp` only, and for the refactor.** Nothing about `main` changes: the whole gate on the exact commit, the review, and the maintainer's own merge (decisions 165 and 222). CI's check named `gate` stays red until every job has passed, as before; it is no longer what a merge into `refactor/rtwp` waits for.
+- **It holds for `refactor/rtwp` only, and for the refactor.** Nothing about `main` changes: the whole gate on the exact commit and the review, and nothing of the refactor goes there before the finished refactor has passed the gate and his playtest (decisions 165 and 222). CI's check named `gate` stays red until every job has passed, as before; it is no longer what a merge into `refactor/rtwp` waits for.
 - **"Cures a red one before the next step builds on it"** is read as: when a browser job fails on a commit that is already merged, the cure is the next thing merged, no other step's pull request is merged before it, and the failure with its cure is told in `docs/progress.md`. A failure that only a rerun cures (a test that times out on a loaded runner) is rerun once and recorded as such.
 - **"Before the closing steps"** is read as: before step 32a begins, the head of `refactor/rtwp` has one run in which every job of the gate passed, and each of the closing steps (32a to 32e) waits for the whole gate again.
 - The review stays as it is. On the same day the lead told him that it would stop asking for a second look at a small cure round whose first review found nothing that must be fixed and whose cure comes with a test that fails on the code before, and keep it for everything that touches a rule, a text about worship or the published game; he did not object. That is the lead's own way of working, not a decision.
@@ -805,7 +805,7 @@ The lead's notes, none of them decided:
 
 ## 2026-12-14: six open readings of the refactor, answered
 
-Asked with the question tool on 2026-12-14 in the session of the refactor, after he asked: **"are all questions complete already?"** Each question said what the game does today and where the reading came from; his answers are the labels of the options he chose, whole. Four more readings that need pictures (the hair of decision 218, the title picture of decision 219, the ark's room walls seen from above, the grass tufts turned) and the looks at a playtest were not asked here.
+Asked with the question tool on 2026-12-14 in the session of the refactor, after he asked: **"are all questions complete already?"** Each question said what the game does today and where the reading came from; his answers are the labels of the options he chose, in bold and whole; what follows a label is the description that option carried when it was put, shortened by the lead. Four more readings that need pictures (the hair of decision 218, the title picture of decision 219, the ark's room walls seen from above, the grass tufts turned) and the looks at a playtest were not asked here.
 
 | # | Question | Marco's answer | Not chosen |
 | --- | --- | --- | --- |
@@ -820,7 +820,7 @@ The lead's notes, none of them decided:
 
 - **233** makes the lead's reading of step 22g his decision; the code and `docs/rtwp-rules.md` section 7 already do it. The line still names no amount (U70).
 - **234 and 235** are a step of their own: the engine's answer for the rest days beside the evening's and comfort's, the line above the switch, a new reason for the waiting farmer with its text in both languages. The exact wording of 235's line is the lead's and the translator's; it is interface text, not a text about scripture.
-- **236** changes nothing in the code. The measurement on a real tablet stays owed with the music files (decisions 115 c and 228).
+- **236:** the question called it "decision 115" and "the 4 GB rule". Decision 115 itself names no number: that a device which reports little memory starts synthesized is the lead's reading (b) of it, and 4 GB is the figure the code takes. What he kept is that reading with that figure. It changes nothing in the code. The measurement on a real tablet stays owed with the music files (decisions 115 c and 228).
 - **237:** the entry is written by the `content` agent, reviewed before it is pushed, marked `needs-check` and listed in `docs/content-check.md`; only he clears it. The title screen's longer sentence comes back with it, as section 1 says for a text that is not yet checked.
 - **238** was done the same day: the four worktrees were removed with `git worktree remove`; each was clean and its head was on the remote. The older review copies of earlier steps were not asked about and stay.
 
@@ -829,7 +829,7 @@ The lead's notes, none of them decided:
 | Earlier | What it said | Changed by |
 | --- | --- | --- |
 | 204 | Before the choice of a worship evening or of comfort the player is told what the stay costs: a harvest or a sowing | 233: the tending too. 234: the switch of the rest days gets the same line |
-| 115, reading b | Devices with less than 4 GB of memory keep the synthesized music | 236: kept until a real tablet is measured |
+| 115, the lead's reading (b), never decided | A device that reports little memory starts with the synthesized music; the code takes that as less than 4 GB | 236: kept until a real tablet is measured |
 | 151 | With every item cleared, the title says only that the game is an unfinished prototype | Unchanged; 237 adds an item that is `needs-check` until he clears it |
 
 ## 2026-12-05: painting into a canvas
