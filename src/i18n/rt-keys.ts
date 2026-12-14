@@ -22,8 +22,10 @@ import type {
   RtRoutineRefusal,
   RtStayStage,
   RtWhyId,
+  OutlookResource,
+  TaskId,
 } from '../sim/index.ts';
-import { designRefusalKey } from './keys.ts';
+import { designRefusalKey, orderKey } from './keys.ts';
 import type { TextKey } from './index.ts';
 
 /** Ids that only a programming error can cause share one plain line (as in `src/ui/controller-keys.ts`). */
@@ -287,3 +289,52 @@ const EVENT_TITLE_KEYS: Readonly<Record<EventId | RtEventId, TextKey>> = {
   unity_word: 'ui.rt.event.unity',
 };
 export const rtEventTitleKey = (id: EventId | RtEventId): TextKey => EVENT_TITLE_KEYS[id];
+
+// ---------------------------------------------------------------- What a role brings in a season (step 29d)
+
+/**
+ * The tasks that are the work a role is named for, as the names of the two stand to each other: a pitch worker's own work is boiling and
+ * coating, a joiner's joining. It decides only whether the line of a role's season names its tasks: where the season's work holds a task that
+ * is not among these (a joiner who hews, a feller who hauls, a farmer who stores), the line says what the work is. A naming of the interface,
+ * no rule of the game; the simulation does not tell it (reported at step 29d).
+ */
+const ROLE_OWN_TASKS: Readonly<Record<RtRoleId, readonly TaskId[]>> = {
+  feller: ['fell'],
+  hauler: ['haul'],
+  hewer: ['hew'],
+  joiner: ['join'],
+  tar_gatherer: ['gather_tar'],
+  pitch_worker: ['boil_tar', 'coat'],
+  farmer: ['farm'],
+  storekeeper: ['store'],
+};
+export const rtRoleOwnTasks = (role: RtRoleId): readonly TaskId[] => ROLE_OWN_TASKS[role];
+
+/** A task's name in the line of a role's season: the names of the orders, which stand without an article. */
+export const rtBringsTaskKey = (task: TaskId): TextKey => orderKey(task);
+
+/**
+ * One amount of a season's work in words ("{amount} beams"), by what it is and whether the season gives it or takes it: the crop is
+ * "expected" where a season gives it (sowing and tending add to what the fields will bring) and plainly "crop" where the harvest takes it from
+ * the field. `null`: nothing of the roles' work names it (an order's explored land, a set repaired, a skill's points).
+ */
+const GIVEN_KEYS: Readonly<Record<OutlookResource, TextKey | null>> = {
+  logs: 'ui.rt.brings.res.logs',
+  beams: 'ui.rt.brings.res.beams',
+  raw_tar: 'ui.rt.brings.res.raw_tar',
+  pitch: 'ui.rt.brings.res.pitch',
+  larder: 'ui.rt.brings.res.larder',
+  stores: 'ui.rt.brings.res.stores',
+  pile_logs: 'ui.rt.brings.res.pile_logs',
+  pile_raw_tar: 'ui.rt.brings.res.pile_raw_tar',
+  timber: 'ui.rt.brings.res.timber',
+  sown: 'ui.rt.brings.res.sown',
+  tended: 'ui.rt.brings.res.tended',
+  crop: 'ui.rt.brings.res.crop_expected',
+  explored: null,
+  stage: 'ui.rt.brings.res.stage',
+  tools_repaired: null,
+  skill_points: null,
+};
+export const rtBringsGivenKey = (resource: OutlookResource): TextKey | null => GIVEN_KEYS[resource];
+export const rtBringsTakenKey = (resource: OutlookResource): TextKey | null => (resource === 'crop' ? 'ui.rt.brings.res.crop' : GIVEN_KEYS[resource]);

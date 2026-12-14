@@ -53,6 +53,10 @@ const VIEW = {
   designNeeded: null,
   focus: 'log_sledges',
   complete: false,
+  // The food lasts, so that no notice for it stands among these (the food's notice has tests of its own: rt-outlook-lines.test.ts).
+  food: { foodSeasons: 5, seasonsToHarvest: 2, foodLastsToHarvest: true, expectedCrop: 0, foodSeasonsWithCrop: 5 },
+  season: 'sowing',
+  year: 1,
 } as unknown as RtView;
 const ticked = (tick: number, event: RtEvent): TickedEvent => ({ tick, event });
 const learned = (tick: number): TickedEvent => ticked(tick, { id: 'skill_learned', params: { skill: 'log_sledges' } });

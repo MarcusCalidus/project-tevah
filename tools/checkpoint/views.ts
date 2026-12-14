@@ -1,8 +1,9 @@
+import { isAbsolute, relative, resolve } from 'node:path';
 import { nephilimOf } from '../../src/art/people.ts';
 import { hexAtWorld } from '../../src/art/hex.ts';
 import { settlementLayout } from '../../src/art/placement.ts';
 import { arkPlan, siteWork } from '../../src/art/ark.ts';
-import { fixtureState, getMap, playerView } from '../../src/sim/index.ts';
+import { FIXTURES, fixtureState, getMap, playerView } from '../../src/sim/index.ts';
 import type { FixtureName, GameMap, PlayerView } from '../../src/sim/index.ts';
 
 /**
@@ -235,4 +236,198 @@ export function titleShots(): MapShot[] {
     { name: 'credits', query: 'fixture=start&screen=credits', everyViewport: true },
     { name: 'credits-scrolled', query: 'fixture=start&screen=credits', everyViewport: true, scroll: 'credits' },
   ];
+}
+
+/**
+ * The checkpoint from all round (`npm run checkpoint -- round`, step 26a; docs/rtwp-plan.md section 5, "All round"): the map's scenes
+ * from eight directions with the view turned (`turn=1&yaw=<degrees>`), to see from behind and from the side what the rules of
+ * CONTRIBUTING section 3 ask for "from every angle the camera can reach". Per fixture and scene at the desktop size one sheet of the
+ * eight pictures, four across and two down, each labelled with its direction (`directionLabel`); and for the tablet and the phone held
+ * sideways the planning view and the middle zoom from the north and from the east as plain pictures.
+ */
+
+/** The eight directions the camera faces, degrees: 0 north, 90 east (clockwise seen from above, as the page's `yaw` hook). */
+export const ROUND_YAWS = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+
+/** The fixtures of the round: part way, nearly done and done. */
+export const ROUND_FIXTURES = ['midgame', 'late', 'complete'] as const;
+
+/** The scenes of a sheet, in the order of the sheets (the names are those of `mapShots` and `homeShots`). */
+export const ROUND_SCENES = ['planning', 'middle', 'close', 'home', 'player', 'settlement', 'forest-edge', 'regions', 'ark', 'ark-work', 'market', 'nephilim'] as const;
+
+/** The scenes that a tablet and a phone held sideways get, from the north and the east only. */
+export const ROUND_PLAIN_SCENES = ['planning', 'middle'] as const;
+export const ROUND_PLAIN_YAWS = [0, 90] as const;
+/** Where the plain pictures are shot (the viewport names of the checkpoint script). */
+export const ROUND_PLAIN_VIEWPORTS = ['tablet', 'phone-landscape'] as const;
+
+const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const;
+
+/** The caption of a picture: "yaw 135° · faces south-east". */
+export function directionLabel(yaw: number): string {
+  return `yaw ${yaw}° · faces ${POINTS[Math.round((((yaw % 360) + 360) % 360) / 45) % 8]}`;
+}
+
+/** The page query of a scene with the view turned, without the language: the scene's own query, then the hooks that turn the view. */
+export function roundQuery(sceneQuery: string, yaw: number): string {
+  return `${sceneQuery}&turn=1&yaw=${yaw}`;
+}
+
+/** One picture of a sheet: a direction, the page query that gives it, and the name it gets as a single full-size file (`--single`). */
+export interface RoundPicture {
+  readonly yaw: number;
+  readonly query: string;
+  readonly single: string;
+}
+
+/** One sheet: a scene of a fixture from the directions asked for (all eight by default). */
+export interface RoundSheet {
+  readonly fixture: FixtureName;
+  readonly scene: string;
+  /** The file name, with its extension. */
+  readonly file: string;
+  /** The pictures in the order of the sheet (left to right, top to bottom). */
+  readonly pictures: readonly RoundPicture[];
+}
+
+/** One plain picture of a tablet or a phone held sideways. */
+export interface RoundPlain {
+  readonly viewport: (typeof ROUND_PLAIN_VIEWPORTS)[number];
+  readonly yaw: number;
+  readonly query: string;
+  readonly file: string;
+}
+
+/** The yaw as part of a file name: whole degrees to three digits, a fraction after a point ("090", "022.5"). */
+function yawPart(yaw: number): string {
+  const [whole = '0', fraction] = String(yaw).split('.');
+  return whole.padStart(3, '0') + (fraction !== undefined ? `.${fraction}` : '');
+}
+
+/** The scenes of a fixture, found as `mapShots` and `homeShots` find them (a scene the fixture has no place for is left out). */
+function roundScenes(fixture: FixtureName): MapShot[] {
+  const pool = [...mapShots(fixture), ...homeShots(fixture).filter((s) => s.name === 'market' || s.name === 'nephilim')];
+  const out: MapShot[] = [];
+  for (const name of ROUND_SCENES) {
+    const shot = pool.find((s) => s.name === name);
+    if (shot) out.push(shot);
+  }
+  return out;
+}
+
+function makeSheet(fixture: FixtureName, scene: string, sceneQuery: string, yaws: readonly number[], allEight: boolean): RoundSheet {
+  return {
+    fixture,
+    scene,
+    file: allEight ? `${fixture}-${scene}-round.png` : `${fixture}-${scene}-round-${yaws.map((y) => `yaw${yawPart(y)}`).join('-')}.png`,
+    pictures: yaws.map((yaw) => ({ yaw, query: roundQuery(sceneQuery, yaw), single: `${fixture}-${scene}-yaw${yawPart(yaw)}.png` })),
+  };
+}
+
+/** The sheets of a fixture at the desktop size: every scene it has, from the eight directions. */
+export function roundSheets(fixture: FixtureName): RoundSheet[] {
+  return roundScenes(fixture).map((s) => makeSheet(fixture, s.name, s.query, ROUND_YAWS, true));
+}
+
+/** The plain pictures of a fixture for the tablet and the phone held sideways: planning and middle, from the north and the east. */
+export function roundPlain(fixture: FixtureName): RoundPlain[] {
+  const scenes = roundScenes(fixture).filter((s) => (ROUND_PLAIN_SCENES as readonly string[]).includes(s.name));
+  const out: RoundPlain[] = [];
+  for (const viewport of ROUND_PLAIN_VIEWPORTS) {
+    for (const s of scenes) {
+      for (const yaw of ROUND_PLAIN_YAWS) out.push({ viewport, yaw, query: roundQuery(s.query, yaw), file: `${fixture}-${s.name}-${viewport}-yaw${yawPart(yaw)}.png` });
+    }
+  }
+  return out;
+}
+
+/** A refusal of the round mode's options (an unknown name, `--at` without a fixture, ...). */
+export class RoundError extends Error {}
+
+/**
+ * What the round mode is asked for (`--fixture`, `--scene`, `--yaw`, `--at` with `--zoom` and `--query`, `--plain`). Nothing set
+ * is the whole run: the three fixtures, every scene, the eight directions, and the plain tablet and phone pictures.
+ */
+export interface RoundOptions {
+  /** Known fixtures, in the order asked; default the three of the round. */
+  readonly fixtures?: readonly string[];
+  /** Scenes of `ROUND_SCENES`; default all of them. */
+  readonly scenes?: readonly string[];
+  /** Directions in degrees, wrapped into [0, 360) as the page's hook does; default the eight. */
+  readonly yaws?: readonly number[];
+  /** A hex to look at (an ad hoc scene `at-<hex>`), needs a fixture; with no `scenes` it is the only scene. */
+  readonly at?: number;
+  /** The zoom of the aimed scene, 0 closest to 1 farthest; default the zoom of the people scenes. */
+  readonly zoom?: number;
+  /** Extra page hooks for the aimed scene (`"foo=1&bar=2"`), only with `at`. */
+  readonly query?: string;
+  /** The plain pictures too, in a filtered run (an unfiltered run has them anyway). */
+  readonly plain?: boolean;
+}
+
+export interface RoundPlan {
+  /** Whether any filter was given. */
+  readonly filtered: boolean;
+  readonly sheets: RoundSheet[];
+  readonly plain: RoundPlain[];
+}
+
+/** A yaw as the page's hook reads it: wrapped into [0, 360), at most four decimals. */
+export function wrapYaw(degrees: number): number {
+  const round = (v: number): number => Math.round(v * 10000) / 10000;
+  const wrapped = round(((degrees % 360) + 360) % 360);
+  return wrapped >= 360 ? 0 : wrapped;
+}
+
+/** The page hooks the round mode sets itself on every picture: `--query` may not carry any of them (the first one wins on the page, so the caption would lie). */
+export const ROUND_OWN_HOOKS = ['lang', 'nosave', 'fixture', 'still', 'quality', 'hex', 'zoom', 'panel', 'turn', 'yaw'] as const;
+
+/** Where the round mode writes: `TEVAH_CHECKPOINT_DIR` if set, else `tools/out/checkpoint-round`; never under `docs/` (the sheets of a full run are ~190 MiB). */
+export const ROUND_OUT_DEFAULT = ['tools', 'out', 'checkpoint-round'] as const;
+
+export function roundOutRoot(envDir: string | undefined, cwd: string): { readonly root: string; readonly fromDefault: boolean } {
+  if (envDir === undefined || envDir === '') return { root: resolve(cwd, ...ROUND_OUT_DEFAULT), fromDefault: true };
+  const root = resolve(cwd, envDir);
+  const inDocs = relative(resolve(cwd, 'docs'), root);
+  if (inDocs === '' || (!inDocs.startsWith('..') && !isAbsolute(inDocs))) {
+    throw new RoundError(`the round mode never writes under docs/ (TEVAH_CHECKPOINT_DIR is ${envDir}); leave the variable out to write to tools/out/checkpoint-round/.`);
+  }
+  return { root, fromDefault: false };
+}
+
+/** What the round mode shoots for its options; throws a `RoundError` for what it refuses. */
+export function roundPlan(options: RoundOptions = {}): RoundPlan {
+  const fixtures = options.fixtures ?? ROUND_FIXTURES;
+  for (const f of fixtures) if (!(FIXTURES as readonly string[]).includes(f)) throw new RoundError(`unknown fixture "${f}" (known: ${FIXTURES.join(', ')}).`);
+  const names = [...new Set(fixtures)] as FixtureName[];
+  const scenes = options.scenes;
+  if (scenes !== undefined) for (const s of scenes) if (!(ROUND_SCENES as readonly string[]).includes(s)) throw new RoundError(`unknown scene "${s}" (known: ${ROUND_SCENES.join(', ')}).`);
+  if (options.query !== undefined && options.at === undefined) throw new RoundError('--query goes with --at: it adds hooks to the aimed scene.');
+  if (options.zoom !== undefined && options.at === undefined) throw new RoundError('--zoom goes with --at.');
+  if (options.at !== undefined) {
+    if (options.fixtures === undefined) throw new RoundError('--at needs --fixture: the hex is looked at in that fixture.');
+    if (!Number.isInteger(options.at) || options.at < 0 || options.at >= getMap().hexes.length) throw new RoundError(`--at needs a hex id from 0 to ${getMap().hexes.length - 1}.`);
+    if (options.zoom !== undefined && !(options.zoom >= 0 && options.zoom <= 1)) throw new RoundError('--zoom needs a number from 0 (closest) to 1 (the planning view).');
+  }
+  if (options.yaws !== undefined && options.yaws.length === 0) throw new RoundError('--yaw needs at least one direction.');
+  const yaws = options.yaws === undefined ? [...ROUND_YAWS] : [...new Set(options.yaws.map(wrapYaw))];
+  const allEight = options.yaws === undefined;
+  const filtered = options.fixtures !== undefined || scenes !== undefined || options.yaws !== undefined || options.at !== undefined;
+  const wanted = scenes ?? (options.at !== undefined ? [] : [...ROUND_SCENES]);
+  const sheets: RoundSheet[] = [];
+  for (const fixture of names) {
+    for (const s of roundScenes(fixture)) if (wanted.includes(s.name)) sheets.push(makeSheet(fixture, s.name, s.query, yaws, allEight));
+    if (options.at !== undefined) {
+      const zoom = Math.round((options.zoom ?? ZOOM.people) * 10000) / 10000;
+      const extra = (options.query ?? '').replace(/^[?&]+/, '');
+      for (const key of new URLSearchParams(extra).keys()) {
+        if ((ROUND_OWN_HOOKS as readonly string[]).includes(key)) throw new RoundError(`--query cannot set "${key}": the round mode sets ${ROUND_OWN_HOOKS.join(', ')} itself (the first one on the page wins, so the captions would lie).`);
+      }
+      const base = `fixture=${fixture}&still=1&quality=high&hex=${options.at}&zoom=${zoom}&panel=none`;
+      sheets.push(makeSheet(fixture, `at-${options.at}`, extra ? `${base}&${extra}` : base, yaws, allEight));
+    }
+  }
+  if (sheets.length === 0) throw new RoundError('nothing to shoot: none of the scenes asked for exists in the fixtures asked for.');
+  const withPlain = !filtered || options.plain === true;
+  return { filtered, sheets, plain: withPlain ? names.flatMap((f) => roundPlain(f)) : [] };
 }

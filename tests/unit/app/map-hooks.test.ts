@@ -9,9 +9,26 @@ describe('the map page’s hooks', () => {
     for (const q of ['', '?fixture=early', '?marks=', '?marks=1', '?marks=Demo', '?marks=demo2', '?marks=ring']) expect(parseMapHooks(q).marks, q).toBeUndefined();
   });
 
+  it('reads ?yaw=<degrees> as whole or fractional degrees wrapped into 0 to 360, and ignores anything else', () => {
+    const yaw = (q: string): number | undefined => parseMapHooks(q).yaw;
+    expect(yaw('?turn=1&yaw=0')).toBe(0);
+    expect(yaw('?yaw=45')).toBe(45);
+    expect(yaw('?yaw=337.5')).toBe(337.5);
+    expect(yaw('?yaw=360')).toBe(0);
+    expect(yaw('?yaw=405')).toBe(45);
+    expect(yaw('?yaw=720')).toBe(0);
+    expect(yaw('?yaw=-90')).toBe(270);
+    expect(yaw('?yaw=-0.5')).toBe(359.5);
+    expect(yaw('?yaw=00090')).toBe(90);
+    // Without a number nothing is taken: not a guess, not an empty value, not an exponent, not a sum.
+    for (const q of ['', '?yaw=', '?yaw=north', '?yaw=1e2', '?yaw=45deg', '?yaw=%2045', '?yaw=.5', '?yaw=45.', '?yaw=NaN', '?yaw=Infinity', '?yaw=1,5', '?yaw=123456', '?yaw=--5']) expect(yaw(q), q).toBeUndefined();
+    // The hook does not need ?turn=1 to be read: the map decides whether the view may turn.
+    expect(yaw('?fixture=late&yaw=90')).toBe(90);
+  });
+
   it('leaves the other hooks as they were', () => {
-    expect(parseMapHooks('?turn=1&still=1&zoom=0.3&hex=203&marks=demo')).toEqual({ still: true, turn: true, quality: undefined, hex: 203, toward: undefined, zoom: 0.3, marks: 'demo', rtmap: false });
-    expect(parseMapHooks('?fixture=early')).toEqual({ still: false, turn: false, quality: undefined, hex: undefined, toward: undefined, zoom: undefined, marks: undefined, rtmap: false });
+    expect(parseMapHooks('?turn=1&still=1&zoom=0.3&hex=203&marks=demo')).toEqual({ still: true, turn: true, quality: undefined, hex: 203, toward: undefined, zoom: 0.3, yaw: undefined, marks: 'demo', rtmap: false });
+    expect(parseMapHooks('?fixture=early')).toEqual({ still: false, turn: false, quality: undefined, hex: undefined, toward: undefined, zoom: undefined, yaw: undefined, marks: undefined, rtmap: false });
   });
 
   it('reads ?rtmap=1 (the map alone fed by the game in real time, step 25b) and nothing else', () => {

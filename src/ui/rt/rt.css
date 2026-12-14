@@ -342,6 +342,75 @@
   font-weight: 700;
 }
 
+/*
+ * What a season of a role brings (step 29d): the work, what it gives, what it takes. Plain text in lines, the same in every row and under
+ * what the member does now: no border, fill, colour or weight that sets one row above another. Each amount, each task and each label is a
+ * line of its own, in one column: a group is its label in a narrow first column and its lines under one another in the second (the work's
+ * label, which is long, stands over its lines). No separator is made here, in code or in style: nothing is a bullet, a rule or a comma.
+ */
+.rt-brings {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.rt-brings[hidden] {
+  display: none;
+}
+
+.rt-brings-now {
+  font-size: 0.8125rem;
+}
+
+.rt-brings-group {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: baseline;
+  width: 100%;
+}
+
+.rt-brings-label {
+  grid-column: 1;
+  grid-row: 1;
+  font-weight: 700;
+}
+
+.rt-brings-item {
+  grid-column: 2;
+}
+
+.rt-brings-tasks .rt-brings-label {
+  grid-column: 1 / -1;
+}
+
+.rt-brings-group[hidden],
+.rt-brings-item[hidden],
+.rt-brings-none[hidden] {
+  display: none;
+}
+
+.rt-now-brings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rt-brings-title {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.rt-brings-note {
+  font-size: 0.75rem;
+}
+
 /* The sets of tools for the smith: one column, as every list of choices. */
 .rt-sets {
   display: flex;
