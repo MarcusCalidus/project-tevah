@@ -263,6 +263,8 @@ export interface RtStats extends RtCounts {
   readonly nephilim: { readonly gaveWay: number; readonly faded: number; readonly came: number; readonly cut: number };
   /** What the last `setRtView` took, and the most any took, milliseconds. */
   readonly lastMs: number;
+  /** The map's own timers waiting now (work ahead, the figures', the mist's and the water's frames, a frame soon): none once it is disposed. */
+  readonly timers: number;
   readonly mostMs: number;
   /** Every `setRtView` call since the last restart that took more than `RT_SLOW_MS` (the latest 200): its tick, what was due, its parts. */
   readonly slow: readonly RtSlow[];
@@ -714,7 +716,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
   };
   const startShimmer = (): void => {
-    if (!shimmerTimer && shimmerWanted()) shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
+    if (!disposed && !shimmerTimer && shimmerWanted()) shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
   };
   if (still) shared.uTime.value = 12.3;
 
@@ -735,6 +737,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   let rtViewNow: RtView | null = null;
   const warmSite = (): void => {
     warmTimer = 0;
+    if (disposed) return;
     const start = performance.now();
     const siteDone = warmSiteGround(map, WARM_SLICE_MS);
     const left = WARM_SLICE_MS - (performance.now() - start);
@@ -757,7 +760,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     mistTimer = window.setTimeout(mistFrame, MIST_MS);
   };
   const startMist = (): void => {
-    if (!mistTimer && mistWanted()) mistTimer = window.setTimeout(mistFrame, MIST_MS);
+    if (!disposed && !mistTimer && mistWanted()) mistTimer = window.setTimeout(mistFrame, MIST_MS);
   };
   const onMotion = (): void => {
     startShimmer();
@@ -1189,6 +1192,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     },
     setRtView(view: RtView, time: RtTime): void {
+      // A view that arrives after the map is gone (the play screen left) touches nothing and starts no timer.
+      if (disposed) return;
       const started = performance.now();
       // A return to an earlier tick, more ticks than one frame runs while the game runs (a loaded game),
       // the first view and `arkStandsNext` place everyone at once.
@@ -1242,7 +1247,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       part('ark');
       // Between views, work is done ahead: the building ground's rooms, the lines of the ways.
       rtViewNow = view;
-      if (!warmTimer) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
+      if (!warmTimer && !disposed) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
       // The eight.
       rtMode = true;
       motion.setReduced(reduced() || !figuresMove);
@@ -1265,6 +1270,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     },
     rtFigures(): readonly RtFigure[] {
+      if (disposed) return [];
       const out: RtFigure[] = [];
       for (const d of motion.drawn()) {
         const p = mmOfScene(d.x, d.y);
@@ -1277,7 +1283,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       return out;
     },
     rtStats(restart = false): RtStats {
-      const stats: RtStats = { ...sync.counts, places: poses.counts.tables, gear: ark.gearBuilds, arkChanged: rtArkChanged, villagerBuilds: figures.villagerBuilds, mistBuilds, parts: { ...rtParts }, slow: [...rtSlow], painter: JSON.parse(JSON.stringify(queue.counts)) as RtStats['painter'], placedAtOnce: { ...motion.placed }, nephilim: { ...nephilim.counts }, lastMs: rtLastMs, mostMs: rtMostMs };
+      const stats: RtStats = { ...sync.counts, places: poses.counts.tables, gear: ark.gearBuilds, arkChanged: rtArkChanged, villagerBuilds: figures.villagerBuilds, mistBuilds, parts: { ...rtParts }, slow: [...rtSlow], painter: JSON.parse(JSON.stringify(queue.counts)) as RtStats['painter'], placedAtOnce: { ...motion.placed }, nephilim: { ...nephilim.counts }, lastMs: rtLastMs, mostMs: rtMostMs, timers: [soonTimer, shimmerTimer, mistTimer, warmTimer, figureTimer].filter((t) => t !== 0).length };
       if (restart) {
         rtMostMs = 0;
         rtSlow.length = 0;
@@ -1286,12 +1292,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       return stats;
     },
     setArk(input: ArkInput): void {
+      if (disposed) return;
       // A frame only when a piece changed, or the planning view shows how much is built.
       const changed = ark.grow(input);
       arkToPlanning();
       if (changed || planningAmount() > 0) invalidate();
     },
     arkStandsNext(): void {
+      if (disposed) return;
       ark.standNext();
       // The game in real time: the figures of the next view stand at once too (a loaded game, a new campaign, a return).
       rtStandNext = true;
@@ -1319,6 +1327,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     },
     setMemberMark(point: MmPoint | null): void {
+      if (disposed) return;
       const p = validMm(point);
       marksGiven.member = p;
       groundMarks.setMember(p ? sceneOfMm(p) : null);
@@ -1327,6 +1336,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     },
     setZoneMark(zone: ZoneMark | null): void {
+      if (disposed) return;
       const c = zone ? validMm(zone.centre) : null;
       const z = c && zone && Number.isFinite(zone.reachMm) && zone.reachMm > 0 ? { centre: c, reachMm: zone.reachMm } : null;
       marksGiven.zone = z;
@@ -1336,6 +1346,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     },
     setAimMark(point: MmPoint | null): void {
+      if (disposed) return;
       const p = validMm(point);
       marksGiven.aim = p;
       groundMarks.setAim(p ? sceneOfMm(p) : null);
@@ -1344,10 +1355,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     },
     pickPoint(clientX: number, clientY: number): GroundPick | null {
+      if (disposed) return null;
       const r = glCanvas.getBoundingClientRect();
       return groundAt(clientX - r.left, clientY - r.top);
     },
     screenOfPoint(point: MmPoint): { x: number; y: number; visible: boolean } | null {
+      if (disposed) return null;
       const p = validMm(point);
       if (!p) return null;
       const c = sceneOfMm(p);
@@ -1447,6 +1460,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       return () => tapped.delete(fn);
     },
     onGroundTapped(fn: (pick: GroundPick) => void): () => void {
+      if (disposed) return () => undefined;
       groundTapped.add(fn);
       return () => groundTapped.delete(fn);
     },
@@ -1483,10 +1497,15 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (mistTimer) window.clearTimeout(mistTimer);
       if (warmTimer) window.clearTimeout(warmTimer);
       if (figureTimer) window.clearTimeout(figureTimer);
+      shimmerTimer = 0;
+      mistTimer = 0;
+      warmTimer = 0;
+      figureTimer = 0;
       figures.dispose();
       herds.dispose();
       ark.dispose();
       if (soonTimer) window.clearTimeout(soonTimer);
+      soonTimer = 0;
       queue.stop();
       ro.disconnect();
       input.dispose();

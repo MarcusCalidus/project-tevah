@@ -146,3 +146,31 @@ test('a feller given a wood walks there on the way, then works with the axe; pau
   expect(place?.place).not.toBeNull();
   expect(at && place ? Math.hypot(at.x - place.point.x, at.y - place.point.y) : Infinity).toBeLessThan(15_000);
 });
+
+test('a view that arrives after the map is disposed touches nothing and leaves no timer waiting', async ({ page }) => {
+  // Step 25b, round 4: the play screen will leave the map while the game's clock still hands it views (step 29b).
+  await openRtMap(page);
+  const got = await page.evaluate(async () => {
+    type Late = { rtStats(): { views: number; timers: number }; rtFigures(): readonly unknown[]; dispose(): void; setRtView(view: unknown, time: { running: boolean; speed: 1 }): void; screenOfPoint(p: { x: number; y: number }): unknown; pickPoint(x: number, y: number): unknown };
+    const w = window as unknown as { __tevahRt?: RtHooks; __tevahMap?: Late };
+    const rt = w.__tevahRt;
+    const m = w.__tevahMap;
+    if (!rt || !m) return null;
+    // A few ticks first, so that work ahead is waiting.
+    await rt.step(3);
+    const before = m.rtStats().views;
+    m.dispose();
+    // The clock goes on handing views (step runs ticks through the controller, which sets them on the map), and a late view by hand.
+    await rt.step(5);
+    m.setRtView(rt.view(), { running: true, speed: 1 });
+    await new Promise((done) => setTimeout(done, 400));
+    const after = m.rtStats();
+    return { before, views: after.views, timers: after.timers, figures: m.rtFigures().length, screen: m.screenOfPoint({ x: 200000, y: 150000 }), pick: m.pickPoint(10, 10) };
+  });
+  expect(got).not.toBeNull();
+  expect(got?.views).toBe(got?.before);
+  expect(got?.timers).toBe(0);
+  expect(got?.figures).toBe(0);
+  expect(got?.screen).toBeNull();
+  expect(got?.pick).toBeNull();
+});
