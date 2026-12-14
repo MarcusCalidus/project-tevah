@@ -54,8 +54,8 @@ export interface Curve {
   readonly k: Float64Array;
 }
 
-/** Catmull-Rom through `pts`, `per` samples per span. */
-function catmullRom(pts: readonly Point[], per: number, before?: Point, after?: Point): Curve {
+/** Catmull-Rom through `pts`, `per` samples per span (exported for the planning view's river drawn from told hexes only, ground.ts). */
+export function catmullRom(pts: readonly Point[], per: number, before?: Point, after?: Point): Curve {
   const xs: number[] = [];
   const ys: number[] = [];
   // Points before the first and after the last set the curve's direction at its ends (else it starts along its first stretch).
@@ -106,8 +106,8 @@ function catmullRom(pts: readonly Point[], per: number, before?: Point, after?: 
   return { xs: Float64Array.from(xs), ys: Float64Array.from(ys), s, k: ks };
 }
 
-/** For each hex, the segments (curve index, point index) that pass within `reach` of its centre. */
-function bucket(map: GameMap, curves: readonly Curve[], reach: number): (readonly number[])[] {
+/** For each hex, the segments (curve index, point index) that pass within `reach` of its centre (exported for the planning view's river, ground.ts). */
+export function bucket(map: GameMap, curves: readonly Curve[], reach: number): (readonly number[])[] {
   const out: number[][] = map.hexes.map(() => []);
   curves.forEach((c, ci) => {
     for (let i = 0; i + 1 < c.xs.length; i++) {
@@ -168,10 +168,10 @@ export function nearest(curves: readonly Curve[], segs: readonly number[], wx: n
 // ----- The river -----
 
 /** How far the river's line may drift sideways from a hex's middle, and along a shared edge. */
-const RIVER_DRIFT_CENTRE = 0.17;
-const RIVER_DRIFT_EDGE = 0.1;
+export const RIVER_DRIFT_CENTRE = 0.17;
+export const RIVER_DRIFT_EDGE = 0.1;
 /** How far beyond the map's rim the river runs on, so that it leaves the map. */
-const RIVER_RUN_OUT = 0.6;
+export const RIVER_RUN_OUT = 0.6;
 
 const isRiver = (t: TerrainId | undefined): boolean => t === 'water' || t === 'ford';
 

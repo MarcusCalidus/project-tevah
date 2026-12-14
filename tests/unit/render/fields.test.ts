@@ -485,7 +485,8 @@ describe('the two region states differ in pattern and lightness (colour-blind pl
       expect(groundFragment()).toContain(threatMix('diffuseColor.rgb', 'fld.g', 1));
       expect(groundFragment()).toContain(`fld.b * ${(UNSAFE_STRENGTH / WASH_INNER).toFixed(4)}`);
       expect(threatMix('c', 'f.g', PLANNING_WASH_BOOST)).toContain(`f.g * ${((look.strength * PLANNING_WASH_BOOST) / (1 - look.rim)).toFixed(4)}`);
-      expect(PLANNING_FIELDS).toContain(`f.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}`);
+      // The planning view reads the washes at its bent point (`w`, shaders.ts planningWashPoint: step 26h).
+      expect(PLANNING_FIELDS).toContain(`w.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}`);
     });
   }
 

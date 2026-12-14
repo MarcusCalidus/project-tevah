@@ -164,7 +164,7 @@ export async function createController(options: ControllerOptions): Promise<Cont
     },
     options.storageTimeoutMs ?? STORAGE_TIMEOUT_MS,
     () => {
-      // A write answered after its time limit: the game being played is saved again (the write reads first).
+      // A write answered, or failed (step 28b), after its time limit: the game being played is saved again (the write reads first).
       const held = model.campaign;
       if (held) slot.schedule({ campaign: serializeCampaign(held), plan: serializePlan(held, model.plan) });
       else slot.settle();

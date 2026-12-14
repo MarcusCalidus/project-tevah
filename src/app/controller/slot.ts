@@ -1,4 +1,4 @@
-import type { SaveStores } from './store.ts';
+import type { ReplaceResult, SaveStores } from './store.ts';
 
 /*
  * The save slot as the controller uses it. The invariant it keeps: a stored campaign text T is
@@ -26,11 +26,20 @@ const EMPTIED_RETRIES = 2;
 /** How long a storage operation may take before it counts as failed (milliseconds). */
 export const STORAGE_TIMEOUT_MS = 4000;
 
+/**
+ * How many times one save moment's writes are tried again after a write that ran out of time was later rejected (step 28b). One:
+ * enough for storage that was slow once (a main thread held up past the limit), and a store that always fails stops there.
+ */
+const LATE_REJECTED_RETRIES = 1;
+
 /** An operation that did not answer within its time limit: whether it landed is not known. */
 class StorageTimeout extends Error {}
 
-/** The operation, or a `StorageTimeout` after `ms`. An answer that comes later calls `onLate` (a write may have landed). */
-function limited<T>(operation: () => Promise<T>, ms: number, onLate?: () => void): Promise<T> {
+/** What an operation answered after its time limit: its value, or that it failed after all (step 28b). */
+type LateAnswer<T> = { readonly rejected: false; readonly value: T } | { readonly rejected: true };
+
+/** The operation, or a `StorageTimeout` after `ms`. An answer that comes later, a value or a failure, calls `onLate`. */
+function limited<T>(operation: () => Promise<T>, ms: number, onLate?: (answer: LateAnswer<T>) => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let late = false;
     const timer = setTimeout(() => {
@@ -48,12 +57,13 @@ function limited<T>(operation: () => Promise<T>, ms: number, onLate?: () => void
     pending.then(
       (value) => {
         clearTimeout(timer);
-        if (late) onLate?.();
+        if (late) onLate?.({ rejected: false, value });
         else resolve(value);
       },
       (error: unknown) => {
         clearTimeout(timer);
-        reject(error instanceof Error ? error : new Error('storage_failed'));
+        if (late) onLate?.({ rejected: true });
+        else reject(error instanceof Error ? error : new Error('storage_failed'));
       },
     );
   });
@@ -88,15 +98,59 @@ export function createSlot(stores: SaveStores, onChange: () => void, timeoutMs: 
   let before: { readonly text: string | null; readonly own: boolean; readonly licence: string | null | undefined } | undefined;
   const limit = <T>(operation: () => Promise<T>): Promise<T> => limited(operation, timeoutMs);
   /**
-   * A write with a time limit. If it answers after the limit, it may have changed the record after
-   * this controller looked again: the record is unknown once more, and the controller is told
-   * (it asks to save its game again, which reads first).
+   * The save moments so far (each `schedule` that `onLate` did not ask for: a save, or an action of
+   * the player), the retries in this one after a write that was rejected late, and whether `onLate`
+   * is being told (step 28b). `onLate`'s own `schedule` is no save moment: it asks again for the game
+   * held, in the moment the late write belongs to. Counted, it would make the late answer of another
+   * write of that moment still out (one sent by a run that `settle` started between the timeout and the
+   * late answer) look as if a newer moment had come: that answer would kick the text already waiting
+   * instead of asking for the game held now. Both send the game held, at most a few ticks apart; no
+   * test reaches that path.
    */
-  const limitWrite = <T>(operation: () => Promise<T>): Promise<T> =>
-    limited(operation, timeoutMs, () => {
-      known = false;
-      onLate();
+  let moment = 0;
+  let lateRetries = 0;
+  let tellingLate = false;
+  /**
+   * A write with a time limit (step 28b for all but the first sentence). If it answers after the
+   * limit that it was written, it may have changed the record after this controller looked again:
+   * the record is unknown once more. A late answer that nothing was written (another text was found),
+   * or a late failure, leaves `known` as it is: false since the timeout. A late failure may have
+   * landed even so: IndexedDB's own limit rejects first and then aborts, and a commit already under
+   * way gets past the abort (idb.ts `deadline`). That is safe: no read can succeed between the
+   * timeout and the commit, as the transactions on one store run one after the other, so the record
+   * stays unknown until a read after the commit, and the retry reads first and finds the text it
+   * tried to write, recognised as its own (`learn`).
+   *
+   * Then the controller is told (it asks to save its game again, which reads first): after a late
+   * failure up to LATE_REJECTED_RETRIES times for one save moment. Not where a save moment came after
+   * the write began: what the player asked for since (a later save, a delete, a new game, a return to
+   * an earlier year) wins, and the late answer schedules nothing over it. What that moment asked for
+   * may be waiting with no run to send it (it came while this write ran, and the run ended on this
+   * write's timeout, or its own read ran out of time behind this slow write): the late answer starts
+   * it (`kick`), reading first where the record is unknown. A run does not start itself again when it
+   * ends on a failure: against a store that fails, that would never end.
+   */
+  const limitWrite = (operation: () => Promise<ReplaceResult>): Promise<ReplaceResult> => {
+    const asked = moment;
+    return limited(operation, timeoutMs, (answer) => {
+      if (!answer.rejected && answer.value.outcome === 'written') known = false;
+      if (asked !== moment) {
+        onChange();
+        kick();
+        return;
+      }
+      if (answer.rejected) {
+        if (lateRetries >= LATE_REJECTED_RETRIES) return;
+        lateRetries += 1;
+      }
+      tellingLate = true;
+      try {
+        onLate();
+      } finally {
+        tellingLate = false;
+      }
     });
+  };
 
   /**
    * What a successful read means. A text that differs from the one last known is nobody's licence
@@ -288,6 +342,11 @@ export function createSlot(stores: SaveStores, onChange: () => void, timeoutMs: 
     },
     /** Asks for writes: a text, or null to remove the record. */
     schedule(writes: { campaign?: string | null; plan?: string | null }): void {
+      // A save moment: a write rejected late may be tried again once more.
+      if (!tellingLate) {
+        moment += 1;
+        lateRetries = 0;
+      }
       if (writes.campaign !== undefined) waiting.campaign = writes.campaign;
       if (writes.plan !== undefined) waiting.plan = writes.plan;
       kick();
