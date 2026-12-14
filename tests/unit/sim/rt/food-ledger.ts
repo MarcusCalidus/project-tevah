@@ -136,8 +136,10 @@ const WORKED = new Set(['sow', 'tend', 'reap']);
  * the farmer's own loop would not have him at the fields (`fieldsNeed`), and `fields_need_nothing`
  * exactly where no work was left. A farmer who works or walks never tells `fields_out_of_reach`, nor
  * `fields_need_nothing` while work is left. Where the farmer's work at a field came to nothing in the
- * tick (`was` working), the fields are read after it (members.ts `workAll`).
- * The faults, and how many waiting ticks told each reason.
+ * tick (`was` working), the fields are read after it (members.ts `workAll`); there the one untrue case
+ * left in the engine (work that can be reached is left, and the farmer tells `fields_need_nothing` for
+ * that tick) is not excused but counted as a fault. The faults, and how many waiting ticks told each
+ * reason.
  */
 export function fieldReasonFaults(before: RtState, after: RtState): { readonly faults: string[]; readonly outOfReach: number; readonly needNothing: number } {
   const faults: string[] = [];

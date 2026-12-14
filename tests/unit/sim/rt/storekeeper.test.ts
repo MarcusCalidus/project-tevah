@@ -16,6 +16,14 @@ import { view } from '../../../../src/sim/rt/view.ts';
 import { atStage } from '../helpers.ts';
 import { working } from '../../../../src/sim/rt/draft.ts';
 import { fieldsNeed } from '../../../../src/sim/rt/loops.ts';
+import type { WorkingMember } from '../../../../src/sim/rt/draft.ts';
+import { FIELD_ZONE_REACH_MM } from '../../../../src/sim/data/rt.ts';
+import { neighbours } from '../../../../src/sim/hex.ts';
+import type { RegionId, RegionStatus } from '../../../../src/sim/ids.ts';
+import { centreOf } from '../../../../src/sim/rt/geometry.ts';
+import { wayBetween } from '../../../../src/sim/rt/network.ts';
+import { networkFor } from '../../../../src/sim/rt/walk.ts';
+import { withinReach } from '../../../../src/sim/rt/zones.ts';
 import { checkTick, fieldReasonFaults, ledger, viewWhyFaults, whyFaults, workLeftFor } from './food-ledger.ts';
 import { playReasons, REASON_SEEDS, reasonPlays } from './reason-cases.ts';
 import type { LedgerFault } from './food-ledger.ts';
@@ -479,6 +487,38 @@ describe('step 22i (decision 235): a farmer who waits while work is left out of 
       ['idle', 'fields_need_nothing', 'fields_need_nothing'],
       ['walk_home', 'fields_need_nothing', 'fields_need_nothing'],
     ]);
+  });
+
+  /*
+   * The review of step 22i: the reason is told where no way leads to the field, too (the line says "can't
+   * be reached in time", not "too far"). Every household field lies in the protected home valley, and a
+   * way between two places runs through home (network.ts `wayBetween`), so a field has no way from a
+   * farmer who has a way home only where the field itself has none: land round it that is not explored.
+   * A farmer with no way home is cut off, and `cut_off` is told first (priority.ts `nextStep`), whatever
+   * his loop would tell.
+   */
+  it('where no way leads to the field with the work left (land round it not explored), a farmer at a done field tells fields_out_of_reach; one cut off from home by unsafe or threatened land tells cut_off', () => {
+    const island = (start: number): RtState => {
+      const s0 = storing(STORE_RESERVE);
+      const explored = s0.explored.slice();
+      for (const n of neighbours(far)) explored[n] = 0;
+      const fields = s0.fields.map((f) => (map.householdFields.includes(f.hex) ? { ...f, sown: f.hex === far ? 0 : SOWN_MAX, tended: 0, reaped: 0, bundled: 0 } : f));
+      const placed = withMembers(patchRt(s0, { tick: 5 * SEASON_TICKS - 500, fields, explored, stock: { ...s0.stock, logs: 0 } }), { japheth: { where: at(start), route: [] } });
+      return run(acting(placed, { type: 'set_role', member: 'japheth', role: 'farmer', zone: centreOf(far) }), 1);
+    };
+    // 500 ticks before the sowing ends, at a done field of the zone from which the field left could be reached in time if a way led there.
+    const done = map.householdFields.find((f) => f !== far && !neighbours(far).includes(f) && withinReach(f, centreOf(far), FIELD_ZONE_REACH_MM)) as number;
+    const s = island(done);
+    expect(wayBetween(networkFor(working(s), working(s).members.find((m) => m.id === 'japheth') as WorkingMember), done, far)).toBeNull();
+    expect(told(s)).toEqual(['idle', 'fields_out_of_reach', 'fields_out_of_reach']);
+    // Cut off: standing in a region beyond land made unsafe or threatened (not opened for him), with the work left on a field he could otherwise reach.
+    const plain = map.hexes.findIndex((h) => h.region === 'eastern_plain' && h.terrain !== 'water');
+    const others = Object.fromEntries((Object.keys(REGION_DEFS) as RegionId[]).filter((r) => r !== 'home_valley' && r !== 'eastern_plain').map((r) => [r, 'unsafe'])) as Partial<Record<RegionId, RegionStatus>>;
+    for (const status of ['unsafe', 'threatened'] as const) {
+      const regions = withRegions(waiting(5 * SEASON_TICKS - 200, plain, far), { ...others, ...Object.fromEntries(Object.keys(others).map((r) => [r, status])), eastern_plain: 'threatened' });
+      const after = run(withMembers(regions, { japheth: { where: at(plain), route: [] } }), 1);
+      expect(told(after), status).toEqual(['idle', 'cut_off', 'cut_off']);
+    }
   });
 
   it('over whole seasons on U75’s prepared start (seed 1) and seeds 2, 5 and 12, and the review’s grid: the reason stands exactly where it is true, in the state and at each season’s first tick in the view', { timeout: LONG_PLAY_MS }, () => {
