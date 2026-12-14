@@ -117,16 +117,17 @@ export function sledgesLearned(view: Pick<RtView, 'skills'>): boolean {
 }
 
 /**
- * Whether the view tells that an empty-handed member walks out to fetch logs (step 25c, "the way
- * out"): on the way to a pile (`walk_to_pile`) with nothing in hand, as a feller (whose piles are
- * those of the zone's wood, where only logs lie) or as a hauler while tar boiling is not learned (a
- * hauler then fetches logs only; once it is, the view does not tell which of logs or raw tar a hauler
- * goes for, and the sledge comes with the load). A farmer's and a storer's walks to a pile are for food.
+ * Whether the view makes it certain that an empty-handed member walks out to fetch logs (step 25c, "the
+ * way out"): on the way to a pile (`walk_to_pile`) with nothing in hand, as a feller or a hauler, while
+ * tar boiling is not learned: until then only logs lie in a pile those two go to. Once it is learned,
+ * raw tar can lie there too (a load laid down on a forest hex, which a feller is then sent for), the
+ * view does not tell which of the two is fetched, and the member walks out plainly; the sledge comes
+ * with the load. A farmer's and a storer's walks to a pile are for food.
  */
 export function fetchesLogs(m: Pick<RtViewMember, 'doing' | 'load' | 'role'>, view: Pick<RtView, 'skills'>): boolean {
   if (m.doing !== 'walk_to_pile' || m.load !== null) return false;
-  if (m.role === 'feller') return true;
-  return m.role === 'hauler' && !view.skills.some((s) => s.skill === 'tar_boiling' && s.learned);
+  if (m.role !== 'feller' && m.role !== 'hauler') return false;
+  return !view.skills.some((s) => s.skill === 'tar_boiling' && s.learned);
 }
 
 /**

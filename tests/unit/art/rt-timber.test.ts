@@ -52,9 +52,13 @@ describe('timber moved by hand, from the view (art/rt-family.ts)', () => {
     const out = (role: Who['role']): Who => ({ doing: 'walk_to_pile', load: null, role });
     expect(fetchesLogs(out('feller'), none)).toBe(true);
     expect(fetchesLogs(out('hauler'), none)).toBe(true);
-    // Once tar boiling is learned the view does not tell which a hauler goes for.
+    // Once tar boiling is learned raw tar can lie where either goes (a feller can be sent for a load laid
+    // down on a forest hex): the view does not tell which is fetched, and both walk out plainly.
     expect(fetchesLogs(out('hauler'), both)).toBe(false);
-    expect(fetchesLogs(out('feller'), both)).toBe(true);
+    expect(fetchesLogs(out('feller'), both)).toBe(false);
+    expect(timberShown(out('feller'), both)).toEqual({ prop: null, laden: false });
+    expect(walkMoveOf(out('feller'), both)).toBe('walk');
+    expect(timberShown(out('feller'), sledges)).toEqual({ prop: 'sledge', laden: false });
     for (const role of ['farmer', 'storekeeper', 'tar_gatherer', null] as const) expect(fetchesLogs(out(role), none), String(role)).toBe(false);
     expect(timberShown(out('hauler'), sledges)).toEqual({ prop: 'sledge', laden: false });
     expect(walkMoveOf(out('hauler'), sledges)).toBe('drag');
