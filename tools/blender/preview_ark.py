@@ -22,6 +22,14 @@ transform, only the nodes of the steps that are done. So the sheets test the fil
   i_whole_half_planked.png   the whole ark with its walls half planked, entrance in the side / at the end
   g_<state>.png      a half-laid deck, the stalls, the half-laid roof and the frame with staging, at
                      the west end: from above, at 26 and 45 degrees, and at 26 from the four sides
+  j_holds_<view>.png the open holds (troughs, tethering posts) of the commanded ark built so far, at
+                     the west end, close: from the south (the game's yaw 0) and from the east (yaw 90)
+                     at 26 degrees, and steep (80 degrees), each on its own
+  k_leaf.png         the entrance's open leaf with its coat: the commanded ark complete from the
+                     south, south-east and south-west at 26 degrees (top row); the entrance's bay with
+                     only the entrance and the first coat steps outside and inside, so nothing hides
+                     the leaf, from all six of those sides and from behind (north-east, north,
+                     north-west)
 """
 
 import math
@@ -500,6 +508,49 @@ def sheet_g(pv, out_dir):
         print("sheet g", tag)
 
 
+def sheet_j(pv, out_dir):
+    """The open holds, close: the commanded design with layout `open_holds`, built to the end of its
+    compartments, at the west end; from the south and from the west at 26 degrees, and at 80."""
+    d = dict(COMMANDED, layout="open_holds")
+    shown = dict(build_states(d))["compartments 1/1"]
+    west = -6 * A.BAY
+    sc = scene(pv, 600.0)
+    place_ark(pv, d, shown)
+    target = (west + 1.5 * A.BAY, 0, A.deck_level(3, 3) + 0.5)  # the top storey, open to the sky
+    for vt, pitch, dist, az in (("yaw0", 26, 32, 0), ("yaw90", 26, 32, 90), ("steep", 80, 40, 0)):
+        co = game_camera(sc, target, pitch, dist, az)
+        pv.render(sc, os.path.join(out_dir, f"j_holds_{vt}.png"), (1440, 900))
+        bpy.data.objects.remove(co)
+    print("sheet j")
+
+
+def sheet_k(pv, out_dir):
+    """The entrance's leaf with its coat, see the module's docstring."""
+    d = COMMANDED
+    b = door_bay_of(d)
+    xb = (b - (d["bays"] - 1) / 2) * A.BAY
+    target = (xb + 3.0, -A.YH - 1.0, 2.4)
+    parts = []
+    sc = scene(pv, 500.0)
+    objs = place_ark(pv, d, complete_state(d))
+    for az in (0, 45, 315):
+        co = game_camera(sc, target, 26, 16, az)
+        p = os.path.join(out_dir, f"_k_full_{az}.png")
+        pv.render(sc, p, (800, 560))
+        parts.append(p)
+        bpy.data.objects.remove(co)
+    clear_instances(objs)
+    place_ark(pv, d, {b: {"door_side", "tar_out_1", "tar_in_1"}})
+    for az in (0, 45, 315, 135, 180, 225):
+        co = game_camera(sc, target, 26, 16, az)
+        p = os.path.join(out_dir, f"_k_leaf_{az}.png")
+        pv.render(sc, p, (800, 560))
+        parts.append(p)
+        bpy.data.objects.remove(co)
+    grid(parts, 3, os.path.join(out_dir, "k_leaf.png"))
+    print("sheet k")
+
+
 def far_pieces(design):
     """The far stand-ins of a finished design, by the contract: (node, z, scale z)."""
     H = design["height"] * CUBIT
@@ -593,7 +644,7 @@ def sheet_i(pv, out_dir):
 def run(pv, which=None):
     out_dir = os.path.join(pv.OUT, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
-    which = which or ["a", "b", "c", "d", "e", "f", "g", "h", "i"]
+    which = which or ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"]
     if "a" in which:
         sheet_a(pv, out_dir)
     if "b" in which:
@@ -613,4 +664,8 @@ def run(pv, which=None):
         sheet_h(pv, out_dir)
     if "i" in which:
         sheet_i(pv, out_dir)
+    if "j" in which:
+        sheet_j(pv, out_dir)
+    if "k" in which:
+        sheet_k(pv, out_dir)
     print("ark sheets in", out_dir)
