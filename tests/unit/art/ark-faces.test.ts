@@ -330,8 +330,8 @@ describe('a deck laid bay by bay, seen from every side beside bare bays (step 26
       const { found, reach, seen } = deckStates(kind, low);
       expect(seen.length).toBe(16);
       // The mirrored bay at its front shows the half of the second step alone (round 2 of step 26d).
-      expect(seen.filter((s) => s.includes('(mirrored) front') && s.endsWith(`_2${HALF_HI}`)).length).toBe(4);
-      expect(seen.filter((s) => !s.includes('(mirrored)') && s.includes(' front:') && s.endsWith(`_2${HALF_LO}`)).length).toBe(4);
+      expect(seen.filter((s) => s.includes('(mirrored) front') && new RegExp(`: deck\\d_2${HALF_HI}$`).test(s)).length).toBe(4);
+      expect(seen.filter((s) => !s.includes('(mirrored)') && s.includes(' front:') && new RegExp(`: deck\\d_1 deck\\d_2${HALF_LO}$`).test(s)).length).toBe(4);
       expect(reach).toEqual([]);
       expect(report(found)).toEqual([]);
     }, 300_000);
