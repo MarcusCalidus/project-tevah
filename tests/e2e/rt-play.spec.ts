@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { SEASON, checkOutlookLines, checkFieldsOutOfReach, checkRestLine, checkStayLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -315,6 +315,12 @@ for (const lang of languages) {
       // Fails on 3276759a: no line stands above the rest switch.
       await checkRestLine(page, lang);
       await expect(side(page).locator('.rt-rest [data-focus="rest"]')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('both lines of decision 204 at once, the evening\'s and the rest switch\'s, each read with its own controls, fit in the overview (decision 234)', async ({ page }) => {
+      const lines = await checkBothStayLines(page, lang);
+      test.info().annotations.push({ type: 'lines', description: JSON.stringify(lines) });
+      expect(Math.min(lines.evening, lines.rest)).toBeGreaterThanOrEqual(1);
     });
 
     test('with the switch set, the season ends in a few lines, and closing them does not start time', async ({ page }) => {

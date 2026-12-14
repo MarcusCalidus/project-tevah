@@ -468,6 +468,33 @@ export function preparedRest(tick: number): string {
   return rtSaves.serializeRtCampaign(c);
 }
 
+/**
+ * Both switches off past a missed coming home, as the text of a saved campaign (the twin of rt-stay-line.test.ts `preparedBothOff`): seed
+ * 12 with four farmers, rest off from the start, a coming home made due at tick 60 with no evening arranged, so that nobody is called and
+ * worship and rest count as neglected; then played to `tick`. At 1200 arranging the evening and switching the rest days on would each
+ * call the family home from the harvest under way: both lines of decision 204 stand in the overview.
+ */
+export function preparedBothOff(tick: number): string {
+  let c: RtCampaign = rtEngine.newRtCampaign(SEED);
+  const act = (action: Parameters<typeof rtEngine.actCampaign>[1]): void => {
+    const r = rtEngine.actCampaign(c, action);
+    if (!r.ok) throw new Error(r.reason);
+    c = r.campaign;
+  };
+  const tickOnce = (): void => {
+    const r = rtEngine.tickCampaign(c);
+    if (!r.ok) throw new Error(`seed ${SEED} stopped at tick ${c.current.tick}`);
+    c = r.campaign;
+  };
+  for (const member of STAY_FARMERS) act({ type: 'set_role', member, role: 'farmer', zone: null });
+  act({ type: 'set_rest', on: false });
+  while (c.current.tick < 60) tickOnce();
+  c = { ...c, current: { ...c.current, routine: { ...c.current.routine, dueSeason: rt.seasonIndexOf(c.current.tick) } } };
+  while (c.current.tick < tick) tickOnce();
+  if (c.current.routine.worshipKept !== false || c.current.routine.restKept !== false || c.current.routine.stay !== 'none') throw new Error('both did not come to be neglected');
+  return rtSaves.serializeRtCampaign(c);
+}
+
 /** The line of decision 204 for one kind of work, or two, as the language has it (`ui.rt.stay_fields.*`). */
 export function stayText(lang: Lang, first: string, second?: string): string {
   const item = (key: string): string => text(lang, `ui.rt.stay_fields.${key}`);
@@ -699,6 +726,78 @@ export async function checkRestLine(page: Page, lang: Lang): Promise<void> {
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(line).toBeHidden();
   await expect(toggle).toHaveAccessibleDescription('');
+}
+
+/**
+ * Both lines of decision 204 at once, in one language (both switches off past a missed coming home, seed 12, tick 1200): the evening's
+ * line under its switches and the rest switch's line above it, each the description of its own controls only; neither wider than its box
+ * nor the overview's column, nothing cut sideways; the switches 44 px high on a touch screen; each line with its control brought into view
+ * by scrolling the overview's own column. Returns how many lines of text each takes, for the report of a layout.
+ */
+export async function checkBothStayLines(page: Page, lang: Lang): Promise<{ evening: number; rest: number }> {
+  await openRt(page, lang, '');
+  await readCommission(page, lang);
+  await loadPrepared(page, preparedBothOff(1200));
+  await openDrawer(page);
+  const harvest = stayText(lang, 'harvest_this');
+  const evening = side(page).locator('.rt-worship .rt-stay-line');
+  const rest = side(page).locator('.rt-rest .rt-stay-line');
+  const eveningSwitches = side(page).locator('.rt-worship .rt-toggle');
+  const restSwitch = side(page).locator('.rt-rest [data-focus="rest"]');
+  await expect(evening).toHaveText(harvest);
+  await expect(rest).toHaveText(harvest);
+  // Each is the description of its own controls only.
+  const eveningId = await evening.getAttribute('id');
+  const restId = await rest.getAttribute('id');
+  expect(eveningId).not.toBeNull();
+  expect(restId).not.toBeNull();
+  expect(eveningId).not.toBe(restId);
+  expect(await eveningSwitches.count()).toBeGreaterThan(0);
+  for (const toggle of await eveningSwitches.all()) expect(await toggle.getAttribute('aria-describedby')).toBe(eveningId);
+  expect(await restSwitch.getAttribute('aria-describedby')).toBe(restId);
+  const describedBy = await page.evaluate((ids) => ids.map((id) => [...document.querySelectorAll(`[aria-describedby~="${id}"]`)].length), [eveningId ?? '', restId ?? '']);
+  expect(describedBy).toEqual([await eveningSwitches.count(), 1]);
+  // Neither line overflows its box or the overview's column, and nothing of either is cut sideways.
+  const column = side(page).locator('.rt-side-body');
+  const overflow = await column.evaluate((body) => {
+    const out: string[] = [];
+    if (body.scrollWidth > body.clientWidth) out.push(`the overview's column scrolls sideways: ${body.scrollWidth} > ${body.clientWidth}`);
+    const edge = body.getBoundingClientRect();
+    for (const node of body.querySelectorAll<HTMLElement>('.rt-stay-line')) {
+      if (node.hidden) continue;
+      if (node.scrollWidth > node.clientWidth) out.push(`a line is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
+      const box = node.getBoundingClientRect();
+      if (box.left < edge.left - 0.5 || box.right > edge.right + 0.5) out.push(`a line is cut sideways: ${box.left}..${box.right} in ${edge.left}..${edge.right}`);
+    }
+    return out;
+  });
+  expect(overflow, `${lang}: both lines`).toEqual([]);
+  // The switches are 44 px high on a touch screen.
+  if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0)) {
+    for (const toggle of [...(await eveningSwitches.all()), restSwitch]) expect((await toggle.boundingBox())?.height ?? 0, `${lang}: a switch on a touch screen`).toBeGreaterThanOrEqual(44);
+  }
+  // Each line with its control is brought into view by scrolling the overview's own column.
+  for (const [line, control] of [
+    [evening, eveningSwitches.last()],
+    [rest, restSwitch],
+  ] as const) {
+    await line.evaluate((node, target) => {
+      const body = node.closest('.rt-side-body') as HTMLElement;
+      const top = node.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
+      body.scrollTop = target === 'rest' ? top - 8 : top - body.clientHeight + node.getBoundingClientRect().height + 8;
+    }, line === rest ? 'rest' : 'evening');
+    await expect(line).toBeInViewport();
+    await expect(control).toBeInViewport();
+  }
+  await expectLayout(page, `${lang}: both lines in the overview`);
+  await expectTargets(page, `${lang}: both lines in the overview`);
+  const linesOf = (line: Locator): Promise<number> =>
+    line.evaluate((node) => {
+      const style = getComputedStyle(node);
+      const height = parseFloat(style.lineHeight);
+      return Math.round(node.getBoundingClientRect().height / (Number.isNaN(height) ? parseFloat(style.fontSize) * 1.2 : height));
+    });
+  return { evening: await linesOf(evening), rest: await linesOf(rest) };
 }
 
 // The buttons a line of decision 204 stands above, watched while the line comes in (`watchMoves`, `expectMovedOnce`).

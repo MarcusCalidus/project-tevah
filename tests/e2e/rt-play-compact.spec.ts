@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectStockNames } from './hud-helpers.ts';
-import { checkOutlookLines, checkFieldsOutOfReach, checkRestLine, checkStayLines, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
+import { checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayLines, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
 
 /**
  * The play screen of the game in real time (step 29a), and its other screens (step 29c), in the compact wide layout: a window 1100 px wide or more and 600 to 739 px high, as
@@ -68,6 +68,13 @@ for (const size of SIZES) {
       // Fails on 3276759a: no line stands above the rest switch.
       await page.setViewportSize(size);
       await checkRestLine(page, lang);
+      await expect(play(page)).toHaveAttribute('data-layout', 'compact');
+    });
+
+    test(`both lines of decision 204 at once fit in the overview at ${where} (decision 234)`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const lines = await checkBothStayLines(page, lang);
+      test.info().annotations.push({ type: 'lines', description: JSON.stringify(lines) });
       await expect(play(page)).toHaveAttribute('data-layout', 'compact');
     });
   }
