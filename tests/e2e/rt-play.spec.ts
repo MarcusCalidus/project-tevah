@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { SEASON, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkOutlookLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -293,6 +293,12 @@ for (const lang of languages) {
     test('the tight lines fit: a tile on an errand or waiting for logs, the longest reasons, a panel with the longest name, and its call home', async ({ page }) => {
       await checkTightLines(page, lang);
       await expect(side(page).locator('.rt-recall')).toBeVisible();
+    });
+
+    test('the food forecast and what a season of a role brings are said, and fit: the notice and the card, a member\'s lines, the rows of both lists', async ({ page }) => {
+      await checkOutlookLines(page, lang);
+      // The notice still stands (nothing but the player's dismissal puts it away while the food does not last).
+      await expect(page.locator('.rt-notice[data-notice="food_short"]')).toBeVisible();
     });
 
     test('with the switch set, the season ends in a few lines, and closing them does not start time', async ({ page }) => {

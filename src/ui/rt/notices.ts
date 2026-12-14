@@ -2,8 +2,9 @@
  * The notices at the edge of the screen, each with something to do: an open alert with the members it names (each opens that member's
  * panel) and the call home; the part of the design that is needed, or that must be corrected after a failure; no skill in focus; the
  * carried-over game; a refusal; and the events that pause nothing (a word of unity, a stage finished, tools worn, a response to a
- * warning), each to be read in full or dismissed. A notice says only what the view, the events or the controller tell (docs/rtwp-plan.md
- * section 6); the forecast of food is not in the view, so there is no notice for it yet.
+ * warning), each to be read in full or dismissed; and, from step 29d, the food that will not last until the next harvest (what the view's
+ * forecast says: `food.ts`; it pauses nothing and offers nothing to do). A notice says only what the view, the events or the controller tell
+ * (docs/rtwp-plan.md section 6).
  *
  * A notice stays until the player dismisses it or it is no longer true (a region's state changed again, a set of tools is in another
  * condition). The column scrolls inside itself. Only beyond `MAX_PLAIN` notices of events do the oldest plain ones give way: never one
@@ -13,15 +14,17 @@
  */
 import type { HeldFailure, TickedEvent } from '../../app/rt-interface.ts';
 import { getLanguage, t } from '../../i18n/index.ts';
-import { memberKey, regionInKey, regionNameKey, seasonKey, sectionKey } from '../../i18n/keys.ts';
+import { memberKey, regionInKey, regionNameKey, resourceKey, seasonKey, sectionKey } from '../../i18n/keys.ts';
 import { rtEventTitleKey } from '../../i18n/rt-keys.ts';
 import type { MemberId, RegionId, RtView, SectionId, ToolSet } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
 import { glyph } from '../play/glyphs.ts';
+import { stockIcon } from '../play/stock-icons.ts';
 import type { RtCtx } from './ctx.ts';
 import { rtGlyph } from './glyphs.ts';
 import { said, say } from './keys.ts';
 import type { Said } from './keys.ts';
+import { foodLines, foodNotice } from './food.ts';
 import { eventLine, isTextEvent } from './logic.ts';
 
 /** Events told in a notice of their own: those that pause nothing and are not shown otherwise (an alert has its own notice). */
@@ -57,11 +60,13 @@ export type NoticeAction =
 export interface NoticeModel {
   /** Stable while the notice stands. */
   readonly id: string;
-  readonly kind: 'alert' | 'carried' | 'design' | 'design_fix' | 'focus' | 'event';
+  readonly kind: 'alert' | 'carried' | 'design' | 'design_fix' | 'focus' | 'food' | 'event';
   readonly title: Said;
   readonly line: Said | null;
   /** A second line: for an alert, when the region turns unsafe, in the calendar's words (rules section 11: never a count, never a bar). */
   readonly window?: Said;
+  /** A second line of the same notice (the food's crop line). */
+  readonly second?: Said;
   /** The region an alert is about, by its name: the short copy in the side card on a phone names it in place of its line. */
   readonly region?: Said;
   /** The members an alert names, each a button to their panel. */
@@ -154,6 +159,8 @@ export interface NoticeInputs {
   readonly failureSeen: HeldFailure | null;
   /** The id of the notice that holds the focus, if one does. */
   readonly focused: string | null;
+  /** The season in which the player dismissed the notice for food that will not last (`seasonId`), or null; none when left out. */
+  readonly foodDismissed?: string | null;
   /** The notices whose text the player has opened; none when left out. */
   readonly opened?: ReadonlySet<string>;
   /** Whether the shell would show a screen now (step 29c): a button that opens one stands only while it would. All, when left out. */
@@ -175,6 +182,12 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
       named: alert.members,
       actions: alert.members.length > 0 ? [{ action: { kind: 'recall', region: alert.region }, label: said('ui.rt.notice.recall_all'), primary: true }] : [],
     });
+  }
+  if (foodNotice(view, input.foodDismissed ?? null).stands) {
+    // After the alerts and before what the design and the skills ask for (a fact about the food is seen first). A fact and nothing to do: the
+    // two lines of the food's card, and the player's own way to put the notice away.
+    const [line, second] = foodLines(view.food);
+    list.push({ id: 'food_short', kind: 'food', title: said(resourceKey('larder')), line: line ?? null, ...(second ? { second } : {}), named: [], actions: [dismiss] });
   }
   const fix = input.failureSeen?.failure.id === 'design_mismatch' ? (input.failureSeen.failure.params['section'] as SectionId | undefined) : undefined;
   if (fix) {
@@ -246,11 +259,12 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
     node.dataset['notice'] = prefix === 'notice:' ? notice.id : `side:${notice.id}`;
     const head = h('div', 'rt-notice-head');
     const icon = h('span', 'ico');
-    icon.append(notice.kind === 'alert' ? rtGlyph('danger') : glyph(notice.kind === 'design' || notice.kind === 'design_fix' ? 'design' : notice.kind === 'focus' ? 'skills' : 'note'));
+    icon.append(notice.kind === 'alert' ? rtGlyph('danger') : notice.kind === 'food' ? stockIcon('larder') : glyph(notice.kind === 'design' || notice.kind === 'design_fix' ? 'design' : notice.kind === 'focus' ? 'skills' : 'note'));
     head.append(icon, h('b', undefined, say(notice.title)));
     node.append(head);
     if (notice.line) node.append(h('p', 't', say(notice.line)));
     if (notice.window) node.append(h('p', 't rt-notice-window', say(notice.window)));
+    if (notice.second) node.append(h('p', 't rt-notice-second', say(notice.second)));
     // Only the copy in the side card names the region apart; the style sheet shows it on a phone, where that copy is one short row.
     if (notice.region && prefix !== 'notice:') node.append(h('b', 'rt-notice-region', say(notice.region)));
     if (notice.named.length > 0) {
@@ -287,7 +301,7 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
     }
     let before: Node | null = host.firstChild;
     for (const model of models) {
-      const key = JSON.stringify([getLanguage(), model.title, model.line, model.window, model.named, model.actions.map((a) => [a.label, a.pressed])]);
+      const key = JSON.stringify([getLanguage(), model.title, model.line, model.window, model.second, model.named, model.actions.map((a) => [a.label, a.pressed])]);
       let entry = shownHere.get(model.id);
       if (!entry || entry.key !== key) {
         const node = render(model, prefix);
