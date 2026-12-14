@@ -177,8 +177,10 @@ export interface Seam {
   state(): RecordedState;
 }
 
-export function createSeam(audio: Pick<Engine, 'prepare' | 'recorded' | 'useRecorded'>, source?: MusicSource): Seam {
+export function createSeam(audio: Pick<Engine, 'prepare' | 'recorded' | 'useRecorded' | 'expectRecordings'>, source?: MusicSource): Seam {
   let started = false;
+  // Said at once, before any tap: the game's context is made at the recordings' rate only where there are recordings to play.
+  if (source) audio.expectRecordings();
   return {
     start() {
       if (!source || started) return;

@@ -33,6 +33,8 @@ export interface Engine {
   prepare(ids: readonly string[]): void;
   /** The album's recordings from now on (`createSeam` in recorded.ts), or with nothing handed in, the synthesized scores. */
   useRecorded(files: MusicFiles | undefined): void;
+  /** This build and device have recordings to play (`createSeam`): the context is then made at their rate. */
+  expectRecordings(): void;
   recorded(): RecordedState;
   useAmbience(recordings: AmbientFiles | undefined): void;
   setVolume(volume: number): void;

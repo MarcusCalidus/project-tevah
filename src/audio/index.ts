@@ -176,6 +176,12 @@ export interface Audio {
    */
   useRecorded(recordings: Recorded | undefined): void;
   /**
+   * Says, before the first tap, that this build and device have recordings to play (a source of them exists: not on a
+   * phone, nor on a device with little memory, nor in a build without music). Only then is the game's context asked for
+   * at the recordings' rate; without this call it is made exactly as it always was.
+   */
+  expectRecordings(): void;
+  /**
    * The pieces that this screen may ask for soon, by id: what its buttons lead to. Their recordings are unpacked
    * ahead, so that such a piece begins without a wait. The list takes the place of the one before, and an empty
    * one takes it back; an id that names no piece of music is passed over. What plays, what waits behind a piece in
@@ -224,12 +230,14 @@ export interface Audio {
 const RECORDED_RATE = 48_000;
 
 /**
- * The game's context, at the recordings' rate where the browser allows it: the segments of a recording then join at their
- * own rate, sample for sample, and the device resamples the finished mix once on its way out, if it runs at another rate
- * (the spike of round 2: a segment that the context resamples by itself does not join exactly in every browser). A
- * browser that cannot run a context at that rate (it refuses it as not supported) runs it at its own.
+ * The game's context. Where recordings are to be played (`expectRecordings`), it is asked for at their rate: the segments
+ * of a recording then join at their own rate, sample for sample, and the device resamples the finished mix once on its way
+ * out (the spike of round 2: a segment that the context resamples by itself does not join exactly in every browser). A
+ * browser that refuses that rate as not supported gets its own, and the recordings are then not played (`unlock`).
+ * Without recordings to play it is made as it always was, with no rate asked for.
  */
-function liveContext(): AudioContext {
+function liveContext(atRecordedRate: boolean): AudioContext {
+  if (!atRecordedRate) return new AudioContext();
   try {
     return new AudioContext({ sampleRate: RECORDED_RATE });
   } catch (error) {
@@ -298,6 +306,13 @@ export function createAudio(setup: AudioOptions = {}): Audio {
   const sounds = createSounds();
   /** The album's recordings that were handed in, if any. */
   let album: Album<AudioBuffer> | undefined;
+  /** Whether this build and device have recordings to play: the context is then asked for at their rate. */
+  let expected = false;
+  /**
+   * Whether the recordings can be played on the context: not before the unlock (they are made ready ahead), and after it
+   * only at their own rate. On a context at another rate their joins would not be exact, so the scores play.
+   */
+  const playable = (): boolean => !context || context.sampleRate === RECORDED_RATE;
   /**
    * The recordings are unpacked on a context that renders nothing and makes no sound, at the recordings' own rate, before
    * the unlock (there is no other context then, and what the title expects should be ready at the first tap) and after
@@ -390,8 +405,13 @@ export function createAudio(setup: AudioOptions = {}): Audio {
     async unlock() {
       if (!context) {
         // The game's own context, or the one handed in for rendering ahead of time.
-        live = setup.context ? undefined : liveContext();
+        live = setup.context ? undefined : liveContext(expected);
         context = live ?? (setup.context as () => BaseAudioContext)();
+        // A context at another rate than the recordings': the scores play, and the recordings are let go.
+        if (!playable() && album) {
+          album = undefined;
+          readiness.use(undefined);
+        }
         mixer = createMixer(context);
         setup.mixed?.(mixer);
         mixer.setVolume(volume);
@@ -439,13 +459,16 @@ export function createAudio(setup: AudioOptions = {}): Audio {
     },
     useRecorded(recordings) {
       const unpack = setup.unpack ?? decode;
-      album = recordings
+      album = recordings && playable()
         ? createAlbum(recordings, async (bytes, segment, k, count) => {
             const decoded = await unpack(early(), bytes);
             return decoded && cutSegment(decoded, segment, k, count);
           })
         : undefined;
       readiness.use(album);
+    },
+    expectRecordings() {
+      expected = true;
     },
     prepare(ids) {
       readiness.expect('screen', musicOf(ids));

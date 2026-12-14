@@ -40,6 +40,7 @@ function stand(): { readonly audio: Engine; readonly calls: string[]; readonly l
     release: note('release'),
     prepare: note('prepare'),
     useRecorded: (files) => void calls.push(files ? 'useRecorded' : 'useRecorded none'),
+    expectRecordings: () => void calls.push('expectRecordings'),
     recorded: () => 'off',
     useAmbience: (recordings) => void calls.push(recordings ? 'useAmbience' : 'useAmbience none'),
     setVolume: note('setVolume'),

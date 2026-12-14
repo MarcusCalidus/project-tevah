@@ -40,6 +40,7 @@ function stand(): { readonly audio: Engine; readonly calls: string[]; recordedSt
     release: note('release'),
     prepare: note('prepare'),
     useRecorded: (files) => void calls.push(files ? `useRecorded ${files.pieces.map((piece) => piece.id).join(' ')}` : 'useRecorded none'),
+    expectRecordings: () => void calls.push('expectRecordings'),
     recorded: () => state.recordedState,
     useAmbience: (recordings) => void calls.push(recordings ? 'useAmbience' : 'useAmbience none'),
     setVolume: note('setVolume'),
@@ -755,10 +756,13 @@ describe('the seam for the album\'s recordings', () => {
       asked.push(address);
       return address === MUSIC_INDEX ? Promise.resolve(asBytes(musicIndex(['music.window', 'music.seasons', 'music.title_theme', 'music.opening', 'music.lullaby']))) : new Promise((resolve) => answers.set(address, resolve));
     };
-    createSeam(t.audio, { load }).start();
+    const seam = createSeam(t.audio, { load });
+    // Said at once, before any fetch and any tap: the game's context is to be made at the recordings' rate.
+    expect(t.calls).toEqual(['expectRecordings']);
+    seam.start();
     expect(asked).toEqual([MUSIC_INDEX]);
     await settled();
-    expect(t.calls).toEqual(['useRecorded music.title_theme music.opening music.seasons music.window music.lullaby']);
+    expect(t.calls).toEqual(['expectRecordings', 'useRecorded music.title_theme music.opening music.seasons music.window music.lullaby']);
     expect(asked).toEqual([MUSIC_INDEX, './audio/music/title_theme.aac']);
     answers.get('./audio/music/title_theme.aac')?.(new ArrayBuffer(2));
     await settled();
@@ -776,16 +780,19 @@ describe('the seam for the album\'s recordings', () => {
       const t = stand();
       createSeam(t.audio, { load }).start();
       await settled();
-      expect(t.calls).toEqual([]);
+      expect(t.calls).toEqual(['expectRecordings']);
     }
   });
 
   it('is given no source on a phone, which fetches nothing', () => {
     const asked: string[] = [];
-    make({ phone: true, music: { load: (address) => (asked.push(address), Promise.reject(new Error('never'))) } });
+    const phone = make({ phone: true, music: { load: (address) => (asked.push(address), Promise.reject(new Error('never'))) } });
     expect(asked).toEqual([]);
-    make({ music: { load: (address) => (asked.push(address), Promise.reject(new Error('never'))) } });
+    // Nor is its context made at the recordings' rate: a phone's sound is as it was (decision 113).
+    expect(phone.calls).not.toContain('expectRecordings');
+    const tablet = make({ music: { load: (address) => (asked.push(address), Promise.reject(new Error('never'))) } });
     expect(asked).toEqual([MUSIC_INDEX]);
+    expect(tablet.calls).toContain('expectRecordings');
   });
 });
 

@@ -17,6 +17,7 @@ interface Sound {
   hold(): void;
   release(): void;
   useRecorded(recordings: unknown): void;
+  expectRecordings(): void;
   prepare(ids: readonly string[]): void;
   recorded(): string;
   useAmbience(recordings: unknown): void;
@@ -51,13 +52,25 @@ const file = (...parts: string[]): string => join(process.cwd(), 'src', 'audio',
  * a player of scores and a player of recordings that write down which piece was started on them, a wait that writes
  * down what it waits for, the album as the recordings the test hands in, and an ambience that writes down what it is told.
  */
-async function sound(refuses = 0, catalog?: Record<string, unknown>) {
-  const context = { made: 0, state: 'suspended', resumed: 0, suspended: 0, refuses };
+async function sound(refuses = 0, catalog?: Record<string, unknown>, device: { readonly rate?: number; readonly refusesRate?: boolean } = {}) {
+  /**
+   * `asked`: what each context was made with (`none` for no argument at all). The device runs at `rate` (48 kHz unless
+   * said), and a context asked for at another rate runs at that one, unless the device refuses it as not supported.
+   */
+  const context = { made: 0, state: 'suspended', resumed: 0, suspended: 0, refuses, asked: [] as string[] };
   vi.stubGlobal(
     'AudioContext',
     class {
-      constructor() {
+      readonly sampleRate: number;
+      constructor(...values: { sampleRate?: number }[]) {
+        context.asked.push(values.length === 0 ? 'none' : JSON.stringify(values[0]));
+        if (values[0]?.sampleRate !== undefined && device.refusesRate) {
+          const refused = new Error('rate not supported');
+          refused.name = 'NotSupportedError';
+          throw refused;
+        }
         context.made++;
+        this.sampleRate = values[0]?.sampleRate ?? device.rate ?? 48_000;
       }
       get state(): string {
         return context.state;
@@ -525,6 +538,49 @@ describe('the recordings of the album in the place of the synthesized scores', (
     vi.doUnmock(file('engine', 'album.ts'));
     vi.doUnmock(file('catalog.ts'));
     vi.resetModules();
+  });
+
+  it('makes the context as it always did where there are no recordings to play: no rate is asked for', async () => {
+    // A phone, a device with little memory, a build without music: nobody says that recordings are expected.
+    const { audio, context } = await sound(0, undefined, { rate: 44_100 });
+    audio.playMusic('music.title_theme', { loop: true });
+    await audio.unlock();
+    expect(context.asked).toEqual(['none']);
+  });
+
+  it('asks for the context at the recordings\' rate where recordings are expected, and plays them there', async () => {
+    const { audio, context, started } = await sound(0, undefined, { rate: 44_100 });
+    const { of, set } = recordings();
+    audio.expectRecordings();
+    audio.useRecorded(of);
+    set('music.title_theme', 'ready');
+    audio.playMusic('music.title_theme', { loop: true });
+    await audio.unlock();
+    expect(context.asked).toEqual(['{"sampleRate":48000}']);
+    expect(started).toEqual(['music.title_theme loop true recorded from 0']);
+    expect(audio.recorded()).toBe('on');
+  });
+
+  it('plays the scores where the browser refuses that rate: on a context at its own rate the joins would not be exact', async () => {
+    const { audio, context, started, waits } = await sound(0, undefined, { rate: 44_100, refusesRate: true });
+    const { of, set } = recordings();
+    audio.expectRecordings();
+    audio.useRecorded(of);
+    set('music.title_theme', 'ready');
+    set('music.seasons', 'ready');
+    audio.playMusic('music.title_theme', { loop: true });
+    await audio.unlock();
+    // Refused as not supported, it is made with no rate asked for: once.
+    expect(context.asked).toEqual(['{"sampleRate":48000}', 'none']);
+    expect(context.made).toBe(1);
+    // The recordings are let go, and the scores play, without a wait; recordings handed in later are not taken either.
+    expect(audio.recorded()).toBe('off');
+    expect(started).toEqual(['music.title_theme loop true']);
+    audio.useRecorded(of);
+    expect(audio.recorded()).toBe('off');
+    audio.playMusic('music.seasons', { loop: true });
+    expect(started.at(-1)).toBe('music.seasons loop true');
+    expect(waits).toEqual([]);
   });
 
   it('sets nothing up to wait as long as none were handed in: every piece begins as it always did', async () => {
