@@ -28,7 +28,7 @@
 
 import type { GameMap, MemberId, RtNetwork, RtView, RtViewMember } from '../sim/index.ts';
 import { neighbours, rt } from '../sim/index.ts';
-import { siteKey, siteWork, STATIONS } from '../art/ark.ts';
+import { arkPlan, siteKey, siteWork, STATIONS } from '../art/ark.ts';
 import type { SiteBusy, SiteWork } from '../art/ark.ts';
 import { figureBlocks, hexIndexAt, placesAt } from '../art/family.ts';
 import type { Doing, FigurePlace } from '../art/family.ts';
@@ -65,6 +65,26 @@ const COST_BANK = 6;
 const HULL_KEEP = 0.02;
 /** How much wider than that a house, the hull and a thing that stands are when a line round them is sought, scene units (25 cm), so that a line between two points of the search grid never clips a corner. */
 const SEARCH_PAD = 0.0125;
+
+/**
+ * The part of the hull that stands: the hull's box cut to the bays in which the ark draws a piece
+ * (art/ark.ts `arkPlan`), or null while none is drawn. The frame goes up from the west end bay by bay,
+ * so a figure walks round what it sees standing, and over the outline where nothing stands yet.
+ */
+export function standingHull(map: GameMap, ground: GroundView, hull: { x0: number; x1: number; y0: number; y1: number }): { x0: number; x1: number; y0: number; y1: number } | null {
+  const plan = arkPlan(map, ground);
+  if (!plan) return null;
+  let west = Infinity;
+  let east = -Infinity;
+  for (const p of plan.pieces) {
+    if (p.bay < 0) continue;
+    west = Math.min(west, p.bay);
+    east = Math.max(east, p.bay);
+  }
+  if (west > east) return null;
+  const half = (plan.shape.east - plan.shape.west) / plan.shape.bays / 2;
+  return { x0: Math.max(hull.x0, (plan.shape.bayX[west] as number) - half), x1: Math.min(hull.x1, (plan.shape.bayX[east] as number) + half), y0: hull.y0, y1: hull.y1 };
+}
 
 /** The rounds a figure keeps clear of on a hex and its neighbours, and the same sorted into a grid (`nearOf`). */
 interface Near {
@@ -216,8 +236,7 @@ export class RtPoses {
     this.touched = this.landFrom(ground);
     this.site = siteWork(this.map, ground);
     this.siteKeyNow = siteKey(this.map, ground);
-    const up = ground.stages.some((st) => st.stage === 'frame' && (st.built > 0 || st.finished));
-    const h = up ? this.site.hull : null;
+    const h = this.site.hull ? standingHull(this.map, ground, this.site.hull) : null;
     this.hull = h ? { x0: h.x0 - HULL_KEEP, x1: h.x1 + HULL_KEEP, y0: h.y0 - HULL_KEEP, y1: h.y1 + HULL_KEEP } : null;
     const sameHull = (hullBefore === null) === (this.hull === null) && (!hullBefore || !this.hull || (hullBefore.x0 === this.hull.x0 && hullBefore.x1 === this.hull.x1 && hullBefore.y0 === this.hull.y0 && hullBefore.y1 === this.hull.y1));
     this.siteMoved = before !== this.siteKeyNow || !sameHull;
@@ -291,7 +310,7 @@ export class RtPoses {
     const m = PATH_MARGIN;
     return { x0: Math.min(box.x0, h.x0 - m), y0: Math.min(box.y0, h.y0 - m), x1: Math.max(box.x1, h.x1 + m), y1: Math.max(box.y1, h.y1 + m) };
   };
-  /** The hull as a figure walks round it: only once its frame stands (before, the outline lies on open ground). */
+  /** The hull as a figure walks round it: the bays the ark draws a piece in (`standingHull`; before, the outline lies on open ground). */
   private hull: { x0: number; x1: number; y0: number; y1: number } | null = null;
 
   private findPath(ax: number, ay: number, bx: number, by: number): Path {
@@ -861,6 +880,9 @@ export class RtPoses {
       }
       for (let k = k0; k <= k1; k++) if ((profile[k] as number) > 0) side[k] = (side[k] as number) + sign * (profile[k] as number);
     }
+    // Beyond the open ends (never walked: the figure stays between them) the sidestep holds at the end's.
+    side.fill(side[k0] as number, 0, k0);
+    side.fill(side[k1] as number, k1 + 1);
     const s0 = sAt(k0);
     const s1 = sAt(k1);
     const room = yield* this.roomOf(kept, path, side, s0, s1);
@@ -889,7 +911,7 @@ export class RtPoses {
     this.knownSite.clear();
     this.blocks.clear();
     this.nearBlocks.clear();
-    this.waysFor = `${this.siteKeyNow}|${this.hull ? 1 : 0}`;
+    this.waysFor = `${this.siteKeyNow}|${this.hull ? `${this.hull.x0},${this.hull.x1}` : 0}`;
   }
 
   /**
