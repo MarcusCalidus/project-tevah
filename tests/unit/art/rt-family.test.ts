@@ -28,10 +28,10 @@ describe('the picture of each doing (art/rt-family.ts)', () => {
     }
   });
 
-  it('carries the crop and raw tar as the carrier does, and walks plainly with logs (no dragged log or sledge exists yet)', () => {
-    expectTypeOf(LOAD_MOVES).toEqualTypeOf<Readonly<Record<RtLoadCargo, 'walk' | 'carry'>>>();
+  it('carries the crop and raw tar as the carrier does, and pulls logs on a rope (step 25c: the dragged log and the sledge, tests/unit/art/rt-timber.test.ts)', () => {
+    expectTypeOf(LOAD_MOVES).toEqualTypeOf<Readonly<Record<RtLoadCargo, 'walk' | 'carry' | 'drag'>>>();
     expect(Object.keys(LOAD_MOVES).sort()).toEqual([...rt.LOAD_CARGOS].sort());
-    expect(LOAD_MOVES).toEqual({ food: 'carry', raw_tar: 'carry', logs: 'walk' });
+    expect(LOAD_MOVES).toEqual({ food: 'carry', raw_tar: 'carry', logs: 'drag' });
     expect(loadMove(null)).toBe('walk');
   });
 
