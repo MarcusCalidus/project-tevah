@@ -104,21 +104,21 @@ function prepared(seed: number, farmers: boolean, coming: boolean): RtState {
   return s;
 }
 
-/** The spread, for the pinning test and the measurement. */
-export function stayCases(): StayCase[] {
+/** The spread of step 22h's measurement (524 states): careless campaigns, careful ones, prepared starts. `careless`, `careful`: the seeds of each. */
+export function stayCases(careless: readonly number[] = [1, 2, 5], careful: readonly number[] = [1, 2]): StayCase[] {
   const cases: StayCase[] = [];
   const add = (name: string, s: RtState | null): void => {
     if (s && !s.complete) cases.push({ name: `${name} @${s.tick}`, state: s });
   };
   // The careless player (the evening's case): every 150 ticks of three campaigns; every third also with rest off.
-  for (const seed of [1, 2, 5]) {
+  for (const seed of careless) {
     carelessStates(seed, 150).forEach((s, k) => {
       add(`careless ${seed}`, s);
       if (k % 3 === 0) add(`careless ${seed} rest off`, restOff(s));
     });
   }
   // The careful player: the first years, every 450 ticks, and the window for comfort every 75 ticks.
-  for (const seed of [1, 2]) {
+  for (const seed of careful) {
     carefulStates(seed, 450, 12 * 4 * SEASON_TICKS, 75).forEach((s, k) => {
       add(`careful ${seed}`, s);
       if (k % 4 === 1) add(`careful ${seed} rest off`, restOff(s));
@@ -138,6 +138,17 @@ export function stayCases(): StayCase[] {
     }
   }
   return cases;
+}
+
+/**
+ * The states the pinning test holds (the lead's choice in the review of step 22h): of the spread, every
+ * prepared start with farmers (56) and every state in the window for comfort (52; careful seed 2 has
+ * none in it), 92 in all, in the spread's order. The review's changes of the play (the play with the
+ * stay one season short, the kept play not played on, the play without it one season short) were each
+ * caught by the prepared starts with farmers alone.
+ */
+export function pinnedCases(): StayCase[] {
+  return stayCases([], [1]).filter((c) => /^prepared (1|12) farmers/.test(c.name) || comfortPossible(c.state));
 }
 
 /** The asks of one state: the evening with each rotation, and comfort. */
