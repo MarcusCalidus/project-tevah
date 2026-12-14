@@ -648,6 +648,13 @@ export function coatEnds(front: CoatFront, bays: number, joints: (bay: number, w
 }
 
 /**
+ * The entrance's open leaf (models_ark.py, leaf_coat): every corner of its coat stands more than this
+ * out of the bay's walls, metres (at least 0.46); the walls' coat, the corner timbers' with it, no more
+ * than 0.34.
+ */
+const LEAF_OFF = 0.4;
+
+/**
  * The plank joints of a coat step's node, read from its geometry (positions in the node's own frame:
  * x along the hull, y up, z across, south positive; triangles by `index`, or in order): for each wall
  * and each course from `first`, the x of the ends of its pieces of coat inside the bay (the bay's own
@@ -662,7 +669,7 @@ export function courseJoints(pos: ArrayLike<number>, index: ArrayLike<number> | 
   // bay's own end or the coat round a corner timber.
   const inner = BAY_M / 2 - 0.5;
   // The walls' coat stands within a hair of the hull's side; the open leaf's from half a metre out.
-  const wall = FILE_W / 2 + 0.3;
+  const wall = FILE_W / 2 + LEAF_OFF;
   for (let t = 0; t < tris; t++) {
     const a = v(t, 0);
     const b = v(t, 1);
@@ -1183,7 +1190,11 @@ const CORNER_Z = 0.2;
  * file, which draws several courses as one, is cut into its courses) and to the course's end; a level
  * face (a course's lip, the step's top edge) goes with the course it belongs to. The end wall of an
  * end bay is coated once its course has started (west) or has reached it (east); a corner timber's
- * coat once every course of the step is coated past it (whole or not at all). `vertex(t, k)` gives
+ * coat once every course of the step is coated past it (whole or not at all). The coat of the
+ * entrance's open leaf (models_ark.py, leaf_coat), which stands out of the wall, is one piece too:
+ * whole once every course of the step at the leaf's height is coated past the leaf's far end (a leaf
+ * in the side) or has started on both walls (a leaf at the end, as the end wall beside it), else not
+ * at all, so no bands of tar and bare wood run across its planks. `vertex(t, k)` gives
  * corner k of triangle t (COAT_STRIDE numbers, in the node's own frame); the result is the kept
  * triangles' corners, flat.
  */
@@ -1215,8 +1226,43 @@ export function trimCoat(triangles: number, vertex: (t: number, k: number) => re
   };
   const half = BAY_M / 2;
   const bandOf = (j: number): [number, number] => [j === 0 ? -Infinity : COURSE_FOOT + (first + j) * COURSE_H, j === count - 1 ? Infinity : COURSE_FOOT + (first + j + 1) * COURSE_H];
+  // The open leaf's coat: every triangle whose corners all stand out of the bay's walls (LEAF_OFF past
+  // the hull's side, or past the bay's end). Its reach is taken over the whole leaf, so that it is
+  // kept or left out as one piece.
+  const leafOf = (tri: number[][]): 'side' | 'end' | null => {
+    if (tri.every((v) => Math.abs(v[2] as number) > FILE_W / 2 + LEAF_OFF)) return 'side';
+    if (tri.every((v) => Math.abs(v[0] as number) > half + LEAF_OFF)) return 'end';
+    return null;
+  };
+  const leaf = { lo: Infinity, hi: -Infinity, far: -Infinity, z: 0, x: 0 };
   for (let t = 0; t < triangles; t++) {
     const tri = [0, 1, 2].map((k) => [...vertex(t, k)]);
+    if (!leafOf(tri)) continue;
+    for (const v of tri) {
+      leaf.lo = Math.min(leaf.lo, v[1] as number);
+      leaf.hi = Math.max(leaf.hi, v[1] as number);
+      leaf.far = Math.max(leaf.far, v[0] as number);
+      leaf.z += v[2] as number;
+      leaf.x += v[0] as number;
+    }
+  }
+  const leafCourses = Array.from({ length: count }, (_, j) => j).filter((j) => {
+    const [lo, hi] = bandOf(j);
+    return leaf.hi > lo + 1e-4 && leaf.lo < hi - 1e-4;
+  });
+  const started = (cut: number): boolean => (leaf.x < 0 ? cut > -Infinity : cut === Infinity);
+  const leafSide = leaf.z > 0 ? cuts.south : cuts.north;
+  const leafWhole = {
+    side: leafCourses.every((j) => (leafSide[j] ?? Infinity) >= leaf.far - 1e-6),
+    end: leafCourses.every((j) => started(cuts.south[j] ?? Infinity) && started(cuts.north[j] ?? Infinity)),
+  };
+  for (let t = 0; t < triangles; t++) {
+    const tri = [0, 1, 2].map((k) => [...vertex(t, k)]);
+    const inLeaf = leafOf(tri);
+    if (inLeaf) {
+      if (leafWhole[inLeaf]) emit(tri);
+      continue;
+    }
     const xs = tri.map((v) => v[0] as number);
     const ys = tri.map((v) => v[1] as number);
     const endWall = Math.max(...xs) - Math.min(...xs) < 0.2 && Math.min(...xs.map(Math.abs)) > half - 0.1;
