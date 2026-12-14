@@ -1,7 +1,7 @@
 /**
- * What a stay at home would keep the family from (decision 204): one plain line where the choice is made, as a fact and not as advice. Two
- * choices bring the whole family home outside the calendar's dates: arranging the worship evening after a coming home was due, and comforting
- * one another after Lamech's death. Where the simulation answers that the stay keeps the household from a harvest, a sowing or (the lead's
+ * What a stay at home would keep the family from (decision 204): one plain line where the choice is made, as a fact and not as advice. Three
+ * choices bring the whole family home outside the calendar's dates: arranging the worship evening after a coming home was due, comforting
+ * one another after Lamech's death, and switching the rest days on while rest has been neglected (decision 234). Where the simulation answers that the stay keeps the household from a harvest, a sowing or (the lead's
  * reading U70, 12) the tending of what is sown, the line names it, says whether it is under way or about to begin, and says that nobody will
  * be at the fields for it while the family is home. It names no number of fields and no amount (rules section 7: the line is not to promise
  * an amount), never weighs the choice against the fields and never marks either as the wise one. Where the answer is null, nothing stands.
@@ -30,8 +30,8 @@
  * overview): it is asked when it can be read again. When the screen is thrown away (`dispose`), its listeners go, nothing waits, and an
  * answer that would still come is dropped.
  *
- * Where it stands. Before the choice: under the evening's switches with the paragraph that advises arranging it, and directly above the
- * button that comforts. When the answer comes, the line's box is put in once, with its text already in it, so that it has its final height
+ * Where it stands. Before the choice: under the evening's switches with the paragraph that advises arranging it, directly above the
+ * button that comforts, and directly above the rest switch (only while it is off: switched on, the answer is null and the line goes). When the answer comes, the line's box is put in once, with its text already in it, so that it has its final height
  * at once: what stands under it moves once, by that height, and not again when its fade (opacity only, rt.css) ends. While the game is
  * paused on the panel of Lamech's death the state cannot change (the panel holds every other control), so nothing moves there after that.
  * Where time can run (the overview, a member's panel), a new answer may change the line, or take it away, while the place is open; then
@@ -46,7 +46,7 @@ import type { RtView } from '../../sim/index.ts';
 import { h } from '../dom.ts';
 import { schedule } from './budget.ts';
 import { say } from './keys.ts';
-import { EVENING_ASKED, offered, stayLine } from './stay-line.ts';
+import { EVENING_ASKED, offered, STAY_CHOICES, stayLine } from './stay-line.ts';
 import type { StayChoice, StayHost } from './stay-line.ts';
 
 /** While time runs, a line held longer than this (real milliseconds) is asked again. */
@@ -130,11 +130,11 @@ let ids = 0;
 
 /** The lines of one screen. `later` puts a question off the frame that shows the place and may return a way to cancel it (a test may run it by hand). */
 export function stayLines(host: StayHost, later: (run: () => void) => (() => void) | void = offFrame): StayLines {
-  const places: Record<StayChoice, Place[]> = { evening: [], comfort: [] };
+  const places: Record<StayChoice, Place[]> = { evening: [], comfort: [], rest: [] };
   const held: Partial<Record<StayChoice, Held>> = {};
   /** Whether the choice was in view at the last update, and whether a panel of the game covers every place of it. */
-  const inView: Record<StayChoice, boolean> = { evening: false, comfort: false };
-  const covered: Record<StayChoice, boolean> = { evening: false, comfort: false };
+  const inView: Record<StayChoice, boolean> = { evening: false, comfort: false, rest: false };
+  const covered: Record<StayChoice, boolean> = { evening: false, comfort: false, rest: false };
   let lastView: RtView | null = null;
 
   // Questions wait in turn, one to a task; none starts while a pointer is pressed on the page or the page is hidden.
@@ -241,7 +241,7 @@ export function stayLines(host: StayHost, later: (run: () => void) => (() => voi
         else if (!covered[choice]) {
           const view = lastView;
           const clock = host.clock();
-          entry.answer = choice === 'evening' ? host.eveningCost(EVENING_ASKED) : host.comfortCost();
+          entry.answer = choice === 'evening' ? host.eveningCost(EVENING_ASKED) : choice === 'comfort' ? host.comfortCost() : host.restCost();
           entry.view = view;
           entry.tick = view.tick;
           entry.season = rt.seasonIndexOf(view.tick);
@@ -293,7 +293,7 @@ export function stayLines(host: StayHost, later: (run: () => void) => (() => voi
     update(view) {
       if (disposed) return;
       lastView = view;
-      for (const choice of ['evening', 'comfort'] as const) {
+      for (const choice of STAY_CHOICES) {
         places[choice] = places[choice].filter((place) => place.node.isConnected);
         const showing = places[choice].filter(shown);
         const now = offered(choice, view) && showing.length > 0;
@@ -325,10 +325,10 @@ export function stayLines(host: StayHost, later: (run: () => void) => (() => voi
       }
     },
     forget() {
-      delete held.evening;
-      delete held.comfort;
-      inView.evening = false;
-      inView.comfort = false;
+      for (const choice of STAY_CHOICES) {
+        delete held[choice];
+        inView[choice] = false;
+      }
     },
     dispose() {
       disposed = true;

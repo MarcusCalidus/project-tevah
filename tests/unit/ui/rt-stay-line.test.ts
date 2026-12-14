@@ -8,6 +8,7 @@ import { schedule } from '../../../src/ui/rt/budget.ts';
 import { EVENING_ASKED, stayLine } from '../../../src/ui/rt/stay-line.ts';
 import type { StayChoice, StayHost } from '../../../src/ui/rt/stay-line.ts';
 import { harness, started } from '../app/rt/helpers.ts';
+import { restCases } from '../sim/rt/stay-rest-cases.ts';
 import { FakeEvent, fakeDocument, installFakeDom, removeFakeDom } from './fake-dom.ts';
 import type { FakeElement } from './fake-dom.ts';
 
@@ -116,10 +117,11 @@ beforeAll(async () => {
 });
 
 /** A host that counts its questions and answers with what the test sets. */
-function countingHost(answer: () => RtStayCost | null): StayHost & { evening: number; comfort: number; rotations: (readonly RtWorship[])[]; time: { running: boolean; speed: number } } {
+function countingHost(answer: () => RtStayCost | null): StayHost & { evening: number; comfort: number; rest: number; rotations: (readonly RtWorship[])[]; time: { running: boolean; speed: number } } {
   const host = {
     evening: 0,
     comfort: 0,
+    rest: 0,
     rotations: [] as (readonly RtWorship[])[],
     time: { running: true, speed: 1 },
     clock() {
@@ -132,6 +134,10 @@ function countingHost(answer: () => RtStayCost | null): StayHost & { evening: nu
     },
     comfortCost() {
       host.comfort++;
+      return answer();
+    },
+    restCost() {
+      host.rest++;
       return answer();
     },
   };
@@ -553,6 +559,210 @@ describe('the lines ask once when the choice comes into view', () => {
   });
 });
 
+// ---------------------------------------------------------------- The rest days' line (decision 234, step 22i), on a stand-in host
+
+/** A view with the rest switch, whether rest counts as neglected, the evening arranged or not and comfort as a test sets them. */
+const restViewAt = (tick: number, rest: boolean, neglected: boolean, opts: { arranged?: boolean; comfort?: boolean; roles?: readonly (string | null)[] } = {}): RtView =>
+  ({
+    tick,
+    routine: { arranged: opts.arranged ?? true, rest, restNeglected: neglected },
+    comfortPossible: opts.comfort ?? false,
+    members: (opts.roles ?? []).map((role) => ({ role, zone: null })),
+    regions: [],
+    alerts: [],
+  }) as unknown as RtView;
+
+describe('the rest days\' line: above the rest switch, while switching it on would call the family home (decision 234)', () => {
+  let clockNow = 0;
+  const realNow = schedule.now;
+  beforeEach(() => {
+    installFakeDom();
+    clockNow = 0;
+    schedule.now = () => clockNow;
+  });
+  afterEach(() => {
+    schedule.now = realNow;
+    removeFakeDom();
+  });
+
+  /** The rest group as the overview builds it: the line, then the switch. */
+  function setup(answer: () => RtStayCost | null = () => cost({ sowing: 'this' })) {
+    const host = countingHost(answer);
+    const waiting: (() => void)[] = [];
+    const lines = stayLines(host, (run) => waiting.push(run));
+    const group = fakeDocument.createElement('div');
+    fakeDocument.body.append(group);
+    const toggle = fakeDocument.createElement('button');
+    const node = lines.line('rest', [toggle]);
+    group.append(node, toggle);
+    const run = (): void => {
+      for (const job of waiting.splice(0)) job();
+    };
+    return { host, lines, group, toggle, node, run, waiting, id: (node as unknown as { id: string }).id };
+  }
+  const sowing = (): string => t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.sowing_this') });
+
+  it('stands only while the switch is off, rest counts as neglected and the engine answers; it is read with the switch', () => {
+    // Fails on 3276759a: the lines know no rest days (`line('rest', …)` has no place to go, and nothing asks `restCost`).
+    let answer: RtStayCost | null = cost({ sowing: 'this' });
+    const { host, lines, toggle, node, run, id } = setup(() => answer);
+    // The switch on: nothing is asked, nothing stands.
+    lines.update(restViewAt(300, true, false));
+    run();
+    expect(host.rest).toBe(0);
+    expect(node.hidden).toBe(true);
+    // The switch off with rest kept: switching it on would call nobody home; nothing asked.
+    lines.update(restViewAt(301, false, false));
+    run();
+    expect(host.rest).toBe(0);
+    expect(node.hidden).toBe(true);
+    // Rest neglected: asked off the frame that shows it, then the line, described for the switch.
+    lines.update(restViewAt(302, false, true));
+    expect(host.rest).toBe(0);
+    expect(node.hidden).toBe(true);
+    run();
+    expect(host.rest).toBe(1);
+    expect([host.evening, host.comfort]).toEqual([0, 0]);
+    expect(node.hidden).toBe(false);
+    expect(node.textContent).toBe(sowing());
+    expect(toggle.getAttribute('aria-describedby')).toBe(id);
+    // The engine answers null (before the first date, or the stay costs nothing): no line, no description.
+    answer = null;
+    lines.update(restViewAt(900, false, true));
+    run();
+    expect(host.rest).toBe(2);
+    expect(node.hidden).toBe(true);
+    expect(toggle.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('goes at once when the switch is switched on, in that very update, before any question could run, and nothing is asked for it', () => {
+    // Fails on 3276759a: there is no rest line to take away.
+    const { host, lines, toggle, node, run, waiting } = setup();
+    lines.update(restViewAt(300, false, true));
+    run();
+    expect(node.textContent).toBe(sowing());
+    // Switched on while the clock stands (another state): the line and its description go in the update itself.
+    lines.update(restViewAt(300, true, false));
+    expect(node.hidden).toBe(true);
+    expect(node.textContent).toBe('');
+    expect(toggle.getAttribute('aria-describedby')).toBeNull();
+    expect(waiting).toHaveLength(0);
+    run();
+    expect(host.rest).toBe(1);
+    // Off again and still neglected: it comes into view again and is asked again.
+    lines.update(restViewAt(301, false, true));
+    run();
+    expect(host.rest).toBe(2);
+    expect(node.hidden).toBe(false);
+  });
+
+  it('is asked again at a new season, on a change of speed, on a change of the family\'s work, every six seconds of real time, and for every other state the stopped clock stands on; never between', () => {
+    // Fails on 3276759a: nothing asks `restCost`.
+    const { host, lines, run } = setup();
+    const at = (tick: number, roles: readonly (string | null)[] = ['farmer']): void => {
+      lines.update(restViewAt(tick, false, true, { roles }));
+      run();
+    };
+    at(300);
+    expect(host.rest).toBe(1);
+    // Ticks of the season, less than six real seconds apart: nothing.
+    clockNow = REASK_MS - 1;
+    at(360);
+    at(361);
+    expect(host.rest).toBe(1);
+    // Six seconds: the line is no older than that.
+    clockNow = REASK_MS;
+    at(362);
+    expect(host.rest).toBe(2);
+    // A change of speed.
+    host.time = { running: true, speed: 4 };
+    at(363);
+    expect(host.rest).toBe(3);
+    // A change of the family's work.
+    at(364, [null]);
+    expect(host.rest).toBe(4);
+    at(365, [null]);
+    expect(host.rest).toBe(4);
+    // A new season.
+    at(600, [null]);
+    expect(host.rest).toBe(5);
+    // The clock stopped: asked for another state it stands on, never for a refresh of the same.
+    host.time = { running: false, speed: 4 };
+    const view = restViewAt(600, false, true, { roles: [null] });
+    lines.update(view);
+    run();
+    expect(host.rest).toBe(6);
+    clockNow = 10 * REASK_MS;
+    lines.update(view);
+    run();
+    expect(host.rest).toBe(6);
+  });
+
+  it('waits its turn with the evening\'s and comfort\'s question: one question to a task, in the order evening, comfort, rest', () => {
+    // Fails on 3276759a: the rest days are not among the questions.
+    const host = countingHost(() => cost({ sowing: 'this' }));
+    const waiting: (() => void)[] = [];
+    const order: string[] = [];
+    const lines = stayLines(
+      {
+        clock: () => host.clock(),
+        eveningCost: (rotation) => (order.push('evening'), host.eveningCost(rotation)),
+        comfortCost: () => (order.push('comfort'), host.comfortCost()),
+        restCost: () => (order.push('rest'), host.restCost()),
+      },
+      (job) => waiting.push(job),
+    );
+    const group = fakeDocument.createElement('div');
+    fakeDocument.body.append(group);
+    group.append(lines.line('evening', []), lines.line('comfort', []), lines.line('rest', []));
+    lines.update(restViewAt(300, false, true, { arranged: false, comfort: true }));
+    for (let task = 1; task <= 3; task++) {
+      expect(waiting, `task ${String(task)}`).toHaveLength(1);
+      waiting.shift()?.();
+      expect(order).toHaveLength(task);
+    }
+    expect(waiting).toHaveLength(0);
+    expect(order).toEqual(['evening', 'comfort', 'rest']);
+  });
+
+  it('changes nothing while a pointer is on the switch: a line that would come waits until it leaves', () => {
+    // Fails on 3276759a: there is no rest line.
+    const { lines, toggle, node, run } = setup();
+    lines.update(restViewAt(300, false, true));
+    toggle.dispatchEvent(new FakeEvent('pointerenter'));
+    run();
+    expect(node.hidden).toBe(true);
+    toggle.dispatchEvent(new FakeEvent('pointerleave'));
+    expect(node.hidden).toBe(false);
+    expect(node.textContent).toBe(sowing());
+  });
+
+  it('when the screen is thrown away, a rest question that waited is never asked nor written', () => {
+    // Fails on 3276759a: there is no rest line.
+    const host = countingHost(() => cost({ sowing: 'this' }));
+    const waiting: (() => void)[] = [];
+    let cancelled = 0;
+    const lines = stayLines(host, (job) => {
+      waiting.push(job);
+      return () => cancelled++;
+    }) as ReturnType<StayModule['stayLines']> & { dispose(): void };
+    const group = fakeDocument.createElement('div');
+    fakeDocument.body.append(group);
+    const node = lines.line('rest', []);
+    group.append(node);
+    lines.update(restViewAt(300, false, true));
+    expect(waiting).toHaveLength(1);
+    lines.dispose();
+    expect(cancelled).toBe(1);
+    for (const job of waiting.splice(0)) job();
+    lines.update(restViewAt(301, false, true));
+    for (const job of waiting.splice(0)) job();
+    expect(host.rest).toBe(0);
+    expect(node.hidden).toBe(true);
+    expect(node.textContent).toBe('');
+  });
+});
+
 // ---------------------------------------------------------------- On the real controller and the screen
 
 
@@ -579,6 +789,34 @@ function prepared(tick: number, comfort = false): RtCampaign {
 }
 
 /** The element after `node` in its parent (the fake document keeps no sibling links). */
+/**
+ * Decision 234: seed 12 with four farmers and the rest days switched off, rest made neglected by play as the engine's cases make it
+ * (stay-rest-cases.ts): 60 ticks in, a coming home made due with no evening arranged, the evening arranged and so called at once and held
+ * without its rest; then played to `tick` with the evening still arranged. At 300 (the first sowing) switching the rest days on would call
+ * the family home from the sowing under way; the evening's line does not stand (it is arranged).
+ */
+function preparedRest(tick: number): RtCampaign {
+  let c = prepared(0);
+  const act = (action: Parameters<typeof rtEngine.actCampaign>[1]): void => {
+    const r = rtEngine.actCampaign(c, action);
+    if (!r.ok) throw new Error(r.reason);
+    c = r.campaign;
+  };
+  const tickOnce = (): void => {
+    const r = rtEngine.tickCampaign(c);
+    if (!r.ok) throw new Error(`tick ${c.current.tick}`);
+    c = r.campaign;
+  };
+  act({ type: 'set_rest', on: false });
+  while (c.current.tick < 60) tickOnce();
+  c = { ...c, current: { ...c.current, routine: { ...c.current.routine, worshipKept: false, dueSeason: rt.seasonIndexOf(c.current.tick) } } };
+  act({ type: 'set_worship', rotation: [...EVENING_ASKED] });
+  for (let i = 0; i < 2000 && c.current.routine.stay !== 'none'; i++) tickOnce();
+  while (c.current.tick < tick) tickOnce();
+  if (c.current.routine.rest || c.current.routine.restKept !== false || c.current.routine.stay !== 'none') throw new Error('rest did not come to be neglected');
+  return c;
+}
+
 function nextOf(node: FakeElement | null): FakeElement | undefined {
   const parent = node?.parentElement;
   if (!node || !parent) return undefined;
@@ -589,17 +827,19 @@ describe('the line in the four places, on the real controller', () => {
   let controller: RtController;
   let root: FakeElement;
   let dispose: () => void;
-  let asked: { evening: number; comfort: number };
+  let asked: { evening: number; comfort: number; rest: number };
 
   async function open(campaign: RtCampaign, lang: 'en' | 'de' = 'en'): Promise<void> {
     installFakeDom();
     setLanguage(lang);
     controller = await started(harness({ testCampaignOverStoredText: campaign }), 12);
-    asked = { evening: 0, comfort: 0 };
+    asked = { evening: 0, comfort: 0, rest: 0 };
     const evening = controller.eveningCost.bind(controller);
     const comfort = controller.comfortCost.bind(controller);
+    const rest = controller.restCost.bind(controller);
     (controller as { eveningCost: RtController['eveningCost'] }).eveningCost = (rotation) => (asked.evening++, evening(rotation));
     (controller as { comfortCost: RtController['comfortCost'] }).comfortCost = () => (asked.comfort++, comfort());
+    (controller as { restCost: RtController['restCost'] }).restCost = () => (asked.rest++, rest());
     const host = fakeDocument.createElement('div');
     fakeDocument.body.append(host);
     ({ root, dispose } = mountRtScreen(host, { controller, size: () => ({ width: 1440, height: 900 }) }));
@@ -861,6 +1101,53 @@ describe('the line in the four places, on the real controller', () => {
     expect(q('.rt-overlay .sheet-foot .rt-stay-line') === inEvent).toBe(true);
     expect(shown(inEvent)).toBe(expected);
   });
+
+  it('directly above the rest switch while it is off and rest is neglected, read with it, and gone at once when it is switched on (decision 234; seed 12, the sowing, tick 300)', { timeout: 60_000 }, async () => {
+    // Fails on 3276759a: the controller has no restCost, and the overview no line above the rest switch.
+    await open(preparedRest(300));
+    expect(controller.view()?.routine.rest).toBe(false);
+    expect(controller.view()?.routine.restNeglected).toBe(true);
+    expect(asked.rest).toBe(0);
+    await openDrawer();
+    expect(asked.rest).toBe(1);
+    // The evening is arranged: its line is not asked.
+    expect(asked.evening).toBe(0);
+    const node = lineIn('.rt-rest');
+    const sowing = t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.sowing_this') });
+    expect(shown(node)).toBe(sowing);
+    expect(say(stayLine(controller.restCost()) ?? { key: 'ui.rt.panel.close' })).toBe(sowing);
+    // Directly above the switch, after the heading of the rest days, and read with the switch.
+    const toggle = q('.rt-rest [data-focus="rest"]');
+    expect(nextOf(node) === toggle).toBe(true);
+    expect(q('.rt-rest').children[0]?.className).toBe('rt-sub-h');
+    expect(toggle.getAttribute('aria-describedby')).toBe((node as unknown as { id: string }).id);
+    // Switched on: the line is gone with the switch's new state, and nothing is asked for it.
+    const before = asked.rest;
+    toggle.click();
+    await settle();
+    expect(controller.view()?.routine.rest).toBe(true);
+    expect(asked.rest).toBe(before);
+    expect(shown(lineIn('.rt-rest'))).toBeNull();
+    expect(q('.rt-rest [data-focus="rest"]').getAttribute('aria-describedby')).toBeNull();
+    expect(controller.restCost()).toBeNull();
+  });
+
+  it('in German, above the rest switch', { timeout: 60_000 }, async () => {
+    // Fails on 3276759a: no line above the rest switch.
+    await open(preparedRest(300), 'de');
+    await openDrawer();
+    expect(shown(lineIn('.rt-rest'))).toBe('Solange alle zu Hause sind, ist niemand für die laufende Aussaat auf den Feldern.');
+  });
+
+  it('none above the rest switch in a new game: the rest days are on, and nothing is asked', { timeout: 60_000 }, async () => {
+    // Fails on 3276759a only by its count of questions (the controller has no restCost to count).
+    await open(rtEngine.newRtCampaign(12));
+    await openDrawer();
+    expect(controller.view()?.routine.rest).toBe(true);
+    expect(asked.rest).toBe(0);
+    expect(shown(lineIn('.rt-rest'))).toBeNull();
+    expect(q('.rt-rest [data-focus="rest"]').getAttribute('aria-describedby')).toBeNull();
+  });
 });
 
 describe('the controller answers what the engine answers', () => {
@@ -882,6 +1169,28 @@ describe('the controller answers what the engine answers', () => {
     const none = await createEmpty();
     expect(none.eveningCost(EVENING_ASKED)).toBeNull();
     expect(none.comfortCost()).toBeNull();
+    none.dispose();
+  });
+
+  it('for switching the rest days on: the engine\'s answer on a state made rest-neglected in a harvest (the engine\'s case rest 12 errand @1230), once for a state, and null without a campaign', { timeout: 60_000 }, async () => {
+    // Fails on 3276759a: the controller has no restCost.
+    const found = restCases().find((c) => c.name === 'rest 12 errand @1230');
+    if (!found) throw new Error('the engine\'s case is gone');
+    expect(rt.seasonOfTick(found.state.tick)).toBe('harvest');
+    const campaign: RtCampaign = { ...rtEngine.newRtCampaign(12), current: found.state };
+    const controller = await started(harness({ testCampaignOverStoredText: campaign }), 12);
+    expect(controller.view()?.tick).toBe(found.state.tick);
+    const rest = controller.restCost();
+    expect(rest).not.toBeNull();
+    expect(rest).toEqual(rtEngine.restCost(found.state));
+    expect(rest?.sowing?.when).toBe('next');
+    expect(controller.restCost()).toBe(rest);
+    // Switched on: null.
+    expect(await controller.dispatch({ type: 'set_rest', on: true })).toMatchObject({ ok: true });
+    expect(controller.restCost()).toBeNull();
+    controller.dispose();
+    const none = await createEmpty();
+    expect(none.restCost()).toBeNull();
     none.dispose();
   });
 });
