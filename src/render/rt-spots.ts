@@ -4,11 +4,14 @@
  * (art/ark.ts `siteWork` spots, art/family.ts `placesAt`) stays as the published map draws it; these
  * places replace three of its spots in the real-time path only:
  *
- * - **Hewing** (`hewSpot`; joining before the walls have places is hewing at a trestle, with the adze): the layout stands a hewer off the end of a trestle's log, looking along it,
- *   so that the blade comes down on the ground short of the log's end (and two hewers at two trestles
- *   stand back to back in the gap between them). Here a hewer stands beside the log, on the side the
- *   map's usual view sees, facing it: the two of a trestle at its two halves, 2.4 m apart, so that
- *   neither stands in the other's swing.
+ * - **Hewing** (`hewSpot`; joining before the walls have places is hewing at a trestle, with the
+ *   adze): the layout stands a hewer 0.9 m off the end of a trestle's log, looking along it, so that the
+ *   blade comes down short of the log's end. Here a hewer stands at the log's end, just aside of its
+ *   axis, looking along it, close enough that the blade comes down within the log's last half metre (as
+ *   near as the clip lets it: see `HEW_END`). Never beside the log facing it: from most directions the
+ *   log would lie behind the shoulders and reach out on both sides of the body, an upright over a level
+ *   bar (rules section 3), and from the usual view the hewer's back would hide the adze. The two of a
+ *   trestle stand at its two ends, 8 m apart.
  * - **Gathering tar** (`tarSpot`): the layout's ring round a seep follows the stained hollow's radii,
  *   and its outer ring stands the gatherer on the grass several metres off the tar. Here a gatherer
  *   stands at the edge of the tar as the ground paints it, on its far side as the usual view sees it
@@ -24,13 +27,20 @@ import { worldCentre } from '../art/hex.ts';
 const M = 1 / 20;
 
 /**
- * How far along a trestle's log from its middle each of its two hewers stands, metres: between the
- * trestles (at ±2.2 m), each at one half of the log (models_ark_gear.py `hewing`: the chips lie south
- * of the hewn half, 1.2 m from the middle).
+ * How far past the end of a trestle's log a hewer stands, along its axis, metres. The hewing clip
+ * (tools/blender/figures_moves.py `hew`) brings the adze's edge down 0.62 m in front of the feet, the
+ * spine stooped 38 degrees so that the head is about 0.45 m in front of them at 1.45 m: standing 0.5 m
+ * past the end, the edge comes down 0.12 m inside the log's end, and the stooped head keeps clear of its
+ * end face. (The clip strikes at knee height, 0.46 m; the trestle's log lies at 0.85 to 1.49 m: the
+ * edge comes down under the log's end, never on its top. That is the art's to settle.)
  */
-export const HEW_ALONG = 1.2;
-/** How far from the log's line a hewer stands, metres (the log's radius is 0.32 m; the blade reaches about half a metre). */
-export const HEW_OFF = 0.85;
+export const HEW_END = 0.5;
+/**
+ * How far to the side of the log's axis a hewer stands, metres, the axis on the hewer's right (the adze
+ * is in the right hand, its edge 0.08 m right of the middle): the edge comes down 0.12 m beside the
+ * axis, inside the log's round (0.32 m), and the log seen end on reaches past one side of the body only.
+ */
+export const HEW_ASIDE = 0.2;
 
 /** A place to work: where, facing which way (it looks along (sin, cos) in x and y). */
 export interface WorkPlace {
@@ -66,20 +76,29 @@ function trestleOf(site: SiteWork, x: number, y: number): { gear: Trestle; side:
 }
 
 /**
- * A hewer's place beside the log of the trestle at whose end the layout put them (`x`, `y`): on the
- * trestle's south side (the side the usual view sees), at the half of the log of that end, facing the
- * log. Null when the spot belongs to no trestle that stands.
+ * A hewer's place at the end of the trestle's log at whose end the layout put them (`x`, `y`): `HEW_END`
+ * past that end, `HEW_ASIDE` off the axis with the axis on the right, looking along the log. Null when
+ * the spot belongs to no trestle that stands.
  */
 export function hewSpot(site: SiteWork, x: number, y: number): WorkPlace | null {
   const t = trestleOf(site, x, y);
   if (!t) return null;
   const g = t.gear;
-  const lx = t.side * Math.min(HEW_ALONG * M, g.halfX * 0.6);
-  const lz = HEW_OFF * M;
   const c = Math.cos(g.rotation);
   const s = Math.sin(g.rotation);
-  // The trestle is turned by −rotation about the vertical (render/ark.ts): local (x, z) to the map.
-  return { x: g.x + lx * c - lz * s, y: g.y + lx * s + lz * c, rotation: Math.PI - g.rotation };
+  // The log's local x along the map (the trestle is turned by −rotation about the vertical, render/ark.ts).
+  const ax = c;
+  const ay = s;
+  // Looking along the log, towards its middle.
+  const fx = -t.side * ax;
+  const fy = -t.side * ay;
+  // The figure's right, looking along (fx, fy): (−fy, fx) (three.js: forward × up).
+  const rx = -fy;
+  const ry = fx;
+  const along = t.side * (g.halfX + HEW_END * M);
+  const px = g.x + along * ax - rx * HEW_ASIDE * M;
+  const py = g.y + along * ay - ry * HEW_ASIDE * M;
+  return { x: px, y: py, rotation: Math.atan2(fx, fy) };
 }
 
 /** The round a figure keeps from a trestle's log, at every half metre along it, metres (the log is 0.64 m thick, the trestles' legs splay to 0.42 m). */
@@ -89,8 +108,8 @@ export const TRESTLE_KEEP = 0.5;
  * What a walking figure keeps clear of at the building ground (art/family.ts `figureBlocks`), with each
  * long thing (a hewing trestle, a stack of beams or planks: longer than twice its depth) as a row of
  * rounds along it, each as deep as the thing, instead of one round as wide as it is long; and every
- * station's trestle so, whether or not its gear stands yet. A hewer stands beside the log, inside the
- * one wide round, and a station's room may reach into a stack's.
+ * station's trestle so, whether or not its gear stands yet. A hewer stands close to the log's end, and
+ * a station's room may reach into a stack's.
  */
 export function trestleBlocks(site: SiteWork, list: readonly { readonly x: number; readonly y: number; readonly r: number }[]): { x: number; y: number; r: number }[] {
   const long = (g: Trestle): boolean => g.halfX > 2 * g.halfY;

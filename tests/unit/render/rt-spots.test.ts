@@ -6,15 +6,16 @@ import { getMap, rtEngine } from '../../../src/sim/index.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import type { MemberTarget } from '../../../src/render/rt-motion.ts';
 import { RtPoses } from '../../../src/render/rt-poses.ts';
-import { HEW_ALONG, HEW_OFF } from '../../../src/render/rt-spots.ts';
+import { HEW_ASIDE, HEW_END } from '../../../src/render/rt-spots.ts';
 import { RtSync } from '../../../src/render/rt-view.ts';
 import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
 import { policyOf } from './rt-harness.ts';
 
 /**
  * Step 25b, round 2 (CONTRIBUTING section 4: a movement says something, and what it says is true):
- * a hewer stands beside a trestle's log, facing it, within the reach of the adze, never in another
- * hewer's swing; a tar gatherer stands at the tar's edge as the ground paints it, facing it, the tar
+ * a hewer stands at the end of a trestle's log (round 4: no longer beside it, where the log made a cross
+ * with the body: rt-hew-cross.test.ts), just aside of its axis, looking along it towards its middle,
+ * never in another hewer's swing; a tar gatherer stands at the tar's edge as the ground paints it, facing it, the tar
  * within the stooping hand's reach and never under the feet.
  */
 
@@ -29,7 +30,7 @@ const isTar = (x: number, y: number): boolean => {
 
 describe('where the work is done (rt-spots.ts)', () => {
   for (const seed of [1, 3]) {
-    it(`seed ${seed}, 8 seasons of the careful player: hewers beside the log facing it, gatherers at the tar’s edge facing it`, () => {
+    it(`seed ${seed}, 8 seasons of the careful player: hewers at the log's end looking along it, gatherers at the tar’s edge facing it`, () => {
       const sync = new RtSync(map);
       const poses = new RtPoses(map);
       const busy = { hew: [] as boolean[], boil: [] as boolean[] };
@@ -54,11 +55,22 @@ describe('where the work is done (rt-spots.ts)', () => {
             if (t.move === 'hew' && site && (m?.place === map.ark || (map.arkFootprint ?? []).includes(m?.place ?? -1))) {
               hewers++;
               hewing.push(t);
-              // Beside a trestle's log (a station's or the gear's), off its south side, facing it.
-              const trestles = [...site.gear.filter((g) => g.kind === 'hewing'), ...site.stations.filter((q) => q.kind === 'hewing')];
-              const at = trestles.find((g) => Math.abs(t.x - g.x) <= HEW_ALONG * M + 1e-9 && Math.abs(t.y - g.y - HEW_OFF * M) < 1e-6);
-              expect(at, `tick ${view.tick}: ${t.key} hews at ${t.x.toFixed(3)},${t.y.toFixed(3)}`).toBeDefined();
-              expect(fy, `tick ${view.tick}: ${t.key} faces the log`).toBeLessThan(-0.99);
+              // At the end of a trestle's log (a station's or the gear's): HEW_END past it along its axis,
+              // HEW_ASIDE off the axis with the axis on the right, looking along the log towards its middle.
+              const trestles = [...site.gear.filter((g) => g.kind === 'hewing'), ...site.stations.filter((q) => q.kind === 'hewing').map((q) => ({ ...q, rotation: 0 }))];
+              const at = trestles.find((g) => {
+                const ax = Math.cos(g.rotation);
+                const ay = Math.sin(g.rotation);
+                const lx = (t.x - g.x) * ax + (t.y - g.y) * ay;
+                const lz = -(t.x - g.x) * ay + (t.y - g.y) * ax;
+                const side = Math.sign(lx);
+                // Facing −side along the log; its right is (−fy, fx), the axis lies there.
+                const fxw = -side * ax;
+                const fyw = -side * ay;
+                const right = -(t.x - g.x) * -fyw - (t.y - g.y) * fxw;
+                return Math.abs(Math.abs(lx) - (g.halfX + HEW_END * M)) < 1e-6 && Math.abs(Math.abs(lz) - HEW_ASIDE * M) < 1e-6 && Math.abs(right - HEW_ASIDE * M) < 1e-6 && fx * fxw + fy * fyw > 0.999;
+              });
+              expect(at, `tick ${view.tick}: ${t.key} hews at ${t.x.toFixed(3)},${t.y.toFixed(3)}, facing ${t.rotation.toFixed(3)}`).toBeDefined();
             }
             if (t.move === 'stoop' && m?.doing === 'gather_tar') {
               gatherers++;
