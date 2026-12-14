@@ -28,10 +28,10 @@
  */
 
 import type { GameMap, TerrainId } from '../sim/index.ts';
-import { features, nearest, neighbourList, newNear } from './features.ts';
-import type { Bump, Features, Near } from './features.ts';
+import { bucket, catmullRom, features, nearest, neighbourAt, neighbourList, newNear, RIVER_DRIFT_CENTRE, RIVER_DRIFT_EDGE, RIVER_RUN_OUT } from './features.ts';
+import type { Bump, Curve, Features, Near } from './features.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
-import { hexAtWorld, worldCentre } from './hex.ts';
+import { DIRECTION_ANGLES, HEX_RADIUS, hexAtWorld, worldCentre } from './hex.ts';
 import { fbm, hash2, NOISE } from './noise.ts';
 import { boundProfile, BOUND_RISE, newPlotPoint, plotAt, ROWS_EASE, ROWS_FROM } from './plots.ts';
 import type { PlotPoint } from './plots.ts';
@@ -197,14 +197,17 @@ function seepAt(lx: number, ly: number, wx: number, wy: number): { d: number; bi
 }
 
 /** How much of a ford there is at the nearest river point (0–1), measured along the river. */
-function fordAt(f: Features, n: Near): number {
+function fordAt(f: RiverSet, n: Near): number {
   let ford = 0;
   for (const fd of f.fords) if (fd.curve === n.curve) ford = Math.max(ford, 1 - Math.abs(n.s - fd.s) / FORD_REACH);
   return smoothstep(0, 0.6, ford);
 }
 
+/** A river's course as the ground reads it: its curves, the segments near each hex, its fords. */
+export type RiverSet = Pick<Features, 'river' | 'riverNear' | 'fords'>;
+
 /** Half the river's width at arc length `s` of river `curve`, with a ford's widening. */
-export function riverHalfWidth(f: Features, curve: number, s: number): number {
+export function riverHalfWidth(f: RiverSet, curve: number, s: number): number {
   const n: Near = { d: 0, side: 1, s, k: 0, curve };
   return WATER_HALF * (1 + fbm(s * 1.3, curve * 7.3, NOISE.water, 2) * WATER_HALF_VARY) + FORD_WIDEN * fordAt(f, n);
 }
@@ -1187,6 +1190,191 @@ export function planningHillHeight(model: GroundModel, wx: number, wy: number, s
   return shownMassAt(model, model.f.hills[own] ?? [], warped[0], warped[1], true, shown);
 }
 
+/** Distance from a point to a segment. */
+function segmentDistance(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const ex = bx - ax;
+  const ey = by - ay;
+  const t = Math.min(1, Math.max(0, ((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey)));
+  return Math.hypot(px - ax - ex * t, py - ay - ey * t);
+}
+
+/** Distance from a point to a pointy-top hex of width 1 centred at (cx, cy): 0 inside. Folded into one quarter: its east edge and its north-east edge. */
+export function hexEdgeDistance(px: number, py: number, cx: number, cy: number): number {
+  const x = Math.abs(px - cx);
+  const y = Math.abs(py - cy);
+  if (x <= 0.5 && x * 0.5 + y * 0.8660254037844386 <= 0.5) return 0;
+  return Math.min(segmentDistance(x, y, 0.5, 0, 0.5, HEX_RADIUS / 2), segmentDistance(x, y, 0.5, HEX_RADIUS / 2, 0, HEX_RADIUS));
+}
+
+/** How far a point lies off the map's hexes (0 on the map): in the notches between the rows' ends and beyond the rim. */
+export function offMapDistance(map: Pick<GameMap, 'cols' | 'rows'>, x: number, y: number): number {
+  const { col, row } = hexAtWorld(x, y);
+  if (col >= 0 && row >= 0 && col < map.cols && row < map.rows) return 0;
+  let best = Infinity;
+  for (let dr = -1; dr <= 1; dr++) {
+    const r = Math.min(map.rows - 1, Math.max(0, row)) + dr;
+    if (r < 0 || r >= map.rows) continue;
+    const c0 = Math.min(map.cols - 1, Math.max(0, col));
+    for (let c = c0 - 1; c <= c0 + 1; c++) {
+      if (c < 0 || c >= map.cols) continue;
+      const w = worldCentre(c, r);
+      best = Math.min(best, hexEdgeDistance(x, y, w.x, w.y));
+    }
+  }
+  return best;
+}
+
+/**
+ * Off the map's hexes the planning picture is the ground's plain colour: no field, yard or building
+ * ground, and a mass of a hex at the rim ends within about this far off its hex (its floor raised
+ * by the distance off, times this): the notches between the rows' ends hold no mass and no mark.
+ */
+const PLANNING_OFF_TAPER = 4;
+
+const shownRivers = new WeakMap<GameMap, Map<string, RiverSet>>();
+
+/**
+ * The river as the planning view draws it with `told`: from the told hexes of water and fords
+ * only, so that nothing of it on told land depends on hidden land (step 26h). Each run of told river
+ * hexes is laid as the land's own river is (features.ts riverCurve: through each hex's middle, drifted
+ * by its hash, and the middles of shared edges); at each end it runs on into a neighbour that is not
+ * told (hidden, or off the map), the one nearest in direction to its last told stretch, where it ends
+ * under the mist. A told river hex with no told river beside it runs between the two such neighbours
+ * most nearly opposite each other. Its width and fords are read along these curves.
+ */
+export function shownRiver(map: GameMap, told: (index: number) => boolean): RiverSet {
+  const quick = shownRiverOf.get(told);
+  if (quick && quick.map === map) return quick.set;
+  const set = shownRiverFor(map, told);
+  shownRiverOf.set(told, { map, set });
+  return set;
+}
+
+/** shownRiver per `told` function, for the painter's every pixel. */
+const shownRiverOf = new WeakMap<object, { map: GameMap; set: RiverSet }>();
+
+function shownRiverFor(map: GameMap, told: (index: number) => boolean): RiverSet {
+  const river = map.hexes.filter((h) => (h.terrain === 'water' || h.terrain === 'ford') && told(h.index));
+  const key = river.map((h) => h.index).join(',');
+  const byKey = shownRivers.get(map) ?? new Map<string, RiverSet>();
+  shownRivers.set(map, byKey);
+  const hit = byKey.get(key);
+  if (hit) return hit;
+  const isOn = new Set(river.map((h) => h.index));
+  const centre = (i: number): { x: number; y: number } => {
+    const h = map.hexes[i] as { col: number; row: number };
+    return worldCentre(h.col, h.row);
+  };
+  const along = (i: number): number[] => [0, 1, 2, 3, 4, 5].filter((d) => isOn.has(neighbourAt(map, i, d)));
+  // The ways out of a hex into land that is not told (or off the map).
+  const outs = (i: number): number[] => [0, 1, 2, 3, 4, 5].filter((d) => {
+    const n = neighbourAt(map, i, d);
+    return n < 0 || !told(n);
+  });
+  const outPoint = (i: number, d: number): { x: number; y: number } => {
+    const c = centre(i);
+    const a = DIRECTION_ANGLES[d] as number;
+    return { x: c.x + Math.cos(a) * (0.5 + RIVER_RUN_OUT), y: c.y + Math.sin(a) * (0.5 + RIVER_RUN_OUT) };
+  };
+  const turn = (a: number, b: number): number => {
+    const d = Math.abs(a - b) % (Math.PI * 2);
+    return Math.min(d, Math.PI * 2 - d);
+  };
+  // The way out nearest to heading `a` (radians), or -1.
+  const outNear = (i: number, a: number): number => {
+    let best = -1;
+    for (const d of outs(i)) if (best < 0 || turn(DIRECTION_ANGLES[d] as number, a) < turn(DIRECTION_ANGLES[best] as number, a)) best = d;
+    return best;
+  };
+  // Runs of told river hexes, from an end (a hex with at most one told river neighbour) where there is one.
+  const seen = new Set<number>();
+  const chains: number[][] = [];
+  const starts = [...river.filter((h) => along(h.index).length <= 1), ...river];
+  for (const st of starts) {
+    if (seen.has(st.index)) continue;
+    const chain = [st.index];
+    seen.add(st.index);
+    for (;;) {
+      const cur = chain[chain.length - 1] as number;
+      const next = along(cur).map((d) => neighbourAt(map, cur, d)).find((n) => !seen.has(n));
+      if (next === undefined) break;
+      chain.push(next);
+      seen.add(next);
+    }
+    chains.push(chain);
+  }
+  const curves: Curve[] = chains.map((chain) => {
+    const first = chain[0] as number;
+    const last = chain[chain.length - 1] as number;
+    let head: { x: number; y: number } | null;
+    let tail: { x: number; y: number } | null;
+    if (chain.length === 1) {
+      // No told river beside it: between the two ways out most nearly opposite (by its hash where they tie).
+      const ways = outs(first);
+      const v = new Variation(hashInts(map.hexes[first]?.col ?? 0, map.hexes[first]?.row ?? 0, SALT.water, 27));
+      let pair: [number, number] | null = null;
+      let best = -1;
+      for (let i = 0; i < ways.length; i++) {
+        for (let j = i + 1; j < ways.length; j++) {
+          const score = turn(DIRECTION_ANGLES[ways[i] as number] as number, DIRECTION_ANGLES[ways[j] as number] as number) + v.next() * 1e-3;
+          if (score > best) {
+            best = score;
+            pair = [ways[i] as number, ways[j] as number];
+          }
+        }
+      }
+      head = pair ? outPoint(first, pair[0]) : ways.length > 0 ? outPoint(first, ways[0] as number) : null;
+      tail = pair ? outPoint(first, pair[1]) : null;
+    } else {
+      const c0 = centre(first);
+      const c1 = centre(chain[1] as number);
+      const dHead = outNear(first, Math.atan2(c0.y - c1.y, c0.x - c1.x));
+      head = dHead >= 0 ? outPoint(first, dHead) : null;
+      const a = centre(chain[chain.length - 2] as number);
+      const b = centre(last);
+      const dTail = outNear(last, Math.atan2(b.y - a.y, b.x - a.x));
+      tail = dTail >= 0 ? outPoint(last, dTail) : null;
+    }
+    const pts: { x: number; y: number }[] = [];
+    if (head) pts.push(head);
+    chain.forEach((index, k) => {
+      const h = map.hexes[index] as { col: number; row: number };
+      const v = new Variation(hashInts(h.col, h.row, SALT.water));
+      const c = centre(index);
+      const prev = k > 0 ? centre(chain[k - 1] as number) : (head ?? c);
+      const next = k + 1 < chain.length ? centre(chain[k + 1] as number) : (tail ?? c);
+      const dx = next.x - prev.x;
+      const dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const drift = v.range(-RIVER_DRIFT_CENTRE, RIVER_DRIFT_CENTRE);
+      pts.push({ x: c.x - (dy / len) * drift, y: c.y + (dx / len) * drift });
+      if (k + 1 < chain.length) {
+        const n = centre(chain[k + 1] as number);
+        const ex = -(n.y - c.y);
+        const ey = n.x - c.x;
+        const el = Math.hypot(ex, ey) || 1;
+        const ed = v.range(-RIVER_DRIFT_EDGE, RIVER_DRIFT_EDGE);
+        pts.push({ x: (c.x + n.x) / 2 + (ex / el) * ed, y: (c.y + n.y) / 2 + (ey / el) * ed });
+      }
+    });
+    if (tail) pts.push(tail);
+    if (pts.length === 1) pts.push({ x: (pts[0] as { x: number }).x + 0.001, y: (pts[0] as { y: number }).y });
+    return catmullRom(pts, 10);
+  });
+  const riverNear = bucket(map, curves, 0.95);
+  const fords: { curve: number; s: number }[] = [];
+  const n = newNear();
+  for (const h of river) {
+    if (h.terrain !== 'ford') continue;
+    const c = worldCentre(h.col, h.row);
+    nearest(curves, riverNear[h.index] ?? [], c.x, c.y, n);
+    if (n.curve >= 0) fords.push({ curve: n.curve, s: n.s });
+  }
+  const out: RiverSet = { river: curves, riverNear, fords };
+  byKey.set(key, out);
+  return out;
+}
+
 /**
  * The planning view's own sampling: flat fills, the river as a flat band. Woods and hills are the
  * land's own masses, as the 3D ground has them (sampleGround), read through a still warp
@@ -1210,13 +1398,20 @@ export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sa
   const hills = f.hills[own] ?? [];
   const woods = f.woods[own] ?? [];
   const tar = tarBumps(model)[own] ?? [];
+  // Off the map's hexes (in the notches between the rows' ends, and beyond): ground only.
+  const off = offMapDistance(model.map, wx, wy);
+  const raise = off * PLANNING_OFF_TAPER;
   if (hills.length > 0 || woods.length > 0 || tar.length > 0) {
     planningWarp(wx, wy, warped);
     const mx = warped[0];
     const my = warped[1];
-    if (hills.length > 0 && shownMassAt(model, hills, mx, my, false, shown) + fbm(wx * 3, wy * 3, NOISE.edge, 2) * 0.18 > HILL_FOOT) s.mat = MAT.hill;
-    if (woods.length > 0 && shownMassAt(model, woods, mx, my, false, shown) + fbm(wx * 3.2, wy * 3.2, NOISE.edge + 1, 2) * 0.2 > WOOD_FLOOR) s.mat = MAT.forest;
-    if (tar.length > 0 && shownMassAt(model, tar, mx, my, false, shown) + fbm(wx * 3.6, wy * 3.6, NOISE.tar + 7, 2) * 0.2 > TAR_MASS.floor) s.mat = MAT.stain;
+    if (hills.length > 0 && shownMassAt(model, hills, mx, my, false, shown) + fbm(wx * 3, wy * 3, NOISE.edge, 2) * 0.18 > HILL_FOOT + raise) s.mat = MAT.hill;
+    if (woods.length > 0 && shownMassAt(model, woods, mx, my, false, shown) + fbm(wx * 3.2, wy * 3.2, NOISE.edge + 1, 2) * 0.2 > WOOD_FLOOR + raise) s.mat = MAT.forest;
+    if (tar.length > 0 && shownMassAt(model, tar, mx, my, false, shown) + fbm(wx * 3.6, wy * 3.6, NOISE.tar + 7, 2) * 0.2 > TAR_MASS.floor + raise) s.mat = MAT.stain;
+  }
+  if (off > 0) {
+    riverAt(model, rv(model, shown), own, wx, wy, s);
+    return;
   }
   // The same pieces as on the land, as flat fills; their bounds stay grass, so each piece reads.
   if (plotAt(model.map, wx, wy, plotHere) && plotHere.edge >= plotHere.bound) {
@@ -1232,12 +1427,21 @@ export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sa
   // wandering edge without its finest wander: no straight end and no corner of a hex.
   const g = buildingGround(model.map);
   if (g && (s.mat === MAT.meadow || s.mat === MAT.forest || s.mat === MAT.hill) && nearGround(g, wx, wy) && planningSiteEdge(g, wx, wy) < 0) s.mat = MAT.site;
-  const river = f.riverNear[own] ?? [];
-  if (river.length > 0) {
-    nearest(f.river, river, wx, wy, near);
-    if (near.d < riverHalfWidth(f, near.curve, near.s)) {
-      s.mat = MAT.bed;
-      s.shoal = fordAt(f, near);
-    }
+  riverAt(model, rv(model, shown), own, wx, wy, s);
+}
+
+/** The river from told hexes only (shownRiver), or the land's own where everything may be told. */
+function rv(model: GroundModel, shown: ((index: number) => boolean) | undefined): RiverSet {
+  return shown ? shownRiver(model.map, shown) : model.f;
+}
+
+/** The river's bed at a point, if it lies in it. */
+function riverAt(model: GroundModel, set: RiverSet, own: number, wx: number, wy: number, s: Sample): void {
+  const river = set.riverNear[own] ?? [];
+  if (river.length === 0) return;
+  nearest(set.river, river, wx, wy, near);
+  if (near.d < riverHalfWidth(set, near.curve, near.s)) {
+    s.mat = MAT.bed;
+    s.shoal = fordAt(set, near);
   }
 }
