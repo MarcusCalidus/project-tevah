@@ -246,11 +246,22 @@ describe('the rooms make no T and no plus from any side', () => {
   }
 });
 
-/** x of each cross wall (a member running across the hull) on one side (glTF z > 0: south) in the given nodes. */
+/**
+ * x of each cross wall (a member running across the hull) on one side (glTF z > 0: south) in the given
+ * nodes; the faces of one wall drawn apart (its two sides, less than 0.3 m from each other) as one.
+ */
 function crossWalls(file: string, nodes: readonly string[], south: boolean): number[] {
-  return nodeMembers(file, nodes)
+  const xs = nodeMembers(file, nodes)
     .filter((m) => m.axis === 2 && m.hi[1]! - m.lo[1]! > 1.5 && (m.lo[2]! + m.hi[2]!) / 2 > 0 === south)
-    .map((m) => (m.lo[0]! + m.hi[0]!) / 2);
+    .map((m) => (m.lo[0]! + m.hi[0]!) / 2)
+    .sort((a, b) => a - b);
+  const walls: number[][] = [];
+  for (const x of xs) {
+    const last = walls[walls.length - 1];
+    if (last && x - (last[last.length - 1] as number) < 0.3) last.push(x);
+    else walls.push([x]);
+  }
+  return walls.map((w) => w.reduce((a, b) => a + b, 0) / w.length);
 }
 
 /** A row of `run` + 1 walls at even spacing (gaps within 10 % of one another) in sorted positions. */
