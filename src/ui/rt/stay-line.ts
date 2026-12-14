@@ -2,7 +2,7 @@
  * The words of decision 204's line (what a stay at home would keep the family from), with no DOM: which line an answer of the simulation
  * gives, and when the view offers each choice. The screen's part (when the controller is asked, the line in its places) is `stay.ts`.
  */
-import type { RtStayCost } from '../../app/rt-interface.ts';
+import type { RtStayAnswer, RtStayCost } from '../../app/rt-interface.ts';
 import { WORSHIP_FORMATS } from '../../sim/index.ts';
 import type { RtView, RtWorship } from '../../sim/index.ts';
 import type { TextKey } from '../../i18n/index.ts';
@@ -60,11 +60,14 @@ export function offered(choice: StayChoice, view: RtView): boolean {
   return !view.routine.rest;
 }
 
-/** What the lines ask of the controller. */
+/**
+ * What the lines ask of the controller. Step 22k: each answer comes as a promise (worked out off the main thread where a worker runs), for
+ * the state as it stood when asked; `dropped` where a newer ask of the same question overtook it.
+ */
 export interface StayHost {
-  eveningCost(rotation: readonly RtWorship[]): RtStayCost | null;
-  comfortCost(): RtStayCost | null;
-  restCost(): RtStayCost | null;
+  eveningCost(rotation: readonly RtWorship[]): Promise<RtStayAnswer>;
+  comfortCost(): Promise<RtStayAnswer>;
+  restCost(): Promise<RtStayAnswer>;
   /** Whether time runs, and at what speed (the controller's clock): an answer held while time runs is asked again (stay.ts). */
   clock(): { readonly running: boolean; readonly speed: number };
 }

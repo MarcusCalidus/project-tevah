@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { RtControllerAction } from '../../src/app/rt-interface.ts';
 import type { RtHooks } from '../../src/app/rt/page.ts';
-import { rt, rtEngine, rtSaves, WORSHIP_FORMATS } from '../../src/sim/index.ts';
-import type { MemberId, RtCampaign } from '../../src/sim/index.ts';
+import { getMap, rt, rtEngine, rtSaves, WORSHIP_FORMATS } from '../../src/sim/index.ts';
+import type { MemberId, RtCampaign, RtOrder } from '../../src/sim/index.ts';
 import { expect, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
@@ -469,6 +469,46 @@ export function preparedRest(tick: number): string {
 }
 
 /**
+ * Step 22k: the prepared game of `preparedRest`, played on to `tick` with the evening arranged, and then Shem sent on an errand (to warn
+ * the first settlement, or where it is not explored yet, to explore the farthest hex that can be explored), one tick after he has set off: switching the rest days on would call the family home for a rest alone, which waits for his
+ * errand (the engine's case "rest 12 errand", one of the longest answers: the play runs until the errand is over and everybody is back).
+ */
+export function preparedRestErrand(tick: number): string {
+  const loaded = rtSaves.loadRtCampaign(preparedRest(tick));
+  if (!loaded.ok) throw new Error(loaded.reason);
+  let c = loaded.campaign;
+  // To warn the first settlement where it is explored (as the engine's case does), otherwise to explore the farthest hex from home that
+  // can be explored now.
+  const map = getMap();
+  const settlement = map.settlements[0] as number;
+  const home = rt.centreOf(map.home);
+  let order: RtOrder = { kind: 'warn', settlement };
+  if (c.current.explored[settlement] !== 1) {
+    let far = -1;
+    c.current.explored.forEach((seen, hex) => {
+      if (seen === 1) return;
+      const point = rt.centreOf(hex);
+      const distance = rt.distanceMm(home, point);
+      const explore: RtOrder = { kind: 'explore', x: point.x, y: point.y };
+      if (distance > far && rtEngine.checkOrder(c.current, 'shem', explore).ok) {
+        far = distance;
+        order = explore;
+      }
+    });
+  }
+  const sent = rtEngine.actCampaign(c, { type: 'order', member: 'shem', order });
+  if (!sent.ok) throw new Error(sent.reason);
+  c = sent.campaign;
+  for (let i = 0; i < 300 && !c.current.members.some((m) => m.order !== null && m.order.stage !== 'waiting'); i++) {
+    const r = rtEngine.tickCampaign(c);
+    if (!r.ok) throw new Error(`seed ${SEED} stopped at tick ${c.current.tick}`);
+    c = r.campaign;
+  }
+  if (c.current.routine.stay !== 'none' || !c.current.members.some((m) => m.order !== null && m.order.stage !== 'waiting')) throw new Error('no errand under way');
+  return rtSaves.serializeRtCampaign(c);
+}
+
+/**
  * Both switches off past a missed coming home, as the text of a saved campaign (the twin of rt-stay-line.test.ts `preparedBothOff`): seed
  * 12 with four farmers, rest off from the start, a coming home made due at tick 60 with no evening arranged, so that nobody is called and
  * worship and rest count as neglected; then played to `tick`. At 1200 arranging the evening and switching the rest days on would each
@@ -874,4 +914,95 @@ async function expectDirectlyAbove(line: Locator, focus: string): Promise<void> 
   expect(next).toBe(focus);
   const [lineBox, buttonBox] = await line.evaluate((node) => [node.getBoundingClientRect().bottom, (node.nextElementSibling as HTMLElement).getBoundingClientRect().top]);
   expect(lineBox ?? 0).toBeLessThanOrEqual(buttonBox ?? 0);
+}
+
+// ---------------------------------------------------------------- Step 22k: decision 204's answers off the main thread
+
+/** What the main thread did while the rest switch's answer was asked again and again (`measureStayAsks`), in milliseconds. */
+export interface StayAsksMeasured {
+  /** How long each answer took, from the ask to the answer. */
+  readonly answers: readonly number[];
+  /** The frame callbacks that ran while each answer was being worked out (after the ask, before the answer). */
+  readonly framesDuring: readonly number[];
+  /** The longest main-thread task the browser reported (`longtask`, 50 ms and more; 0 where there was none). */
+  readonly longestTask: number;
+  /** The longest time between two frame callbacks. */
+  readonly longestFrameGap: number;
+  /** Every main-thread task of 50 ms and more, in order (its duration); and how long each step of a tick through the hook took. */
+  readonly tasks: readonly number[];
+  readonly steps: readonly number[];
+}
+
+/**
+ * Asks the rest switch's answer `count` times on a prepared game where rest is neglected (`campaignText`: `preparedRest` or
+ * `preparedRestErrand`), as the play screen asks it: the overview open, the game paused, one tick stepped through the hook before each
+ * ask, so that each is asked on a state of its own and nothing kept is found. Measures what the main thread did meanwhile. A
+ * `cpuThrottle` slows the CPU as the slow phone's project does. The answer is awaited as it comes (a value before step 22k, a promise
+ * since), so the same measure runs on both.
+ */
+export async function measureStayAsks(page: Page, campaignText: string, count: number, cpuThrottle = 1): Promise<StayAsksMeasured> {
+  await openRt(page, 'en', '');
+  await readCommission(page, 'en');
+  await loadPrepared(page, campaignText);
+  await openDrawer(page);
+  // The screen's first ask answered (the controller hands back the screen's own for the state it stands on).
+  await page.evaluate(async () => {
+    await ((window as Window).__tevahRt?.controller as unknown as { restCost: () => unknown }).restCost();
+  });
+  if (cpuThrottle > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle });
+  return page.evaluate(async (n) => {
+    const hooks = (window as Window).__tevahRt;
+    if (!hooks) throw new Error('no hooks');
+    const controller = hooks.controller as unknown as { restCost: () => unknown };
+    const real = controller.restCost.bind(controller);
+    const answers: number[] = [];
+    const framesDuring: number[] = [];
+    let frames = 0;
+    let lastFrame = performance.now();
+    let longestFrameGap = 0;
+    let running = true;
+    const frame = (at: number): void => {
+      frames++;
+      longestFrameGap = Math.max(longestFrameGap, at - lastFrame);
+      lastFrame = at;
+      if (running) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    const tasks: number[] = [];
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) tasks.push(entry.duration);
+    });
+    observer.observe({ type: 'longtask' });
+    // The answer awaited now (set by the wrapped `restCost`).
+    const ask: { pending: Promise<void> | null } = { pending: null };
+    const steps: number[] = [];
+    controller.restCost = () => {
+      const start = performance.now();
+      const startFrames = frames;
+      const answer = real();
+      ask.pending = Promise.resolve(answer).then(() => {
+        answers.push(performance.now() - start);
+        framesDuring.push(frames - startFrames);
+      });
+      return answer;
+    };
+    try {
+      for (let i = 0; i < n; i++) {
+        ask.pending = null;
+        const stepped = performance.now();
+        await hooks.step(1);
+        steps.push(performance.now() - stepped);
+        // The ask runs after a painted frame: wait for it, then for its answer.
+        for (let k = 0; k < 600 && ask.pending === null; k++) await new Promise((resolve) => setTimeout(resolve, 5));
+        if (ask.pending === null) throw new Error(`ask ${String(i + 1)} never came`);
+        await ask.pending;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } finally {
+      running = false;
+      observer.disconnect();
+      controller.restCost = real;
+    }
+    return { answers, framesDuring, longestTask: Math.max(0, ...tasks), longestFrameGap, tasks: tasks.map(Math.round), steps: steps.map(Math.round) };
+  }, count);
 }
