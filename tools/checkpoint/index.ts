@@ -7,7 +7,7 @@ import { preview } from 'vite';
 import { FIXTURES } from '../../src/sim/index.ts';
 import type { FixtureName } from '../../src/sim/index.ts';
 import { PORT_OFFSETS, portBase } from '../lib/ports.ts';
-import { arkShots, homeShots, mapShots, titleShots } from './views.ts';
+import { arkShots, directionLabel, homeShots, mapShots, ROUND_FIXTURES, roundPlain, roundSheets, titleShots } from './views.ts';
 import type { MapShot } from './views.ts';
 
 /**
@@ -37,6 +37,14 @@ import type { MapShot } from './views.ts';
  * The ark alone: `--ark` with a fixture (the step `ark` implies it): the building ground at a middle
  * zoom, the closest zoom at the bay under work, and the home scene beside it (views.ts `arkShots`).
  *
+ * From all round: `--round` (the step `round` implies it), with no fixture and no --query (step 26a, docs/rtwp-plan.md section 5): it shoots
+ * nothing else. For the fixtures midgame, late and complete, at 1440×900 in English, every scene of the map checkpoint and the market
+ * and the Nephilim, each from eight directions (the page's `turn=1&yaw=<degrees>`: 0, 45, ... 315), joined into one sheet of four
+ * pictures across and two down with each labelled with its direction (a page laid out by the script and shot by the browser, no other
+ * tool; only the sheets are kept); and, for the tablet and the phone held sideways, the planning view and the middle zoom from the
+ * north and from the east as plain pictures (views.ts `roundSheets`, `roundPlain`). The pictures of a sheet are set at SHEET_PICTURE
+ * of width, at least 960 pixels.
+ *
  * The title and its credits: `--title` (the step `title` implies it), with no fixture and no --query: the title with nothing stored,
  * with a stored game and with the content as not yet checked, and the credits at their top and scrolled, in every viewport and both
  * languages (views.ts `titleShots`).
@@ -64,6 +72,7 @@ let mapViews = false;
 let homeView = false;
 let arkView = false;
 let titleView = false;
+let roundView = false;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i] as string;
   if (arg === '--query') {
@@ -84,6 +93,8 @@ for (let i = 0; i < args.length; i++) {
     arkView = true;
   } else if (arg === '--title') {
     titleView = true;
+  } else if (arg === '--round') {
+    roundView = true;
   } else if (arg.startsWith('--')) {
     fail(`unknown option ${arg}`);
   } else if (step === undefined) {
@@ -99,6 +110,8 @@ if (step === 'map') mapViews = true;
 if (step === 'home') homeView = true;
 if (step === 'ark') arkView = true;
 if (step === 'title') titleView = true;
+if (step === 'round') roundView = true;
+if (roundView && (fixture !== undefined || queries.length > 0 || mapViews || homeView || arkView || titleView)) fail('--round (and the step "round") shoots its own views; leave out --fixture, --query, --map, --home, --ark and --title.');
 if (titleView && (fixture !== undefined || queries.length > 0 || mapViews || homeView || arkView)) fail('--title (and the step "title") shoots its own views; leave out --fixture, --query, --map, --home and --ark.');
 if ((mapViews || homeView || arkView) && (fixture === undefined || !(FIXTURES as readonly string[]).includes(fixture))) fail('--map, --home and --ark (and the steps "map", "home" and "ark") need --fixture with a known fixture.');
 if ((mapViews || homeView || arkView) && queries.length > 0) fail('--map, --home and --ark shoot their own views; leave out --query.');
@@ -195,8 +208,98 @@ async function shoot(viewport: { name: string; width: number; height: number; to
   await context.close();
 }
 
+/** The width of one picture in a sheet, CSS pixels: the lead looks at sheets enlarged, and no picture goes under 960. */
+const SHEET_PICTURE = 960;
+const SHEET_GAP = 8;
+const SHEET_CAPTION = 30;
+const SHEET_TITLE = 40;
+
+async function newContext(viewport: { width: number; height: number; touch: boolean; name: string }) {
+  return browser.newContext({
+    viewport: { width: viewport.width, height: viewport.height },
+    hasTouch: viewport.touch,
+    isMobile: viewport.name.startsWith('phone'),
+    deviceScaleFactor: 1,
+    locale: 'en-US',
+    timezoneId: 'UTC',
+    colorScheme: 'light',
+    reducedMotion: 'reduce',
+  });
+}
+
+/** One picture of the map page in English: opened, waited for until the map has painted and loaded, shot, closed. */
+async function pictureOf(context: Awaited<ReturnType<typeof newContext>>, query: string): Promise<Buffer> {
+  const page = await context.newPage();
+  try {
+    await page.goto(`${baseUrl}?${['lang=en', 'nosave=1', query].join('&')}`);
+    await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+    await page.evaluate('document.fonts.ready');
+    await waitForMap(page);
+    return await page.screenshot({ type: 'png' });
+  } finally {
+    await page.close();
+  }
+}
+
+const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Eight pictures joined into one sheet, four across and two down, each under a caption with its direction: a page that lays them out, shot by the browser. */
+async function sheetOf(title: string, pictures: readonly { label: string; png: Buffer }[], size: { width: number; height: number }): Promise<Buffer> {
+  const cell = { w: SHEET_PICTURE, h: Math.round((SHEET_PICTURE * size.height) / size.width) };
+  const across = 4;
+  const down = Math.ceil(pictures.length / across);
+  const width = across * cell.w + (across + 1) * SHEET_GAP;
+  const height = SHEET_TITLE + down * (SHEET_CAPTION + cell.h) + (down + 1) * SHEET_GAP;
+  const cells = pictures
+    .map(
+      (p) =>
+        `<figure><figcaption>${escapeHtml(p.label)}</figcaption><img width="${cell.w}" height="${cell.h}" src="data:image/png;base64,${p.png.toString('base64')}"></figure>`,
+    )
+    .join('');
+  const html = `<!doctype html><meta charset="utf-8"><style>
+    html,body{margin:0;background:#262626;color:#f2f2f2;font:600 20px/1 system-ui,-apple-system,sans-serif}
+    h1{margin:0;height:${SHEET_TITLE}px;line-height:${SHEET_TITLE}px;padding:0 ${SHEET_GAP}px;font-size:20px;font-weight:600}
+    main{display:grid;grid-template-columns:repeat(${across},${cell.w}px);gap:${SHEET_GAP}px;padding:${SHEET_GAP}px}
+    figure{margin:0}
+    figcaption{height:${SHEET_CAPTION}px;line-height:${SHEET_CAPTION}px;background:#000;padding-left:10px}
+    img{display:block}
+  </style><h1>${escapeHtml(title)}</h1><main>${cells}</main>`;
+  const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })).newPage();
+  try {
+    await page.setContent(html, { waitUntil: 'load' });
+    // As text: this script is checked without the browser's types.
+    await page.evaluate('Promise.all(Array.from(document.images).map((image) => image.decode()))');
+    return await page.screenshot({ type: 'png', fullPage: true });
+  } finally {
+    await page.context().close();
+  }
+}
+
 try {
-  if (titleView) {
+  if (roundView) {
+    const desktop = VIEWPORTS[0];
+    for (const name of ROUND_FIXTURES) {
+      const context = await newContext(desktop);
+      for (const sheet of roundSheets(name)) {
+        const pictures: { label: string; png: Buffer }[] = [];
+        for (const p of sheet.pictures) pictures.push({ label: directionLabel(p.yaw), png: await pictureOf(context, p.query) });
+        const png = await sheetOf(`${name} · ${sheet.scene} · ${desktop.width}×${desktop.height} · English · the camera faces, left to right and top to bottom`, pictures, desktop);
+        writeFileSync(join(outDir, sheet.file), png);
+        files.push(sheet.file);
+        console.log(`checkpoint: ${sheet.file} (${(png.length / 1048576).toFixed(2)} MiB)`);
+      }
+      await context.close();
+      for (const viewport of VIEWPORTS.slice(1)) {
+        const mine = roundPlain(name).filter((s) => s.viewport === viewport.name);
+        const small = await newContext(viewport);
+        for (const s of mine) {
+          writeFileSync(join(outDir, s.file), await pictureOf(small, s.query));
+          files.push(s.file);
+        }
+        await small.close();
+      }
+    }
+  } else if (titleView) {
     const views = titleShots();
     for (const viewport of VIEWPORTS) {
       await shoot(
@@ -235,7 +338,31 @@ if (existsSync(readmePath)) {
   console.log(`checkpoint: ${files.length} screenshots in ${outDir}`);
   process.exit(0);
 }
-const readme = [
+const sheetFiles = files.filter((file) => file.endsWith('-round.png'));
+const readme = roundView
+  ? [
+      `# Checkpoint: ${step}`,
+      '',
+      `Date: ${date}`,
+      '',
+      'The map from all round, with the page opened as `?turn=1&yaw=<degrees>`: each sheet holds one scene of one fixture from the eight directions the camera can face (yaw 0 north, 45 north-east, ... 315 north-west; the yaw is the way the camera looks), four pictures across and two down, each under its direction, at 1440×900 in English. Each picture in a sheet is shown at 960 pixels wide.',
+      '',
+      '## Sheets (desktop, 1440×900)',
+      '',
+      ...sheetFiles.map((file) => `- \`${file}\``),
+      '',
+      '## Plain pictures (tablet 1180×820 and phone held sideways 844×390: the planning view and the middle zoom, from the north and from the east)',
+      '',
+      ...files.filter((file) => !sheetFiles.includes(file)).map((file) => `- \`${file}\``),
+      '',
+      '## What changed',
+      '',
+      '',
+      '## What to look at',
+      '',
+      '',
+    ]
+  : [
   `# Checkpoint: ${step}`,
   '',
   `Date: ${date}`,
@@ -252,6 +379,7 @@ const readme = [
   '## What to look at',
   '',
   '',
-].join('\n');
-writeFileSync(readmePath, readme);
+    ];
+const readmeText = readme.join('\n');
+writeFileSync(readmePath, readmeText);
 console.log(`checkpoint: ${files.length} screenshots in ${outDir}`);
