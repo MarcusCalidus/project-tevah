@@ -16,7 +16,7 @@ import { groundModel, hexDistance, MAT, newSample, sampleGround } from './ground
 import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
-import { ANIMAL_GAP, besidePen, bodyRadius, DRIFT_REST, DRIFT_START, herdAt, HORNED, standingFacing, walkDirection } from './herds.ts';
+import { ANIMAL_GAP, besidePen, bodyRadius, herdAt, standingFacing, walkDirection } from './herds.ts';
 import type { HerdAnimal, HerdAnimalPlace, HerdClip } from './herds.ts';
 import { settlementPieces, villageLayout } from './people.ts';
 import { settlementLayout } from './placement.ts';
@@ -112,12 +112,10 @@ export function cattleAt(map: GameMap, hex: number): HerdAnimalPlace[] {
         const first = { x: herderAt.x + Math.cos(ang) * dist, y: herderAt.y + Math.sin(ang) * dist };
         if (!fits(first, r)) continue;
         const spots: Point[] = [first];
-        const drift = walkDirection(a, animal);
         for (let k = 0; k < 2 && spots.length === k + 1; k++) {
           for (let tries = 0; tries < 12; tries++) {
             const last = spots[spots.length - 1] as Point;
-            // Horned: one way only, never turning round (herds.ts HORNED).
-            const t = HORNED.has(animal) ? drift : walkDirection(a, animal);
+            const t = walkDirection(a);
             const step = a.range(STEP[0], STEP[1]) / W;
             const next = { x: last.x + Math.cos(t) * step, y: last.y + Math.sin(t) * step };
             const near = Math.hypot(next.x - herderAt.x, next.y - herderAt.y);
@@ -136,8 +134,8 @@ export function cattleAt(map: GameMap, hex: number): HerdAnimalPlace[] {
         if (!mine.every(([p, q]) => walkers.every(([s, u]) => segmentGap(p, q, s, u) >= r + OFF_PEOPLE / W))) continue;
         if (!taken.every((tk) => mine.every(([p, q]) => tk.ways.every(([s, u]) => segmentGap(p, q, s, u) >= r + tk.r + ANIMAL_GAP / W)))) continue;
         taken.push({ r, ways: mine });
-        const rests = spots.map(() => ({ clip: REST_CLIPS[a.int(0, REST_CLIPS.length - 1)] as HerdClip, seconds: HORNED.has(animal) ? a.range(DRIFT_REST[0], DRIFT_REST[1]) : a.range(7, 18) }));
-        out.push({ key: `${hex}:cattle${i}`, hex, animal, spots, rests, turnSeconds: a.range(1.2, 1.8), offset: HORNED.has(animal) ? a.range(0, DRIFT_START) : a.range(0, 60), facing: HORNED.has(animal) ? Math.atan2((spots[1] as Point).x - first.x, (spots[1] as Point).y - first.y) : standingFacing(a, animal) });
+        const rests = spots.map(() => ({ clip: REST_CLIPS[a.int(0, REST_CLIPS.length - 1)] as HerdClip, seconds: a.range(7, 18) }));
+        out.push({ key: `${hex}:cattle${i}`, hex, animal, spots, rests, turnSeconds: a.range(1.2, 1.8), offset: a.range(0, 60), facing: standingFacing(a) });
         break;
       }
     });

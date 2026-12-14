@@ -446,11 +446,15 @@ def goat(skel, kind="nanny"):
     for s in (1, -1):
         # long ears hanging down beside the face
         flap(b, hd + np.array([-0.05, 0.26 * s, 0.1]), (-0.6, 0.28 * s, -0.75), 0.8, 0.24, 0.06, face_col, weight={"head": 1.0}, droop=(0.0, 0.0, -0.15))
-        # horns: from the top of the head they rise a little and sweep back, apart (no ring, no cross)
+        # horns: from the top of the head they rise a little and sweep back, apart (no ring, no cross);
+        # each its own way (step 26e: the camera turns): the right one lower, further back and closer
+        # to the other, so that the pair is not mirrored about an upright line from the front or behind
         L = 1.35 if billy else 0.85
         r0 = 0.12 if billy else 0.085
+        rise, sweep_back, spread = (1.1, 0.95, 1.5) if s > 0 else (0.62, 1.3, 0.45)
         base = hd + np.array([0.05, 0.15 * s, 0.46])
-        offs = [(0.0, 0.0, 0.0), (-0.2 * L, 0.04 * s * L, 0.3 * L), (-0.55 * L, 0.1 * s * L, 0.48 * L), (-0.95 * L, 0.16 * s * L, 0.44 * L), (-1.2 * L, 0.2 * s * L, 0.3 * L)]
+        o = s * L * spread
+        offs = [(0.0, 0.0, 0.0), (-0.2 * L * sweep_back, 0.04 * o, 0.3 * L * rise), (-0.55 * L * sweep_back, 0.1 * o, 0.48 * L * rise), (-0.95 * L * sweep_back, 0.16 * o, 0.44 * L * rise), (-1.2 * L * sweep_back, 0.2 * o, 0.3 * L * rise)]
         horn(b, base, offs, r0, r0 * 0.2, linear("horn"), {"head": 1.0})
     # the beard under the chin
     chin = hd + np.array([0.85, 0.0, -0.62])
@@ -475,20 +479,65 @@ CATTLE_COLOURS = {
 }
 
 
+# Step 26e: the pack's horns stand straight out to each side, a level bar across the head and the
+# neck seen from the front or from behind (CONTRIBUTING section 3), and the camera turns. They are
+# left out, and our own horns rise from the poll and sweep up and back, a little apart, each its own
+# way (the left higher, shorter in its sweep and spread wider, the right lower, further back and closer
+# to the other), so that
+# from no side do they make one bar across the head or neck, nor a figure mirrored about an upright
+# line. The ears, straight out to the sides in the pack (the same bar), are turned back and hang down
+# (CATTLE_EAR_TURN). Offsets from the horn's root (pack units: x forward, y out to its side, z up).
+CATTLE_HORNS = {
+    1: [(0.0, 0.0, 0.0), (-0.08, 0.12, 0.28), (-0.26, 0.24, 0.55), (-0.52, 0.32, 0.72), (-0.8, 0.36, 0.74)],
+    -1: [(0.0, 0.0, 0.0), (-0.14, 0.05, 0.22), (-0.4, 0.09, 0.4), (-0.75, 0.11, 0.5), (-1.08, 0.12, 0.46)],
+}
+CATTLE_HORN_ROOT = (3.93, 0.27, 4.27)  # on the poll, just inside the head's skin (pack units)
+# the ears' root (pack units) and how far each is turned back and hangs down (degrees), by side
+CATTLE_EAR_ROOT = (3.84, 0.56, 4.1)
+CATTLE_EAR_TURN = {1: (64.0, 48.0), -1: (55.0, 38.0)}
+
+
 def cattle(name):
     """The pack's mesh with our colours: each triangle its pack material's palette colour, a little
-    uneven over the hide."""
+    uneven over the hide; the pack's horns replaced by our own (CATTLE_HORNS)."""
     b = pack_body(name, None)
     cmap = CATTLE_COLOURS[name]
     out = Body(b.skel)
-    out.W = b.W
-    out.verts = b.verts
-    for p in b.verts:
-        out.cols.append((1.0, 1.0, 1.0))
     seed = {"cow": 31.0, "bull": 32.0}[name]
+    # the pack's mesh without its horns (they are separate pieces: no corner shared with the head)
+    keep = sorted({i for i, j, k, m in b.tris if m != "Horns"} | {j for i, j, k, m in b.tris if m != "Horns"} | {k for i, j, k, m in b.tris if m != "Horns"})
+    new = {old: n for n, old in enumerate(keep)}
+    out.verts = [b.verts[i] for i in keep]
+    out.W = [b.W[i] for i in keep]
+    out.cols = [(1.0, 1.0, 1.0)] * len(keep)
     for i, j, k, m in b.tris:
-        out.tris.append((i, j, k, m))
-    out.colour = lambda m, p: (("horn" if m == "Horns" else "hide"), noisy(linear(cmap[m]), p, 0.06 if m.startswith("Main") else 0.0, seed))
+        if m != "Horns":
+            out.tris.append((new[i], new[j], new[k], m))
+    # the pack's ears stand straight out to the sides, a level bar across the head from the front, from
+    # behind and from above: they are turned back along the head and hang down, each its own way (the
+    # root stays where it is, the turn grows out along the ear)
+    for i, p in enumerate(out.verts):
+        ay = abs(p[1])
+        if ay <= CATTLE_EAR_ROOT[1] or not 3.6 < p[0] < 4.25 or p[2] < 3.85:
+            continue
+        s = 1.0 if p[1] > 0 else -1.0
+        w = min(1.0, (ay - CATTLE_EAR_ROOT[1]) / 0.14)
+        w = w * w * (3 - 2 * w)
+        back, droop = CATTLE_EAR_TURN[int(s)]
+        pivot = np.array([CATTLE_EAR_ROOT[0], s * CATTLE_EAR_ROOT[1], CATTLE_EAR_ROOT[2]])
+        q = p - pivot
+        a = math.radians(back) * w * s  # about the upright: the tip goes back (-x)
+        q = np.array([q[0] * math.cos(a) - q[1] * math.sin(a), q[0] * math.sin(a) + q[1] * math.cos(a), q[2]])
+        d = -math.radians(droop) * w * s  # about the length: the tip goes down
+        q = np.array([q[0], q[1] * math.cos(d) - q[2] * math.sin(d), q[1] * math.sin(d) + q[2] * math.cos(d)])
+        out.verts[i] = pivot + q
+    horn_col = linear(cmap["Horns"])
+    bull = name == "bull"
+    for s in (1, -1):
+        root = np.array(CATTLE_HORN_ROOT) * np.array([1.0, s, 1.0])
+        offs = [(x * (1.12 if bull else 1.0), y * s, z * (1.08 if bull else 1.0)) for x, y, z in CATTLE_HORNS[s]]
+        horn(out, root, offs, 0.17 if bull else 0.14, 0.03, horn_col, {"head": 1.0}, sides=5)
+    out.colour = lambda m, p: ("horn", horn_col) if m == "horn" else (("horn" if m == "Horns" else "hide"), noisy(linear(cmap[m]), p, 0.06 if m.startswith("Main") else 0.0, seed))
     return out
 
 

@@ -10,8 +10,8 @@
  * (an animal goes to and fro between a few spots of its own), nothing in step with a neighbour (every
  * animal has its own times). Nobody goes towards the ark or the family: they stay inside their pen.
  *
- * Where: inside the pen's open middle (rounds.ts `PEN_RING`: the ring of stones and how far in its
- * stones reach), clear of the stones by WALL_CLEAR, every animal in a round footprint of its body's
+ * Where: inside the pen's open middle (rounds.ts `PEN_RING`: the pen's footprint and how far in its
+ * wall reaches), clear of the stones by WALL_CLEAR, every animal in a round footprint of its body's
  * length (it turns in place). Each animal keeps to its own spots and the straight ways between them,
  * and those keep clear of every other animal's: two never meet, so none walks through another.
  *
@@ -52,32 +52,21 @@ export function bodyRadius(a: HerdAnimal): number {
 }
 
 /**
- * The animals with horns. Seen from straight behind or in front, horns spread across the top of the
- * head make a bar over the upright neck and body: a cross (CONTRIBUTING section 3). So a horned animal
- * always stands and walks turned well to the side of the camera's view (which looks north): its
- * facing at least HORNS_ASIDE off the north-south line.
+ * Every animal may face any way, and the camera turns (step 26e): the horns of the cattle and the
+ * goats rise from the poll and sweep up and back, and the cattle's ears hang back and down, so that
+ * from no side do they make a bar across the head or the neck (CONTRIBUTING section 3; the shape is
+ * the files', tests/unit/art/horns.test.ts reads them from eight directions). Until then a horned
+ * animal was kept turned to the side of the published camera's view and drifted one way only.
  */
-export const HORNED: ReadonlySet<HerdAnimal> = new Set(['cow', 'bull', 'nanny', 'billy']);
-export const HORNS_ASIDE = (40 * Math.PI) / 180;
-/** A drifting (horned) animal rests a long while between its steps, and starts near the start of its drift: its few steps spread over minutes of play. */
-export const DRIFT_REST = [18, 40] as const;
-export const DRIFT_START = 10;
-/** The most a pen stands turned (placement.ts turns it by up to 0.12 radians), with a little to spare. */
-const PEN_TURN = 0.14;
 
-/** A direction on the ground (radians from east, towards south) for a walk: for a horned animal, east or west within the allowed turn. */
-export function walkDirection(v: Variation, animal: HerdAnimal): number {
-  if (!HORNED.has(animal)) return v.range(0, Math.PI * 2);
-  // Less than the whole band: a pen stands turned by up to PEN_TURN, and its frame turns the walk with it.
-  const spread = Math.PI / 2 - HORNS_ASIDE - PEN_TURN;
-  return (v.next() < 0.5 ? 0 : Math.PI) + v.range(-spread, spread);
+/** A direction on the ground (radians from east, towards south) for a walk. */
+export function walkDirection(v: Variation): number {
+  return v.range(0, Math.PI * 2);
 }
 
-/** A facing (as placement.ts: 0 faces south) for one standing still: for a horned animal, turned to the side. */
-export function standingFacing(v: Variation, animal: HerdAnimal): number {
-  if (!HORNED.has(animal)) return v.range(0, Math.PI * 2);
-  const spread = Math.PI / 2 - HORNS_ASIDE - PEN_TURN;
-  return (v.next() < 0.5 ? Math.PI / 2 : -Math.PI / 2) + v.range(-spread, spread);
+/** A facing (as placement.ts: 0 faces south) for one standing still. */
+export function standingFacing(v: Variation): number {
+  return v.range(0, Math.PI * 2);
 }
 
 /** How far each animal's footprint stays from the stones' inner edge, and from another animal's, metres. */
@@ -226,13 +215,11 @@ export function herdAt(map: GameMap, hex: number): HerdAnimalPlace[] {
         const first = { x: a.range(lo, hi), z: a.range(-f.az, f.az) };
         if (!insidePen(f, first.x, first.z, r, WALL_CLEAR)) continue;
         const spots = [first];
-        // A horned animal drifts one way, a step at a time, and never turns round (HORNED); the others
-        // go a few steps this way and that.
-        const drift = walkDirection(a, animal);
+        // A few steps this way and that.
         for (let k = 0; k < 2 && spots.length === k + 1; k++) {
           for (let tries = 0; tries < 12; tries++) {
             const last = spots[spots.length - 1] as { x: number; z: number };
-            const ang = HORNED.has(animal) ? drift : walkDirection(a, animal);
+            const ang = walkDirection(a);
             const step = a.range(STEP[0], STEP[1]);
             const next = { x: last.x + Math.cos(ang) * step, z: last.z + Math.sin(ang) * step };
             if (own(next.x) && insidePen(f, next.x, next.z, r, WALL_CLEAR)) {
@@ -248,9 +235,9 @@ export function herdAt(map: GameMap, hex: number): HerdAnimalPlace[] {
         taken.push({ r, ways: mine });
         const world = spots.map((s) => toWorld(f, s.x, s.z));
         // Three stops: what it does at each, and how long; its own turn and its own place in time.
-        const rests = world.map(() => ({ clip: REST_CLIPS[a.int(0, REST_CLIPS.length - 1)] as HerdClip, seconds: HORNED.has(animal) ? a.range(DRIFT_REST[0], DRIFT_REST[1]) : a.range(6, 16) }));
-        const facing = HORNED.has(animal) ? facingOf(world[0] as Point, world[1] as Point) : standingFacing(a, animal);
-        out.push({ key: `${hex}:herd${i}`, hex, animal, spots: world, rests, turnSeconds: a.range(0.9, 1.4), offset: HORNED.has(animal) ? a.range(0, DRIFT_START) : a.range(0, 60), facing });
+        const rests = world.map(() => ({ clip: REST_CLIPS[a.int(0, REST_CLIPS.length - 1)] as HerdClip, seconds: a.range(6, 16) }));
+        const facing = standingFacing(a);
+        out.push({ key: `${hex}:herd${i}`, hex, animal, spots: world, rests, turnSeconds: a.range(0.9, 1.4), offset: a.range(0, 60), facing });
         break;
       }
     });
@@ -277,16 +264,12 @@ export interface HerdPose {
   readonly walking: boolean;
   /** Stepping: walking, or turning in place with steps; false at rest (where an animal may stop). */
   readonly moving: boolean;
-  /** At rest, the clip it is changing from and how much of it still shows (0 to 1), else null. */
+  /** At rest, the clip it is changing from and how much of it still shows (0 to 1), else null (the renderer plays it; since step 26e every animal rests one clip a stop, so it is null). */
   readonly blend: { readonly clip: HerdClip; readonly clipTime: number; readonly weight: number } | null;
 }
 
 /** The length of one step cycle of the walk clip (herd_moves.glb), seconds: walks and turns last whole cycles, so they begin and end on the same planted pose. */
 export const WALK_CYCLE = 1.1667;
-/** How long one rest clip hands over to the next while the animal stands, seconds. */
-export const REST_BLEND = 0.5;
-/** At its last spot a drifting animal changes what it does this often, seconds. */
-const LINGER = [12, 26] as const;
 
 /** The order a to-and-fro animal visits its spots in: 0, 1, 2, 1, 0, ... (never round in a ring). */
 function visits(n: number): number[] {
@@ -317,45 +300,17 @@ const resting = (x: number, y: number, rotation: number, clip: HerdClip, clipTim
  * (whole walk cycles from planted pose to planted pose). With `t` absent (a still picture, reduced
  * motion): resting at its first spot.
  *
- * - A horned animal (HORNED) drifts one way: it rests, walks a few steps on, rests, walks again, and
- *   at its last spot stays, changing between standing, head low and eating. It never turns: its
- *   facing is its drift's, turned well to the side of the camera's view.
- * - The others go to and fro between their spots: at a spot they rest, then turn in place with steps
- *   (the walk clip, whole cycles) towards the next, and walk there.
+ * Every animal goes to and fro between its spots: at a spot it rests, then turns in place with steps
+ * (the walk clip, whole cycles) towards the next, and walks there.
  */
 export function herdPose(a: HerdAnimalPlace, speed: number, t: number | null): HerdPose {
   const first = a.spots[0] as Point;
   const rest0 = a.rests[0] ?? { clip: 'idle' as HerdClip, seconds: 1 };
   if (t === null || a.spots.length < 2) return resting(first.x, first.y, a.facing, rest0.clip, 0);
   const pace = Math.max(0.05, speed);
-  const walkTime = (p: Point, q: Point): number => cycles((Math.hypot(q.x - p.x, q.y - p.y) * W) / pace);
+  // Whole walk cycles, never fewer than its pace needs: a walk is never faster than the pace.
+  const walkTime = (p: Point, q: Point): number => Math.max(1, Math.ceil((Math.hypot(q.x - p.x, q.y - p.y) * W) / pace / WALK_CYCLE - 1e-9)) * WALK_CYCLE;
   let u = Math.max(0, t + a.offset);
-  if (HORNED.has(a.animal)) {
-    for (let i = 0; i + 1 < a.spots.length; i++) {
-      const from = a.spots[i] as Point;
-      const to = a.spots[i + 1] as Point;
-      const rest = a.rests[i] ?? rest0;
-      if (u < rest.seconds) return resting(from.x, from.y, a.facing, rest.clip, u);
-      u -= rest.seconds;
-      const w = walkTime(from, to);
-      if (u < w) {
-        const k = u / w;
-        return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, rotation: a.facing, clip: 'walk', clipTime: u, walking: true, moving: true, blend: null };
-      }
-      u -= w;
-    }
-    // At the last spot for good: its rest clips in turn, each handing over to the next.
-    const last = a.spots[a.spots.length - 1] as Point;
-    const share = (a.offset * 7.31) % 1;
-    const span = LINGER[0] + (LINGER[1] - LINGER[0]) * share;
-    const n = Math.floor(u / span);
-    const within = u - n * span;
-    const clipOf = (k: number): HerdClip => (a.rests[(a.spots.length - 1 + k) % a.rests.length] ?? rest0).clip;
-    const clip = clipOf(n);
-    const before = clipOf(n - 1);
-    const blend = n > 0 && within < REST_BLEND && before !== clip ? { clip: before, clipTime: span + within, weight: 1 - within / REST_BLEND } : null;
-    return resting(last.x, last.y, a.facing, clip, within, blend);
-  }
   const order = visits(a.spots.length);
   const legs: { rest: number; turn: number; walk: number; from: Point; to: Point; clip: HerdClip }[] = [];
   for (let i = 0; i < order.length; i++) {

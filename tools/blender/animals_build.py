@@ -61,7 +61,7 @@ def entry(name, title, animal):
     own = animal in A.OWN
     conv = ("tools/blender/models_animals.py and animals_build.py: " + (
         "body, wool or hair, ears, horns, beard and tail built by our own script in the manner of the pack's animals and weighted to the pack's skeleton (the cow's joints)"
-        if own else f"the pack's {animal} mesh (glTF/{animal.capitalize()}.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept")
+        if own else f"the pack's {animal} mesh (glTF/{animal.capitalize()}.gltf) without its horns, its ears turned back and down, reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; the horns are our own script's (models_animals.py CATTLE_HORNS: swept up and back from the poll)")
         + f"; scaled {A.ANIMALS[animal]['size']} from the pack's units to metres; ambient occlusion baked into the colours")
     if name.endswith("_lod1"):
         conv += f"; reduced to at most {LOD_TRIS} triangles"
@@ -83,7 +83,7 @@ def entry(name, title, animal):
         "kind": "model",
         "title": title,
         "source": SRC["source"],
-        "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+        "author": "Quaternius; horns, colours, reduction and conversion: Project Tevah",
         "licence": "CC0-1.0",
         "licencePage": CC0_DEED,
         "note": NOTE,
