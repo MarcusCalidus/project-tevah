@@ -154,7 +154,8 @@ export interface Audio {
   /**
    * The album's recordings play the music from now on, or with nothing handed in, the synthesized scores again. To
    * be called as soon as the music index has arrived (decision 112): the bytes of each piece arrive afterwards, and
-   * `read` waits for them. It may be called before the unlock; nothing is unpacked before it. What plays is not
+   * `read` waits for them. It may be called before the unlock: what the title expects is then unpacked ahead, on a
+   * context that makes no sound, and nothing is heard before the unlock. What plays is not
    * touched: the next piece that begins is the first one that may be recorded. Only the pieces that play or come
    * next are unpacked, and they are let go afterwards (decision 115). A piece whose recording is not unpacked when
    * it is to begin waits a moment for it, and is otherwise played by its synthesized score, to its end: one playing
@@ -203,6 +204,9 @@ export interface Audio {
   pause(): Promise<void>;
   resume(): Promise<void>;
 }
+
+/** The rate of the album's recordings (`tools/music/import.ts`): what they are unpacked to before the unlock. */
+const RECORDED_RATE = 48_000;
 
 /** No ambience was made yet: nothing was asked for. */
 const NOT_ASKED: AmbientState = { leaves: 'idle', water: 'idle', birds: 'idle', herd: 'idle', market: 'idle' };
@@ -263,9 +267,14 @@ export function createAudio(setup: AudioOptions = {}): Audio {
   const sounds = createSounds();
   /** The album's recordings that were handed in, if any. */
   let album: Album<AudioBuffer> | undefined;
-  /** The context, once the unlock has made it: nothing is unpacked before. */
-  let made: (context: BaseAudioContext) => void = () => undefined;
-  const awake = new Promise<BaseAudioContext>((resolve) => (made = resolve));
+  /**
+   * Before the unlock there is no context to unpack on, and the recordings the title expects (its theme, the opening its
+   * button leads to) should be ready at the first tap: a browser may take longer than the wait of a piece to unpack one
+   * (WebKit about three seconds). They are unpacked on a context that renders nothing and makes no sound, at the
+   * recordings' own rate; a buffer plays on any context. Made once, when it is first needed.
+   */
+  let offline: BaseAudioContext | undefined;
+  const early = (): BaseAudioContext => (offline ??= new OfflineAudioContext({ numberOfChannels: 2, length: 1, sampleRate: RECORDED_RATE }));
   /** What played each piece in its turn, or in its last: its recording, or its score. */
   const kinds = new Map<string, 'tape' | 'score'>();
 
@@ -350,7 +359,6 @@ export function createAudio(setup: AudioOptions = {}): Audio {
         context = live ?? (setup.context as () => BaseAudioContext)();
         mixer = createMixer(context);
         setup.mixed?.(mixer);
-        made(context);
         mixer.setVolume(volume);
         // The music is begun before the context is awake: it goes by the context's clock and waits with it. If
         // the browser does not wake the context now, the next gesture does, and the music is there.
@@ -393,7 +401,7 @@ export function createAudio(setup: AudioOptions = {}): Audio {
     useRecorded(recordings) {
       // The bytes are unpacked on the game's context, once the unlock has made it.
       const unpack = setup.unpack ?? decode;
-      album = recordings ? createAlbum(recordings, async (bytes) => unpack(await awake, bytes)) : undefined;
+      album = recordings ? createAlbum(recordings, async (bytes) => unpack(context ?? early(), bytes)) : undefined;
       readiness.use(album);
     },
     prepare(ids) {
