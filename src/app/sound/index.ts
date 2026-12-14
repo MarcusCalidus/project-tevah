@@ -6,6 +6,7 @@ import { CLOSING_PANEL, PIECES, STAGE_LINE, cueOf } from './situation.ts';
 import type { ShortSound } from './situation.ts';
 import type { SoundSituation } from './situation.ts';
 import { createSeam } from './recorded.ts';
+import type { MusicSource } from './recorded.ts';
 import type { SceneSource } from './scene.ts';
 import { ASIDE_MARGIN_S, DANGER_REST_MS, MOURNING_TEXT, asideOf, cueDue, happeningKey, isFresh, pieceMs, turnSituationOf } from './realtime.ts';
 import type { Happening, RtSoundSituation } from './realtime.ts';
@@ -46,6 +47,11 @@ export interface SoundOptions {
   readonly phone: boolean;
   /** Makes the ambient recordings and starts their fetch; called once, at once, and never on a phone. */
   readonly ambience: () => AmbientFiles;
+  /**
+   * Where the album's recordings of the music come from (step 33): only where the build has them, and never on a phone
+   * or a device that reports little memory (`musicSource` in recorded.ts). Without it the music is synthesized.
+   */
+  readonly music?: MusicSource | undefined;
   /** What the map has in view, read a few times a second while it is. */
   readonly scene: SceneSource;
 }
@@ -64,7 +70,7 @@ export interface Sound {
   setEnabled(on: boolean): void;
   /** A short sound for something that happened (an id per happening, never text). Nothing while the sound is off. */
   sound(id: ShortSound): void;
-  /** Whether recorded instruments are in use (for a switch for them, when there is one). */
+  /** Whether the album's recordings are in use (for a switch for them, when there is one). */
   recorded(): RecordedState;
   dispose(): void;
 }
@@ -100,7 +106,7 @@ export function createSound(options: SoundOptions): Sound {
   audio.setVolume(on ? 1 : 0);
 
   if (!options.phone) audio.useAmbience(options.ambience());
-  const seam = createSeam(audio);
+  const seam = createSeam(audio, options.phone ? undefined : options.music);
   seam.start();
 
   // ------------------------------------------------------------ The gesture, the page's visibility
@@ -362,8 +368,8 @@ export function createSound(options: SoundOptions): Sound {
 
     if (situation.season !== undefined) lastSeason = situation.season;
 
-    // What the buttons of this screen lead to: the title's "New game" leads to the opening (it does nothing until
-    // recorded instruments exist; the long intro plays nowhere and is prepared nowhere).
+    // What the buttons of this screen lead to: the title's "New game" leads to the opening (it does nothing without
+    // the album's recordings; the long intro plays nowhere and is prepared nowhere).
     const title = cue.base === PIECES.title;
     if (title !== prepared) {
       prepared = title;

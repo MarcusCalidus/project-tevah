@@ -12,7 +12,9 @@ import { narrationIsOn, readOptions, soundIsOn, writeOptions } from '../options.
 import type { OptionsStorage } from '../options.ts';
 import { createAudio } from '../../audio/index.ts';
 import { createAmbienceFiles } from '../sound/ambience.ts';
-import { browserHost, isPhone } from '../sound/browser.ts';
+import { browserHost, deviceMemoryGb, isPhone } from '../sound/browser.ts';
+import { MUSIC_IN_BUILD } from '../sound/music-build.ts';
+import { musicSource } from '../sound/recorded.ts';
 import { createSound } from '../sound/index.ts';
 import type { RtSoundSituation, Sound } from '../sound/index.ts';
 import { loadBytes } from '../sound/load.ts';
@@ -114,6 +116,7 @@ function rtSound(storage: () => OptionsStorage | undefined): { readonly sound: S
     store: (on) => writeOptions(storage(), { sound: on }),
     phone: isPhone(),
     ambience: () => createAmbienceFiles(loadBytes),
+    music: musicSource(MUSIC_IN_BUILD, deviceMemoryGb(), loadBytes),
     scene: () => undefined,
   });
   const narration = createNarration({

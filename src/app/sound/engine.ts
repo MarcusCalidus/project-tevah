@@ -1,4 +1,6 @@
+import type { MusicFiles } from '../../audio/engine/album.ts';
 import type { RecordedState } from '../../audio/engine/recorded.ts';
+import type { TapePiece } from '../../audio/engine/tape.ts';
 import type { Recording, Scene } from '../../audio/engine/scene.ts';
 
 /**
@@ -7,7 +9,7 @@ import type { Recording, Scene } from '../../audio/engine/scene.ts';
  * out here, and the types come from the engine's files that do not touch Web Audio, so that the controller's sound
  * logic and its tests are compiled without the browser's types (as the sound engine's own parts that are tested alone).
  */
-export type { RecordedState, Recording, Scene };
+export type { MusicFiles, RecordedState, Recording, Scene, TapePiece };
 
 export interface AmbientFiles {
   readonly layers: readonly Recording[];
@@ -26,6 +28,8 @@ export interface Engine {
   hold(): void;
   release(): void;
   prepare(ids: readonly string[]): void;
+  /** The album's recordings from now on (`createSeam` in recorded.ts), or with nothing handed in, the synthesized scores. */
+  useRecorded(files: MusicFiles | undefined): void;
   recorded(): RecordedState;
   useAmbience(recordings: AmbientFiles | undefined): void;
   setVolume(volume: number): void;
