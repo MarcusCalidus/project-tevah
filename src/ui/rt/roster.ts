@@ -16,6 +16,7 @@ import { rtGlyph } from './glyphs.ts';
 import { say } from './keys.ts';
 import { tileModel } from './logic.ts';
 import type { MarkId } from './logic.ts';
+import { watchMore } from './more.ts';
 import { setText } from './strip.ts';
 
 const MARKS: readonly MarkId[] = ['alert', 'recalled', 'cut_off', 'carrying'];
@@ -94,6 +95,8 @@ export function buildRoster(ctx: RtCtx, onDrawer: () => void): Roster {
     list.append(node);
   }
   box.append(head, list);
+  // Where the column is cut at its lower edge (a phone held sideways), a soft fade says that it scrolls (more.ts); its rows' sizes are watched.
+  watchMore(list);
 
   function update(view: RtView): void {
     const open = ctx.ui.side;

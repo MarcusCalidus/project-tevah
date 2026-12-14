@@ -7,6 +7,7 @@ import type { MemberId, ResourceId, RtPoint, RtRoleId, RtView, SectionId, ToolSe
 import type { Layout } from '../play/logic.ts';
 import type { Said } from './keys.ts';
 import type { RtScreenName } from './shell-logic.ts';
+import type { StayLines } from './stay.ts';
 
 /**
  * The map, as far as the interface of the game in real time needs it (step 29b mounts the map behind this port; until then the screen
@@ -142,4 +143,6 @@ export interface RtCtx {
   openScreen(screen: RtScreenName, section?: SectionId): void;
   /** Says a line to a screen reader, through the screen's live region (left out where there is none, as in a panel's own tests). */
   announce?(text: string): void;
+  /** Decision 204: the line that says what a stay at home would keep the family from, where the choice is made (`stay.ts`; left out in a panel's own tests). */
+  readonly stay?: StayLines;
 }

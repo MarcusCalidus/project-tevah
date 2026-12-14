@@ -1,5 +1,5 @@
 import { fixtureCampaign, rt, rtEngine, rtSaves, serializeCampaign } from '../../sim/index.ts';
-import type { FixtureName, RtAction, RtCampaign, RtEvent, RtRestorePoint, RtView, SectionId } from '../../sim/index.ts';
+import type { FixtureName, RtAction, RtCampaign, RtEvent, RtRestorePoint, RtStayCost, RtView, SectionId } from '../../sim/index.ts';
 import { STORAGE_TIMEOUT_MS, createSlot, tokenOf } from '../controller/slot.ts';
 import { memorySaveStores } from '../controller/store.ts';
 import type { SaveStores } from '../controller/store.ts';
@@ -682,6 +682,18 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
   });
 
   let viewCache: { readonly state: RtCampaign['current']; readonly view: RtView } | null = null;
+  /** Decision 204: the answers of what a stay costs, kept for the state they were worked out on (each takes some tenths of a second). */
+  let stayCache: { readonly state: RtCampaign['current']; readonly answers: Map<string, RtStayCost | null> } | null = null;
+  const stayCost = (question: string, work: (state: RtCampaign['current']) => RtStayCost | null): RtStayCost | null => {
+    if (!campaign) return null;
+    const state = campaign.current;
+    if (stayCache?.state !== state) stayCache = { state, answers: new Map() };
+    const known = stayCache.answers.get(question);
+    if (known !== undefined) return known;
+    const answer = work(state);
+    stayCache.answers.set(question, answer);
+    return answer;
+  };
 
   const controller: RtController = {
     view(): RtView | null {
@@ -711,6 +723,8 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     checkOrder: (member, order) => (campaign ? rtEngine.checkOrder(campaign.current, member, order) : null),
     checkRole: (member, role, zone) => (campaign ? rtEngine.checkRole(campaign.current, member, role, zone) : null),
     outlook: (member, role, zone) => (campaign ? rtEngine.outlook(campaign.current, member, role, zone) : null),
+    eveningCost: (rotation) => stayCost(`evening:${JSON.stringify(rotation)}`, (state) => rtEngine.eveningCost(state, rotation)),
+    comfortCost: () => stayCost('comfort', (state) => rtEngine.comfortCost(state)),
     subscribe(listener) {
       changeListeners.add(listener);
       return () => changeListeners.delete(listener);
