@@ -21,7 +21,13 @@ import { policyOf } from './rt-harness.ts';
  * ground kept). The aim is none of either; the bounds are what this round reached (seed 1: 106 lines
  * and 11 layouts, seed 3: 110 and 11, seed 5: 119 and 11), and may only go down. A line sought ahead
  * must be the line the view would have sought (the same search, `wayOf` against the kept one).
+ *
+ * The bounds are work per tick of ordinary play. Round 2 set them over twelve seasons of 300 ticks
+ * (3,600 ticks: 115, 120 and 130 lines and 11 layouts); a season is 600 ticks since decision 192, so
+ * each is held here as that figure per tick, over the ticks played (step 25b, round 3).
  */
+/** The ticks the bounds of round 2 were set over. */
+const ROUND2_TICKS = 3600;
 
 const map = getMap();
 
@@ -94,13 +100,14 @@ describe('the work of a view of the game in real time (render/rt-poses.ts, art/a
     [3, 120, 11],
     [5, 130, 11],
   ] as const) {
-    it(`seed ${seed}, 12 seasons at 4×: lines and layouts sought in a quiet view, at most ${ways} and ${layouts}`, () => {
+    it(`seed ${seed}, 12 seasons at 4×: lines and layouts sought in a quiet view, at most ${ways} and ${layouts} per ${ROUND2_TICKS} ticks`, () => {
       const w = play(seed);
       expect(w.views).toBeGreaterThan(3500);
       expect(w.waysAhead).toBeGreaterThan(100);
       expect(w.checked).toBeGreaterThan(50);
-      expect(w.waysNow).toBeLessThanOrEqual(ways);
-      expect(w.layouts).toBeLessThanOrEqual(layouts);
+      // Per tick as round 2 held it (old bound ÷ 3,600), over the ticks played here.
+      expect(w.waysNow, `${w.waysNow} lines in ${w.quiet} quiet views of ${w.views}`).toBeLessThanOrEqual((ways / ROUND2_TICKS) * w.views);
+      expect(w.layouts, `${w.layouts} layouts in ${w.quiet} quiet views of ${w.views}`).toBeLessThanOrEqual((layouts / ROUND2_TICKS) * w.views);
     }, 300_000);
   }
 });

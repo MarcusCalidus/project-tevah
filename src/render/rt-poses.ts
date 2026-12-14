@@ -31,7 +31,7 @@ import type { Doing, FigurePlace } from '../art/family.ts';
 import { groundModel, MAT, newSample, sampleGround } from '../art/ground.ts';
 import type { GroundView } from '../art/ground-view.ts';
 import { HEADLAND, onFieldEdge, pileLayout, timberLevel } from '../art/placement.ts';
-import { newPlotPoint, pieceVersion, plotAt } from '../art/plots.ts';
+import { newPlotPoint, pieceVersion, pieceWeight, plotAt } from '../art/plots.ts';
 import { DOING_PICTURES, loadMove, ringOf, rtKindsAt } from '../art/rt-family.ts';
 import type { PlacePicture } from '../art/rt-family.ts';
 import { sceneOfMm } from './coords.ts';
@@ -42,7 +42,7 @@ import { shownAtFor, shownHex, shownKey } from './explored.ts';
 import { ROOM_MOST, ROOM_STEP, TURN_HALF } from './rt-motion.ts';
 import type { MemberTarget, MotionGround, MotionMove, WayLine } from './rt-motion.ts';
 import { directionAt, drain, findPath, findPathSteps, openLine, pointAt } from './rt-paths.ts';
-import type { Path } from './rt-paths.ts';
+import type { Cost, Path } from './rt-paths.ts';
 
 const STAND: PlacePicture = { kind: 'work', show: 'stay', move: 'stand' };
 /** The grid the line round something is sought on, and how far beyond the box of its ends, scene units (30 cm and 8 m). */
@@ -78,6 +78,8 @@ export class RtPoses {
    */
   private shownMask: Uint8Array | null = null;
   private readonly pieces: Uint32Array;
+  /** The weight of each field's piece (art/plots.ts `pieceWeight`) the kept costs were worked out with. */
+  private readonly weights: Float64Array;
   /** The hexes whose land changed with the last ground (opened, or a field's piece moved), and those beside them. */
   private touched = new Set<number>();
   private site: SiteWork | null = null;
@@ -101,6 +103,7 @@ export class RtPoses {
     this.siteBox = { x0: Math.min(...site.map((p) => p.x)) - 0.6, y0: Math.min(...site.map((p) => p.z)) - 0.6, x1: Math.max(...site.map((p) => p.x)) + 0.6, y1: Math.max(...site.map((p) => p.z)) + 0.6 };
     this.houses = homeFootprints(map);
     this.pieces = new Uint32Array(map.hexes.length);
+    this.weights = new Float64Array(map.hexes.length);
   }
 
   /** Whether hex `hex` is shown on the ground as it is now (before any ground: none is). */
@@ -118,16 +121,27 @@ export class RtPoses {
     const mask = new Uint8Array(map.hexes.length);
     for (const h of map.hexes) mask[h.index] = shownHex(map, ground, h.index) ? 1 : 0;
     const changed: number[] = [];
+    const weighed: number[] = [];
     const old = this.shownMask;
     for (const h of map.hexes) {
       const i = h.index;
       const version = pieceVersion(map, i);
-      if ((old ? old[i] : 0) !== mask[i] || version !== this.pieces[i]) changed.push(i);
+      const opened = (old ? old[i] : 0) !== mask[i];
+      if (opened || version !== this.pieces[i]) changed.push(i);
+      // Land that is not open land changes what the plots read round it as far as a weight does
+      // (art/plots.ts `kindOf`: hidden land counts as open land).
+      if (opened && !OPEN_KINDS.has(h.terrain)) weighed.push(i);
       this.pieces[i] = version;
+      // The costs keep answers of `plotAt` itself, which reads a field's weight exactly, also where it
+      // moved by less than the piece's version tells (art/plots.ts `pieceWeight`): keyed on the weight.
+      const weight = pieceWeight(map, i);
+      if (weight !== this.weights[i]) weighed.push(i);
+      this.weights[i] = weight;
     }
     this.shownMask = mask;
     const touched = new Set<number>();
     for (const i of changed) for (const n of [i, ...neighbours(i)]) if (n >= 0) touched.add(n);
+    for (const n of ringsOf(weighed, WEIGHT_READ)) touched.add(n);
     if (touched.size === 0) return touched;
     for (const k of [...this.known.keys()]) {
       const x = (Math.floor(k / 16384) - 1024) * PATH_CELL;
@@ -140,7 +154,16 @@ export class RtPoses {
       this.blocks.delete(h);
     }
     this.nearBlocks.clear();
-    for (const [k, w] of this.ways) if (this.pathTouches(w.path, touched)) this.ways.delete(k);
+    // A line is dropped where any land it read (its search, its ends, its room: `reads`) lies on a hex touched.
+    const boxes = [...touched].map((h) => {
+      const c = sceneOfMm(rt.centreOf(h));
+      return { x0: c.x - HEX_REACH, y0: c.z - HEX_REACH, x1: c.x + HEX_REACH, y1: c.z + HEX_REACH };
+    });
+    for (const [k, read] of this.reads) {
+      if (!boxes.some((b) => overlaps(b, read))) continue;
+      this.ways.delete(k);
+      this.reads.delete(k);
+    }
     return touched;
   }
 
@@ -201,12 +224,20 @@ export class RtPoses {
    * stays as it is (`siteBox`), the rest for good (the houses and the fields do not move).
    */
   private readonly costFn = (x: number, y: number): number => {
-    const key = (Math.round(x / PATH_CELL) + 1024) * 16384 + (Math.round(y / PATH_CELL) + 1024);
-    const near = this.nearSite(x, y, x, y);
+    // The cost of the grid's point nearest (x, y), worked out at that point itself: what is kept for a
+    // point of the grid is the same whichever point near it asked first, so a kept cost and one asked
+    // afresh agree as long as the land the point reads is the same (it is dropped when that changes:
+    // `landFrom`, `siteChanged`).
+    const i = Math.round(x / PATH_CELL);
+    const j = Math.round(y / PATH_CELL);
+    const gx = i * PATH_CELL;
+    const gy = j * PATH_CELL;
+    const key = (i + 1024) * 16384 + (j + 1024);
+    const near = this.nearSite(gx, gy, gx, gy);
     const known = near ? this.knownSite : this.known;
     let v = known.get(key);
     if (v === undefined) {
-      v = this.costAt(x, y, SEARCH_PAD);
+      v = this.costAt(gx, gy, SEARCH_PAD);
       known.set(key, v);
     }
     return v;
@@ -554,10 +585,12 @@ export class RtPoses {
     let checked = 0;
     for (const [key, kept] of [...this.ways]) {
       const [a, b] = key.split('>').map(Number) as [number, number];
+      const read = this.reads.get(key);
       this.ways.delete(key);
       const fresh = drain(this.waySteps(a, b));
       this.counts.ways--;
       this.ways.set(key, kept);
+      if (read) this.reads.set(key, read);
       checked++;
       const same = fresh.key === kept.key && fresh.s0 === kept.s0 && fresh.s1 === kept.s1 && fresh.path.xs.length === kept.path.xs.length && fresh.path.xs.every((x, i) => x === kept.path.xs[i] && fresh.path.ys[i] === kept.path.ys[i]) && fresh.room.every((r, i) => r === kept.room[i]) && fresh.room.length === kept.room.length;
       if (!same) differ.push(key);
@@ -632,32 +665,57 @@ export class RtPoses {
     return byDepth.flatMap((l) => l ?? []);
   }
 
-  /** `wayOf` in steps (rt-paths.ts `findPathSteps`): the line is kept when the search has run to its end. */
+  /**
+   * `wayOf` in steps (rt-paths.ts `findPathSteps`): the line is kept when the search has run to its end,
+   * with the box of all the land it read (`reads`: the search, the ends moved to open land, the room
+   * beside it), so that it is dropped when anything there changes.
+   */
   private *waySteps(from: number, to: number): Generator<void, WayLine, void> {
     const key = `${from}>${to}`;
     const a = sceneOfMm(rt.centreOf(from));
     const b = sceneOfMm(rt.centreOf(to));
+    // Every point this search reads, kept or worked out now, widens its box.
+    const read = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    const saw = (x: number, y: number): void => {
+      if (x < read.x0) read.x0 = x;
+      if (x > read.x1) read.x1 = x;
+      if (y < read.y0) read.y0 = y;
+      if (y > read.y1) read.y1 = y;
+    };
+    const kept: Cost = (x, y) => (saw(x, y), this.costFn(x, y));
+    const now: Cost = (x, y) => (saw(x, y), this.cost(x, y));
     // The ends moved out to the nearest open land (a way's end at home lies in the house, at the ark
     // in the hull, at a field in its rows): the figure walks between those, the line round what lies
     // between them.
-    const a1 = this.openNear(a.x, a.z, b.x - a.x, b.z - a.z);
+    const a1 = this.openNear(now, a.x, a.z, b.x - a.x, b.z - a.z);
     if (this.pause()) yield;
-    const b1 = this.openNear(b.x, b.z, a.x - b.x, a.z - b.z);
+    const b1 = this.openNear(now, b.x, b.z, a.x - b.x, a.z - b.z);
     if (this.pause()) yield;
-    const path = yield* findPathSteps(this.costFn, a1.x, a1.y, b1.x, b1.y, PATH_CELL, PATH_MARGIN, { widen: this.widen, pause: this.pause });
-    const ends = yield* this.openEnds(path);
-    const room = yield* this.roomOf(path, ends.s0, ends.s1);
-    const kept = this.ways.get(key);
-    if (kept) return kept;
-    const way: WayLine = { key: `${key}|${this.pathNearSite(path) ? this.waysFor : ''}`, path, ...ends, room };
+    const path = yield* findPathSteps(kept, a1.x, a1.y, b1.x, b1.y, PATH_CELL, PATH_MARGIN, { widen: this.widen, pause: this.pause });
+    const ends = yield* this.openEnds(now, path);
+    const room = yield* this.roomOf(kept, path, ends.s0, ends.s1);
+    const before = this.ways.get(key);
+    if (before) return before;
+    // A point read stands for the land of the grid's cell round it and for what it reads beside it (a
+    // house's or a thing's round, the plots): the box is widened by a cell and the widest such reach.
+    const pad = PATH_CELL + SEARCH_PAD;
+    const box = { x0: read.x0 - pad, y0: read.y0 - pad, x1: read.x1 + pad, y1: read.y1 + pad };
+    const way: WayLine = { key: `${key}|${this.nearSite(box.x0, box.y0, box.x1, box.y1) ? this.waysFor : ''}`, path, ...ends, room };
     this.counts.ways++;
     this.ways.set(key, way);
+    this.reads.set(key, box);
     return way;
   }
+  /** The box of the land each kept line read (`waySteps`), by its stretch. */
+  private readonly reads = new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
 
-  /** The building ground changed: the lines near it are sought again, the others stay; the costs near it are asked anew. */
+  /** The building ground changed: the lines that read land near it are sought again, the others stay; the costs near it are asked anew. */
   private siteChanged(): void {
-    for (const [k, w] of this.ways) if (this.pathNearSite(w.path)) this.ways.delete(k);
+    for (const [k, r] of this.reads) {
+      if (!this.nearSite(r.x0, r.y0, r.x1, r.y1)) continue;
+      this.ways.delete(k);
+      this.reads.delete(k);
+    }
     this.knownSite.clear();
     this.blocks.clear();
     this.nearBlocks.clear();
@@ -669,14 +727,14 @@ export class RtPoses {
    * `WayLine.room`), as the search sees it (its cost per point of its grid, kept: the search has asked
    * most of those points already; what a person keeps off is a little wider there, `SEARCH_PAD`).
    */
-  private *roomOf(path: Path, s0: number, s1: number): Generator<void, Float32Array, void> {
+  private *roomOf(cost: Cost, path: Path, s0: number, s1: number): Generator<void, Float32Array, void> {
     const n = Math.max(1, Math.ceil((s1 - s0) / ROOM_STEP) + 1);
     const room = new Float32Array(n);
     const at = { x: 0, y: 0, dx: 0, dy: 0 };
     for (let k = 0; k < n; k++) {
       directionAt(path, Math.min(s1, s0 + k * ROOM_STEP), TURN_HALF, at);
       let r = 0;
-      while (r < ROOM_MOST && this.costFn(at.x - at.dy * (r + ROOM_STEP / 2), at.y + at.dx * (r + ROOM_STEP / 2)) <= 1) r += ROOM_STEP / 2;
+      while (r < ROOM_MOST && cost(at.x - at.dy * (r + ROOM_STEP / 2), at.y + at.dx * (r + ROOM_STEP / 2)) <= 1) r += ROOM_STEP / 2;
       room[k] = r;
       if (this.pause()) yield;
     }
@@ -690,8 +748,8 @@ export class RtPoses {
   private readonly pause = (): boolean => this.deadline !== Infinity && this.clock() >= this.deadline;
 
   /** The nearest open point to a point (itself where it is open), looked for in rings, the side towards `(tx, ty)` first. */
-  private openNear(x: number, y: number, tx: number, ty: number): { x: number; y: number } {
-    if (this.cost(x, y) <= 1) return { x, y };
+  private openNear(cost: Cost, x: number, y: number, tx: number, ty: number): { x: number; y: number } {
+    if (cost(x, y) <= 1) return { x, y };
     const toward = Math.atan2(ty, tx);
     for (let r = OPEN_STEP; r <= OPEN_REACH; r += OPEN_STEP) {
       const n = Math.max(12, Math.ceil((2 * Math.PI * r) / OPEN_STEP));
@@ -700,7 +758,7 @@ export class RtPoses {
         const turn = (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * ((2 * Math.PI) / n);
         const px = x + Math.cos(toward + turn) * r;
         const py = y + Math.sin(toward + turn) * r;
-        if (this.cost(px, py) <= 1) return { x: px, y: py };
+        if (cost(px, py) <= 1) return { x: px, y: py };
       }
     }
     return { x, y };
@@ -711,7 +769,7 @@ export class RtPoses {
    * and a field's rows (a bank may be crossed), as arc lengths. The ends of a way lie in a house at
    * home, in the hull at the ark and on a field's rows at a field's centre: they are cut off.
    */
-  private *openEnds(path: Path): Generator<void, { s0: number; s1: number }, void> {
+  private *openEnds(cost: Cost, path: Path): Generator<void, { s0: number; s1: number }, void> {
     const step = PATH_CELL / 2;
     const at = { x: 0, y: 0, dx: 0, dy: 0 };
     let best = { s0: path.length / 2, s1: path.length / 2, len: -1 };
@@ -720,7 +778,7 @@ export class RtPoses {
     for (let k = 0; k <= n; k++) {
       const s = (path.length * k) / n;
       pointAt(path, s, at);
-      const ok = this.cost(at.x, at.y) < COST_ROWS;
+      const ok = cost(at.x, at.y) < COST_ROWS;
       if (this.pause()) yield;
       if (ok && start < 0) start = s;
       if ((!ok || k === n) && start >= 0) {
@@ -773,6 +831,42 @@ export class RtPoses {
  * two pieces (`bank`: crossed, not walked along), or on open land, a piece's bound or its headland
  * (null). As art/placement.ts `onFieldEdge` reads it; the one place this module reads the field's pieces.
  */
+/** The land the plots count as open land, as a hidden hex is (art/plots.ts `kindOf`). */
+const OPEN_KINDS: ReadonlySet<string> = new Set(['plain', 'hill', 'forest']);
+
+/** How far from a hex's centre its land reaches, scene units (a hex is one unit across its flats; its corners lie 0.58 out). */
+const HEX_REACH = 0.6;
+
+/** Whether two boxes overlap. */
+function overlaps(a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }): boolean {
+  return a.x1 >= b.x0 && a.x0 <= b.x1 && a.y1 >= b.y0 && a.y0 <= b.y1;
+}
+
+/**
+ * How many rings round a field whose weight moved hold points whose answer of `plotAt` may move with
+ * it: a point is bent by less than a hex (art/plots.ts `plotWarp`), and its answer reads the fields
+ * within two steps of the bent point (`AROUND`) and their weights; one ring more for safety.
+ */
+const WEIGHT_READ = 4;
+
+/** The hexes within `rings` rings of any of `from`. */
+function ringsOf(from: readonly number[], rings: number): Set<number> {
+  const out = new Set<number>(from);
+  let front = [...from];
+  for (let r = 0; r < rings && front.length > 0; r++) {
+    const grown: number[] = [];
+    for (const k of front) {
+      for (const n of neighbours(k)) {
+        if (n < 0 || out.has(n)) continue;
+        out.add(n);
+        grown.push(n);
+      }
+    }
+    front = grown;
+  }
+  return out;
+}
+
 function onRows(map: GameMap, x: number, y: number, pad = 0): 'rows' | 'bank' | null {
   if (!plotAt(map, x, y, rowPoint)) return null;
   if (rowPoint.edge >= rowPoint.bound + HEADLAND - pad) return 'rows';
