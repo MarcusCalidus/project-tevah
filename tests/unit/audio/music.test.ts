@@ -4,7 +4,7 @@ import { CHECKS } from '../../../src/audio/audition/checks.ts';
 import { HORNS, STRINGS } from '../../../src/audio/engine/ensemble-kinds.ts';
 import { beatsOf, parseLine } from '../../../src/audio/music/score.ts';
 import type { EnsembleId, Piece } from '../../../src/audio/music/score.ts';
-import { buildTimeline, positionAt, sameBars } from '../../../src/audio/music/timeline.ts';
+import { buildTimeline, positionAt } from '../../../src/audio/music/timeline.ts';
 import type { EnsembleEvent, PipeEvent, TimedEvent } from '../../../src/audio/music/timeline.ts';
 import { CLEARING } from '../../../src/audio/music/clearing.ts';
 import { COATING } from '../../../src/audio/music/coating.ts';
@@ -61,25 +61,6 @@ describe('turning a piece into timed events', () => {
     expect(timeline.length).toBe(12);
     expect(timeline.events.map((event) => event.time)).toEqual([0, 2, 4]);
     expect(timeline.parts).toEqual(['pipe']);
-  });
-
-  it('knows whether two arrangements keep the same time: every bar line at the same moment, and the same ring at the end', () => {
-    const bars: Piece['bars'] = [{ section: 'one', pipe: 'G4:2 A4:2' }, { section: 'two', pace: 0.5, pipe: 'G4:4' }];
-    const written = buildTimeline(piece(bars));
-    // More instruments over the same bars, and other notes: the time is the same.
-    const more: Piece['bars'] = [{ section: 'one', pipe: 'G4:1 A4:3', harp: ['G3:4'] }, { section: 'two', pace: 0.5, harp: ['D3:4'], voices: { men: ['G3:4'] } }];
-    expect(sameBars(written, buildTimeline(piece(more)))).toBe(true);
-    expect(sameBars(written, written)).toBe(true);
-    // A bar more or less, a bar that is not slowed, another pace, another ring at the end: not the same.
-    expect(sameBars(written, buildTimeline(piece([...bars, { section: 'three', pipe: 'G4:4' }])))).toBe(false);
-    expect(sameBars(written, buildTimeline(piece(bars.slice(0, 1))))).toBe(false);
-    expect(sameBars(written, buildTimeline(piece([bars[0] as Piece['bars'][number], { section: 'two', pipe: 'G4:4' }])))).toBe(false);
-    expect(sameBars(written, buildTimeline({ ...piece(bars), tempo: 61 }))).toBe(false);
-    expect(sameBars(written, buildTimeline({ ...piece(bars), tail: 2 }))).toBe(false);
-    // The same length reached by other bar lines is not the same time either.
-    const even = buildTimeline(piece([{ section: 'one', pace: 2 / 3, pipe: 'G4:4' }, { section: 'two', pace: 2 / 3, pipe: 'G4:4' }]));
-    expect(even.length).toBeCloseTo(written.length, 9);
-    expect(sameBars(written, even)).toBe(false);
   });
 
   it('gives a tongued note a small gap and lets a slurred note take over without one', () => {
@@ -365,37 +346,7 @@ const lengthOf = (id: string): readonly [number, number] => {
   return PLAY.some((entry) => entry.id === id) ? [120, 240] : [45, 105];
 };
 
-/**
- * The fuller arrangements that recorded instruments play in the place of a piece. Every rule for a piece of
- * music holds for them as it does for the piece. No entry of the catalog has one yet: until the first is added,
- * the tests below, and this half of the tests for every piece, have nothing to go over. They are here so that
- * the first arrangement is held to the rules from the day it is added.
- */
-const FULLER = CATALOG.flatMap((entry) => (entry.fuller ? [[`${entry.id} as recorded instruments play it`, entry.fuller] as const] : []));
-
-describe('the fuller arrangement of a piece', () => {
-  it('has the id of its piece and keeps its time bar for bar: the player keeps time by the piece as written', () => {
-    for (const entry of CATALOG) {
-      if (!entry.fuller) continue;
-      expect(entry.fuller.id, entry.id).toBe(entry.piece.id);
-      expect(sameBars(buildTimeline(entry.piece), buildTimeline(entry.fuller)), entry.id).toBe(true);
-    }
-  });
-
-  it('is an arrangement of music: no short sound has one', () => {
-    for (const entry of CATALOG) if (entry.kind === 'sound') expect(entry.fuller, entry.id).toBeUndefined();
-  });
-
-  it('adds to its piece and takes nothing away: every part the piece has, it has too', () => {
-    for (const entry of CATALOG) {
-      if (!entry.fuller) continue;
-      const parts = buildTimeline(entry.fuller).parts;
-      for (const part of buildTimeline(entry.piece).parts) expect(parts, `${entry.id}: ${part}`).toContain(part);
-    }
-  });
-});
-
-describe.each([...MUSIC, ...FULLER])('every piece of music: %s', (_id, written) => {
+describe.each(MUSIC)('every piece of music: %s', (_id, written) => {
   const { timeline, pipe, harp, voices, men, women, strings, horns, pipeBars } = read(written);
 
   it('lasts between three quarters of a minute and a minute and three quarters; the intro up to two minutes, a piece to build to two to four, the opening a quarter of one, the piece for a season begun again under half of one', () => {

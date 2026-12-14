@@ -244,10 +244,10 @@ describe('asset check: where files may be', () => {
   });
 
   it('does not look inside node_modules, .git or the build folders at the root', () => {
-    expect(checkStray(repo({ 'node_modules/p/a.png': 'x', '.git/a.png': 'x', 'dist/a.png': 'x', 'tools/out/a.png': 'x' }))).toEqual([]);
+    expect(checkStray(repo({ 'node_modules/p/a.png': 'x', '.git/a.png': 'x', 'dist/a.png': 'x', 'tools/out/a.png': 'x', 'local/music/a.m4a': 'x' }))).toEqual([]);
   });
 
-  it.each(['src/out/a.mp3', 'src/dist/a.png', 'tools/node_modules/a.png', 'src/.git/a.glb', 'docs/coverage/a.woff2', 'tools/out2/a.png'])('does not skip a folder of that name deeper down: %s', (path) => {
+  it.each(['src/out/a.mp3', 'src/dist/a.png', 'tools/node_modules/a.png', 'src/.git/a.glb', 'docs/coverage/a.woff2', 'tools/out2/a.png', 'src/local/a.m4a', 'locale/a.mp3'])('does not skip a folder of that name deeper down: %s', (path) => {
     expect(checkStray(repo({ [path]: 'x' })).length).toBe(1);
   });
 
