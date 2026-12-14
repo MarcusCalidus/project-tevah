@@ -65,6 +65,7 @@ export function hearCampaign(seed: number, speed: 1 | 2 | 4, turnLimit = 400): H
     playSound: () => undefined,
     playInterlude: note((id: string) => void asked.push({ at: clock, id })),
     endInterlude: () => void asked.push({ at: clock, id: 'end' }),
+    interludeMs: () => undefined,
     setScene: () => undefined,
     hold: () => undefined,
     release: () => undefined,
