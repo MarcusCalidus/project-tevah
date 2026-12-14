@@ -16,9 +16,13 @@
  * before the player has chosen it.
  */
 
+import type { GroundView } from './ground-view.ts';
 import type { GameMap, PlayerView, StageId, StageInfo } from '../sim/index.ts';
 import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from './ground.ts';
+import type { BuildingGround, GroundModel, Sample } from './ground.ts';
 import { coverKey, hiddenByTrees } from './sight.ts';
+import { pieceVersion, pieceWeight } from './plots.ts';
+import { worldCentre } from './hex.ts';
 import { hashInts } from './hash.ts';
 
 // ----- The kit's numbers (ark_build.py), metres -----
@@ -819,7 +823,7 @@ export interface SiteWork {
  * top, facing the wall (never in front of the staging's rails); the tar boilers on both sides of the
  * pot.
  */
-export function siteWork(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BUSY): SiteWork {
+export function siteWork(map: GameMap, view: GroundView, busy: SiteBusy = NOT_BUSY): SiteWork {
   // A pure function of the map, what `siteKey` reads of the view and the stations in use: worked out
   // once per key (a new view object each tick of the engine in ticks finds the layout it already has).
   let keys = siteKeys.get(map);
@@ -857,7 +861,7 @@ function withBusy(bare: SiteWork, busy: SiteBusy): SiteWork {
 }
 
 const siteCache = new WeakMap<GameMap, Map<string, Map<string, SiteWork>>>();
-const siteKeys = new WeakMap<GameMap, WeakMap<PlayerView, string>>();
+const siteKeys = new WeakMap<GameMap, WeakMap<GroundView, string>>();
 /** How many layouts (by key) are kept. */
 const SITE_KEYS_KEPT = 8;
 
@@ -873,19 +877,132 @@ const SITE_KEYS_KEPT = 8;
  * and the stages' progress change on every tick; the key changes only when one of them crosses a
  * step the layout shows.
  */
-export function siteKey(map: GameMap, view: PlayerView): string {
+export function siteKey(map: GameMap, view: GroundView): string {
   const plan = arkPlan(map, view);
   const stock = view.stock;
   const door = plan?.pieces.some((p) => p.node === 'door_side') ?? false;
   return JSON.stringify([view.design, plan ? plan.work : null, door, view.currentStage, logPiles(stock.logs), beamStacks(stock.beams), tarHeapSize(stock.rawTar), shown(stock.pitch), coverKey(map, view)]);
 }
 
+/**
+ * Whether a room beside the row lies on trodden earth all round (`layOutSite`'s 21 samples of the
+ * ground), kept per room by its exact numbers: the rooms are tried at the same points from one key of
+ * the layout to the next (the cursors move only with the design and the work), and the ground there
+ * changes only with the map and the plots shown near it (art/plots.ts: a field's piece may reach the
+ * ground). This was most of the layout's cost (step 25b: 100 to 370 ms each time the key changed).
+ */
+const siteGrounds = new WeakMap<GameMap, { stamp: string; memo: Map<string, boolean> }>();
+let siteGroundOn = true;
+
+/** For the unit test that holds the kept answers to the fresh ones: off, every room is sampled afresh. */
+export function keepSiteGround(on: boolean): void {
+  siteGroundOn = on;
+}
+
+/** The hexes whose field's piece could reach the building ground (within a hex and a half of it), per map. */
+const nearGround = new WeakMap<GameMap, readonly number[]>();
+
+function siteGround(map: GameMap): Map<string, boolean> | null {
+  if (!siteGroundOn) return null;
+  let near = nearGround.get(map);
+  if (!near) {
+    const g = buildingGround(map);
+    const r = 1.5;
+    const inBox = (x: number, y: number): boolean => !!g && x > Math.min(g.x0, g.strip.x0) - r && x < Math.max(g.x1, g.strip.x1) + r && y > Math.min(g.y0, g.strip.y0) - r && y < Math.max(g.y1, g.strip.y1) + r;
+    near = map.hexes.filter((h) => inBox(worldCentre(h.col, h.row).x, worldCentre(h.col, h.row).y)).map((h) => h.index);
+    nearGround.set(map, near);
+  }
+  // Keyed on what `plotAt` reads near the ground: each piece's version (its kind round it) and its
+  // weight exactly (a weight may move by less than the version tells: art/plots.ts `pieceWeight`).
+  let stamp = '';
+  for (const i of near) stamp += `${pieceVersion(map, i)}:${pieceWeight(map, i)},`;
+  let e = siteGrounds.get(map);
+  if (!e || e.stamp !== stamp || e.memo.size > 200_000) siteGrounds.set(map, (e = { stamp, memo: new Map() }));
+  return e.memo;
+}
+
+/** How often the layout was worked out, and how many rooms' ground was sampled afresh (for the test that counts the work of step 25b). */
+export const siteCounts = { layouts: 0, rooms: 0 };
+
+/** Trodden earth all round a room (21 samples of the ground), kept in `memo` when given. */
+function troddenKept(memo: Map<string, boolean> | null, g: BuildingGround, model: GroundModel, sample: Sample, cx: number, cy: number, hx: number, hy: number): boolean {
+  const key = memo ? `${cx},${cy},${hx},${hy}` : '';
+  const known = memo?.get(key);
+  if (known !== undefined) return known;
+  siteCounts.rooms++;
+  let ok = true;
+  for (let i = 0; i <= 6 && ok; i++) {
+    for (let j = 0; j <= 2 && ok; j++) {
+      const px = cx + (i / 3 - 1) * (hx + 0.015);
+      const py = cy + (j - 1) * (hy + 0.015);
+      if (!onBuildingGround(g, px, py)) ok = false;
+      else {
+        sampleGround(model, px, py, 64, sample);
+        if (sample.mat !== MAT.site) ok = false;
+      }
+    }
+  }
+  memo?.set(key, ok);
+  return ok;
+}
+
+/**
+ * Where the last layout of a map looked for rooms beside the row (its lines, where on each it began,
+ * the sizes of the rooms, the ground's ends): `warmSiteGround` samples those rooms ahead of need.
+ */
+interface SiteScan {
+  readonly lines: readonly { readonly y: number; readonly from: number; readonly east1: boolean }[];
+  readonly rooms: readonly { readonly w: number; readonly hy: number }[];
+  readonly east: number;
+  readonly west: number;
+}
+const scans = new WeakMap<GameMap, { scan: SiteScan; key: string; next: Generator<void, void, void> | null }>();
+
+/**
+ * Samples, in slices of about `budgetMs`, the ground of every room the last layout's search could try
+ * next (every room size on every line, from where the line begins to the ground's end), as the search
+ * itself would (the same numbers, so the same keys): when the trees near the site are felled and the
+ * places in sight move, the layout finds the ground already known. Returns true when nothing is left.
+ * The layout is the same with or without it (the memo only keeps answers).
+ */
+export function warmSiteGround(map: GameMap, budgetMs: number, now: () => number = () => performance.now()): boolean {
+  const e = scans.get(map);
+  if (!e?.next) return true;
+  const start = now();
+  // The generator holds its place between slices; the memo it fills is the map's (a new one when the plots near change).
+  for (let n = 1; ; n++) {
+    if (e.next.next().done) {
+      e.next = null;
+      return true;
+    }
+    if (n % 8 === 0 && now() - start > budgetMs) return false;
+  }
+}
+
+function* scanRooms(map: GameMap, scan: SiteScan): Generator<void, void, void> {
+  const g = buildingGround(map);
+  if (!g) return;
+  const model = groundModel(map);
+  const sample = newSample();
+  for (const { w, hy } of scan.rooms) {
+    for (const { y, from, east1 } of scan.lines) {
+      for (let c = from; east1 ? c + w <= scan.east : c - w >= scan.west; c += east1 ? 0.02 : -0.02) {
+        const memo = siteGround(map);
+        if (!memo) return;
+        troddenKept(memo, g, model, sample, east1 ? c + w / 2 : c - w / 2, y, w / 2, hy);
+        yield;
+      }
+    }
+  }
+}
+
 /** The layout worked out afresh, without the cache (for the unit tests: the cache gives the same). */
-export function siteWorkFresh(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BUSY): SiteWork {
+export function siteWorkFresh(map: GameMap, view: GroundView, busy: SiteBusy = NOT_BUSY): SiteWork {
   return withBusy(layOutSite(map, view), busy);
 }
 
-function layOutSite(map: GameMap, view: PlayerView): SiteWork {
+function layOutSite(map: GameMap, view: GroundView): SiteWork {
+  siteCounts.layouts++;
   const g = buildingGround(map);
   if (!g) return { gear: [], stations: [], logs: [], tar: null, tools: [], spots: [], hull: null };
   const plan = arkPlan(map, view);
@@ -1006,18 +1123,11 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
     if (cx - hx < groundWest || cx + hx > east) return false;
     if (shape && cx + hx > shape.west - 0.02 && cx - hx < shape.east + 0.02 && cy + hy > shape.rowY - shape.halfWidth - 0.03 && cy - hy < shape.rowY + shape.halfWidth + 0.03) return false;
     if (taken.some((r) => cx + hx > r.x0 && cx - hx < r.x1 && cy + hy > r.y0 && cy - hy < r.y1)) return false;
-    // Trodden earth all round it, a little beyond its edge (the ground's edge wanders).
-    for (let i = 0; i <= 6; i++) {
-      for (let j = 0; j <= 2; j++) {
-        const px = cx + (i / 3 - 1) * (hx + 0.015);
-        const py = cy + (j - 1) * (hy + 0.015);
-        if (!onBuildingGround(g, px, py)) return false;
-        sampleGround(model, px, py, 64, sample);
-        if (sample.mat !== MAT.site) return false;
-      }
-    }
-    return true;
+    return trodden(cx, cy, hx, hy);
   };
+  /** Trodden earth all round a room, a little beyond its edge (the ground's edge wanders): the map's ground only, kept (`siteGround`). */
+  const memo = siteGround(map);
+  const trodden = (cx: number, cy: number, hx: number, hy: number): boolean => troddenKept(memo, g, model, sample, cx, cy, hx, hy);
   // The entrance's ramp reaches out over the row: nothing stands in front of it.
   if (shape && doorShown) taken.push({ x0: (shape.bayX[shape.doorBay] as number) - BAY_M * M * 0.5 - 0.02, x1: doorX + 0.02, y0: -Infinity, y1: Infinity });
   // Lines to fill, in order, all in sight of the camera (which looks north): the row east of the
@@ -1038,6 +1148,18 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
     const y = cy + (e.kind === 'hewing' ? 0.4 * M : 0.2 * M);
     return !hiddenByTrees(map, view, cx - reach, y, tilts) && !hiddenByTrees(map, view, cx + reach, y, tilts);
   };
+  // Where this search looks, for `warmSiteGround` (a new search when the lines or the sizes moved).
+  {
+    const scan: SiteScan = {
+      lines: lineY.slice(0, LINES - 1).map((y, line) => ({ y, from: cursor[line] as number, east1: line === 0 })),
+      rooms: [...new Map(extras.map((e) => { const w = room(e.kind); const hy = half(e.kind).y * M + (e.kind === 'hewing' ? 0.4 * M : 0); return [`${w},${hy}`, { w, hy }] as const; })).values()],
+      east,
+      west: groundWest,
+    };
+    const key = JSON.stringify(scan);
+    const was = scans.get(map);
+    if (!was || was.key !== key) scans.set(map, { scan, key, next: scanRooms(map, scan) });
+  }
   for (const e of extras) {
     const w = room(e.kind);
     // A trestle stands a little south of the row's line (as the work's own): its room reaches that far.

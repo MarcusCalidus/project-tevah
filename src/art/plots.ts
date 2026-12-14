@@ -233,6 +233,16 @@ export function pieceVersion(map: GameMap, index: number): number {
 }
 
 /**
+ * The weight of field hex `index` exactly as `plotAt` reads it now (0 for a hex that is no shown
+ * field). A piece's version stays when its weight moves by less than `WEIGHT_STILL`, while `plotAt`
+ * already reads the new weight: a reader that keeps answers of `plotAt` itself (not a drawing made
+ * with a version) keys them on this, so that what it keeps is what `plotAt` would answer now.
+ */
+export function pieceWeight(map: GameMap, index: number): number {
+  return plotModel(map).weight[index] ?? 0;
+}
+
+/**
  * A number that changes whenever the piece of hex `index` or of one of its six neighbours changes:
  * what stands on a hex keeps clear of the pieces that reach onto it, so a reader that keys its
  * things by this number places them again when one does.

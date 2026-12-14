@@ -162,17 +162,20 @@ export function settlementPlaces(view: Pick<RtView, 'explored'>, smithsOnly: boo
   });
 }
 
-/** Where a member works, as a place standing by itself (the overview's list): the zone's land, its default, or the ark site or home. */
+/**
+ * Where a member works, as a place standing by itself (the overview's list): the zone's land, its default, or the ark site; a role whose work
+ * begins at home carries it to the ark (the storekeeper since step 22g, rules section 5), so it is said to work between the two.
+ */
 export function workPlace(role: RtRoleId | null, zone: RtPoint | null, q: ZoneQueries = rt): Said {
   if (role === null) return said('ui.rt.place.home');
-  if (!roleHasZone(role, q)) return said(q.workPlaceOf(role) === getMap().home ? 'ui.rt.place.home' : 'ui.rt.place.ark');
+  if (!roleHasZone(role, q)) return said(q.workPlaceOf(role) === getMap().home ? 'ui.rt.place.home_and_ark' : 'ui.rt.place.ark');
   if (zone === null || q.zoneKindOf(role) === 'fields') return defaultPlace(role, q);
   return zoneLabel(zone);
 }
 
 /** Where a member works, as a sentence of its own (the member's panel). */
 export function workLine(role: RtRoleId, zone: RtPoint | null, q: ZoneQueries = rt): Said {
-  if (!roleHasZone(role, q)) return said(q.workPlaceOf(role) === getMap().home ? 'ui.rt.member.works_home' : 'ui.rt.member.works_ark');
+  if (!roleHasZone(role, q)) return said(q.workPlaceOf(role) === getMap().home ? 'ui.rt.member.works_home_and_ark' : 'ui.rt.member.works_ark');
   if (q.zoneKindOf(role) === 'fields') return said('ui.rt.member.works_fields');
   if (zone === null) return said('ui.rt.member.works_any_pile');
   return said('ui.rt.member.works_at', { place: zoneLabel(zone) });

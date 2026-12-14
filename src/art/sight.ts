@@ -11,7 +11,8 @@
  * wood hides nothing.
  */
 
-import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { GroundView } from './ground-view.ts';
+import type { GameMap } from '../sim/index.ts';
 import { hexDistance } from './ground.ts';
 import { worldCentre } from './hex.ts';
 import { timberLevel } from './placement.ts';
@@ -29,7 +30,7 @@ const CROWN_FROM = 0.3;
 const MIDDLE_FROM = (40 * Math.PI) / 180;
 
 /** Whether the things of a hex are drawn for a view (render/explored.ts `shownHex`). */
-function shown(map: GameMap, view: PlayerView, hex: number): boolean {
+function shown(map: GameMap, view: GroundView, hex: number): boolean {
   return hex === map.home || hex === map.ark || (map.arkFootprint ?? []).includes(hex) || (view.explored[hex] ?? 0) > 0;
 }
 
@@ -39,7 +40,7 @@ interface Cover {
   readonly answers: Map<string, boolean>;
 }
 
-const covers = new WeakMap<GameMap, WeakMap<PlayerView, Cover>>();
+const covers = new WeakMap<GameMap, WeakMap<GroundView, Cover>>();
 
 /** The tallest tree of a wood (placement.ts TREE_HEIGHT), and a crown's reach at the planting step, world units. */
 const TALLEST = 0.6;
@@ -51,7 +52,7 @@ const CROWN = 0.09;
  * the tallest tree. Where a wood leaves gaps along its edge depends on the land beside it, which may
  * be unexplored, so the gaps are not read: the cover is the hex's whole shape (decision 124).
  */
-export function treeCover(map: GameMap, view: PlayerView): TreePlace[] {
+export function treeCover(map: GameMap, view: GroundView): TreePlace[] {
   const out: TreePlace[] = [];
   for (const f of coverHexes(map, view)) {
     const h = map.hexes[f];
@@ -70,7 +71,7 @@ export function treeCover(map: GameMap, view: PlayerView): TreePlace[] {
 }
 
 /** The forest hexes whose trees hide what stands behind them (`treeCover`): shown, with trees still standing. */
-function coverHexes(map: GameMap, view: PlayerView): number[] {
+function coverHexes(map: GameMap, view: GroundView): number[] {
   const timber = new Map(view.timber.map((t) => [t.hex, t.logs]));
   return map.forests.filter((f) => {
     const h = map.hexes[f];
@@ -82,11 +83,11 @@ function coverHexes(map: GameMap, view: PlayerView): number[] {
  * All that `hiddenByTrees` reads of a view: which woods stand in it. Two views with the same key
  * hide the same places (for the building ground's layout cache, art/ark.ts `siteKey`).
  */
-export function coverKey(map: GameMap, view: PlayerView): string {
+export function coverKey(map: GameMap, view: GroundView): string {
   return coverHexes(map, view).join(',');
 }
 
-function coverOf(map: GameMap, view: PlayerView): Cover {
+function coverOf(map: GameMap, view: GroundView): Cover {
   let byView = covers.get(map);
   if (!byView) covers.set(map, (byView = new WeakMap()));
   let c = byView.get(view);
@@ -109,7 +110,7 @@ function coverOf(map: GameMap, view: PlayerView): Cover {
  * Whether a tree the view shows hides a figure standing at (x, y) at a tilt the camera takes where
  * people are shown (`all`), or at the middle zoom's tilts only (`middle`).
  */
-export function hiddenByTrees(map: GameMap, view: PlayerView, x: number, y: number, tilts: 'all' | 'middle' = 'all'): boolean {
+export function hiddenByTrees(map: GameMap, view: GroundView, x: number, y: number, tilts: 'all' | 'middle' = 'all'): boolean {
   const c = coverOf(map, view);
   const key = `${tilts}:${x.toFixed(4)}:${y.toFixed(4)}`;
   let hit = c.answers.get(key);

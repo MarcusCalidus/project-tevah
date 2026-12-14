@@ -18,6 +18,7 @@
  * - Nothing on a hex that is not shown, nor in the mist's spill (explored.ts).
  */
 
+import type { GroundView } from '../art/ground-view.ts';
 import { AnimationMixer, Frustum, Group, Matrix4, Mesh, SkinnedMesh, Sphere, Vector3 } from 'three';
 import type { AnimationAction, AnimationClip, Camera, Material, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -25,7 +26,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { allHerdsOf } from '../art/cattle.ts';
 import { ANIMAL_BODY, herdPose } from '../art/herds.ts';
 import type { HerdAnimal, HerdAnimalPlace, HerdClip, HerdPose } from '../art/herds.ts';
-import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { GameMap } from '../sim/index.ts';
 import type { Catalog } from './catalog.ts';
 import { ContactShadows } from './contact.ts';
 import type { ContactSpot } from './contact.ts';
@@ -41,7 +42,7 @@ const M = 1 / 20;
 const CALM_AT = 0.3;
 
 /** The herds shown for a view: on shown hexes, every spot clear of the mist's spill. */
-export function shownHerds(map: GameMap, view: PlayerView): HerdAnimalPlace[] {
+export function shownHerds(map: GameMap, view: GroundView): HerdAnimalPlace[] {
   return allHerdsOf(map).filter((a) => shownHex(map, view, a.hex) && a.spots.every((p) => shownAt(map, view, p.x, p.y)));
 }
 
@@ -101,7 +102,7 @@ export class Herds {
   private quality: Quality;
   private loaded: Loaded | null = null;
   private readonly beasts = new Map<string, Beast>();
-  private view: PlayerView | null = null;
+  private view: GroundView | null = null;
   private still = false;
   private nearAt: { x: number; z: number; r: number } = { x: 0, z: 0, r: -1 };
   private readonly frustum = new Frustum();
@@ -205,7 +206,7 @@ export class Herds {
   }
 
   /** Brings the herds in line with a view (only what is explored and clear of the mist). */
-  update(view: PlayerView): void {
+  update(view: GroundView): void {
     this.view = view;
     const loaded = this.loaded;
     if (!loaded) return;

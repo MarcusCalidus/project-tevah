@@ -50,7 +50,8 @@ export function timeKeyOf(m: RtMember): TimeKey {
 /**
  * The tier 1 task nearest to what a member did in a tick, for the shared record's member-seasons by task: the work's
  * task (sowing, tending and reaping are `farm`); a walk for a load is `haul` (`farm` for the crop); an errand is its
- * order's kind; a walk to work counts for the role's task; everything at home, idle or on the way home is `stay`.
+ * order's kind; a walk to work counts for the role's task; a walk with food for the ark's stores is `store`; everything at
+ * home, idle or on the way home is `stay`.
  */
 export function taskOf(m: RtMember): TaskId {
   if (m.order !== null && m.order.stage !== 'waiting') return m.order.order.kind;
@@ -70,6 +71,8 @@ export function taskOf(m: RtMember): TaskId {
       return 'farm';
     case 'walk_to_pile':
     case 'carry':
+      // Decision 203: food taken from the larder for the ark's stores (a load of food that names no field) is storing.
+      if (m.role === 'storekeeper' || (m.load?.cargo === 'food' && m.job.field < 0)) return 'store';
       return m.load?.cargo === 'food' || m.role === 'farmer' ? 'farm' : 'haul';
     case 'walk_to_work':
       return ROLE_TASK[m.role ?? 'none'];

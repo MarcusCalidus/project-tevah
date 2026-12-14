@@ -9,7 +9,7 @@ import { rt } from '../../../../src/sim/rt/index.ts';
 import { WORK_DOINGS } from '../../../../src/sim/rt/loops.ts';
 import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { atStage } from '../helpers.ts';
-import { acting, allExplored, at, fedGame, member, patchRt, runUntil } from './helpers.ts';
+import { acting, allExplored, at, fedGame, member, patchRt, runUntil, withMembers } from './helpers.ts';
 
 /*
  * Step 22c: what land a role's zone takes, whether it needs one, and where a role without one works,
@@ -72,9 +72,18 @@ describe('step 22c: what a role takes, asked of the simulation', () => {
     }
   });
 
-  it.each(['hewer', 'joiner', 'pitch_worker', 'storekeeper'] as const)('a %s works at the place workPlaceOf names', (role) => {
+  it.each(['hewer', 'joiner', 'pitch_worker'] as const)('a %s works at the place workPlaceOf names', (role) => {
     const given = acting(s, { type: 'set_role', member: 'noah', role });
     const working = runUntil(given, (x) => WORK_DOINGS.includes(member(x, 'noah').doing), 400);
     expect(member(working, 'noah').where).toEqual(at(rt.workPlaceOf(role) as number));
+  });
+
+  it('decision 203: a storekeeper takes each load at the place workPlaceOf names (home), and stores at the ark', () => {
+    const given = acting(withMembers(s, { noah: { where: at(map.ark), route: [] } }), { type: 'set_role', member: 'noah', role: 'storekeeper' });
+    const loaded = runUntil(given, (x) => member(x, 'noah').load !== null, 400);
+    // Taken at home and carried on in the same tick: the walk to the ark starts from there.
+    expect(member(loaded, 'noah')).toMatchObject({ doing: 'carry', where: { kind: 'way', from: rt.workPlaceOf('storekeeper') } });
+    const working = runUntil(loaded, (x) => WORK_DOINGS.includes(member(x, 'noah').doing), 400);
+    expect(member(working, 'noah')).toMatchObject({ where: at(map.ark), doing: 'store' });
   });
 });
