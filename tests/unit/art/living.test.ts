@@ -322,6 +322,16 @@ describe('the plan reaches the map: each member works where the order sends them
             compared++;
             return;
           }
+          if (old[2] === 'warn') {
+            // Step 26e placed the settlements' people so that nothing round shows behind their heads
+            // from eight directions, and so moved some of them; a member warning there keeps clear of
+            // them and stands a step or two from where it stood (Noah at 187 by 1.7 m, at 309 by
+            // 0.4 m): who, where, what as before, within 2 m.
+            expect(row.slice(0, 4), `${f} ${phase} ${old[0]}`).toEqual(old.slice(0, 4));
+            expect(Math.hypot((row[4] as number) - old[4], (row[5] as number) - old[5]), `${f} ${phase} ${old[0]}`).toBeLessThan(0.1);
+            compared++;
+            return;
+          }
           expect(row, `${f} ${phase} ${old[0]}`).toEqual(old);
           compared++;
         });

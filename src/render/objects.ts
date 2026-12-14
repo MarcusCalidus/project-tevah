@@ -18,7 +18,7 @@ import type { GroundView } from '../art/ground-view.ts';
 import { BatchedMesh, Color, Euler, Group, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { keepInBounds } from './bounds.ts';
 import type { BufferGeometry, Material } from 'three';
-import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
+import { SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
 import type { Point } from '../art/hex.ts';
@@ -27,6 +27,7 @@ import { BERM_SECTION, BermCache, bermStones, clearPieces } from './berms.ts';
 import { patchObject } from './shaders.ts';
 import { arkOutline, BERM_HEIGHT, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, CoverPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
+import { laidFencePieces } from '../art/rounds.ts';
 import type { FieldLook } from '../art/ground.ts';
 import { siteWork } from '../art/ark.ts';
 import type { GameMap } from '../sim/index.ts';
@@ -210,7 +211,6 @@ export class ObjectLayer {
   private readonly q = new Quaternion();
   private readonly e = new Euler();
   private readonly tint = new Color();
-  private readonly sample = newSample();
 
   constructor(map: GameMap, library: ModelLibrary, heights: HeightGrid, quality: Quality) {
     this.map = map;
@@ -393,34 +393,13 @@ export class ObjectLayer {
   private readonly tools = new Map<ToolKind, Model | null>();
   private readonly toolGeometries: BufferGeometry[] = [];
 
-  /** A wattle fence along a layout's points: straight pieces end to end, each fitted to its stretch. */
-  private fence(owner: string, f: FencePlace): void {
+  /** A wattle fence along a layout's points: the pieces rounds.ts `laidFencePieces` lays (it says which stretches stay out, and why). */
+  private fence(owner: string, f: FencePlace, stalls: readonly ThingPlace[] = []): void {
     const model = this.library.get('fence', 0);
     if (!model) return;
-    let piece = 0;
-    for (let i = 0; i + 1 < f.points.length; i++) {
-      const a = f.points[i] as { x: number; y: number };
-      const b = f.points[i + 1] as { x: number; y: number };
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      const yaw = Math.atan2(-(b.y - a.y), b.x - a.x);
-      const n = Math.max(1, Math.round(len / (model.size.x * M)));
-      // Only stretches that face the view: a wattle fence seen along its length shows its stakes
-      // against its rods, a row of small crosses (CONTRIBUTING section 3).
-      if (Math.abs(Math.sin(yaw)) > Math.sin((30 * Math.PI) / 180)) {
-        piece += n;
-        continue;
-      }
-      for (let k = 0; k < n; k++, piece++) {
-        if (piece === f.gap) continue;
-        const t = (k + 0.5) / n;
-        const x = a.x + (b.x - a.x) * t;
-        const z = a.y + (b.y - a.y) * t;
-        // Never across a path: a piece where a way runs is left out.
-        sampleGround(groundModel(this.map), x, z, 64, this.sample);
-        if (this.sample.wear > 0.02) continue;
-        const y = this.heights.lowest(x, z, len / n / 2) - 0.002;
-        this.add(owner, model, this.compose(x, y, z, yaw, len / n / model.size.x, M * 0.9, M), null);
-      }
+    for (const p of laidFencePieces(this.map, f, stalls, model.size.x * M)) {
+      const y = this.heights.lowest(p.x, p.y, p.len / 2) - 0.002;
+      this.add(owner, model, this.compose(p.x, y, p.y, p.yaw, p.len / model.size.x, M * 0.9, M), null);
     }
   }
 
@@ -639,7 +618,7 @@ export class ObjectLayer {
     }
     for (const c of s.clusters) this.thing(owner, this.library.fromFile('cluster') ? 'cluster' : 'house', Math.floor(c.variation * 97), c, 0.006);
     for (const d of s.dwellings) this.thing(owner, 'house', Math.floor(d.variation * 89), d, 0.006);
-    if (s.fences.length > 0 && this.library.fromFile('fence')) for (const f of s.fences) this.fence(owner, f);
+    if (s.fences.length > 0 && this.library.fromFile('fence')) for (const f of s.fences) this.fence(owner, f, s.stalls);
     else for (const w of s.walls) this.wall(owner, w);
     if (s.smithy && this.library.fromFile('smithy')) this.thing(owner, 'smithy', 0, s.smithy, 0.004);
     if (s.wares && this.library.fromFile('wares')) this.thing(owner, 'wares', 0, s.wares);
