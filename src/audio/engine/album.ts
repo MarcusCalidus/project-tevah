@@ -79,6 +79,18 @@ export function createAlbum<Sound>(files: MusicFiles, unpack: Unpack<Sound>): Al
   /** The segment that is being unpacked. */
   let working: { readonly one: Held<Sound>; readonly k: number } | undefined;
 
+  /**
+   * A loop cut whose bytes cannot be had or one of whose segments cannot be unpacked is let go: the piece is whole from
+   * then on and loops by beginning again (`tape.ts`), and nothing of it counts against the recordings. A playing that
+   * runs on the cut already passes over what is missing (`spool.ts`).
+   */
+  const loseLoop = (id: string): void => {
+    const there = held.get(id);
+    if (!there?.loop) return;
+    const whole = Object.fromEntries(Object.entries(there.tape.piece).filter(([key]) => key !== 'loop')) as unknown as TapePiece;
+    held.set(id, { whole: there.whole, tape: { piece: whole, whole: there.whole.strip, cue: there.tape.cue } });
+  };
+
   const cutOf = (piece: TapePiece, cut: Cut): Held<Sound> => {
     const segments = cut === 'loop' ? (piece.loop as { segments: readonly Segment[] }).segments : piece.segments;
     const ready = new Map<number, Sound>();
@@ -135,6 +147,11 @@ export function createAlbum<Sound>(files: MusicFiles, unpack: Unpack<Sound>): Al
     return list;
   };
 
+  const failed = (one: Held<Sound>, k: number): void => {
+    one.failed.add(k);
+    if (one.cut === 'loop') loseLoop(one.id);
+  };
+
   /** Lets go of what is not needed, and unpacks the next segment that is. */
   const settle = (): void => {
     const list = needed();
@@ -153,11 +170,11 @@ export function createAlbum<Sound>(files: MusicFiles, unpack: Unpack<Sound>): Al
       .then((bytes) => unpack(bytes, segment, k, one.segments.length))
       .then(
         (sound) => {
-          if (sound === undefined) one.failed.add(k);
+          if (sound === undefined) failed(one, k);
           // Let go of while it was unpacked: it is not held.
           else if (needed().some((need) => need.one === one && need.k === k)) one.ready.set(k, sound);
         },
-        () => one.failed.add(k),
+        () => failed(one, k),
       )
       .finally(() => {
         working = undefined;

@@ -251,6 +251,35 @@ describe('the album, a segment at a time', () => {
   };
   const named = (id: string) => ({ piece: { ...piece, id }, events: [], barTimes: [0], length: 1, parts: [] });
 
+  it('lets go of a loop cut that cannot be had or unpacked: the piece is whole, loops by beginning again, and is ready', async () => {
+    const looped: TapePiece = { ...small, loop: { seconds: 16, segments: [seg(10, 0), seg(6, 1)] } };
+    for (const lost of ['bytes', 'unpack'] as const) {
+      const of: MusicFiles = {
+        ...files([looped]),
+        // The cut's bytes did not come (the loader leaves the piece whole then), or they come and cannot be unpacked.
+        read: (id, cut, from) => (cut === 'loop' && lost === 'bytes' ? Promise.reject(new Error('no loop recording')) : Promise.resolve(new TextEncoder().encode(`${id} ${cut}@${from}`).buffer as ArrayBuffer)),
+      };
+      const album = createAlbum(of, (bytes) => {
+        const text = new TextDecoder().decode(bytes);
+        return Promise.resolve(text.includes(' loop@') ? undefined : text);
+      });
+      album.prepare(named('music.small'), true);
+      await settled();
+      // Nothing counts against the recordings: the piece is ready, by its whole recording.
+      expect(album.state('music.small')).toBe('ready');
+      expect(album.unpacked()).toEqual(['music.small whole 0']);
+      const tape = album.bank('music.small') as Tape<string>;
+      expect(tape.loop).toBeUndefined();
+      expect(tape.piece.loop).toBeUndefined();
+      // Played to loop, it plays its whole recording and begins it again.
+      const spins: string[] = [];
+      const reel = { spin: (_at: number, _offset: number, cut: string) => (spins.push(cut), { fade: () => undefined, keep: () => undefined, stop: () => undefined }), rise: () => undefined, fade: () => undefined, dispose: () => undefined };
+      const { at } = clock();
+      runTape(at, reel, piece, tape.piece, { loop: true }).stop(0);
+      expect(spins).toEqual(['whole']);
+    }
+  });
+
   it('keeps the segment a piece begins with and those a playing asks for, and lets go of the rest at once', async () => {
     const order: string[] = [];
     const album = createAlbum(files([{ ...small, id: 'music.a' }, { ...small, id: 'music.b' }]), (bytes) => {
