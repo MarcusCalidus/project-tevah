@@ -231,6 +231,12 @@ export type RtStatus =
   | { readonly kind: 'failed'; readonly failure: FailureId }
   | { readonly kind: 'complete' };
 
+/**
+ * Step 22k: an answer of decision 204 as the controller hands it out (`eveningCost`, `comfortCost`, `restCost`): the engine's answer, or
+ * `dropped` where a newer ask of the same question came before it was given (nothing was worked out for it, or what was is not handed out).
+ */
+export type RtStayAnswer = RtStayCost | null | 'dropped';
+
 /** The answer of the test hook's `step`: how many ticks ran, the tick now, and what stopped it early (empty: it ran them all). */
 export interface StepResult {
   readonly ran: number;
@@ -273,19 +279,21 @@ export interface RtController {
   /**
    * Decision 204: what arranging the worship evening with `rotation` would cost now of a harvest, a sowing and tending
    * (`rtEngine.eveningCost`), or null where it costs none of them or nothing would call the family home; null without a campaign.
-   * The engine plays the stay forward and takes some tenths of a second: the answer is kept for the state it was asked on, so a
-   * second place that asks in the same tick gets it without working it out again. The interface asks only when the choice comes
-   * into view, never on a tick.
+   * The engine plays the stay forward and takes some tenths of a second, so (step 22k) the answer is worked out off the main thread
+   * where a worker runs (`stay-asker.ts`), and on it otherwise, and comes as a promise of the answer for the state as it stood when
+   * asked. It is kept for that state, so a second place that asks on the same state gets the same promise without working it out
+   * again. The newest ask of a question wins: an older ask of it still open is answered `dropped` and is not worked out. The interface
+   * asks only when the choice comes into view, never on a tick.
    */
-  eveningCost(rotation: readonly RtWorship[]): RtStayCost | null;
+  eveningCost(rotation: readonly RtWorship[]): Promise<RtStayAnswer>;
   /** Decision 204: the same for comforting one another after Lamech's death (`rtEngine.comfortCost`); null where comfort cannot be taken. */
-  comfortCost(): RtStayCost | null;
+  comfortCost(): Promise<RtStayAnswer>;
   /**
    * Decision 234 (step 22i): the same for switching the rest days on while rest has been neglected (`rtEngine.restCost`): null while they
    * are on, where the switch would call nobody home (rest kept, or not yet judged before the first date; a coming home already under way),
    * or where the stay costs none of the three; null without a campaign. Kept with the other two answers for the state.
    */
-  restCost(): RtStayCost | null;
+  restCost(): Promise<RtStayAnswer>;
 
   /** Called after anything changed but time alone (an action, a pause, the saving status, a notice, a loaded game). */
   subscribe(listener: () => void): () => void;

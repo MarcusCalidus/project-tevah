@@ -31,6 +31,9 @@ import { createRtController } from './controller.ts';
 import type { FrameScheduler, VisibilitySource } from './controller.ts';
 import { indexedDbHookStores } from './hook-record.ts';
 import { memoryKeptStore } from './kept.ts';
+import { consoleWarning, createStayAsker } from './stay-asker.ts';
+import type { StayMode, StayWorkerPort } from './stay-asker.ts';
+import type { StayReply } from './stay-work.ts';
 import type { ClockView, RtController, RtControllerAction, RtActionResult, StepResult } from './types.ts';
 
 /*
@@ -176,6 +179,44 @@ const pageVisibility: VisibilitySource = (listener) => {
   return () => document.removeEventListener('visibilitychange', changed);
 };
 
+/** Whether this is the development server (`npm run dev`): set by the build (vite.config.ts), false in every build and in the unit tests. */
+declare const __TEVAH_DEV__: boolean | undefined;
+const DEVELOPING: boolean = typeof __TEVAH_DEV__ === 'boolean' && __TEVAH_DEV__;
+
+/**
+ * Step 22k: the worker of the answers of decision 204 (`stay-worker.ts`), made once, as the page starts, so that its file arrives with the
+ * game's own files and is never fetched later on demand (CONTRIBUTING section 5). Its address is the build's own, relative to this
+ * script's (Vite's worker support). Null where the browser has no module workers or refuses to make one: the answers are then worked out
+ * on the main thread.
+ */
+function stayWorker(): StayWorkerPort | null {
+  if (typeof Worker !== 'function') return null;
+  let worker: Worker;
+  try {
+    worker = new Worker(new URL('./stay-worker.ts', import.meta.url), { type: 'module' });
+  } catch {
+    return null;
+  }
+  return {
+    post: (ask) => worker.postMessage(ask),
+    listen: (onReply, onError) => {
+      worker.addEventListener('message', (event: MessageEvent<StayReply>) => onReply(event.data));
+      worker.addEventListener('error', (event) => {
+        // Said once by the asker (in development); the page's console is not to show it as an uncaught error.
+        event.preventDefault();
+        onError(event.message || 'error');
+      });
+      worker.addEventListener('messageerror', () => onError('messageerror'));
+    },
+    stop: () => worker.terminate(),
+  };
+}
+
+/** On the main thread (no worker): one question after the next painted frame, in a task of its own, as the lines asked before step 22k. */
+const afterPaint = (run: () => void): void => {
+  requestAnimationFrame(() => setTimeout(run, 0));
+};
+
 /** Writes the controller's state onto the root as data attributes. */
 function reflect(root: HTMLElement, controller: RtController, full: boolean): void {
   root.dataset['rtTick'] = String(controller.view()?.tick ?? '');
@@ -210,7 +251,16 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
   // `indexedDbSaveStores()` and `indexedDbKeptStore()`, so that the game in real time carries the player's
   // turn-based game over and keeps a copy of it; whatever was saved under `rt_hook_campaign` in between was
   // never published and may be left behind.
+  // The worker of decision 204's answers, made now, with the page (`data-rt-stay` on the root says where they are worked out).
+  let stayMode: (mode: StayMode) => void = () => undefined;
+  const stay = createStayAsker({
+    worker: stayWorker(),
+    later: afterPaint,
+    ...consoleWarning(DEVELOPING),
+    onMode: (mode) => stayMode(mode),
+  });
   const controller = await createRtController({
+    stay,
     // `stored` (only the map's test hook `?rtmap=1` gives one): a saved game in memory, played as a loaded one.
     stores: inMemory ? memorySaveStores(stored) : indexedDbHookStores(),
     kept: memoryKeptStore(),
@@ -284,6 +334,8 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
     ...(loaded && fixture === undefined ? { titleFirst: true } : {}),
     ...(adapter ? { map: adapter.port } : {}),
   });
+  stayMode = (mode) => (root.dataset['rtStay'] = mode);
+  stayMode(stay.mode());
   controller.subscribe(() => reflect(root, controller, true));
   controller.subscribeTime(() => reflect(root, controller, false));
   reflect(root, controller, true);

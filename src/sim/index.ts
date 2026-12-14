@@ -106,6 +106,12 @@ export { pathTo } from './api.ts';
 /** seasonOf / yearOf: the season and year of a turn. */
 export { seasonOf, yearOf } from './world.ts';
 /**
+ * owned(value): plain data as the core keeps it: the value itself if the core sealed it, otherwise a sealed copy (the
+ * caller's value is never frozen or changed). Step 22k: the worker of the stay's answers (src/app/rt/stay-work.ts) seals
+ * the state it was sent with it, so that the answers asked on that state share what staycost.ts keeps beside a sealed one.
+ */
+export { owned } from './world.ts';
+/**
  * forecast(source, plan): expected outputs (with the tools as they are), refused orders, the food
  * (seasons it lasts, the expected crop, whether it lasts to the next harvest), worn or blunt tools,
  * the current stage's need, years left, and whether several members warn while the household is not
