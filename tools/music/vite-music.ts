@@ -25,12 +25,16 @@ export interface MusicBuild {
   readonly plugin: Plugin;
 }
 
-/** What `TEVAH_MUSIC` asks for, with the repository at `root`. Throws if the local playtest is asked for without an import. */
-export function musicBuild(root: string, asked: string | undefined): MusicBuild {
+/**
+ * What `TEVAH_MUSIC` asks for, with the repository at `root`. `folder` (`TEVAH_MUSIC_DIR`) is where the local recordings
+ * lie, relative to `root`: `local/music` without it. Throws if the local playtest is asked for without an import.
+ */
+export function musicBuild(root: string, asked: string | undefined, folder?: string): MusicBuild {
   const local = asked === 'local';
   if (asked !== undefined && asked !== '' && !local) throw new Error(`TEVAH_MUSIC=${asked}: only "local" is known (the local playtest)`);
-  const from = resolve(root, LOCAL_MUSIC);
-  if (local && !existsSync(join(from, 'index.json'))) throw new Error(`TEVAH_MUSIC=local, and there is no ${LOCAL_MUSIC}/index.json: run npm run music:import first`);
+  const dir = folder !== undefined && folder !== '' ? folder : LOCAL_MUSIC;
+  const from = resolve(root, dir);
+  if (local && !existsSync(join(from, 'index.json'))) throw new Error(`TEVAH_MUSIC=local, and there is no ${dir}/index.json: run npm run music:import first`);
   const present = local || existsSync(resolve(root, 'assets', MUSIC_ADDRESS, 'index.json'));
   let outDir = 'dist';
   const plugin: Plugin = {

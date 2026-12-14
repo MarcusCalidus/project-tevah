@@ -51,6 +51,15 @@ describe('the music of a build', () => {
     expect(readFileSync(join(copied, 'seasons.m4a'), 'utf8')).toBe('a');
   });
 
+  it('takes the local recordings from another folder where one is named, as a second playtest does', () => {
+    const root = repo({ 'local/round2/music/index.json': '{"format":1}', 'local/round2/music/window.m4a': 'w' });
+    const build = musicBuild(root, 'local', 'local/round2/music');
+    expect(build.present).toBe(true);
+    writeBundle(build, root, 'local/round2/playtest');
+    expect(readdirSync(join(root, 'local/round2/playtest', MUSIC_ADDRESS)).sort()).toEqual(['index.json', 'window.m4a']);
+    expect(() => musicBuild(root, 'local', 'local/elsewhere')).toThrow(/local\/elsewhere\/index\.json/);
+  });
+
   it('refuses the playtest without an import, and any other value', () => {
     expect(() => musicBuild(repo(), 'local')).toThrow(/run npm run music:import first/);
     expect(() => musicBuild(repo(), 'yes')).toThrow(/only "local" is known/);
