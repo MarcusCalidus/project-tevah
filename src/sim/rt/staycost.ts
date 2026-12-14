@@ -215,13 +215,60 @@ const allHome = (s: RtState): boolean => s.members.every((m) => m.where.kind ===
 interface Play {
   state: RtState;
   readonly ends: Map<number, Snapshot>;
+  /** Step 22j: for the play without a stay only, how far the same stay with its rest is this very play (`RestShared`). */
+  readonly shared?: RestShared;
 }
 
-/** Plays on until the tick `until` or the ark's completion, keeping the fields at each season's end passed. */
+/**
+ * Step 22j: the start of the play without the stay (`Kept.without`) that is also the start of the play
+ * with the rest days switched on, where a coming home is under way or waiting (`restCost`). Switching
+ * them on then changes only `routine.rest` (to true) and `routine.withRest` (`setRest`), and the two
+ * plays stay one play, but for those two values, for as long as no tick reads either: while
+ * `restSharedFrom` holds of the state a tick is played from (see there). For each tick of that start:
+ * whether all eight are home and whether the stay is under way after it (what `playChosen` reads of a
+ * play's states); the `callDue` of the last coming home called in it (`callHome` sets `withRest` from
+ * it); and the first state from which a tick may read them (null while there is none yet).
+ */
+interface RestShared {
+  readonly home: boolean[];
+  readonly held: boolean[];
+  called: number | null;
+  fork: RtState | null;
+}
+
+/**
+ * Step 22j: whether the tick played from `s` (of the play without the stay, rest days off) reads neither
+ * `routine.rest` nor `routine.withRest`, so that played from the same state with `rest` true and any
+ * `withRest` it gives the same state but for those two. The ticks read them in three places, all in
+ * routine.ts and priority.ts (season.ts reads `rest` at a season's end, which the quiet play does not
+ * play): `routineStep` reads `rest` only while no stay is under way (`dated`, and `callHome`, which sets
+ * `withRest` to `rest` and a due moment other than tick 0) and `withRest` only when the evening ends;
+ * `nextStep` (priority.ts) reads `rest` only while no stay is under way, and there only where no evening
+ * is arranged and none put off. So: a stay called, gathered or put off; the evening before its end; or
+ * no stay under way with an evening arranged or one put off (then `dated` holds whatever the switch, and
+ * a coming home called in that tick sets `withRest` as `RestShared.called` records).
+ */
+export function restSharedFrom(s: RtState): boolean {
+  const r = s.routine;
+  if (r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off') return true;
+  if (r.stay === 'evening') return s.tick < r.ends;
+  return r.stay === 'none' && (r.rotation.length > 0 || r.evening !== null);
+}
+
+/** Plays on until the tick `until` or the ark's completion, keeping the fields at each season's end passed (and the shared start, `RestShared`). */
 function playOn(play: Play, until: number): void {
   let s = play.state;
+  const shared = play.shared;
   while (s.tick < until && !s.complete) {
-    s = quietTick(s);
+    if (shared && shared.fork === null && !restSharedFrom(s)) shared.fork = s;
+    const next = quietTick(s);
+    if (shared && shared.fork === null) {
+      shared.home.push(allHome(next));
+      shared.held.push(stayOf(next));
+      // A coming home called in this tick (only `callHome` moves the stay from `none`).
+      if (s.routine.stay === 'none' && next.routine.stay !== 'none') shared.called = next.routine.callDue;
+    }
+    s = next;
     if (s.tick % SEASON_TICKS === 0) play.ends.set(s.tick / SEASON_TICKS - 1, fieldsOf(s));
   }
   play.state = s;
@@ -235,7 +282,9 @@ function playOn(play: Play, until: number): void {
  * same whether it is found here or played anew; it is found only through that very state object, so it
  * cannot reach another state or another game, and it goes when the state goes (a WeakMap). Nothing is
  * kept for a state the caller made (not sealed: it may still be changed). Step 22i: beside it, the play
- * with no coming home at all (`bareState`), made only where the rest days' answer needs it.
+ * with no coming home at all (`bareState`), made only where the rest days' answer needs it. Step 22j:
+ * the play without a stay also keeps how far it is the stay with the rest days switched on
+ * (`RestShared`), a few values a tick while it is; nothing once it is not.
  */
 interface Kept {
   readonly known: RtState;
@@ -248,7 +297,7 @@ function keptFor(input: RtState): Kept {
   const found = keptBeside.get(input);
   if (found) return found;
   const known = knownState(owned(input));
-  const kept: Kept = { known, without: { state: known, ends: new Map() }, bare: null };
+  const kept: Kept = { known, without: { state: known, ends: new Map(), shared: { home: [], held: [], called: null, fork: null } }, bare: null };
   if (isSealed(input)) keptBeside.set(input, kept);
   return kept;
 }
@@ -284,33 +333,96 @@ interface Chosen {
 /**
  * Plays from the state `chosen` (a choice just taken at the tick of `input`) until everybody is back at
  * work after the stay, and on to the end of the season that holds that moment (see `stayCost`).
+ *
+ * Step 22j: `alongside`, where given, is the kept play without the stay, whose start is this play's but
+ * for `routine.rest` and `routine.withRest` (`restCost`, a coming home under way or waiting). For as long
+ * as it is the same play (`RestShared`), its ticks are taken as this play's (played on where it has not
+ * been played yet, as it would be for the answer anyway): what is read of each state, and the fields at
+ * each season's end. From the first state where it may part from it, this play goes on by itself, from
+ * that state with the switch's two values.
  */
-function playChosen(input: RtState, chosen: RtState): Chosen {
+function playChosen(input: RtState, chosen: RtState, alongside: Play | null = null): Chosen {
   const first = seasonIndexOf(input.tick);
   const horizon = (first + 1 + STAY_HORIZON_SEASONS) * SEASON_TICKS;
   const a: Play = { state: chosen, ends: new Map() };
+  const shared = alongside?.shared ?? null;
+  // The ticks taken from `alongside` so far; −1 once this play goes on by itself.
+  let along = alongside && shared ? 0 : -1;
+  let tick = input.tick;
+  let complete = chosen.complete;
   let home = -1;
   let back = -1;
-  let held = stayOf(a.state);
+  let held = stayOf(chosen);
   if (!held) back = input.tick;
   let end = (first + 1) * SEASON_TICKS;
-  while (a.state.tick < end && !a.state.complete) {
+  while (tick < end && !complete) {
     // Nothing left to tell: `home` and `back` are set for good (`end` no longer moves) and every judged season's fields are kept.
-    if (back >= 0 && home >= 0 && a.state.tick >= judgedEnd(first, end)) break;
-    playOn(a, a.state.tick + 1);
-    const s = a.state;
-    if (home < 0 && held && allHome(s)) home = s.tick;
-    if (back < 0 && held && !stayOf(s)) {
-      back = s.tick;
+    if (back >= 0 && home >= 0 && tick >= judgedEnd(first, end)) break;
+    let isHome: boolean;
+    let isHeld: boolean;
+    if (along >= 0 && alongside && shared) {
+      if (along === shared.home.length && shared.fork === null && !alongside.state.complete) playOn(alongside, alongside.state.tick + 1);
+      if (along >= shared.home.length) {
+        // From here on the two plays may part: this one goes on by itself.
+        const from = shared.fork ?? alongside.state;
+        a.state = { ...from, routine: { ...from.routine, rest: true, withRest: shared.called === null ? chosen.routine.withRest : shared.called !== 0 } };
+        along = -1;
+        complete = a.state.complete;
+        continue;
+      }
+      isHome = shared.home[along] === true;
+      isHeld = shared.held[along] === true;
+      along++;
+      tick++;
+      const ended = tick % SEASON_TICKS === 0 ? alongside.ends.get(tick / SEASON_TICKS - 1) : undefined;
+      if (ended) a.ends.set(tick / SEASON_TICKS - 1, ended);
+    } else {
+      playOn(a, tick + 1);
+      tick = a.state.tick;
+      complete = a.state.complete;
+      isHome = allHome(a.state);
+      isHeld = stayOf(a.state);
+    }
+    if (home < 0 && held && isHome) home = tick;
+    if (back < 0 && held && !isHeld) {
+      back = tick;
       // The seasons that begin before everybody is back at work are judged: on to the end of the one that holds `back`.
       end = Math.max(end, (seasonIndexOf(back - 1) + 1) * SEASON_TICKS);
     }
-    if (back < 0 && s.tick >= end) end = Math.min(horizon, end + SEASON_TICKS);
-    held = held || stayOf(s);
+    if (back < 0 && tick >= end) end = Math.min(horizon, end + SEASON_TICKS);
+    held = held || isHeld;
   }
-  if (back < 0) back = a.state.tick;
+  if (back < 0) back = tick;
   // The seasons judged: those that begin before the play would have ended (at `end`, or where the ark was completed).
-  return { play: a, home, back, until: a.state.complete ? a.state.tick : end };
+  return { play: a, home, back, until: complete ? tick : end };
+}
+
+/** Plain data deep-equal, value for value (Object.is: a −0 is not a 0). */
+function sameData(x: unknown, y: unknown): boolean {
+  if (Object.is(x, y)) return true;
+  if (x === null || y === null || typeof x !== 'object' || typeof y !== 'object' || Array.isArray(x) !== Array.isArray(y)) return false;
+  const kx = Object.keys(x);
+  const ky = Object.keys(y);
+  if (kx.length !== ky.length) return false;
+  return kx.every((k, i) => k === ky[i] && sameData((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k]));
+}
+
+/**
+ * Step 22j: whether `chosen` (the rest days switched on) is `known` with `routine.rest` true and nothing
+ * else changed but `routine.withRest`, so that the two plays share their start (`RestShared`). Switching
+ * them on settles the members (act.ts `settled`), which gives new member records; they are compared value
+ * for value, the rest by identity.
+ */
+function onlyRestSwitched(known: RtState, chosen: RtState): boolean {
+  if (chosen.routine.rest !== true || known.routine.rest !== false) return false;
+  const keys = Object.keys(known) as (keyof RtState)[];
+  if (keys.length !== Object.keys(chosen).length) return false;
+  if (!keys.every((k) => k === 'routine' || k === 'members' || known[k] === chosen[k])) return false;
+  const r = known.routine;
+  const c = chosen.routine;
+  const rk = Object.keys(r) as (keyof RtState['routine'])[];
+  if (rk.length !== Object.keys(c).length || !rk.every((k) => k === 'rest' || k === 'withRest' || r[k] === c[k])) return false;
+  return sameData(known.members, chosen.members);
 }
 
 /** What a stay costs of each kind of work, by the index of each judged season in which it costs it. */
@@ -421,6 +533,10 @@ function comingHomeHeld(r: RtState['routine']): boolean {
  * Pure; null where the rest days are on already, where switching them on changes nothing (no stay
  * under way or waiting and rest not neglected, or a stay that keeps no rest, as the first evening of a
  * campaign), or where the rest costs none of a harvest, a sowing and tending beyond the stay.
+ *
+ * Step 22j: the same answer, with less played. Where a coming home is under way or waiting, the stay
+ * with its rest is the kept play without it until a tick reads the switch (`RestShared`), and is played
+ * by itself only from there; before step 22j it played that start a second time.
  */
 export function restCost(state: RtState): RtStayCost | null {
   if (state.routine.rest) return null;
@@ -433,7 +549,8 @@ export function restCost(state: RtState): RtStayCost | null {
   // A stay under way that keeps no rest whatever the switch (the first evening, at tick 0) is not changed.
   if (r.stay !== 'none' && chosen.state.routine.withRest === r.withRest) return null;
   const first = seasonIndexOf(state.tick);
-  const a = playChosen(state, chosen.state);
+  // Step 22j: the stay with its rest is the stay without it until a tick reads the switch (`RestShared`).
+  const a = playChosen(state, chosen.state, onlyRestSwitched(kept.known, chosen.state) ? kept.without : null);
   const to = Math.min(a.until, judgedEnd(first, a.until));
   playOn(kept.without, to);
   kept.bare ??= { state: bareState(kept.known), ends: new Map() };
