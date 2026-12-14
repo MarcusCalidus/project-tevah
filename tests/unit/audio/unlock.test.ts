@@ -691,7 +691,7 @@ describe('the recordings of the album in the place of the synthesized scores', (
   });
 });
 
-describe('a piece with a fuller arrangement, and the recordings', () => {
+describe('a short sound of the catalog, and the recordings', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.doUnmock(file('engine', 'ambience.ts'));
@@ -704,33 +704,16 @@ describe('a piece with a fuller arrangement, and the recordings', () => {
     vi.resetModules();
   });
 
-  const bars = (count: number, more = false) => Array.from({ length: count }, () => ({ section: 's', harp: ['G3:4'], ...(more ? { pipe: 'G4:4' } : {}) }));
+  const bars = (count: number) => Array.from({ length: count }, () => ({ section: 's', harp: ['G3:4'] }));
   const written = { id: 'music.small', tempo: 60, meter: 4, bars: bars(2), tail: 1, seed: 1 };
-  /** A catalog of a piece with a fuller arrangement, and a short sound. */
+  /** A catalog of a piece of music and a short sound. */
   const catalog = () => {
     const entries = [
-      { id: 'music.small', kind: 'music', piece: written, fuller: { ...written, bars: bars(2, true) } },
+      { id: 'music.small', kind: 'music', piece: written },
       { id: 'sound.small', kind: 'sound', piece: { ...written, id: 'sound.small' } },
     ];
     return { CATALOG: entries, BUILD_PHASES: [], entryOf: (id: string) => entries.find((entry) => entry.id === id) };
   };
-
-  it('is asked for and played as written: the recording takes the place of the score, and the fuller arrangement plays nowhere', async () => {
-    const begun = await sound(0, catalog());
-    const first = recordings();
-    begun.audio.useRecorded(first.of);
-    await begun.audio.unlock();
-    begun.audio.playMusic('music.small');
-    expect(first.log).toContain('prepare music.small urgent, 2 bars of harp');
-    expect(begun.waits[0]?.settle(true)).toBe('synthesized');
-    expect(begun.started).toEqual(['music.small loop false']);
-
-    const named = await sound(0, catalog());
-    const second = recordings();
-    named.audio.useRecorded(second.of);
-    named.audio.prepare(['music.small']);
-    expect(second.log.filter((line) => line.startsWith('prepare'))).toEqual(['prepare music.small, 2 bars of harp']);
-  });
 
   it('is for music only: a short sound of the catalog is not made ready, and is not begun as music', async () => {
     const { audio, started } = await sound(0, catalog());

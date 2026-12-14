@@ -65,12 +65,6 @@ export interface PlayOptions {
    * goes on in its middle after a silence. Without it, and with 0, the piece begins as it is written.
    */
   readonly rise?: number;
-  /**
-   * Seconds by which the first bar may be put off beyond `delay` while the stage waits for its instruments
-   * (`Stage.settle`). The piece begins as soon as they stand and the delay is over; the stage is made to answer
-   * in time for the piece to begin by then. On a stage that does not wait it means nothing.
-   */
-  readonly patience?: number;
   /** Called once when a piece that is not looped has rung out. Not called after `stop()` or when the context is closed. */
   readonly onEnded?: () => void;
 }
@@ -115,13 +109,6 @@ export interface Stage {
   fade(at: number, seconds: number): void;
   /** Keeps the piece silent until `at` and lets it come up to its loudness within `seconds` from then on. */
   rise(at: number, seconds: number): void;
-  /**
-   * For a stage whose instruments may not stand yet (recorded notes that are still being unpacked). It is asked
-   * before the first note is handed out, and again until it answers: the notes to play, once the instruments
-   * stand, and nothing while it waits. With `now` it must answer: the wait is over. The notes may be another
-   * arrangement of the piece; its bars are the same. A stage without this plays the timeline it was given.
-   */
-  settle?(now: boolean): readonly TimedEvent[] | undefined;
   dispose(): void;
 }
 
@@ -132,31 +119,24 @@ const TICK_MS = 250;
 const LEAD = 0.12;
 /** Seconds by which a note may come before its bar line: a hand does not play on the beat exactly. */
 const EARLY = 0.02;
-/**
- * Seconds before the latest moment its first bar should begin at which a stage must have said which instruments
- * play: time enough to set them up and to hand out the first notes, also when the answer is only looked for
- * with the next tick.
- */
-export const SETTLE = 0.4;
 
 /** The player itself, apart from the instruments it plays on. */
 export function run(clock: Clock, stage: Stage, timeline: Timeline, options: PlayOptions = {}): Playback {
   const { length, barTimes } = timeline;
-  /** The notes to play: not known while a stage that settles has not said which instruments play. */
-  let events: readonly TimedEvent[] | undefined = stage.settle ? undefined : timeline.events;
+  const { events } = timeline;
   // Where the piece begins: at its first bar, or at the bar line that `from` names (the next one, if it names none).
   const firstBar = Math.max(1, barTimes.findIndex((time) => time >= finite(options.from, 0) - 1e-6) + 1);
   const from = firstBar > timeline.piece.bars.length ? 0 : (barTimes[firstBar - 1] ?? 0);
   // The earliest moment of the audio clock at which the first bar that is played may begin.
   const earliest = clock.currentTime + LEAD + Math.max(0, finite(options.delay, 0));
-  // The moment at which it begins. While the stage waits for its instruments, it is the latest it can be.
-  let sounds = earliest + (stage.settle ? Math.max(0, finite(options.patience, 0)) : 0);
-  // The moment at which the piece's first bar line lies, or would lie if it begins later.
-  let start = sounds - from;
+  // The moment at which it begins.
+  const sounds = earliest;
+  // The moment at which the piece's first bar line lies.
+  const start = sounds - from;
   let loop = options.loop ?? false;
   let round = 0;
   let next = 0;
-  let finished = events?.length === 0;
+  let finished = events.length === 0;
   let stopped = false;
   // A piece that begins in its middle begins its tune there too: the pipe's first note is not slurred onto one
   // that was never played.
@@ -176,7 +156,7 @@ export function run(clock: Clock, stage: Stage, timeline: Timeline, options: Pla
   for (const [part, level] of Object.entries(options.parts ?? {}) as [PartId, number][]) {
     if (Number.isFinite(level)) stage.setPart(part, Math.max(0, level), clock.currentTime, 0);
   }
-  if (rise > 0 && events) stage.rise(sounds, rise);
+  if (rise > 0) stage.rise(sounds, rise);
 
   const pump = (): void => {
     if (stopped) return;
@@ -186,18 +166,6 @@ export function run(clock: Clock, stage: Stage, timeline: Timeline, options: Pla
       globalThis.clearInterval(timer);
       stage.dispose();
       return;
-    }
-    if (!events) {
-      // No note is handed out before the stage has said which instruments play. It may wait until shortly
-      // before the latest moment of the first bar; then it has to make do with what it has.
-      events = stage.settle?.(clock.currentTime >= sounds - SETTLE);
-      if (!events) return;
-      // The instruments stand: the first bar begins as soon as it may, and never before the silence it owes is
-      // over. If the answer was looked for late (a busy page), the piece begins later: it loses no note.
-      sounds = Math.max(earliest, clock.currentTime + LEAD);
-      start = sounds - from;
-      if (rise > 0) stage.rise(sounds, rise);
-      finished = events.length === 0;
     }
     const until = clock.currentTime + AHEAD;
     while (!finished) {

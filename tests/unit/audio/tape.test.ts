@@ -223,6 +223,22 @@ describe('a piece that waits to know what plays it', () => {
     pass(3);
     expect(log).toEqual([]);
   });
+
+  it('gives up without asking again when its context is closed while it waits, and begins nothing', () => {
+    const { at, pass } = clock();
+    const log: string[] = [];
+    const asked: boolean[] = [];
+    const playback = waitFor(at, 1.5, (now) => {
+      asked.push(now);
+      return now ? begun(log, 'score') : undefined;
+    }, timeline);
+    at.state = 'closed';
+    pass(3);
+    expect(asked).toEqual([false]);
+    expect(playback.stopped).toBe(true);
+    expect(playback.startsIn()).toBe(0);
+    expect(log).toEqual([]);
+  });
 });
 
 /** Files whose bytes arrive when the test says. */
