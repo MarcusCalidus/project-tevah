@@ -50,14 +50,14 @@ export function stayLine(cost: RtStayCost | null): Said | null {
 }
 
 /**
- * Whether the view offers the choice now. The rest days (decision 234): while the switch is off and rest counts as neglected, for only then
- * can switching it on call the family home (the engine answers null whenever rest is kept; before the first date, while the view says rest
- * is neglected by the switch alone, the engine answers null too, so that is asked and shows nothing).
+ * Whether the view offers the choice now. The rest days (decision 234): whenever the switch is off. Switching it on may call the family
+ * home for a rest alone (rest neglected) or lengthen a coming home under way or waiting, which the view does not always show; where it
+ * changes nothing, the engine answers null at once.
  */
 export function offered(choice: StayChoice, view: RtView): boolean {
   if (choice === 'evening') return !view.routine.arranged;
   if (choice === 'comfort') return view.comfortPossible;
-  return !view.routine.rest && view.routine.restNeglected;
+  return !view.routine.rest;
 }
 
 /** What the lines ask of the controller. */

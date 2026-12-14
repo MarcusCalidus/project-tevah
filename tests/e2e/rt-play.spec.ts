@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { SEASON, checkOutlookLines, checkRestLine, checkStayLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkOutlookLines, checkFieldsOutOfReach, checkRestLine, checkStayLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -293,6 +293,11 @@ for (const lang of languages) {
     test('the tight lines fit: a tile on an errand or waiting for logs, the longest reasons, a panel with the longest name, and its call home', async ({ page }) => {
       await checkTightLines(page, lang);
       await expect(side(page).locator('.rt-recall')).toBeVisible();
+    });
+
+    test('the longest reason fits where the game shows it: a farmer waiting while field work is out of reach, his tile and his panel (decision 235)', async ({ page }) => {
+      await checkFieldsOutOfReach(page, lang);
+      await expect(side(page).locator('.rt-now-why')).toHaveText(text(lang, 'ui.rt.why.fields_out_of_reach'));
     });
 
     test('the food forecast and what a season of a role brings are said, and fit: the notice and the card, a member\'s lines, the rows of both lists', async ({ page }) => {

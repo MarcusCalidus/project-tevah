@@ -602,8 +602,9 @@ describe('the rest days\' line: above the rest switch, while switching it on wou
   }
   const sowing = (): string => t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.sowing_this') });
 
-  it('stands only while the switch is off, rest counts as neglected and the engine answers; it is read with the switch', () => {
-    // Fails on 3276759a: the lines know no rest days (`line('rest', …)` has no place to go, and nothing asks `restCost`).
+  it('stands while the switch is off and the engine answers, whether or not rest counts as neglected (a coming home under way); it is read with the switch', () => {
+    // Fails on 3276759a: the lines know no rest days (`line('rest', …)` has no place to go, and nothing asks `restCost`). Fails on
+    // e785bbf4: there the line was asked only while rest counted as neglected.
     let answer: RtStayCost | null = cost({ sowing: 'this' });
     const { host, lines, toggle, node, run, id } = setup(() => answer);
     // The switch on: nothing is asked, nothing stands.
@@ -611,13 +612,9 @@ describe('the rest days\' line: above the rest switch, while switching it on wou
     run();
     expect(host.rest).toBe(0);
     expect(node.hidden).toBe(true);
-    // The switch off with rest kept: switching it on would call nobody home; nothing asked.
+    // The switch off, rest not neglected (a coming home under way that its rest would make longer): asked off the frame that shows it,
+    // then the line, described for the switch.
     lines.update(restViewAt(301, false, false));
-    run();
-    expect(host.rest).toBe(0);
-    expect(node.hidden).toBe(true);
-    // Rest neglected: asked off the frame that shows it, then the line, described for the switch.
-    lines.update(restViewAt(302, false, true));
     expect(host.rest).toBe(0);
     expect(node.hidden).toBe(true);
     run();
@@ -626,11 +623,16 @@ describe('the rest days\' line: above the rest switch, while switching it on wou
     expect(node.hidden).toBe(false);
     expect(node.textContent).toBe(sowing());
     expect(toggle.getAttribute('aria-describedby')).toBe(id);
-    // The engine answers null (before the first date, or the stay costs nothing): no line, no description.
+    // Rest neglected: the same line, asked again for the other state of the routine.
+    lines.update(restViewAt(302, false, true));
+    run();
+    expect(host.rest).toBe(2);
+    expect(node.textContent).toBe(sowing());
+    // The engine answers null (switching on would change nothing, or the stay costs nothing): no line, no description.
     answer = null;
     lines.update(restViewAt(900, false, true));
     run();
-    expect(host.rest).toBe(2);
+    expect(host.rest).toBe(3);
     expect(node.hidden).toBe(true);
     expect(toggle.getAttribute('aria-describedby')).toBeNull();
   });
@@ -814,6 +816,28 @@ function preparedRest(tick: number): RtCampaign {
   for (let i = 0; i < 2000 && c.current.routine.stay !== 'none'; i++) tickOnce();
   while (c.current.tick < tick) tickOnce();
   if (c.current.routine.rest || c.current.routine.restKept !== false || c.current.routine.stay !== 'none') throw new Error('rest did not come to be neglected');
+  return c;
+}
+
+/**
+ * Both switches off past a coming home (seed 12, four farmers): rest off from the start, a coming home made due at tick 60 with no evening
+ * arranged, so that nobody is called and worship and rest count as neglected (routine.ts); then played to `tick`. Arranging the evening
+ * would call the family home for the evening, and switching the rest days on would call them home for a rest alone.
+ */
+function preparedBothOff(tick: number): RtCampaign {
+  let c = prepared(0);
+  const r = rtEngine.actCampaign(c, { type: 'set_rest', on: false });
+  if (!r.ok) throw new Error(r.reason);
+  c = r.campaign;
+  const step = (): void => {
+    const next = rtEngine.tickCampaign(c);
+    if (!next.ok) throw new Error(`tick ${c.current.tick}`);
+    c = next.campaign;
+  };
+  while (c.current.tick < 60) step();
+  c = { ...c, current: { ...c.current, routine: { ...c.current.routine, dueSeason: rt.seasonIndexOf(c.current.tick) } } };
+  while (c.current.tick < tick) step();
+  if (c.current.routine.worshipKept !== false || c.current.routine.restKept !== false || c.current.routine.stay !== 'none') throw new Error('both did not come to be neglected');
   return c;
 }
 
@@ -1138,6 +1162,36 @@ describe('the line in the four places, on the real controller', () => {
     await openDrawer();
     expect(shown(lineIn('.rt-rest'))).toBe('Solange alle zu Hause sind, ist niemand für die laufende Aussaat auf den Feldern.');
   });
+
+  it('above the switch while a coming home is under way that its rest would make longer (the engine\'s case rest 12 coming home @1206): the harvest under way; the evening is arranged, so its own line does not stand', { timeout: 60_000 }, async () => {
+    // Fails on e785bbf4: there the engine answered null for a coming home under way (139c4b37 made it tell what the rest adds).
+    const found = restCases().find((c) => c.name === 'rest 12 coming home @1206');
+    if (!found) throw new Error('the engine\'s case is gone');
+    expect(found.state.routine.stay).toBe('called');
+    await open({ ...rtEngine.newRtCampaign(12), current: found.state });
+    expect(controller.view()?.routine.arranged).toBe(true);
+    await openDrawer();
+    expect(asked.rest).toBe(1);
+    expect(asked.evening).toBe(0);
+    const harvest = t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_this') });
+    expect(shown(lineIn('.rt-rest'))).toBe(harvest);
+    expect(nextOf(lineIn('.rt-rest')) === q('.rt-rest [data-focus="rest"]')).toBe(true);
+    expect(shown(lineIn('.rt-worship'))).toBeNull();
+  });
+
+  for (const lang of ['en', 'de'] as const) {
+    it(`both lines at once where both switches are off after a missed coming home (seed 12, tick 1200, ${lang}): each above its own choice, each the engine's answer for its own stay`, { timeout: 60_000 }, async () => {
+      // Fails on 3276759a: no line above the rest switch.
+      await open(preparedBothOff(1200), lang);
+      await openDrawer();
+      expect([asked.evening, asked.rest]).toEqual([1, 1]);
+      const harvest = t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_this') });
+      expect(shown(lineIn('.rt-worship'))).toBe(harvest);
+      expect(shown(lineIn('.rt-rest'))).toBe(harvest);
+      expect(say(stayLine(controller.eveningCost(EVENING_ASKED)) ?? { key: 'ui.rt.panel.close' })).toBe(harvest);
+      expect(say(stayLine(controller.restCost()) ?? { key: 'ui.rt.panel.close' })).toBe(harvest);
+    });
+  }
 
   it('none above the rest switch in a new game: the rest days are on, and nothing is asked', { timeout: 60_000 }, async () => {
     // Fails on 3276759a only by its count of questions (the controller has no restCost to count).

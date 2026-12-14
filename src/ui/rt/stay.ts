@@ -1,9 +1,10 @@
 /**
  * What a stay at home would keep the family from (decision 204): one plain line where the choice is made, as a fact and not as advice. Three
  * choices bring the whole family home outside the calendar's dates: arranging the worship evening after a coming home was due, comforting
- * one another after Lamech's death, and switching the rest days on while rest has been neglected (decision 234). Where the simulation answers that the stay keeps the household from a harvest, a sowing or (the lead's
- * reading U70, 12) the tending of what is sown, the line names it, says whether it is under way or about to begin, and says that nobody will
- * be at the fields for it while the family is home. It names no number of fields and no amount (rules section 7: the line is not to promise
+ * one another after Lamech's death, and switching the rest days on (decision 234: a rest alone where rest has been neglected, or a coming
+ * home under way made longer by its rest). Where the simulation answers that the stay keeps the household from a harvest, a sowing or
+ * (the lead's reading U70, 12) the tending of what is sown, the line names it, says whether it is under way or about to begin, and says
+ * that nobody will be at the fields for it while the family is home. It names no number of fields and no amount (rules section 7: the line is not to promise
  * an amount), never weighs the choice against the fields and never marks either as the wise one. Where the answer is null, nothing stands.
  *
  * When the controller is asked. The answer is the game's own statement, so it must hold while it stands; it takes up to some tenths of a

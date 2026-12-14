@@ -456,7 +456,8 @@
   margin: 0 0 6px;
 }
 
-.rt-warning {
+/* Its padding must outweigh the play screen's reset of every paragraph (play.css: `.play-screen :is(h1, h2, h3, p, ul)`), which took it away. */
+.play-screen .rt-warning {
   padding: 4px 8px;
   background: var(--tevah-parchment-pale);
   border-left: 6px solid var(--tevah-household-shade);

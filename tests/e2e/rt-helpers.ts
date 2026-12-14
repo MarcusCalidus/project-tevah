@@ -156,8 +156,8 @@ export async function expectTimeBarFree(page: Page, where: string): Promise<void
 /**
  * The lines the German pass named as tight, each in a state that shows it, measured for overflow, broken words and 44 px targets (in
  * English too): the time bar's two sentences at the start; a tile on an errand and one waiting for logs at the ark site (seed 12 reaches
- * both by tick 121); four reasons no seed reaches this early, put into tiles as they would stand there; the panel of the member with
- * the longest name, with its close button and the longest reason; and, after the alert names her, her call home.
+ * both by tick 121); three reasons no seed reaches this early, put into tiles as they would stand there; the panel of the member with
+ * the longest name, with its close button; and, after the alert names her, her call home.
  */
 export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
   await openRt(page, lang);
@@ -173,14 +173,13 @@ export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
   // Ham is on his errand; Shem waits at the ark site for logs (seed 12 reaches both by tick 121).
   await expect(tile(page, 'ham').locator('.rt-doing')).toHaveText(text(lang, 'ui.rt.doing.walk_to_errand'));
   await expect(tile(page, 'shem').locator('.rt-why-line')).toHaveText(text(lang, 'ui.rt.why.no_logs'));
-  // Four reasons no seed reaches this early (no prepared tar, called home to talk, cut off from home, field work out of reach) are put into
-  // four tiles as they would stand there, to measure them: the game is paused, so nothing writes over them.
+  // Three reasons no seed reaches this early (no prepared tar, called home to talk, cut off from home) are put into three tiles as they
+  // would stand there, to measure them: the game is paused, so nothing writes over them. The longest reason, a farmer's field work out of
+  // reach, is measured where the game itself shows it (`checkFieldsOutOfReach`).
   const longest: readonly [string, string][] = [
     ['noah', 'ui.rt.why.no_pitch'],
     ['noah_wife', 'ui.rt.why.talk_called'],
     ['ham_wife', 'ui.rt.why.cut_off'],
-    // Decision 235 (step 22i): a farmer's field work left out of reach, the longest reason by far (in German twice the length of the next).
-    ['shem_wife', 'ui.rt.why.fields_out_of_reach'],
   ];
   for (const [member, key] of longest) {
     await tile(page, member).locator('.rt-why-line').evaluate((node, line) => {
@@ -198,11 +197,6 @@ export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
     (node as HTMLElement).hidden = false;
     node.textContent = line;
   }, text(lang, 'ui.rt.mark.cut_off'));
-  // And the longest reason in the panel's own line of it.
-  await side(page).locator('.rt-now-why').evaluate((node, line) => {
-    (node as HTMLElement).hidden = false;
-    node.textContent = line;
-  }, text(lang, 'ui.rt.why.fields_out_of_reach'));
   await expectLayout(page, `${lang}: the panel with the longest name`);
   await expectTargets(page, `${lang}: the panel with the longest name`);
   await expectTimeBarFree(page, `${lang}: the panel with the longest name`);
@@ -223,6 +217,32 @@ export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
   await expectLayout(page, `${lang}: the call home with the longest name`);
   await expectTargets(page, `${lang}: the call home with the longest name`);
   await expectTimeBarFree(page, `${lang}: the call home with the longest name`);
+}
+
+/**
+ * Decision 235: the longest reason, a farmer's field work left out of reach, where the game shows it. Seed 12 with four farmers: late in
+ * the first sowing Noah waits at a done field while sowing is left on a field he cannot reach before the season ends, and his tile and his
+ * panel say so (the role, "waiting", the reason): measured for overflow and 44 px targets, and read as part of the tile's name.
+ */
+export async function checkFieldsOutOfReach(page: Page, lang: Lang): Promise<void> {
+  await openRt(page, lang);
+  await readCommission(page, lang);
+  for (const member of STAY_FARMERS) expect(await dispatch(page, { type: 'set_role', member, role: 'farmer', zone: null })).toEqual({ ok: true });
+  await stepUntil(page, 570, 570);
+  await closeEvents(page);
+  const said = text(lang, 'ui.rt.why.fields_out_of_reach');
+  const noah = tile(page, 'noah');
+  await expect(noah.locator('.rt-role')).toHaveText(text(lang, 'ui.rt.role.farmer'));
+  await expect(noah.locator('.rt-doing')).toHaveText(text(lang, 'ui.rt.doing.idle'));
+  await expect(noah.locator('.rt-why-line')).toHaveText(said);
+  await expect(noah).toHaveAccessibleName(new RegExp(said.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  await noah.scrollIntoViewIfNeeded();
+  await expectLayout(page, `${lang}: a farmer waiting while field work is out of reach, his tile`);
+  await expectTargets(page, `${lang}: a farmer waiting while field work is out of reach, his tile`);
+  await noah.click();
+  await expect(side(page).locator('.rt-now-why')).toHaveText(said);
+  await expectLayout(page, `${lang}: a farmer waiting while field work is out of reach, his panel`);
+  await expectTargets(page, `${lang}: a farmer waiting while field work is out of reach, his panel`);
 }
 
 // ---- Step 29c: the other screens of the game in real time.
