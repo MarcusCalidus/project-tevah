@@ -9,6 +9,7 @@ import type { WayLine } from '../../../src/render/rt-motion.ts';
 import { fieldsFor, shownHex } from '../../../src/render/explored.ts';
 import { KNOWN_KEEP, RtPoses, SITE_KEEP } from '../../../src/render/rt-poses.ts';
 import { RtSync } from '../../../src/render/rt-view.ts';
+import { TimberLoads } from '../../../src/render/rt-loads.ts';
 import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
 import { policyOf } from './rt-harness.ts';
 
@@ -46,6 +47,13 @@ const ROUND2_TICKS = 3600;
 const ROUND4_TICKS = 7200;
 const ROUTE_COSTS = 450_000;
 const ROUTE_COSTS_VIEW = 36_000;
+/**
+ * Step 25c: the timber pulled by hand (render/rt-loads.ts) follows the eight between the views, frame
+ * by frame, and seeks no line: its work is the points of the trails it walks in a frame, for all eight
+ * at once. Held per frame (this step reached at most 48 in a frame and 3.9 on average on these seeds).
+ */
+const LOAD_STEPS_FRAME = 60;
+const LOAD_STEPS_MEAN = 6;
 
 const map = getMap();
 
@@ -74,6 +82,10 @@ interface Work {
   routes: number;
   routeCosts: number;
   mostRouteCosts: number;
+  /** Step 25c: frames, the trail points the timber walked in them, and the most in one. */
+  loadFrames: number;
+  loadSteps: number;
+  mostLoadSteps: number;
 }
 
 function play(seed: number): Work {
@@ -82,7 +94,8 @@ function play(seed: number): Work {
   const motion = new FamilyMotion(poses.motionGround);
   const busy = { hew: [] as boolean[], boil: [] as boolean[] };
   const now = counter();
-  const work: Work = { views: 0, quiet: 0, waysNow: 0, waysAhead: 0, layouts: 0, checked: 0, fresh: 0, freshAfterDrop: 0, returns: 0, known: 0, site: 0, routes: 0, routeCosts: 0, mostRouteCosts: 0 };
+  const work: Work = { views: 0, quiet: 0, waysNow: 0, waysAhead: 0, layouts: 0, checked: 0, fresh: 0, freshAfterDrop: 0, returns: 0, known: 0, site: 0, routes: 0, routeCosts: 0, mostRouteCosts: 0, loadFrames: 0, loadSteps: 0, mostLoadSteps: 0 };
+  const timber = new TimberLoads(poses.motionGround);
   const earlier: RtView[] = [];
   let stage: string | null | undefined;
   const session = tickRunDriver(policyOf('reference'), () => ({
@@ -104,7 +117,17 @@ function play(seed: number): Work {
       siteWork(map, ground, busy);
       // The eight's motion seeks its own lines (onto a way, to a spot: FamilyMotion.routeTo).
       motion.setTargets(poses.targets(view), { running: true, speed: 4 }, work.views === 0);
-      for (let f = 0; f < 2; f++) motion.advance(0.0125);
+      timber.setView(view, work.views === 0);
+      for (let f = 0; f < 2; f++) {
+        motion.advance(0.0125);
+        const steps0 = timber.counts.steps;
+        timber.advance(0.0125, motion.drawn(), (k, l, st) => motion.behind(k, l, st), false);
+        const steps = timber.counts.steps - steps0;
+        work.loadFrames++;
+        work.loadSteps += steps;
+        work.mostLoadSteps = Math.max(work.mostLoadSteps, steps);
+      }
+
       work.views++;
       const quiet = !due.mist && view.currentStage === stage;
       stage = view.currentStage;
@@ -208,6 +231,11 @@ describe('the work of a view of the game in real time (render/rt-poses.ts, art/a
       expect(w.routes, `${w.routes} lines of the motion in ${w.quiet} quiet views`).toBeLessThanOrEqual((routes / ROUND4_TICKS) * w.views);
       expect(w.routeCosts).toBeLessThanOrEqual((ROUTE_COSTS / ROUND4_TICKS) * w.views);
       expect(w.mostRouteCosts).toBeLessThanOrEqual(ROUTE_COSTS_VIEW);
+      // The timber pulled by hand (step 25c): a few trail points a frame, for all eight.
+      console.info(`seed ${seed}: timber ${w.loadSteps} trail points in ${w.loadFrames} frames, at most ${w.mostLoadSteps} in one`);
+      expect(w.loadFrames).toBeGreaterThan(7000);
+      expect(w.mostLoadSteps).toBeLessThanOrEqual(LOAD_STEPS_FRAME);
+      expect(w.loadSteps).toBeLessThanOrEqual(LOAD_STEPS_MEAN * w.loadFrames);
     }, 300_000);
   }
 });

@@ -39,18 +39,29 @@ test.describe.configure({ timeout: 120_000 });
 const touch = (): boolean => test.info().project.use.hasTouch === true;
 
 /**
- * Where an open list leaves the map free to choose on (src/ui/rt/map-free.ts: three eighths of it, and a free square of 240 px a side),
- * by project: measured at the start of seed 12 with Shem's list of woods open (step 29b, round 2: 0.55 of the desktop free, 0.43 of the
- * tablet, 0.50 of the upright tablet; 0.15 of the phone, 0.17 of the narrow window, 0.33 of Slide Over in English and in German). The wide
- * and the mid layout leave it free; the phone, a narrow desktop window and an iPad's Slide Over do not, and offer the list alone.
+ * Where an open list leaves the map free to choose on (src/ui/rt/map-free.ts: a free square of 240 px a side), by project: the side of
+ * the largest free square, measured with Shem's list of woods open at the start of seed 12, in English / German (step 29b, round 4):
+ * desktop 496 / 496, tablet 400 / 400, upright tablet 544 / 544, Slide Over 304 / 288; phone 144 / 144, narrow window 64 / 64.
  */
 const FREE_BESIDE_LIST: Readonly<Record<string, boolean>> = {
   desktop: true,
   tablet: true,
   'tablet-portrait': true,
+  'tablet-slide-over': true,
   'phone-landscape': false,
   'desktop-narrow': false,
+};
+/**
+ * The same at the alert of seed 12 with Japheth's list of woods open, where the alert's notice and card stand too (measured likewise):
+ * desktop 416 / 416, tablet 288 / 288, upright tablet 336 / 336; Slide Over 16 / 16, phone 144 / 144, narrow window 16 / 16.
+ */
+const FREE_AT_ALERT: Readonly<Record<string, boolean>> = {
+  desktop: true,
+  tablet: true,
+  'tablet-portrait': true,
   'tablet-slide-over': false,
+  'phone-landscape': false,
+  'desktop-narrow': false,
 };
 const pickOffered = (): boolean => FREE_BESIDE_LIST[test.info().project.name] === true;
 /** Whether the line on how to choose tells of the arrow keys: only where a keyboard can be expected (no touch-only device). */
@@ -253,16 +264,18 @@ for (const lang of languages) {
         await expect(side(page).locator('.rt-places .rt-choice').first()).toBeVisible();
       }
       if (test.info().project.name !== 'desktop') return;
-      // On the desktop the window changes: a low laptop window (compact) and a smaller mid one leave too little free, a wider compact one
-      // enough; the measure follows the window, and a picking under way ends where the button goes.
+      // On the desktop the window changes: a low laptop window (compact) and a small mid one leave no square of 240 px free, a full and a
+      // larger mid one do; the measure follows the window, and a picking under way ends where the button goes.
       await side(page).locator('[data-focus="role:feller"]').click();
       await expect(pick).toBeVisible();
       await pick.click();
-      // (Measured with the list open: 1100 by 600, compact, 0.25 free; 1280 by 700, compact, 0.41; 760 by 560, mid, 0.13; 1440 by 900, 0.55.)
+      // (The largest free square with the list open, in English and German alike: 1100 by 600 (compact) 192 px; 1100 by 740 (full)
+      // 320; 760 by 560 (mid) 48; 1000 by 700 (mid) 288; 1440 by 900 496.)
       for (const [width, height, free] of [
         [1100, 600, false],
-        [1280, 700, true],
+        [1100, 740, true],
         [760, 560, false],
+        [1000, 700, true],
         [1440, 900, true],
       ] as const) {
         await page.setViewportSize({ width, height });
@@ -340,9 +353,10 @@ for (const lang of languages) {
       // By a tap, where the open list leaves the map free to choose on (elsewhere the list is the only way, and only the recall is tested).
       await tile(page, 'japheth').click();
       await side(page).locator('[data-focus="role:feller"]').click();
-      // Where the start leaves the map free beside the list, the alert must too: the screen's own measure says so, and the pick is run.
-      await expect(play(page)).toHaveAttribute('data-map-free', pickOffered() ? '1' : '0');
-      if (pickOffered()) await threatByPick(page, lang, question);
+      // Where the alert leaves the map free beside the list (FREE_AT_ALERT, measured), the screen's own measure must say so, and the pick is run.
+      const atAlert = FREE_AT_ALERT[test.info().project.name] === true;
+      await expect(play(page)).toHaveAttribute('data-map-free', atAlert ? '1' : '0');
+      if (atAlert) await threatByPick(page, lang, question);
       else await expect(side(page).locator('[data-focus="list-pick"]')).toBeHidden();
       // The alert's recall from its notice, with the map shown: everybody it names is called home.
       await page.keyboard.press('Escape');

@@ -725,6 +725,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     outlook: (member, role, zone) => (campaign ? rtEngine.outlook(campaign.current, member, role, zone) : null),
     eveningCost: (rotation) => stayCost(`evening:${JSON.stringify(rotation)}`, (state) => rtEngine.eveningCost(state, rotation)),
     comfortCost: () => stayCost('comfort', (state) => rtEngine.comfortCost(state)),
+    restCost: () => stayCost('rest', (state) => rtEngine.restCost(state)),
     subscribe(listener) {
       changeListeners.add(listener);
       return () => changeListeners.delete(listener);

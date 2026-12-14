@@ -8,7 +8,7 @@
  * type error.
  */
 
-import type { GameMap, MemberId, RtDoingId, RtLoadCargo, RtViewMember } from '../sim/index.ts';
+import type { GameMap, MemberId, RtDoingId, RtLoadCargo, RtView, RtViewMember } from '../sim/index.ts';
 import type { Doing, Move } from './family.ts';
 
 /**
@@ -74,20 +74,77 @@ export const DOING_PICTURES: Readonly<Record<RtDoingId, DoingPicture>> = {
   comfort: { way: false, place: { kind: 'seat', ring: 'comfort' } },
 };
 
+/** The movements of a walk: plain, with a sack on one shoulder (`carry`), or pulling on a rope (`drag`, step 25c). */
+export type WalkMove = 'walk' | 'carry' | 'drag';
+
 /**
- * The movement of a walk with a load (CONTRIBUTING section 4, decision 130), from what the figures
- * have today: the crop and raw tar carried as the carrier of the turn-based map carries (`carry`, the
- * sack on one shoulder); logs walk plainly, since a log dragged on a rope and the sledge have no
- * movement and no prop yet, and a sack would say something untrue about them.
+ * The movement of a walk with a load (CONTRIBUTING section 4, decision 130): the crop and raw tar
+ * carried as the carrier of the turn-based map carries (`carry`, the sack on one shoulder); logs
+ * pulled on a rope over the right shoulder (`drag`, made in code from the walk: render/figures.ts
+ * `dragFromWalk`), a log trailing behind on the ground, or with log sledges learned the logs on a
+ * sledge (`timberShown`; render/rt-loads.ts draws them).
  */
-export const LOAD_MOVES: Readonly<Record<RtLoadCargo, 'walk' | 'carry'>> = {
+export const LOAD_MOVES: Readonly<Record<RtLoadCargo, WalkMove>> = {
   food: 'carry',
   raw_tar: 'carry',
-  logs: 'walk',
+  logs: 'drag',
 };
 
-export function loadMove(load: RtViewMember['load']): 'walk' | 'carry' {
+export function loadMove(load: RtViewMember['load']): WalkMove {
   return load ? LOAD_MOVES[load.cargo] : 'walk';
+}
+
+/** What a member pulls on the rope: one log on the ground, or a sledge. */
+export type TimberProp = 'log' | 'sledge';
+
+/**
+ * What of timber moved by hand a member shows (step 25c, decision 130): the thing pulled (`prop`), and
+ * whether logs lie on it (`laden`: a log always is; a sledge only with a load).
+ */
+export interface TimberShown {
+  readonly prop: TimberProp | null;
+  readonly laden: boolean;
+}
+
+const NO_TIMBER: TimberShown = { prop: null, laden: false };
+const LOG: TimberShown = { prop: 'log', laden: true };
+const SLEDGE_LADEN: TimberShown = { prop: 'sledge', laden: true };
+const SLEDGE_EMPTY: TimberShown = { prop: 'sledge', laden: false };
+
+/** Whether the household has learned log sledges, as the player's view tells it (its skills: `learned`). */
+export function sledgesLearned(view: Pick<RtView, 'skills'>): boolean {
+  return view.skills.some((s) => s.skill === 'log_sledges' && s.learned);
+}
+
+/**
+ * Whether the view makes it certain that an empty-handed member walks out to fetch logs (step 25c, "the
+ * way out"): on the way to a pile (`walk_to_pile`) with nothing in hand, as a feller or a hauler, while
+ * tar boiling is not learned: until then only logs lie in a pile those two go to. Once it is learned,
+ * raw tar can lie there too (a load laid down on a forest hex, which a feller is then sent for), the
+ * view does not tell which of the two is fetched, and the member walks out plainly; the sledge comes
+ * with the load. A farmer's and a storer's walks to a pile are for food.
+ */
+export function fetchesLogs(m: Pick<RtViewMember, 'doing' | 'load' | 'role'>, view: Pick<RtView, 'skills'>): boolean {
+  if (m.doing !== 'walk_to_pile' || m.load !== null) return false;
+  if (m.role !== 'feller' && m.role !== 'hauler') return false;
+  return !view.skills.some((s) => s.skill === 'tar_boiling' && s.learned);
+}
+
+/**
+ * What a member pulls, from the view alone: a load of logs is one log dragged on the ground, or with
+ * log sledges learned a laden sledge; with sledges learned, a member who goes to fetch logs pulls the
+ * empty sledge out (`fetchesLogs`); everyone else pulls nothing (the crop and raw tar are carried).
+ */
+export function timberShown(m: Pick<RtViewMember, 'doing' | 'load' | 'role'>, view: Pick<RtView, 'skills'>): TimberShown {
+  const sledges = sledgesLearned(view);
+  if (m.load?.cargo === 'logs') return sledges ? SLEDGE_LADEN : LOG;
+  if (m.load === null && sledges && fetchesLogs(m, view)) return SLEDGE_EMPTY;
+  return NO_TIMBER;
+}
+
+/** The movement of a member's walk: pulling wherever something is pulled (`timberShown`), else as the load is carried. */
+export function walkMoveOf(m: Pick<RtViewMember, 'doing' | 'load' | 'role'>, view: Pick<RtView, 'skills'>): WalkMove {
+  return timberShown(m, view).prop !== null ? 'drag' : loadMove(m.load);
 }
 
 /**

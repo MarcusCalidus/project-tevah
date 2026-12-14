@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_FREE_SHARE, MAP_FREE_SIDE_PX, mapFreeEnough, mapFreeOf } from '../../../src/ui/rt/map-free.ts';
+import { MAP_FREE_SIDE_PX, mapFreeEnough, mapFreeOf } from '../../../src/ui/rt/map-free.ts';
 
 /** A grid of `cols` by `rows` points, free where `free(col, row)` says so. */
 function grid(cols: number, rows: number, free: (col: number, row: number) => boolean): boolean[] {
@@ -22,13 +22,17 @@ describe('whether the map lies free beside an open list (step 29b)', () => {
     expect(mapFreeOf([], 0, 0, 16)).toEqual({ share: 0, side: 0 });
   });
 
-  it('offers choosing on the map only with three eighths of it free and a free square of 240 px a side', () => {
-    expect(MAP_FREE_SHARE).toBe(3 / 8);
+  it('offers choosing on the map where a free square of 240 px a side is left, whatever the share covered elsewhere', () => {
     expect(MAP_FREE_SIDE_PX).toBe(240);
     expect(mapFreeEnough({ share: 0.55, side: 496 })).toBe(true);
-    expect(mapFreeEnough({ share: 3 / 8, side: 240 })).toBe(true);
-    // An iPad's Slide Over with a list open: about a third free.
-    expect(mapFreeEnough({ share: 0.337, side: 304 })).toBe(false);
+    expect(mapFreeEnough({ share: 0.01, side: 240 })).toBe(true);
+    // A tablet at the alert: the family and the notices cover much of the stage, and a square of 288 px is left to tap in.
+    expect(mapFreeEnough({ share: 0.29, side: 288 })).toBe(true);
+    // An iPad's Slide Over with a list open: a square of 288 to 304 px.
+    expect(mapFreeEnough({ share: 0.325, side: 288 })).toBe(true);
     expect(mapFreeEnough({ share: 0.9, side: 224 })).toBe(false);
+    // A low laptop window (1100 by 600) and the phone.
+    expect(mapFreeEnough({ share: 0.25, side: 192 })).toBe(false);
+    expect(mapFreeEnough({ share: 0.15, side: 144 })).toBe(false);
   });
 });

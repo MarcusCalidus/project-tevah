@@ -409,6 +409,9 @@ export type DoingId = (typeof MEMBER_DOINGS)[number];
  *   learned; `not_timber_stage`, `not_coating_stage`: the current stage is not one the joiner or the
  *   pitch worker builds (or every stage is finished).
  * - `fields_need_nothing`: in `fallow`, or the household's fields need no sowing or tending.
+ * - Step 22i (decision 235), `fields_out_of_reach`: a farmer waits (at a done field or at home) while
+ *   the season's work is left on a field of the zone that cannot be reached and begun before the
+ *   season ends.
  * - `stores_full`: the ark's stores hold their target; `larder_low`: the larder holds no more than
  *   the food kept back for the household's meal and the smith.
  * - Step 20 (rules section 7), with `walk_home` or with `idle` at home: `called_home`: the family is
@@ -434,6 +437,7 @@ export const IDLE_REASONS = Object.freeze([
   'not_timber_stage',
   'not_coating_stage',
   'fields_need_nothing',
+  'fields_out_of_reach',
   'stores_full',
   'larder_low',
   'called_home',

@@ -537,6 +537,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     if (!map.canPick || !open || (open.kind !== 'role' && open.order !== 'explore')) {
       freeMeasured = '';
       delete root.dataset['mapFree'];
+      delete root.dataset['mapFreeSide'];
+      delete root.dataset['mapFreeShare'];
       return;
     }
     if (typeof document.elementFromPoint !== 'function') return;
@@ -562,8 +564,12 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         free.push(hit !== null && hit !== stage && stage.contains(hit));
       }
     }
-    const enough = mapFreeEnough(mapFreeOf(free, cols, rows, cell));
+    const measured = mapFreeOf(free, cols, rows, cell);
+    const enough = mapFreeEnough(measured);
     root.dataset['mapFree'] = enough ? '1' : '0';
+    // What was measured, for tests and reports: the side of the largest free square and the share free.
+    root.dataset['mapFreeSide'] = String(measured.side);
+    root.dataset['mapFreeShare'] = measured.share.toFixed(3);
     if (!enough && was === '1') {
       // A picking under way (its line is shown) ends, and the player hears why, once.
       const picking = root.querySelector('.rt-pick-hint:not([hidden])') !== null;
