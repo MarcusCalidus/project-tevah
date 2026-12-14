@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FOOD_PER_SEASON, LARDER_SPOILAGE, STORES_TARGET } from '../../../src/sim/data/food.ts';
+import { FOOD_PER_SEASON, STORES_SPOILAGE, STORES_TARGET } from '../../../src/sim/data/food.ts';
 import { STORE_RESERVE } from '../../../src/sim/data/rt.ts';
 import { rt, rtEngine } from '../../../src/sim/index.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
@@ -254,8 +254,12 @@ describe('step 22c: what a role brings in a season, against the engine on the be
 
   /*
    * A storekeeper over a whole season, alone and with a second one: the compartments finished, at home,
-   * the season measured from its start (storing has no walk). The season's end eats and spoils; the
-   * work of its last tick is read from the larder (eaten from first, then spoiled).
+   * the season measured from its start. Decision 203 (step 22g): the storekeeper carries each load from
+   * the larder to the ark and lays it in there, and takes the first load from the larder as the role is
+   * given; so the larder and the stores are set before the role, and what is there to store is the
+   * larder as set, the load in hand included. What was stored is what reached the stores; the season's
+   * end eats from the larder (which keeps its reserve) and spoils, so the work of its last tick is read
+   * from the stores before their spoilage.
    */
   it.each([
     ['at the larder’s reserve', STORE_RESERVE + 7, 0, 1],
@@ -266,12 +270,16 @@ describe('step 22c: what a role brings in a season, against the engine on the be
     const crew = (['noah', 'noah_wife'] as const).slice(0, n);
     let s = rtEngine.newRtGame(1);
     s = { ...s, explored: s.explored.map(() => 1), design: g.design, built: g.built, passed: g.passed, learned: ['carpentry', 'tar_boiling', 'hull_coating', 'food_drying'], routine: { ...s.routine, dueSeason: 1_000_000, worshipKept: true } };
+    s = { ...s, tick: S, stock: { ...s.stock, larder, stores } };
     for (const member of crew) {
       const r = rtEngine.act(s, { type: 'set_role', member, role: 'storekeeper' });
       if (!r.ok) throw new Error(r.reason);
       s = r.state;
     }
-    s = { ...s, tick: S, stock: { ...s.stock, larder, stores } };
+    // The food that left the larder with the role is in hand, on its way to the stores, and nowhere else.
+    const inHand = sum(s.members.map((m) => (m.load?.cargo === 'food' ? m.load.amount : 0)));
+    expect(s.stock.larder + inHand).toBeCloseTo(larder, 9);
+    expect(s.stock.stores).toBe(stores);
     const told = sum(crew.map((id) => rtEngine.view(s).members.find((m) => m.id === id)?.brings?.gives.find((a) => a.resource === 'stores')?.amount ?? 0));
     let at = s;
     for (let i = 0; i < S - 1; i++) {
@@ -281,13 +289,19 @@ describe('step 22c: what a role brings in a season, against the engine on the be
     }
     const last = rtEngine.tick(at);
     if (!last.ok) throw new Error(last.failure.id);
-    // The last tick's work: what left the larder in it besides the meal, before the larder spoiled.
-    const lastWork = at.stock.larder - FOOD_PER_SEASON - last.state.stock.larder / (1 - LARDER_SPOILAGE);
+    // The meal came from the larder, which never goes below its reserve; the stores only spoiled.
+    expect(at.stock.larder).toBeGreaterThanOrEqual(FOOD_PER_SEASON);
+    // The last tick's work: what went into the stores in it, before the stores spoiled.
+    const lastWork = last.state.stock.stores / (1 - STORES_SPOILAGE) - at.stock.stores;
     const done = at.stock.stores - s.stock.stores + lastWork;
     const there = Math.min(larder - STORE_RESERVE, STORES_TARGET - stores);
     expect(told).toBeGreaterThan(0);
     expect(told).toBeLessThanOrEqual(there + 1e-9);
-    expect(Math.abs(done - told), `told ${told}, stored ${done}`).toBeLessThanOrEqual(1e-6);
+    // Storing now has walks, so the outlook is an itinerary (whole ticks of arrival): it never tells more
+    // than the engine stores (to rounding, AT_PLACE), and tells at most WALKING of the amount less (a
+    // load taken up as the role is given is counted from home, one tick of storing short).
+    expect(told - done, `told ${told}, stored ${done}`).toBeLessThanOrEqual(AT_PLACE);
+    expect(done - told, `told ${told}, stored ${done}`).toBeLessThanOrEqual(WALKING * told);
   });
 
   it('the outlook is the same whatever the hidden values: the bench case of a feller with unity and the tools at other values of the same words', () => {
