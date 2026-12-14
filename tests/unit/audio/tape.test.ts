@@ -330,4 +330,21 @@ describe('the program with a recording', () => {
     expect(begins[0]).toBe(0);
     expect(begins[1]).toBeCloseTo(7, 1);
   });
+
+  it('says how long the piece in between is as it was begun: the recording\'s whole length, or nothing while it waits to know', () => {
+    const { at, pass } = clock();
+    const { of } = reel();
+    const program = createProgram();
+    let ready = false;
+    program.open((_id, options) => waitFor(at, 1.5, () => (ready ? (asked: PlayOptions) => runTape(at, of, piece, tape, asked) : undefined), tapeTimeline(piece, tape), options));
+    expect(program.interludeLength('music.small')).toBeUndefined();
+    program.playInterlude('music.small');
+    expect(program.interludeLength('music.small')).toBeUndefined();
+    ready = true;
+    pass(0.2);
+    expect(program.interludeLength('music.small')).toBe(tape.seconds);
+    // Over, it is still known.
+    pass(30);
+    expect(program.interludeLength('music.small')).toBe(tape.seconds);
+  });
 });

@@ -34,6 +34,7 @@ function stand(): { readonly audio: Engine; readonly calls: string[]; recordedSt
     playSound: note('playSound'),
     playInterlude: note('playInterlude'),
     endInterlude: note('endInterlude'),
+    interludeMs: () => undefined,
     setScene: note('setScene'),
     hold: note('hold'),
     release: note('release'),

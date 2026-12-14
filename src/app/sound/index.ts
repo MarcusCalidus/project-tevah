@@ -385,8 +385,8 @@ export function createSound(options: SoundOptions): Sound {
   let seen = new Set<string>();
   /** The tick of the report before, to see the game go back (a return to a restore point, a failure, a new game). */
   let lastTick: number | undefined;
-  /** The piece in between that sounds (the cue among them), and when it will have rung out on the sound's clock. */
-  let aside: { readonly id: string; readonly until: number } | null = null;
+  /** The piece in between that sounds (the cue among them), and when it was begun on the sound's clock. */
+  let aside: { readonly id: string; readonly at: number } | null = null;
   /**
    * Mourning (decision 146: under Lamech's text): `sounding` while it plays; `covered` where a screen over the game took its text away
    * and the text still stands behind it, so that it sounds again from its start on the return (as in the turn-based game).
@@ -413,10 +413,12 @@ export function createSound(options: SoundOptions): Sound {
     change();
     tickClock();
   };
-  const asideSounds = (): boolean => aside !== null && soundMs < aside.until;
+  // A piece in between lasts as long as what plays it: its recording or its score, as the engine says once it knows; until
+  // then (the wait for a recording) the score's length from the catalogue.
+  const asideSounds = (): boolean => aside !== null && soundMs < aside.at + (audio.interludeMs(aside.id) ?? pieceMs(aside.id)) + ASIDE_MARGIN_S * 1000;
   const playAside = (id: string): void => {
     audio.playInterlude(id);
-    aside = { id, until: soundMs + pieceMs(id) + ASIDE_MARGIN_S * 1000 };
+    aside = { id, at: soundMs };
   };
   const endAside = (): void => {
     if (aside !== null && asideSounds()) audio.endInterlude();

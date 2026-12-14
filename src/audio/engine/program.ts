@@ -55,6 +55,12 @@ export interface Program {
   playInterlude(id: string, options?: { readonly loop?: boolean }): void;
   endInterlude(): void;
   /**
+   * Seconds from the top to the end of the piece in between `id` as it was last begun, its tail rung out: the length of
+   * what plays it, its recording or its score (step 33). Nothing if it was never begun, or while it is not yet known what
+   * plays it.
+   */
+  interludeLength(id: string): number | undefined;
+  /**
    * Stops all music. `fadeMs` is the length of the fade, ten seconds at most; without it, or with something that
    * is no number, the music is gone within a quarter of a second.
    */
@@ -193,6 +199,8 @@ export function createProgram(options: ProgramOptions = {}): Program {
   const missing = new Set<string>();
   /** The piece in between. */
   let aside: Aside | undefined;
+  /** The last playing of each piece in between, also once it is over: what it is long. */
+  const lastAside = new Map<string, Playback>();
   /** Whether the music is held: nothing plays and nothing begins. */
   let held = false;
   /** The main piece, once it has rung out by itself and is not played again. */
@@ -334,6 +342,7 @@ export function createProgram(options: ProgramOptions = {}): Program {
     });
     if (!wanted.playback) return false;
     aside = wanted;
+    lastAside.set(id, wanted.playback);
     return true;
   };
 
@@ -535,6 +544,7 @@ export function createProgram(options: ProgramOptions = {}): Program {
       held = false;
       if (start) resume(RETURN, RISE);
     },
+    interludeLength: (id) => lastAside.get(id)?.length?.(),
     open(starter) {
       if (start) return;
       start = starter;

@@ -99,6 +99,13 @@ export interface Audio {
   playInterlude(id: string, options?: { readonly loop?: boolean }): void;
   endInterlude(): void;
   /**
+   * Milliseconds from the top to the end of the piece in between `id` as it was last begun, its tail rung out: the
+   * length of what plays it, its recording or its score. Nothing if it was never begun, or while it waits to know what
+   * plays it (up to the wait for its recording). For the controller of the game in real time, which plays one piece in
+   * between at a time and plays it through.
+   */
+  interludeMs(id: string): number | undefined;
+  /**
    * Stops all music. `fadeMs` is the length of the fade, ten seconds at most; without it the music is gone
    * within a quarter of a second.
    */
@@ -372,6 +379,10 @@ export function createAudio(setup: AudioOptions = {}): Audio {
     playRotation: program.playRotation,
     playInterlude: program.playInterlude,
     endInterlude: program.endInterlude,
+    interludeMs(id) {
+      const seconds = program.interludeLength(id);
+      return seconds === undefined ? undefined : Math.ceil(seconds * 1000);
+    },
     stopMusic: program.stopMusic,
     setPart: program.setPart,
     playSound: sounds.play,

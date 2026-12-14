@@ -182,6 +182,7 @@ export function runTape(clock: Clock, reel: Reel, piece: Piece, tape: TapePiece,
   return {
     timeline,
     position,
+    length: () => (cut === 'loop' ? period : tape.seconds),
     goesOnAt() {
       const at = position();
       // From the beginning of the bar it is in where the bars are known; else from where it is.

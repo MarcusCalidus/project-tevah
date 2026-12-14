@@ -24,6 +24,8 @@ export interface Engine {
   playSound(id: string): void;
   playInterlude(id: string, options?: { readonly loop?: boolean }): void;
   endInterlude(): void;
+  /** Milliseconds the piece in between `id` lasts as it was last begun (its recording or its score); nothing before it is known. */
+  interludeMs(id: string): number | undefined;
   setScene(scene: Scene | undefined): void;
   hold(): void;
   release(): void;

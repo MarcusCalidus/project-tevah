@@ -60,6 +60,7 @@ export function waitFor(clock: Clock, patience: number, choose: (now: boolean) =
       return chosen?.timeline ?? timeline;
     },
     position: () => chosen?.position() ?? options.from ?? 0,
+    length: () => chosen?.length?.(),
     goesOnAt() {
       if (!chosen) return options.from ?? 0;
       const inner = chosen;

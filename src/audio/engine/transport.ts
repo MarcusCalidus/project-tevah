@@ -15,6 +15,11 @@ export interface Playback {
    */
   goesOnAt?(): number;
   /**
+   * Seconds from the top of what plays to its last sound having rung out, as it is played: the score's music and its
+   * tail, or the recording's whole length (step 33). Nothing while it is not yet known what plays it (`defer.ts`).
+   */
+  length?(): number | undefined;
+  /**
    * Fades a part in or out: 1 is as mixed, 0 is silent. `seconds` is how long the change takes; without it, a
    * moment (0.15 s). A level that is no number is ignored.
    */
@@ -236,6 +241,7 @@ export function run(clock: Clock, stage: Stage, timeline: Timeline, options: Pla
 
   return {
     timeline,
+    length: () => length + timeline.piece.tail,
     position() {
       const elapsed = Math.max(from, clock.currentTime - start);
       // After the last bar line of the last round the piece rings out: the position runs on past its length.
