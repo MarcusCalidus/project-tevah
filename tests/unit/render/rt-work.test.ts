@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { siteCounts, siteWork, warmSiteGround } from '../../../src/art/ark.ts';
 import { showPlots } from '../../../src/art/plots.ts';
 import { getMap, rtEngine } from '../../../src/sim/index.ts';
+import type { RtView } from '../../../src/sim/index.ts';
+import type { GroundView } from '../../../src/art/ground-view.ts';
+import type { WayLine } from '../../../src/render/rt-motion.ts';
 import { fieldsFor, shownHex } from '../../../src/render/explored.ts';
 import { RtPoses } from '../../../src/render/rt-poses.ts';
 import { RtSync } from '../../../src/render/rt-view.ts';
@@ -20,7 +23,8 @@ import { policyOf } from './rt-harness.ts';
  * view itself (each 1 to 100 ms cold) and the building ground's layouts made (each 5 to 100 ms with its
  * ground kept). The aim is none of either; the bounds are what this round reached (seed 1: 106 lines
  * and 11 layouts, seed 3: 110 and 11, seed 5: 119 and 11), and may only go down. A line sought ahead
- * must be the line the view would have sought (the same search, `wayOf` against the kept one).
+ * must be the line the view would have sought (the same search, `wayOf` against the kept one), and
+ * the line a fresh RtPoses seeks on the same ground (round 4), also after a return to an earlier view.
  *
  * The bounds are work per tick of ordinary play. Round 2 set them over twelve seasons of 300 ticks
  * (3,600 ticks: 115, 120 and 130 lines and 11 layouts); a season is 600 ticks since decision 192, so
@@ -44,6 +48,9 @@ interface Work {
   waysAhead: number;
   layouts: number;
   checked: number;
+  /** Kept lines compared with a fresh RtPoses's, and returns to an earlier view. */
+  fresh: number;
+  returns: number;
 }
 
 function play(seed: number): Work {
@@ -51,7 +58,8 @@ function play(seed: number): Work {
   const poses = new RtPoses(map);
   const busy = { hew: [] as boolean[], boil: [] as boolean[] };
   const now = counter();
-  const work: Work = { views: 0, quiet: 0, waysNow: 0, waysAhead: 0, layouts: 0, checked: 0 };
+  const work: Work = { views: 0, quiet: 0, waysNow: 0, waysAhead: 0, layouts: 0, checked: 0, fresh: 0, returns: 0 };
+  const earlier: RtView[] = [];
   let stage: string | null | undefined;
   const session = tickRunDriver(policyOf('reference'), () => ({
     tick: (_b, after) => {
@@ -81,17 +89,63 @@ function play(seed: number): Work {
       // clock that moves 0.02 ms at each read (about what a read of it costs in a search sought ahead).
       warmSiteGround(map, 1, now);
       poses.warm(view, 2, now);
-      // Now and then, every line kept is the line sought afresh.
+      // Now and then, every line kept is the line sought afresh, by this RtPoses and by a fresh one
+      // given the same ground and view (round 4, C.3: nothing kept from before shapes a line).
       if (view.tick % 600 === 299) {
         const c = poses.checkWays();
         expect(c.differ, `tick ${view.tick}`).toEqual([]);
         work.checked += c.checked;
+        const f = againstFresh(poses, ground, view);
+        expect(f.differ, `tick ${view.tick}`).toEqual([]);
+        work.fresh += f.lines;
       }
+      if (view.tick % 1200 === 600) earlier.push(view);
     },
   })).open(seed, 12);
   for (let i = 0; i < 12; i++) if (session.advance().status !== 'playing') break;
   work.waysAhead = poses.counts.waysAhead;
+  // A return to each earlier view kept (as to a restore point: the map forgets the world it had,
+  // render/index.ts `setRtView`), and every kept line against a fresh RtPoses's there.
+  for (const view of earlier) {
+    sync.forget();
+    poses.forget();
+    const due = sync.next(view);
+    const ground = sync.ground;
+    if (!ground) continue;
+    if (due.mist || due.washes) {
+      fieldsFor(map, ground);
+      showPlots(map, (h) => shownHex(map, ground, h));
+    }
+    if (due.ground) poses.setGround(ground);
+    poses.targets(view);
+    work.returns++;
+    const f = againstFresh(poses, ground, view);
+    expect(f.differ, `after the return to tick ${view.tick}`).toEqual([]);
+    work.fresh += f.lines;
+  }
   return work;
+}
+
+/** Whether two lines are the same to the bit: points, cut ends, room and the side stepped. */
+function sameLine(a: WayLine, b: WayLine): boolean {
+  const eq = (x: ArrayLike<number> | null | undefined, y: ArrayLike<number> | null | undefined): boolean => (x?.length ?? 0) === (y?.length ?? 0) && Array.from(x ?? []).every((v, i) => v === (y ?? [])[i]);
+  return a.key === b.key && a.s0 === b.s0 && a.s1 === b.s1 && eq(a.path.xs, b.path.xs) && eq(a.path.ys, b.path.ys) && eq(a.room, b.room) && eq(a.side, b.side);
+}
+
+/** Every line `poses` keeps against the line a fresh RtPoses on the same ground seeks for the same walk. */
+function againstFresh(poses: RtPoses, ground: GroundView, view: RtView): { lines: number; differ: string[] } {
+  const fresh = new RtPoses(map);
+  fresh.setGround(ground);
+  fresh.targets(view);
+  const differ: string[] = [];
+  let lines = 0;
+  for (const [key, kept] of poses.keptWays()) {
+    const n = kept.path.xs.length;
+    const f = fresh.wayFor(key, kept.path.xs[0] ?? 0, kept.path.ys[0] ?? 0, kept.path.xs[n - 1] ?? 0, kept.path.ys[n - 1] ?? 0);
+    lines++;
+    if (!sameLine(kept, f)) differ.push(key);
+  }
+  return { lines, differ };
 }
 
 describe('the work of a view of the game in real time (render/rt-poses.ts, art/ark.ts)', () => {
@@ -105,6 +159,8 @@ describe('the work of a view of the game in real time (render/rt-poses.ts, art/a
       expect(w.views).toBeGreaterThan(3500);
       expect(w.waysAhead).toBeGreaterThan(100);
       expect(w.checked).toBeGreaterThan(50);
+      expect(w.returns).toBeGreaterThanOrEqual(5);
+      expect(w.fresh).toBeGreaterThan(500);
       // Per tick as round 2 held it (old bound ÷ 3,600), over the ticks played here.
       expect(w.waysNow, `${w.waysNow} lines in ${w.quiet} quiet views of ${w.views}`).toBeLessThanOrEqual((ways / ROUND2_TICKS) * w.views);
       expect(w.layouts, `${w.layouts} layouts in ${w.quiet} quiet views of ${w.views}`).toBeLessThanOrEqual((layouts / ROUND2_TICKS) * w.views);
