@@ -5,7 +5,7 @@ import { SMITH_PRICE } from '../data/tools.ts';
 import { SEASONS } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import type { Working } from './draft.ts';
-import { cropLeft } from './loops.ts';
+import { cropLeft, foodOnTheWay, storesLoad } from './loops.ts';
 import { seasonOfTick } from './time.ts';
 
 /*
@@ -36,6 +36,15 @@ import { seasonOfTick } from './time.ts';
  *   it never says too much.
  * - Nothing else takes food from home: storing moves it into the stores, which spoil less; learning
  *   `store_keeping` makes both spoil less. Neither is counted, and both leave more food than counted.
+ * - Decision 203: storing carries food from the larder to the ark, a load at a time. A load on its way
+ *   is neither in the larder nor in the stores, but it is the household's food and goes into one of
+ *   them (into the stores at the ark, or back into the larder when its carrier is sent elsewhere): it
+ *   is counted as if it were still in the larder, which spoils more than the stores (and a load in
+ *   hand spoils not at all) and is eaten first, so the forecast may say a little too little while a
+ *   load is carried, never too much, and does not drop while one is on its way. A season's end cannot
+ *   eat from a load; but storing takes from the larder only beyond STORE_RESERVE, which is more than a
+ *   meal and the smith's price beyond it together, so the larder always holds the meal. Future storing
+ *   moves food from the larder into the stores and is not counted, as before.
  */
 
 /** Rules sections 8 and 17: the food forecast in the player's view, the food part of tier 1's `Forecast`. */
@@ -92,7 +101,7 @@ function lastsLeast(w: Working, crop: number, cropAt: number, visits: readonly (
   const all = (1 << visits.length) - 1;
   // By the set of visits still to pay (a bit for each): the larder and the stores before this season end, or null.
   let stocks: ({ larder: number; stores: number } | null)[] = Array.from({ length: all + 1 }, () => null);
-  stocks[all] = { larder: w.stock.larder, stores: w.stock.stores };
+  stocks[all] = { larder: w.stock.larder + foodOnTheWay(w.members), stores: w.stock.stores };
   for (let seasons = 0; seasons < FORECAST_MAX_SEASONS; seasons++) {
     const next: ({ larder: number; stores: number } | null)[] = Array.from({ length: all + 1 }, () => null);
     for (let left = 0; left <= all; left++) {
@@ -145,7 +154,8 @@ export function foodForecast(w: Working): RtFoodForecast {
   // whose crop nobody reaps), what lies bundled, and what is being carried home.
   const growing = season !== 'fallow' ? fields.reduce((sum, f) => sum + cropLeft(w, f), 0) : 0;
   const bundled = fields.reduce((sum, f) => sum + f.bundled, 0);
-  const carried = w.members.reduce((sum, m) => sum + (m.load?.cargo === 'food' ? m.load.amount : 0), 0);
+  // The crop being carried home; food carried from the larder to the stores (decision 203) is no crop.
+  const carried = w.members.reduce((sum, m) => sum + (m.load?.cargo === 'food' && !storesLoad(m) ? m.load.amount : 0), 0);
   const expectedCrop = growing + bundled + carried;
   const price = smithPrices(w);
   const foodSeasons = lastsLeast(w, 0, 0, price);

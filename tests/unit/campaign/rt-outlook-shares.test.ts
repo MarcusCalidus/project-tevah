@@ -97,7 +97,8 @@ function measure(h: Household, seed: number): { said: Record<string, number>; ma
     const n = step(s);
     s.members.forEach((m, k) => {
       const after = n.members[k];
-      if (m.load && !after?.load) add(m.load.cargo === 'food' ? 'larder' : m.load.cargo, m.load.amount);
+      // Food carried for the stores (decision 203) is not an arrival at the larder: it is measured as it goes into the stores.
+      if (m.load && !after?.load && !(m.load.cargo === 'food' && m.job.field < 0)) add(m.load.cargo === 'food' ? 'larder' : m.load.cargo, m.load.amount);
     });
     add('pile_logs', sum(s.timber.map((t, h) => Math.max(0, t - (n.timber[h] ?? 0)))));
     // The season's end eats and spoils: the stores and the fields are measured by the ticks before it.
@@ -112,20 +113,34 @@ function measure(h: Household, seed: number): { said: Record<string, number>; ma
   return { said, made, there: h.there(start, seed) };
 }
 
+/**
+ * Decision 203 (step 22g): food a member took from the larder for the ark's stores and carries (a load of
+ * food that names no field; the crop names its field). A storekeeper takes a load as the role is given,
+ * so what there is to store at the season's start is the larder beyond its reserve with these loads in.
+ */
+function foodForTheStores(s: RtState): number {
+  return sum(s.members.map((m) => (m.load?.cargo === 'food' && m.job.field < 0 ? m.load.amount : 0)));
+}
+
+/** What there is to store: the larder beyond its reserve, food on its way to the stores counted in, within the stores' room. */
+function toStore(s: RtState): number {
+  return Math.min(s.stock.larder + foodForTheStores(s) - STORE_RESERVE, STORES_TARGET - s.stock.stores);
+}
+
 const HOUSEHOLDS: readonly Household[] = [
   {
     name: 'a storekeeper and a farmer who stores, in fallow, the larder 10 beyond its reserve',
     members: ['noah', 'shem'],
     warm: false,
     build: (seed) => acting(patchRt(late(seed, 'coating', 400, { larder: STORE_RESERVE + 10, stores: 0 }), { tick: 3 * S }), { type: 'set_role', member: 'noah', role: 'storekeeper' }, { type: 'set_role', member: 'shem', role: 'farmer' }),
-    there: (s) => ({ stores: Math.min(s.stock.larder - STORE_RESERVE, STORES_TARGET - s.stock.stores) }),
+    there: (s) => ({ stores: toStore(s) }),
   },
   {
     name: 'two storekeepers, the stores 6 short of their target',
     members: ['noah', 'noah_wife'],
     warm: false,
     build: (seed) => acting(late(seed, 'coating', 400, { larder: 1e5, stores: STORES_TARGET - 6 }), { type: 'set_role', member: 'noah', role: 'storekeeper' }, { type: 'set_role', member: 'noah_wife', role: 'storekeeper' }),
-    there: (s) => ({ stores: Math.min(s.stock.larder - STORE_RESERVE, STORES_TARGET - s.stock.stores) }),
+    there: (s) => ({ stores: toStore(s) }),
   },
   {
     name: 'three joiners, 5 left of the frame',

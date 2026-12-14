@@ -149,6 +149,18 @@ export const HAUL_LOAD = 45;
 export const CROP_LOAD = 30;
 /** Section 5: the food a storekeeper (and a farmer who stores) keeps in the larder for the household's meal and the smith. */
 export const STORE_RESERVE = 20;
+/**
+ * Section 5 (decision 203; a game assumption of the engine in real time): the ticks a storing load is
+ * sized short by, near a moment the member must be elsewhere, for the tick in which they arrive at the
+ * ark (they work from the next) and the tick in which the last of the load goes in.
+ */
+export const STORE_SLACK_TICKS = 2;
+/**
+ * Section 7 (decision 204; a game assumption of the engine in real time): the most seasons after the one
+ * under way that the answer to "what would this stay cost" plays: comfort's two seasons, the walk home
+ * and a margin.
+ */
+export const STAY_HORIZON_SEASONS = 6;
 
 /**
  * Section 5 (the lead's reading of 2026-12-07): a feller goes first to the nearest piece of its zone

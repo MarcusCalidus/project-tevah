@@ -133,7 +133,7 @@ export class Terrain {
   private readonly tiles: Tile[] = [];
   private readonly looks = new Map<number, FieldLook>();
   private coarse: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; texture: CanvasTexture; px: PixelRect } | null = null;
-  private detail: { canvas: HTMLCanvasElement; back: HTMLCanvasElement; texture: CanvasTexture; rect: Rect | null; pending: Rect | null; cancel: (() => void) | null } | null = null;
+  private detail: { canvas: HTMLCanvasElement; back: HTMLCanvasElement; texture: CanvasTexture; rect: Rect | null; px: PixelRect | null; pending: Rect | null; pendingAt: { x: number; z: number } | null; cancel: (() => void) | null } | null = null;
   private focus: { x: number; z: number } = { x: 0, z: 0 };
   private anisotropy = 4;
   private readonly changed: () => void;
@@ -304,12 +304,15 @@ export class Terrain {
   /**
    * The land's shape again from the height grid (after `HeightGrid.reveal`: hexes explored since,
    * or hidden ones laid level under the mist): every tile's positions, normals and hollows, and the
-   * shadow caster. The pictures are not painted again here.
+   * shadow caster. The pictures are not painted again here. With `rect` (heights.ts `lastWindow`: where
+   * the land changed), only the tiles within reach of it (the hollows' blur and the normals) are.
    */
-  reshape(): void {
+  reshape(rect: Rect | null = null): void {
     const g = this.heights;
     this.cavity = g.cavity(CAVITY_RADIUS);
+    const reach = (4 * Math.max(1, Math.round(CAVITY_RADIUS / g.step)) + 2) * g.step;
     for (const t of this.tiles) {
+      if (rect && (t.rect.x1 < rect.x0 - reach || t.rect.x0 > rect.x1 + reach || t.rect.z1 < rect.z0 - reach || t.rect.z0 > rect.z1 + reach)) continue;
       const geo = t.mesh.geometry;
       const pos = geo.getAttribute('position') as BufferAttribute;
       const nor = geo.getAttribute('normal') as BufferAttribute;
@@ -413,7 +416,7 @@ export class Terrain {
       const canvas = makeCanvas(px.width, px.height);
       const back = makeCanvas(px.width, px.height);
       const texture = canvasTexture(canvas, true, this.anisotropy);
-      this.detail = { canvas, back, texture, rect: null, pending: null, cancel: null };
+      this.detail = { canvas, back, texture, rect: null, px: null, pending: null, pendingAt: null, cancel: null };
       shared.uDetail.value = texture;
     }
     const d = this.detail;
@@ -423,6 +426,7 @@ export class Terrain {
       cancelled = true;
     };
     d.pending = px.world;
+    d.pendingAt = { x, z };
     if (d.back.width !== px.width || d.back.height !== px.height) {
       d.back.width = px.width;
       d.back.height = px.height;
@@ -436,13 +440,15 @@ export class Terrain {
       context2d(d.canvas).drawImage(d.back, 0, 0);
       d.texture.needsUpdate = true;
       d.rect = px.world;
+      d.px = px;
       d.pending = null;
+      d.pendingAt = null;
       d.cancel = null;
       shared.uDetailRect.value.set(px.world.x0, px.world.z0, px.world.x1 - px.world.x0, px.world.z1 - px.world.z0);
       shared.uDetailOn.value = 1;
       this.changed();
     });
-    this.queue.add({ priority: job.priority, step: () => cancelled || job.step() });
+    this.queue.add({ priority: job.priority, step: () => cancelled || job.step() }, 'detail');
   }
 
   /** Sets the crop of each field; repaints only the fields whose look changed. */
@@ -461,6 +467,12 @@ export class Terrain {
     const targets: { ctx: CanvasRenderingContext2D; px: PixelRect; scale: number; texture: CanvasTexture }[] = [];
     if (this.coarse) targets.push({ ...this.coarse, scale: COARSE_SCALE });
     for (const t of this.tiles) if (t.colour) targets.push({ ctx: t.colour.ctx, px: t.colour.px, texture: t.colour.texture, scale: this.quality.groundScale });
+    // The close picture: the hex's part of it painted again (step 25b, round 2: it was painted again
+    // whole, some seconds of the painter's slices, each time a field's crop changed while the game ran);
+    // one being painted for a new place of the camera starts again, so that it shows the crop as it is.
+    const d = this.detail;
+    if (d?.pendingAt) this.paintDetail(d.pendingAt.x, d.pendingAt.z);
+    else if (d?.rect && d.px) targets.push({ ctx: context2d(d.canvas), px: d.px, texture: d.texture, scale: DETAIL_SCALE });
     const box = this.map.hexes[index]?.terrain === 'field' ? pieceBox(this.map, index) : null;
     for (const target of targets) {
       // A field's piece may reach a little past its hex (art/plots.ts): its crop is painted there too.
@@ -494,13 +506,8 @@ export class Terrain {
           if (this.coarse && target.texture === this.coarse.texture) for (const t of this.tiles) if (!t.colour && t.material.map) t.material.map.needsUpdate = true;
           this.changed();
         }),
+        'hex',
       );
-    }
-    // The close picture is simply painted again.
-    if (this.detail?.rect) {
-      const r = this.detail.rect;
-      this.detail.rect = null;
-      this.paintDetail((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
     }
   }
 

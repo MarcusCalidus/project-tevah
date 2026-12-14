@@ -41,12 +41,13 @@
  * into the same buffers: no new geometry, no new fade.
  */
 
+import type { GroundView } from '../art/ground-view.ts';
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three';
 import type { Color } from 'three';
 import { features } from '../art/features.ts';
 import { PATH_WIDTH } from '../art/ground.ts';
 import { riverCourse } from '../art/placement.ts';
-import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { GameMap } from '../sim/index.ts';
 import { hexAtPoint, hexCentre } from './coords.ts';
 import { fieldsFor, shownAtFor } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
@@ -726,7 +727,7 @@ export function zoneDrapedStrength(pxPerUnit: number): number {
  * mist's edge (explored.ts `shownAtFor`), off the river's water as drawn (art/placement.ts
  * riverCourse, with a margin beyond its width), fords included, and off built ground (`builtGround`).
  */
-export function zoneGround(map: GameMap, view: PlayerView | null): ZoneGround {
+export function zoneGround(map: GameMap, view: GroundView | null): ZoneGround {
   const shown = shownAtFor(map, view);
   const water = riverWater(map);
   const built = builtGround(map);

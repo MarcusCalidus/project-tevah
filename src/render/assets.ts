@@ -16,6 +16,7 @@ import { DataArrayTexture, EquirectangularReflectionMapping, FileLoader, FloatTy
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { Material, MeshStandardMaterial, Texture, WebGLRenderer } from 'three';
 import { tameCoals } from './coals.ts';
+import { dressCard } from './cards.ts';
 import { catalogFrom } from './catalog.ts';
 import type { Catalog, TextureSet } from './catalog.ts';
 
@@ -38,13 +39,6 @@ export const TILE_METRES: Readonly<Record<string, number>> = {
 };
 /** A material that borrows another's texture set. */
 const BORROW: Readonly<Record<string, string>> = { wood_end: 'wood_hewn' };
-/**
- * Alpha test of a card material where it differs from 0.5: the grass tufts are a few pixels high
- * on screen, where the picture's small copies average their thin blades away; a lower threshold
- * keeps the blades' tips. The cypress's sprays likewise, so the column stays dense out to the
- * middle zooms and its dark core never shows through.
- */
-const CARD_ALPHA_TEST: Readonly<Record<string, number>> = { grass_card: 0.3, reed_card: 0.35, cypress_card: 0.25 };
 /** The foliage cards' pictures, by material name. */
 const CARDS: Readonly<Record<string, string>> = {
   needle_card: 'needle_cards/needle_twig',
@@ -303,9 +297,7 @@ export async function dressMaterial(material: Material, store: TextureStore): Pr
   m.vertexColors = true;
   const card = await store.card(m.name);
   if (card?.colour) {
-    m.map = card.colour;
-    m.alphaTest = CARD_ALPHA_TEST[m.name] ?? 0.5;
-    m.transparent = false;
+    dressCard(m, card.colour);
     return { mean: card.mean };
   }
   if (m.name === 'coals') tameCoals(m);

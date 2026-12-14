@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { STORES_TARGET } from '../../../../src/sim/data/food.ts';
-import { SEASON_TICKS, STORE_RESERVE } from '../../../../src/sim/data/rt.ts';
+import { CROP_LOAD, SEASON_TICKS, STORE_RESERVE } from '../../../../src/sim/data/rt.ts';
+import { act } from '../../../../src/sim/rt/act.ts';
 import { commandedDesign } from '../../../../src/sim/design.ts';
 import type { SkillId, StageId } from '../../../../src/sim/ids.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { newGame } from '../../../../src/sim/newgame.ts';
-import type { RtState } from '../../../../src/sim/rt/types.ts';
+import type { RtAction, RtState } from '../../../../src/sim/rt/types.ts';
 import { atStage } from '../helpers.ts';
-import { at, fedGame, member, patchRt, run, withMembers } from './helpers.ts';
+import { allExplored, at, fedGame, member, patchRt, run, withMembers } from './helpers.ts';
 import { membersOnly, pair, SETTINGS, standing, tier1 } from './tier1.ts';
 
 const map = getMap();
@@ -64,11 +65,18 @@ describe('rules section 9: a whole season of each task gives what tier 1’s doW
   });
 
   it.each(SETTINGS)('store: %o', (setting) => {
+    // Decision 203: storing is done at the ark, from a load carried there; a season of it with a load
+    // that lasts the season gives what tier 1 stores in a season.
     const learned = withSkills(setting.learned, ['field_care', 'food_drying']);
     const { rt, game } = pair(setting, { ...upTo('coating'), learned, stock: { ...fedGame(1).stock, larder: 500 } });
-    const s = membersOnly(standing(rt, map.home, 'storekeeper', ['japheth'], false), SEASON_TICKS);
-    expect(s.stock.stores).toBeCloseTo(tier1(game, { japheth: { task: 'store', hex: map.home } }), 9);
-    expect(s.stock.stores + s.stock.larder).toBeCloseTo(500, 9);
+    const start = withMembers(standing(rt, map.ark, 'storekeeper', ['japheth'], false), { japheth: { load: { cargo: 'food', amount: CROP_LOAD } } });
+    const s = membersOnly(start, SEASON_TICKS);
+    const want = tier1(game, { japheth: { task: 'store', hex: map.home } });
+    expect(want).toBeLessThan(CROP_LOAD);
+    expect(member(s, 'japheth').doing).toBe('store');
+    expect(s.stock.stores).toBeCloseTo(want, 9);
+    expect(s.stock.stores + (member(s, 'japheth').load?.amount ?? 0)).toBeCloseTo(CROP_LOAD, 9);
+    expect(s.stock.larder).toBe(500);
   });
 });
 
@@ -125,21 +133,66 @@ describe('rules section 5: the pitch worker', () => {
   });
 });
 
-describe('rules section 5: the storekeeper', () => {
-  const keeper = (stock: Partial<RtState['stock']>, tick = 0) =>
-    withMembers(patchRt(fedGame(1), { ...upTo('coating'), tick, learned: ['field_care', 'food_drying'], stock: { ...fedGame(1).stock, ...stock } }), { japheth: { where: at(map.home), role: 'storekeeper' } });
+describe('rules section 5 and decision 203: the storekeeper carries', () => {
+  const keeper = (stock: Partial<RtState['stock']>, tick = 0, where = map.home) =>
+    withMembers(patchRt(fedGame(1), { ...upTo('coating'), tick, learned: ['field_care', 'food_drying'], stock: { ...fedGame(1).stock, ...stock } }), { japheth: { where: at(where), role: 'storekeeper' } });
 
-  it('stops at the target', () => {
-    const s = run(keeper({ larder: 100, stores: STORES_TARGET - 0.05 }), 20);
-    expect(s.stock.stores).toBeCloseTo(STORES_TARGET, 12);
-    expect(s.stock.stores).toBeLessThanOrEqual(STORES_TARGET + 1e-9);
-    expect(member(s, 'japheth')).toMatchObject({ doing: 'idle', why: 'stores_full' });
+  it('takes a load from the larder at home, carries it to the ark, stores it there and walks back for the next', () => {
+    const start = keeper({ larder: 200, stores: 0 });
+    const one = run(start, 1);
+    expect(member(one, 'japheth')).toMatchObject({ doing: 'carry', load: { cargo: 'food', amount: CROP_LOAD } });
+    expect(one.stock.larder).toBe(200 - CROP_LOAD);
+    expect(one.stock.stores).toBe(0);
+    // Loaded, at a hauler's pace: longer than the walk without a load.
+    let s = one;
+    let walked = 1;
+    while (member(s, 'japheth').doing === 'carry') {
+      s = run(s, 1);
+      walked++;
+    }
+    expect(member(s, 'japheth')).toMatchObject({ where: at(map.ark), doing: 'store' });
+    // Stores while the load lasts: the stores grow only by what is laid in, the larder not at all.
+    // Only the members' part of the ticks (no season's end, no spoilage), so that the sums are exact.
+    let stored = s;
+    while (member(stored, 'japheth').load !== null) stored = membersOnly(stored, 1);
+    expect(stored.stock.stores).toBeCloseTo(CROP_LOAD, 9);
+    expect(stored.stock.larder).toBe(200 - CROP_LOAD);
+    stored = membersOnly(stored, 1);
+    expect(member(stored, 'japheth').doing).toBe('walk_to_work');
+    // Home again, the next load.
+    let back = stored;
+    let home = 0;
+    while (member(back, 'japheth').doing === 'walk_to_work') {
+      back = membersOnly(back, 1);
+      home++;
+    }
+    // Loaded, at a hauler's pace: the way there took longer than the way back without a load.
+    expect(walked).toBeGreaterThan(home);
+    expect(member(back, 'japheth')).toMatchObject({ doing: 'carry', load: { cargo: 'food', amount: CROP_LOAD } });
+    expect(back.stock.larder).toBeCloseTo(200 - 2 * CROP_LOAD, 9);
+  });
+
+  it('takes no more than the stores lack, less what is already on its way to them, and stops at the target', () => {
+    const s = run(keeper({ larder: 100, stores: STORES_TARGET - 5 }), 1);
+    expect(member(s, 'japheth').load).toEqual({ cargo: 'food', amount: 5 });
+    const done = run(s, 300);
+    expect(done.stock.stores).toBeCloseTo(STORES_TARGET, 9);
+    expect(done.stock.stores).toBeLessThanOrEqual(STORES_TARGET + 1e-9);
+    expect(done.stock.larder).toBe(95);
+    expect(member(done, 'japheth')).toMatchObject({ where: at(map.home), doing: 'idle', why: 'stores_full', load: null });
+    // Two storekeepers: the second takes only what the first does not already carry.
+    const two = run(withMembers(keeper({ larder: 100, stores: STORES_TARGET - 40 }), { shem: { where: at(map.home), role: 'storekeeper' } }), 1);
+    expect(member(two, 'shem').load?.amount).toBe(CROP_LOAD);
+    expect(member(two, 'japheth').load?.amount).toBe(10);
   });
 
   it('leaves the reserve in the larder', () => {
-    const s = run(keeper({ larder: STORE_RESERVE + 0.5, stores: 0 }), 40);
+    const s = run(keeper({ larder: STORE_RESERVE + 0.5, stores: 0 }), 1);
+    expect(member(s, 'japheth').load?.amount).toBeCloseTo(0.5, 12);
     expect(s.stock.larder).toBeCloseTo(STORE_RESERVE, 12);
-    expect(member(s, 'japheth')).toMatchObject({ doing: 'idle', why: 'larder_low' });
+    const low = run(keeper({ larder: STORE_RESERVE, stores: 0 }), 3);
+    expect(member(low, 'japheth')).toMatchObject({ where: at(map.home), doing: 'idle', why: 'larder_low', load: null });
+    expect(low.stock.larder).toBe(STORE_RESERVE);
   });
 
   it('fills the stores up again after spoilage', () => {
@@ -147,6 +200,35 @@ describe('rules section 5: the storekeeper', () => {
     expect(member(full, 'japheth').why).toBe('stores_full');
     const spoiled = run(full, 2);
     expect(spoiled.stock.stores).toBeLessThan(STORES_TARGET);
-    expect(member(spoiled, 'japheth').doing).toBe('store');
+    expect(member(spoiled, 'japheth')).toMatchObject({ doing: 'carry', load: { cargo: 'food' } });
+  });
+
+  it('a storekeeper at the ark without a load walks home for one', () => {
+    const s = run(keeper({ larder: 200, stores: 0 }, 0, map.ark), 1);
+    expect(member(s, 'japheth')).toMatchObject({ doing: 'walk_to_work', load: null });
+    expect(s.stock.larder).toBe(200);
+  });
+
+  it('with the coating not yet begun (storing not allowed) waits at home and takes nothing', () => {
+    const early = withMembers(patchRt(fedGame(1), { ...upTo('frame'), learned: ['field_care', 'food_drying'], stock: { ...fedGame(1).stock, larder: 200 } }), { japheth: { where: at(map.home), role: 'storekeeper' } });
+    const s = run(early, 2);
+    expect(member(s, 'japheth')).toMatchObject({ where: at(map.home), doing: 'idle', why: 'skill_missing', load: null });
+    expect(s.stock.larder).toBe(200);
+  });
+
+  it.each([
+    ['a new role', { type: 'set_role', member: 'japheth', role: 'hewer' }],
+    ['a call home', { type: 'recall', members: ['japheth'] }],
+    ['an errand', { type: 'order', member: 'japheth', order: { kind: 'warn', settlement: map.settlements[0] as number } }],
+  ] as const)('a load on its way to the stores goes back into the larder at home after %s, never onto a pile', (_name, action) => {
+    const carrying = run(patchRt(allExplored(keeper({ larder: 200, stores: 0 })), {}), 10);
+    expect(member(carrying, 'japheth').load?.amount).toBe(CROP_LOAD);
+    const told = act(carrying, action as RtAction);
+    if (!told.ok) throw new Error(told.reason);
+    const s = membersOnly(told.state, 300);
+    expect(s.stock.larder + s.stock.stores).toBeCloseTo(200, 9);
+    expect(s.stock.stores).toBe(0);
+    expect(member(s, 'japheth').load).toBeNull();
+    expect(s.piles.every((p) => p.hex !== map.home && p.hex !== map.ark)).toBe(true);
   });
 });

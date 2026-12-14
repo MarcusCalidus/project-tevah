@@ -184,13 +184,13 @@ function reflect(root: HTMLElement, controller: RtController, full: boolean): vo
 }
 
 /**
- * Builds the controller (the hook's own IndexedDB record, or memory with `?nosave=1`, or a fixture of the
+ * Builds the controller (the hook's own IndexedDB record, or memory with `?nosave=1` (holding `stored` when given), or a fixture of the
  * season engine carried over on a slot in memory of its own with `?fixture=`), starts a new campaign when no
  * game was loaded (paused at the commission, as the test bed of steps 28 and 29a opens), mounts the shell and
  * installs the hooks. A game loaded from the record opens on the title, which offers "Continue" (as the
  * turn-based game opens); a fixture opens on the play screen.
  */
-export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => OptionsStorage | undefined): Promise<void> {
+export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => OptionsStorage | undefined, stored: string | null = null): Promise<void> {
   // The typefaces are asked for at once and settled before anything is drawn, as on the turn-based page.
   const fonts = settleFonts();
   const { sound, narration } = rtSound(storage);
@@ -204,7 +204,8 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
   // turn-based game over and keeps a copy of it; whatever was saved under `rt_hook_campaign` in between was
   // never published and may be left behind.
   const controller = await createRtController({
-    stores: inMemory ? memorySaveStores() : indexedDbHookStores(),
+    // `stored` (only the map's test hook `?rtmap=1` gives one): a saved game in memory, played as a loaded one.
+    stores: inMemory ? memorySaveStores(stored) : indexedDbHookStores(),
     kept: memoryKeptStore(),
     options: { read: () => readOptions(storage()), write: (change) => writeOptions(storage(), change) },
     now: () => performance.now(),

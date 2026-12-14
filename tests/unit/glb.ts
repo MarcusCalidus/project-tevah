@@ -15,6 +15,8 @@ export interface GlbPart {
   readonly material: string;
   /** x, y, z of each vertex, metres, y up. */
   readonly position: number[];
+  /** x, y, z of each vertex's normal as the file has it (the model's own normals), or empty if it has none. */
+  readonly normal: number[];
   readonly index: number[];
 }
 
@@ -37,9 +39,15 @@ export function readGlb(file: string): GlbPart[] {
       const stride = json.bufferViews[pa.bufferView]?.byteStride ?? 12;
       const position: number[] = [];
       for (let i = 0; i < pa.count; i++) for (let k = 0; k < 3; k++) position.push(bin.readFloatLE(start(pa) + i * stride + k * 4));
+      const na = json.accessors[p.attributes['NORMAL'] ?? -1];
+      const normal: number[] = [];
+      if (na) {
+        const nStride = json.bufferViews[na.bufferView]?.byteStride ?? 12;
+        for (let i = 0; i < na.count; i++) for (let k = 0; k < 3; k++) normal.push(bin.readFloatLE(start(na) + i * nStride + k * 4));
+      }
       const index: number[] = [];
       for (let k = 0; k < ia.count; k++) index.push(ia.componentType === 5125 ? bin.readUInt32LE(start(ia) + k * 4) : ia.componentType === 5123 ? bin.readUInt16LE(start(ia) + k * 2) : bin.readUInt8(start(ia) + k));
-      return { material: json.materials[p.material ?? -1]?.name ?? '', position, index };
+      return { material: json.materials[p.material ?? -1]?.name ?? '', position, normal, index };
     }),
   );
 }
