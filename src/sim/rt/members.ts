@@ -1,4 +1,5 @@
 import { PRODUCED_MIN } from '../data/household.ts';
+import { STORES_TARGET } from '../data/food.ts';
 import { CROP_LOAD, SETTLEMENT_NEAR_MM } from '../data/rt.ts';
 import { STAGE_DEFS } from '../data/stages.ts';
 import { TOOL_OF_TASK } from '../data/tools.ts';
@@ -11,7 +12,7 @@ import type { Working, WorkingMember } from './draft.ts';
 import { arriveHome, errandArrive } from './errands.ts';
 import { centreOf } from './geometry.ts';
 import { loadSize, TASK_OF, teaches, withLearning, withPractice, wornBy, workPerTick, yieldOf } from './labour.ts';
-import { claimedByOthers, cropLeft, fieldRoom, stageRoom, storeRoom, straightTo, WORK_DOINGS } from './loops.ts';
+import { claimedByOthers, cropLeft, fieldRoom, stageRoom, storesLoad, storeTake, straightTo, WORK_DOINGS } from './loops.ts';
 import type { Step, WorkDoing } from './loops.ts';
 import { headHome, nextStep } from './priority.ts';
 import type { RtEvent, RtJob, RtState } from './types.ts';
@@ -94,6 +95,13 @@ export function carryOut(w: Working, m: WorkingMember, step: Step, walk: boolean
   const map = getMap();
   const here = hexOfMember(m);
   m.why = step.why;
+  // Decision 203: food from the larder that a member at home is not carrying to the ark goes back into
+  // the larder (a coming home that holds them, a new step that walks elsewhere): food at home is the larder's.
+  const load = m.load;
+  if (load && storesLoad(m) && m.where.kind === 'place' && here === map.home && !(step.kind === 'go' && step.target !== here)) {
+    w.stock.larder += load.amount;
+    m.load = null;
+  }
   // A walk for a load keeps the ticks walked for it so far; anything else ends the errand.
   const hauling = step.kind === 'go' && (step.doing === 'walk_to_pile' || step.doing === 'carry');
   const walkTicks = hauling ? m.job.walkTicks : 0;
@@ -215,7 +223,18 @@ function arrive(w: Working, m: WorkingMember): void {
   errandArrive(w, m);
   if (here === map.home) arriveHome(w, m);
   const claim = m.job.claim;
-  if (m.doing === 'walk_to_pile' && claim && claim.hex === here) {
+  if (m.doing === 'walk_to_pile' && claim && claim.cargo === 'food') {
+    // Decision 203: a load of food from the larder for the ark's stores, at home: up to what was spoken
+    // for, as the larder and the stores' room allow now (loops.ts `storeTake`).
+    m.job = { claim: null, walkTicks: 0, field: -1 };
+    const amount = here === map.home && m.load === null ? storeTake(w, claim.amount) : 0;
+    if (amount > PRODUCED_MIN) {
+      w.stock.larder -= amount;
+      m.load = { cargo: 'food', amount };
+    }
+    return;
+  }
+  if (m.doing === 'walk_to_pile' && claim && claim.hex === here && claim.cargo !== 'food') {
     const free = pileAmount(w.piles, here, claim.cargo) - claimedByOthers(w, m, here, claim.cargo);
     const amount = Math.min(Math.max(claim.amount, loadSize(w.base, m.practice)), free);
     m.job = { ...m.job, claim: null };
@@ -237,7 +256,10 @@ function arrive(w: Working, m: WorkingMember): void {
     return;
   }
   // A load arrives wherever its walk ends at its place, also when the member came home for the family
-  // with it, or turned there: logs and raw tar at the site, the crop at home.
+  // with it, or turned there: logs and raw tar at the site, the crop at home. Decision 203: food from the
+  // larder that comes home (its carrier called home, recalled, sent on an errand or given another role,
+  // or the stores filled up) goes back into the larder; at the ark it is laid into the stores by the work
+  // of storing (`workAll`), not on arrival.
   const load = m.load;
   if (!load) return;
   if (load.cargo !== 'food' && here === map.ark) {
@@ -249,7 +271,7 @@ function arrive(w: Working, m: WorkingMember): void {
     m.load = null;
     m.job = { ...NO_JOB };
   } else if (load.cargo === 'food' && here === map.home) {
-    // Rules section 8: the crop carried home goes into the larder when it arrives.
+    // Rules section 8: the crop carried home goes into the larder when it arrives; so does food from the larder.
     w.stock.larder += load.amount;
     m.load = null;
     m.job = { ...NO_JOB };
@@ -351,10 +373,21 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
         break;
       }
       case 'store': {
-        const room = storeRoom(w.stock);
-        produced = Math.max(0, Math.min(yieldOf('store', rate), room.larder, room.stores));
-        w.stock.larder -= produced;
-        w.stock.stores += produced;
+        // Decision 203: the work of storing is done at the ark, on the food a member carried there from
+        // the larder: it goes from the load into the stores, never past their target. What is left of a
+        // load below the tolerance goes in with the last of it, so that no food is lost to rounding.
+        const carried = m.load;
+        if (!carried || !storesLoad(m) || here !== getMap().ark) break;
+        produced = Math.max(0, Math.min(yieldOf('store', rate), carried.amount, STORES_TARGET - w.stock.stores));
+        const rest = carried.amount - produced;
+        if (rest <= PRODUCED_MIN) {
+          w.stock.stores += carried.amount;
+          m.load = null;
+          m.job = { ...NO_JOB };
+        } else {
+          w.stock.stores += produced;
+          m.load = { cargo: 'food', amount: rest };
+        }
         break;
       }
     }
@@ -365,7 +398,7 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
       const set = TOOL_OF_TASK[task];
       if (set) w.tools[set] = wornBy(w.tools[set], set, 1);
     } else {
-      m.why = NOTHING[doing];
+      m.why = doing === 'store' && w.stock.stores >= STORES_TARGET - PRODUCED_MIN ? 'stores_full' : NOTHING[doing];
       m.doing = 'idle';
     }
   }

@@ -83,13 +83,21 @@ describe('step 22c: the food forecast of the view', () => {
     // 15 in the larder in harvest: one meal; five more at home would make it two, so the bundled 3 and the carried 2 would show.
     const base = patchRt(fedGame(1, 15), { tick: 2 * SEASON_TICKS + 5 });
     const fields = base.fields.map((f) => (f.hex === field ? { ...f, sown: 10, tended: 10, reaped: 4, bundled: 3 } : f));
-    const s = withMembers(patchRt(base, { fields }), { noah: { load: { cargo: 'food', amount: 2 } } });
+    // A crop load names the field it came from (rules section 8).
+    const s = withMembers(patchRt(base, { fields }), { noah: { load: { cargo: 'food', amount: 2 }, job: { claim: null, walkTicks: 0, field } } });
     const food = view(s).food;
     const crop = 10 * 2 * (map.hexes[field]?.fertility ?? 0) - 4;
     expect(food.expectedCrop).toBeCloseTo(crop + 3 + 2, 9);
     expect(food.foodSeasons).toBe(view(patchRt(base, { fields: base.fields })).food.foodSeasons);
     expect(view(patchRt(base, { stock: { ...base.stock, larder: 15 + 3 + 2 } })).food.foodSeasons).toBeGreaterThan(food.foodSeasons);
     expect(food.foodSeasonsWithCrop).toBeGreaterThan(food.foodSeasons);
+  });
+
+  it('decision 203: counts food on its way from the larder to the stores as if it were still in the larder, never as crop', () => {
+    const base = patchRt(fedGame(1, 50), { tick: 3 * SEASON_TICKS + 5, stock: { ...fedGame(1, 50).stock, larder: 50, stores: 10 } });
+    const carrying = withMembers(patchRt(base, { stock: { ...base.stock, larder: 20 } }), { japheth: { load: { cargo: 'food', amount: 30 }, job: { claim: null, walkTicks: 0, field: -1 } } });
+    expect(view(carrying).food).toEqual(view(base).food);
+    expect(view(carrying).food.expectedCrop).toBe(view(base).food.expectedCrop);
   });
 
   const visit = (s: RtState, member: MemberId, settlement: number, sets: readonly ToolSet[]) =>

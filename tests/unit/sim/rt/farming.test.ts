@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SOWN_MAX } from '../../../../src/sim/data/food.ts';
+import { SOWN_MAX, STORES_SPOILAGE } from '../../../../src/sim/data/food.ts';
 import { CROP_LOAD, SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { newGame } from '../../../../src/sim/newgame.ts';
@@ -87,7 +87,21 @@ describe('rules section 8: the farming year in real time', () => {
     // The compartments finished and checked, food_drying learned: the farmer stores.
     const late = atStage(newGame(1), 'coating');
     const stored = acting(patchRt(fedGame(1), { design: late.design, built: late.built, passed: late.passed, tick: fallow, learned: ['field_care', 'food_drying'] }), { type: 'set_role', member: 'noah', role: 'farmer' });
-    expect(member(run(stored, 2), 'noah')).toMatchObject({ where: at(map.home), doing: 'store', why: 'fields_need_nothing' });
+    // Decision 203: a load from the larder at home, carried to the ark and stored there; a load sized
+    // to what the farmer lays in alone before fallow ends, with the walk back to the fields after it.
+    const carrying = runUntil(stored, (x) => member(x, 'noah').load !== null, 200);
+    expect(member(carrying, 'noah')).toMatchObject({ doing: 'carry', why: 'fields_need_nothing', load: { cargo: 'food' } });
+    const taken = member(carrying, 'noah').load?.amount ?? 0;
+    expect(taken).toBeGreaterThan(0);
+    expect(taken).toBeLessThan(CROP_LOAD);
+    const storing = runUntil(carrying, (x) => member(x, 'noah').doing === 'store', 200);
+    expect(member(storing, 'noah')).toMatchObject({ where: at(map.ark), why: 'fields_need_nothing' });
+    const atSowing = run(storing, 4 * SEASON_TICKS - storing.tick);
+    expect(member(atSowing, 'noah').load).toBeNull();
+    const there = member(atSowing, 'noah').where;
+    expect(there.kind === 'place' && map.householdFields.includes(there.hex)).toBe(true);
+    // All of it was laid in before fallow ended: what the stores hold is the load less a season's spoilage.
+    expect(atSowing.stock.stores).toBeCloseTo(taken * (1 - STORES_SPOILAGE), 9);
     const hewing = acting(patchRt(fedGame(1), { tick: fallow, stock: { ...fedGame(1).stock, logs: 500 } }), { type: 'set_role', member: 'noah', role: 'farmer' });
     const atSite = runUntil(hewing, (x) => member(x, 'noah').doing === 'hew', 200);
     expect(member(atSite, 'noah')).toMatchObject({ where: at(map.ark), why: 'fields_need_nothing' });

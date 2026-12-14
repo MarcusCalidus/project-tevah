@@ -8,11 +8,11 @@ import { getMap } from '../mapgen.ts';
 import { fieldAt, pileAmount } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
 import type { Point } from './geometry.ts';
-import { loadSize } from './labour.ts';
+import { loadSize, workPerTick, yieldOf } from './labour.ts';
 import { lineHexes } from './line.ts';
 import { entryCost, wayBetween, wayTicks } from './network.ts';
 import { seasonOfTick, ticksIntoSeason } from './time.ts';
-import type { RtClaim, RtField } from './types.ts';
+import type { RtClaim, RtField, RtMember } from './types.ts';
 import { closedFor, lineWalk, networkFor, openFor, targetOf, ticksAlong } from './walk.ts';
 import { currentOf, factsOf, isFinished } from './stages.ts';
 import { fittingLand, hexOfMember, tarGroups, withinReach, workPlaceOf, zoneKindOf, zoneLand } from './zones.ts';
@@ -272,9 +272,13 @@ function lastLine(m: WorkingMember, why: WhyId): Step {
 export function decide(w: Working, m: WorkingMember): Step {
   const map = getMap();
   const here = hexOfMember(m);
-  // A load is brought in first: logs and raw tar to the site, the crop home. A feller who carries
-  // does so because no timber is left in the zone (the third line of its loop).
-  if (m.load) return m.load.cargo === 'food' ? go(map.home, 'carry') : go(map.ark, 'carry', m.role === 'feller' ? 'no_timber' : null);
+  // A load is brought in first: logs and raw tar to the site, the crop home, food from the larder into
+  // the ark's stores (decision 203). A feller who carries does so because no timber is left in the zone
+  // (the third line of its loop).
+  if (m.load) {
+    if (m.load.cargo !== 'food') return go(map.ark, 'carry', m.role === 'feller' ? 'no_timber' : null);
+    return storesLoad(m) ? storeLoadStep(w, m, here) : go(map.home, 'carry');
+  }
   switch (m.role) {
     case null:
       return idle('no_role', true);
@@ -294,9 +298,16 @@ export function decide(w: Working, m: WorkingMember): Step {
     case 'farmer':
       return farmer(w, m, here);
     case 'storekeeper': {
-      if (here !== map.home) return go(map.home, 'walk_to_work');
-      const blocked = storeBlocked(w);
-      return blocked ? idle(blocked) : work('store');
+      // Decision 203: a load from the larder at home, carried to the ark and laid into the stores there.
+      // The role is given only where storing is allowed (act.ts); a state that holds it otherwise takes
+      // no load, so that none is taken up and put back tick after tick.
+      if (!storeAllowed(w)) return lastLine(m, 'skill_missing');
+      const step = storeStep(w, m, here, null, null);
+      if (step) return step;
+      // Nothing to store (the stores hold their target, counting what is on its way to them, or the
+      // larder holds no more than its reserve), or near a coming home no load that could be laid in and
+      // the member be home by then (`w.backBy`): idle at home, where the next load is made up.
+      return lastLine(m, storeBlocked(w) ?? 'called_home');
     }
   }
 }
@@ -368,13 +379,104 @@ export function coatBlocked(w: Working): WhyId | null {
 }
 
 /**
- * Why food cannot be stored now (tier 1 sections 5 and 9, rules section 5), or null: the stores hold
- * their target (with tier 1's tolerance), or the larder holds no more than STORE_RESERVE. Whether
- * storing is allowed at all (food_drying, the compartments) is the role's or `storeAllowed`'s test.
+ * Decision 203: whether a member carries food from the larder for the ark's stores. A load of food is
+ * either the crop, which names the field it came from (`job.field`, rules section 8) and goes home, or
+ * food taken from the larder at home (`job.field` −1), which goes to the ark.
  */
-export function storeBlocked(w: Working): WhyId | null {
-  if (w.stock.stores >= STORES_TARGET - PRODUCED_MIN) return 'stores_full';
+export function storesLoad(m: Pick<RtMember, 'load' | 'job'>): boolean {
+  return m.load !== null && m.load.cargo === 'food' && m.job.field < 0;
+}
+
+/** Decision 203: the food taken from the larder that is on its way into the ark's stores, in every member's hands. */
+export function foodOnTheWay(members: readonly Pick<RtMember, 'load' | 'job'>[]): number {
+  let sum = 0;
+  for (const m of members) if (storesLoad(m)) sum += m.load?.amount ?? 0;
+  return sum;
+}
+
+/**
+ * Why food cannot be stored now (tier 1 sections 5 and 9, rules section 5), or null: the stores hold
+ * their target (with tier 1's tolerance), counting the food on its way to them (decision 203), or the
+ * larder holds no more than STORE_RESERVE. Whether storing is allowed at all (food_drying, the
+ * compartments) is the role's or `storeAllowed`'s test.
+ */
+export function storeBlocked(w: Pick<Working, 'stock' | 'members'>): WhyId | null {
+  if (w.stock.stores + foodOnTheWay(w.members) >= STORES_TARGET - PRODUCED_MIN) return 'stores_full';
   return w.stock.larder > STORE_RESERVE + PRODUCED_MIN ? null : 'larder_low';
+}
+
+/**
+ * Decision 203: the food a member takes from the larder for the stores on one trip: up to `cap` (at
+ * most CROP_LOAD), never below the reserve the larder keeps for the household's meal and the smith
+ * (STORE_RESERVE), and never more than the stores lack of their target once the food already on its way
+ * to them is in (so that two never carry for the same room). 0 when there is nothing to take.
+ */
+export function storeTake(w: Pick<Working, 'stock' | 'members'>, cap: number): number {
+  const room = STORES_TARGET - w.stock.stores - foodOnTheWay(w.members);
+  return Math.max(0, Math.min(CROP_LOAD, cap, w.stock.larder - STORE_RESERVE, room));
+}
+
+/** Decision 203: what a member lays into the stores in a tick working alone (a team only adds to it; rules section 9). The rate a load is sized by. */
+export function storeAlone(w: Pick<Working, 'base'>, m: Pick<WorkingMember, 'practice'>): number {
+  return yieldOf('store', workPerTick({ learned: w.base.learned, tools: w.base.tools, unity: w.base.unity }, m.practice, 'store', 1));
+}
+
+/** Decision 203: the ticks of the walk from home to the ark with a load, in the member's network; null where none leads (home and the ark are neighbours in the protected home valley). */
+export function carryTicks(w: Working, m: WorkingMember): number | null {
+  const map = getMap();
+  const way = wayBetween(networkFor(w, m), map.home, map.ark);
+  return way ? ticksAlong(way, 0, true) : null;
+}
+
+/**
+ * Decision 203: a few ticks on top of a load's walks and its storing, for the tick in which the member
+ * arrives (they set off and work from the next) and the tick in which the last of it goes in.
+ */
+const STORE_SLACK_TICKS = 2;
+
+/**
+ * Decision 203 (rules section 5, the storekeeper; the farmer's second line): the step of a member with
+ * nothing in hand whose loop stores now. At home they take a load from the larder (`walk_to_pile` to
+ * where they stand, speaking for it as a hauler speaks for a pile's load: members.ts `arrive` takes it
+ * up), which they then carry to the ark (`storeLoadStep`); elsewhere they walk home for it. Null when
+ * nothing can be stored (`storeBlocked`), or when no load could be laid in before a moment the member
+ * must be elsewhere: `limit`, the farmer's (by tick `by`, with `back` ticks from the ark to the fields
+ * after it), and `w.backBy`, a coming home's (home by then, at the loaded pace as `comingHome` counts
+ * it). Near such a moment the load is the food the member can lay in by then working alone, so that
+ * a load once taken is always laid in in time.
+ */
+export function storeStep(w: Working, m: WorkingMember, here: number, limit: { readonly by: number; readonly back: number } | null, why: WhyId | null): Step | null {
+  const map = getMap();
+  if (storeBlocked(w) !== null) return null;
+  const atHome = m.where.kind === 'place' && here === map.home;
+  const toHome = atHome ? 0 : ticksBetween(w, m, here, map.home);
+  const carry = carryTicks(w, m);
+  if (toHome === null || carry === null) return null;
+  const limits: { by: number; back: number }[] = limit ? [{ ...limit }] : [];
+  if (w.backBy !== null) {
+    const way = wayBetween(networkFor(w, m), map.ark, map.home);
+    limits.push({ by: w.backBy, back: way ? ticksAlong(way, 0, true) : Infinity });
+  }
+  let cap = CROP_LOAD;
+  const alone = storeAlone(w, m);
+  for (const l of limits) cap = Math.min(cap, alone * (l.by - w.base.tick - toHome - carry - l.back - STORE_SLACK_TICKS));
+  const amount = storeTake(w, cap);
+  if (amount <= PRODUCED_MIN) return null;
+  return atHome ? go(map.home, 'walk_to_pile', why, { hex: map.home, cargo: 'food', amount: cap }) : go(map.home, 'walk_to_work', why);
+}
+
+/**
+ * Decision 203: the step of a member who carries food from the larder: to the ark, and there the work
+ * of storing lays it into the stores, while their loop stores (a storekeeper, or a farmer, who took it
+ * in time) and the stores have room; otherwise it goes back home into the larder (a new role, the
+ * stores filled up, storing not allowed). A load is never lost (rules section 6).
+ */
+function storeLoadStep(w: Working, m: WorkingMember, here: number): Step {
+  const map = getMap();
+  const storing = (m.role === 'storekeeper' || m.role === 'farmer') && storeAllowed(w) && w.stock.stores < STORES_TARGET - PRODUCED_MIN;
+  if (!storing) return go(map.home, 'carry');
+  const why = m.role === 'farmer' ? 'fields_need_nothing' : null;
+  return m.where.kind === 'place' && here === map.ark ? work('store', why) : go(map.ark, 'carry', why);
 }
 
 /**
@@ -484,7 +586,9 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
     // Harvest is followed by fallow, which has no work at the fields: nothing to be back for.
     const bundled = fetchCrop(bundledFields);
     if (bundled) return withWhy(bundled, 'fields_need_nothing');
-    if (storeAllowed(w) && storeBlocked(w) === null) return here === map.home ? work('store', 'fields_need_nothing') : go(map.home, 'walk_to_work', 'fields_need_nothing');
+    // Decision 203: a load the farmer can lay into the stores before the harvest ends.
+    const store = storeAllowed(w) ? storeStep(w, m, here, { by: w.base.tick + SEASON_TICKS - ticksIntoSeason(w.base.tick), back: 0 }, 'fields_need_nothing') : null;
+    if (store) return store;
     if (w.stock.logs > PRODUCED_MIN) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
     return idle('fields_need_nothing', true);
   }
@@ -505,7 +609,9 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
   };
   const crop = fetchCrop(bundledFields.filter((f) => (ticksBetween(w, m, here, f.hex) ?? Infinity) + loadedHome(f.hex) + backTo(map.home) < left));
   if (crop) return withWhy(crop, 'fields_need_nothing');
-  if (storeAllowed(w) && storeBlocked(w) === null && fits(map.home)) return here === map.home ? work('store', 'fields_need_nothing') : go(map.home, 'walk_to_work', 'fields_need_nothing');
+  // Decision 203: a load the farmer can lay into the stores and still be back at the fields in time.
+  const store = storeAllowed(w) ? storeStep(w, m, here, { by: w.base.tick + left, back: backTo(map.ark) }, 'fields_need_nothing') : null;
+  if (store) return store;
   if (w.stock.logs > PRODUCED_MIN && fits(map.ark)) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
   // In fallow the farmer waits at home while the walk there and back fits; in sowing and growing at the fields.
   if (season === 'fallow' && fits(map.home)) return idle('fields_need_nothing', true);
