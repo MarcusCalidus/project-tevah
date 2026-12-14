@@ -105,6 +105,8 @@ export interface PathOptions {
   readonly widen?: (box: { x0: number; y0: number; x1: number; y1: number }) => { x0: number; y0: number; x1: number; y1: number };
   /** Asked at every point looked at and every cell settled: whether `findPathSteps` pauses (yields) there. */
   readonly pause?: () => boolean;
+  /** Where the search may go at all (a corridor round a line found on a coarser grid); everywhere when absent. */
+  readonly corridor?: (x: number, y: number) => boolean;
 }
 
 /** The key of a point of the grid of `cell` (whole multiples of the cell, on land of the map's size). */
@@ -134,9 +136,40 @@ export function* findPathSteps(cost: Cost, ax: number, ay: number, bx: number, b
     if (options.pause?.()) yield;
   }
   if (open) return pathOf([{ x: ax, y: ay }, { x: bx, y: by }]);
+  // A long line (step 25b, round 4: a figure leaving its place across the building ground, 100 m and
+  // more, searched up to 300 ms at once) is first sought on a grid COARSE times as wide, then on the
+  // fine grid within CORRIDOR coarse cells of that line only: a tenth of the cells. Where either finds
+  // nothing, the whole box is searched as before.
+  if (Math.hypot(bx - ax, by - ay) >= COARSE_FROM) {
+    const rough = yield* search(cost, ax, ay, bx, by, cell * COARSE, margin, options, true);
+    if (rough) {
+      const corridor = corridorOf(rough, cell * COARSE);
+      const fine = yield* search(cost, ax, ay, bx, by, cell, margin, { ...options, corridor }, true);
+      if (fine) return fine;
+    }
+  }
   // What is walled (a house, the hull) is not walked through at all, in a box widened if need be;
   // only where no line round it is found is it crossed like the rest.
   return (yield* search(cost, ax, ay, bx, by, cell, margin, options, true)) ?? (yield* search(cost, ax, ay, bx, by, cell, margin * 3, options, true)) ?? ((yield* search(cost, ax, ay, bx, by, cell, margin, options, false)) as Path);
+}
+
+/** From how long a line between two points is first sought on a coarse grid, scene units (20 m), how much coarser, and how many coarse cells either side of that line the fine search keeps to. */
+const COARSE_FROM = 1;
+const COARSE = 4;
+const CORRIDOR = 2;
+
+/** The points within CORRIDOR cells of `cell` of a line (whether a point lies in its corridor). */
+function corridorOf(path: Path, cell: number): (x: number, y: number) => boolean {
+  const cells = new Set<number>();
+  const at = { x: 0, y: 0, dx: 0, dy: 0 };
+  const n = Math.max(1, Math.ceil(path.length / (cell / 2)));
+  for (let k = 0; k <= n; k++) {
+    pointAt(path, (path.length * k) / n, at);
+    const ci = Math.round(at.x / cell);
+    const cj = Math.round(at.y / cell);
+    for (let dj = -CORRIDOR; dj <= CORRIDOR; dj++) for (let di = -CORRIDOR; di <= CORRIDOR; di++) cells.add(gridKey(ci + di, cj + dj));
+  }
+  return (x, y) => cells.has(gridKey(Math.round(x / cell), Math.round(y / cell)));
 }
 
 /** A generator run to its end at once. */
@@ -242,6 +275,7 @@ function* search(cost: Cost, ax: number, ay: number, bx: number, by: number, cel
         if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
         const n = nj * w + ni;
         if (done[n]) continue;
+        if (options.corridor && n !== goal && !options.corridor(x0 + ni * cell, y0 + nj * cell)) continue;
         // A line that starts inside walled ground (a figure stood where the hull has just risen) leaves
         // it by the shortest way; once out, it does not go in again but at its very end.
         if (walls && costAt(n) >= WALLED && !(inside[c] === 1) && !(goalWalled && Math.hypot(x0 + ni * cell - bx, y0 + nj * cell - by) <= LEAVE)) continue;

@@ -53,6 +53,11 @@ import type { Cost, Path } from './rt-paths.ts';
 const STAND: PlacePicture = { kind: 'work', show: 'stay', move: 'stand' };
 /** The grid the line round something is sought on, and how far beyond the box of its ends, scene units (30 cm and 8 m). */
 const PATH_CELL = 0.01;
+/** The kept costs away from the building ground are held in blocks of 2^KNOWN_SHIFT points of the grid a side (`known`). */
+const KNOWN_SHIFT = 5;
+/** The most costs kept away from the building ground (about the land of 15 hexes searched through), and near it. */
+export const KNOWN_KEEP = 150_000;
+export const SITE_KEEP = 100_000;
 const PATH_MARGIN = 0.3;
 /** How far a walk is stepped aside at most, and in what steps the open land beside it is looked for, scene units (30 m and 20 cm: the kept costs' grid). */
 const SIDE_MOST = 1.5;
@@ -159,7 +164,7 @@ export class RtPoses {
   /** Each member's last point on a way, for a direction where the view gives none. */
   private readonly lastPoint = new Map<string, { x: number; y: number; dx: number; dy: number }>();
   /** For the tests and the numbers: how often the places of a hex were worked out. */
-  readonly counts = { tables: 0, ways: 0, waysNow: 0, waysAhead: 0 };
+  readonly counts = { tables: 0, ways: 0, waysNow: 0, waysAhead: 0, trims: 0, costs: 0, routes: 0, routesRound: 0, routeCosts: 0 };
 
   private readonly map: GameMap;
 
@@ -209,10 +214,26 @@ export class RtPoses {
     for (const i of changed) for (const n of [i, ...neighbours(i)]) if (n >= 0) touched.add(n);
     for (const n of ringsOf(weighed, WEIGHT_READ)) touched.add(n);
     if (touched.size === 0) return touched;
-    for (const k of [...this.known.keys()]) {
-      const x = (Math.floor(k / 16384) - 1024) * PATH_CELL;
-      const y = ((k % 16384) - 1024) * PATH_CELL;
-      if (touched.has(hexIndexAt(map, x, y))) this.known.delete(k);
+    const boxes = [...touched].map((h) => {
+      const c = sceneOfMm(rt.centreOf(h));
+      return { x0: c.x - HEX_REACH, y0: c.z - HEX_REACH, x1: c.x + HEX_REACH, y1: c.z + HEX_REACH };
+    });
+    // The kept costs on the hexes touched: only the blocks that reach one are looked into.
+    const side = (1 << KNOWN_SHIFT) * PATH_CELL;
+    for (const [bk, block] of this.known) {
+      const box = { x0: (block.i << KNOWN_SHIFT) * PATH_CELL - PATH_CELL, y0: (block.j << KNOWN_SHIFT) * PATH_CELL - PATH_CELL, x1: 0, y1: 0 };
+      box.x1 = box.x0 + side + PATH_CELL;
+      box.y1 = box.y0 + side + PATH_CELL;
+      if (!boxes.some((b) => overlaps(b, box))) continue;
+      for (const k of [...block.costs.keys()]) {
+        const x = (Math.floor(k / 16384) - 1024) * PATH_CELL;
+        const y = ((k % 16384) - 1024) * PATH_CELL;
+        if (touched.has(hexIndexAt(map, x, y))) {
+          block.costs.delete(k);
+          this.knownSize--;
+        }
+      }
+      if (block.costs.size === 0) this.known.delete(bk);
     }
     this.knownSite.clear();
     for (const h of touched) {
@@ -221,10 +242,6 @@ export class RtPoses {
     }
     this.nearBlocks.clear();
     // A line is dropped where any land it read (its search, its ends, its room: `reads`) lies on a hex touched.
-    const boxes = [...touched].map((h) => {
-      const c = sceneOfMm(rt.centreOf(h));
-      return { x0: c.x - HEX_REACH, y0: c.z - HEX_REACH, x1: c.x + HEX_REACH, y1: c.z + HEX_REACH };
-    });
     for (const [k, read] of this.reads) {
       if (!boxes.some((b) => overlaps(b, read))) continue;
       this.ways.delete(k);
@@ -342,16 +359,56 @@ export class RtPoses {
     const gy = j * PATH_CELL;
     const key = (i + 1024) * 16384 + (j + 1024);
     const near = this.nearSite(gx, gy, gx, gy);
-    const known = near ? this.knownSite : this.known;
-    let v = known.get(key);
+    if (near) {
+      let v = this.knownSite.get(key);
+      if (v === undefined) {
+        this.counts.costs++;
+        v = this.costAt(gx, gy, SEARCH_PAD);
+        // Bounded: past SITE_KEEP the costs near the building ground are asked anew (each is the same afresh).
+        if (this.knownSite.size >= SITE_KEEP) this.knownSite.clear();
+        this.knownSite.set(key, v);
+      }
+      return v;
+    }
+    const bk = ((i >> KNOWN_SHIFT) + 2048) * 8192 + ((j >> KNOWN_SHIFT) + 2048);
+    let block = this.known.get(bk);
+    if (!block) this.known.set(bk, (block = { i: i >> KNOWN_SHIFT, j: j >> KNOWN_SHIFT, costs: new Map(), used: 0 }));
+    block.used = ++this.knownUse;
+    let v = block.costs.get(key);
     if (v === undefined) {
+      this.counts.costs++;
       v = this.costAt(gx, gy, SEARCH_PAD);
-      known.set(key, v);
+      block.costs.set(key, v);
+      if (++this.knownSize > KNOWN_KEEP) this.trimKnown();
     }
     return v;
   };
-  private readonly known = new Map<number, number>();
+  /**
+   * The kept costs away from the building ground, in blocks of the search grid (KNOWN_SHIFT: 32 by 32
+   * points, 6.4 m square), each with when it was last asked: bounded to KNOWN_KEEP costs, the blocks
+   * asked longest ago dropped first; a change of the land drops the costs of the hexes touched,
+   * looking only into the blocks that reach them (`landFrom`).
+   */
+  private readonly known = new Map<number, { readonly i: number; readonly j: number; readonly costs: Map<number, number>; used: number }>();
+  private knownSize = 0;
+  private knownUse = 0;
   private readonly knownSite = new Map<number, number>();
+
+  /** Drops the blocks of kept costs asked longest ago, down to three quarters of KNOWN_KEEP. */
+  private trimKnown(): void {
+    const blocks = [...this.known.entries()].sort((a, b) => a[1].used - b[1].used);
+    for (const [k, b] of blocks) {
+      if (this.knownSize <= KNOWN_KEEP * 0.75) break;
+      this.known.delete(k);
+      this.knownSize -= b.costs.size;
+    }
+    this.counts.trims++;
+  }
+
+  /** For the tests and the numbers: how many costs are kept, away from the building ground and near it. */
+  get keptCosts(): { known: number; site: number; blocks: number } {
+    return { known: this.knownSize, site: this.knownSite.size, blocks: this.known.size };
+  }
   /** The box round the building ground (its hexes and those beside them) within which what a figure walks round changes with the work. */
   private readonly siteBox: { x0: number; y0: number; x1: number; y1: number };
 
@@ -386,13 +443,22 @@ export class RtPoses {
   private hull: { x0: number; x1: number; y0: number; y1: number } | null = null;
 
   private findPath(ax: number, ay: number, bx: number, by: number): Path {
-    return findPath(this.costFn, ax, ay, bx, by, PATH_CELL, PATH_MARGIN, { widen: this.widen });
+    this.counts.routes++;
+    const before = this.counts.costs;
+    // Where the straight line itself crosses open land only (sampled every 10 cm on the land as it is,
+    // not padded as the search grid is: its points are no corners to clip), it is the line: a figure
+    // whose spot lies just beside a thing that stands (within the search's pad) is not searched round
+    // the whole box for (round 4: such searches failed and flooded their box, 10 to 30 ms each).
+    if (openLine((x, y) => this.costAt(x, y, 0), ax, ay, bx, by, PATH_CELL / 2)) return pathOf([{ x: ax, y: ay }, { x: bx, y: by }]);
+    const path = findPath(this.costFn, ax, ay, bx, by, PATH_CELL, PATH_MARGIN, { widen: this.widen });
+    this.counts.routeCosts += this.counts.costs - before;
+    if (path.xs.length > 2) this.counts.routesRound++;
+    return path;
   }
   /** The line of each stretch walked, by its two hexes and the building ground's key. */
   private readonly ways = new Map<string, WayLine>();
   private waysFor = '';
 
-  /** Each member's target for a view. */
   /**
    * Forgets what was kept of the members' walks (where a walk off a line began, each member's last
    * point on a way): the world they belonged to is replaced (a return to an earlier tick, a loaded game).
@@ -402,6 +468,7 @@ export class RtPoses {
     this.lastPoint.clear();
   }
 
+  /** Each member's target for a view. */
   targets(view: RtView): MemberTarget[] {
     this.members = view.members.map((m) => m.id);
     return view.members.map((m, mi) => this.targetOf(view, m, mi));
@@ -933,8 +1000,16 @@ export class RtPoses {
       for (let k = run.a; k <= run.b; k++) most = Math.max(most, leastFromLine(k, sign));
       return most;
     };
+    // Each point's least sidestep each side first, pausing after each (a search sought ahead keeps its
+    // slice: a long run's points each probe up to SIDE_MOST out), then each run's from what is kept.
+    for (const r of runs) {
+      for (let k = r.a; k <= r.b; k++) {
+        leastFromLine(k, 1);
+        leastFromLine(k, -1);
+        if (this.pause()) yield;
+      }
+    }
     const sized = runs.map((r) => ({ ...r, right: need(r, 1), left: need(r, -1) }));
-    if (this.pause()) yield;
     // Runs whose sidesteps would meet are one group, which steps aside to one side.
     const groups: (typeof sized)[] = [];
     for (const r of sized) {
@@ -960,13 +1035,13 @@ export class RtPoses {
           const o = profile[k] as number;
           if (o <= 0) continue;
           const p = pointOn(k, sign * o);
+          if (this.pause()) yield;
           if (!blocked(p.x, p.y)) continue;
           const more = least(k, sign, o);
           if (!Number.isFinite(more) || more <= (want[k] as number)) continue;
           want[k] = more;
           raised = true;
         }
-        if (this.pause()) yield;
         if (!raised) break;
       }
       for (let k = k0; k <= k1; k++) if ((profile[k] as number) > 0) side[k] = (side[k] as number) + sign * (profile[k] as number);

@@ -4,9 +4,10 @@ import { showPlots } from '../../../src/art/plots.ts';
 import { getMap, rtEngine } from '../../../src/sim/index.ts';
 import type { RtView } from '../../../src/sim/index.ts';
 import type { GroundView } from '../../../src/art/ground-view.ts';
+import { FamilyMotion } from '../../../src/render/rt-motion.ts';
 import type { WayLine } from '../../../src/render/rt-motion.ts';
 import { fieldsFor, shownHex } from '../../../src/render/explored.ts';
-import { RtPoses } from '../../../src/render/rt-poses.ts';
+import { KNOWN_KEEP, RtPoses, SITE_KEEP } from '../../../src/render/rt-poses.ts';
 import { RtSync } from '../../../src/render/rt-view.ts';
 import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
 import { policyOf } from './rt-harness.ts';
@@ -26,12 +27,25 @@ import { policyOf } from './rt-harness.ts';
  * must be the line the view would have sought (the same search, `wayOf` against the kept one), and
  * the line a fresh RtPoses seeks on the same ground (round 4), also after a return to an earlier view.
  *
+ * Round 4 counts the eight's motion too (render/rt-motion.ts: the lines a figure walks onto its way or
+ * to its spot, `FamilyMotion.routeTo`): how many it seeks in quiet views, and the costs of the ground
+ * those searches work out, per tick and in one view.
+ *
  * The bounds are work per tick of ordinary play. Round 2 set them over twelve seasons of 300 ticks
  * (3,600 ticks: 115, 120 and 130 lines and 11 layouts); a season is 600 ticks since decision 192, so
  * each is held here as that figure per tick, over the ticks played (step 25b, round 3).
  */
 /** The ticks the bounds of round 2 were set over. */
 const ROUND2_TICKS = 3600;
+/**
+ * The ticks the bounds of round 4 were set over (twelve seasons of 600), and the most costs of the
+ * ground the motion's own lines worked out in quiet views over them and in one view (this round
+ * reached 431,729, 388,125 and 443,726, and 32,621 to 34,755 in one; before the coarse search for a
+ * long line, 1.47 million and 279,160 in one view).
+ */
+const ROUND4_TICKS = 7200;
+const ROUTE_COSTS = 450_000;
+const ROUTE_COSTS_VIEW = 36_000;
 
 const map = getMap();
 
@@ -51,14 +65,22 @@ interface Work {
   /** Kept lines compared with a fresh RtPoses's, and returns to an earlier view. */
   fresh: number;
   returns: number;
+  /** The most costs kept at once, away from the building ground and near it (round 4, D.2: bounded). */
+  known: number;
+  site: number;
+  /** The motion's own lines sought in quiet views, the costs of the ground they worked out, and the most in one view (round 4, D.3). */
+  routes: number;
+  routeCosts: number;
+  mostRouteCosts: number;
 }
 
 function play(seed: number): Work {
   const sync = new RtSync(map);
   const poses = new RtPoses(map);
+  const motion = new FamilyMotion(poses.motionGround);
   const busy = { hew: [] as boolean[], boil: [] as boolean[] };
   const now = counter();
-  const work: Work = { views: 0, quiet: 0, waysNow: 0, waysAhead: 0, layouts: 0, checked: 0, fresh: 0, returns: 0 };
+  const work: Work = { views: 0, quiet: 0, waysNow: 0, waysAhead: 0, layouts: 0, checked: 0, fresh: 0, returns: 0, known: 0, site: 0, routes: 0, routeCosts: 0, mostRouteCosts: 0 };
   const earlier: RtView[] = [];
   let stage: string | null | undefined;
   const session = tickRunDriver(policyOf('reference'), () => ({
@@ -66,6 +88,8 @@ function play(seed: number): Work {
       const view = rtEngine.view(after);
       const ways0 = poses.counts.waysNow;
       const layouts0 = siteCounts.layouts;
+      const routes0 = poses.counts.routes;
+      const routeCosts0 = poses.counts.routeCosts;
       const due = sync.next(view);
       const ground = sync.ground;
       if (!ground) return;
@@ -73,10 +97,12 @@ function play(seed: number): Work {
         fieldsFor(map, ground);
         showPlots(map, (h) => shownHex(map, ground, h));
       }
-      if (due.ground) poses.setGround(ground);
+      if (due.ground && poses.setGround(ground)) motion.reroute((p) => poses.pathChanged(p));
       poses.busy(view, busy);
       siteWork(map, ground, busy);
-      poses.targets(view);
+      // The eight's motion seeks its own lines (onto a way, to a spot: FamilyMotion.routeTo).
+      motion.setTargets(poses.targets(view), { running: true, speed: 4 }, work.views === 0);
+      for (let f = 0; f < 2; f++) motion.advance(0.0125);
       work.views++;
       const quiet = !due.mist && view.currentStage === stage;
       stage = view.currentStage;
@@ -84,11 +110,16 @@ function play(seed: number): Work {
         work.quiet++;
         work.waysNow += poses.counts.waysNow - ways0;
         work.layouts += siteCounts.layouts - layouts0;
+        work.routes += poses.counts.routes - routes0;
+        work.routeCosts += poses.counts.routeCosts - routeCosts0;
+        work.mostRouteCosts = Math.max(work.mostRouteCosts, poses.counts.routeCosts - routeCosts0);
       }
       // Between two views at 4× (25 ms): the idle slices (render/index.ts: 3 ms every 20 ms), on a
       // clock that moves 0.02 ms at each read (about what a read of it costs in a search sought ahead).
       warmSiteGround(map, 1, now);
       poses.warm(view, 2, now);
+      work.known = Math.max(work.known, poses.keptCosts.known);
+      work.site = Math.max(work.site, poses.keptCosts.site);
       // Now and then, every line kept is the line sought afresh, by this RtPoses and by a fresh one
       // given the same ground and view (round 4, C.3: nothing kept from before shapes a line).
       if (view.tick % 600 === 299) {
@@ -149,10 +180,10 @@ function againstFresh(poses: RtPoses, ground: GroundView, view: RtView): { lines
 }
 
 describe('the work of a view of the game in real time (render/rt-poses.ts, art/ark.ts)', () => {
-  for (const [seed, ways, layouts] of [
-    [1, 115, 11],
-    [3, 120, 11],
-    [5, 130, 11],
+  for (const [seed, ways, layouts, routes] of [
+    [1, 115, 11, 625],
+    [3, 120, 11, 655],
+    [5, 130, 11, 665],
   ] as const) {
     it(`seed ${seed}, 12 seasons at 4×: lines and layouts sought in a quiet view, at most ${ways} and ${layouts} per ${ROUND2_TICKS} ticks`, () => {
       const w = play(seed);
@@ -160,10 +191,18 @@ describe('the work of a view of the game in real time (render/rt-poses.ts, art/a
       expect(w.waysAhead).toBeGreaterThan(100);
       expect(w.checked).toBeGreaterThan(50);
       expect(w.returns).toBeGreaterThanOrEqual(5);
+      // The kept costs stay bounded (they grew without end before round 4: 300,000 by the tenth season).
+      expect(w.known).toBeLessThanOrEqual(KNOWN_KEEP);
+      expect(w.site).toBeLessThanOrEqual(SITE_KEEP);
       expect(w.fresh).toBeGreaterThan(500);
       // Per tick as round 2 held it (old bound ÷ 3,600), over the ticks played here.
       expect(w.waysNow, `${w.waysNow} lines in ${w.quiet} quiet views of ${w.views}`).toBeLessThanOrEqual((ways / ROUND2_TICKS) * w.views);
       expect(w.layouts, `${w.layouts} layouts in ${w.quiet} quiet views of ${w.views}`).toBeLessThanOrEqual((layouts / ROUND2_TICKS) * w.views);
+      // The motion's own lines (round 4, D.3), per tick as this round reached them over 7,200 ticks, and
+      // the costs of the ground they work out: in all, and in one view (before: up to 279,000 in one).
+      expect(w.routes, `${w.routes} lines of the motion in ${w.quiet} quiet views`).toBeLessThanOrEqual((routes / ROUND4_TICKS) * w.views);
+      expect(w.routeCosts).toBeLessThanOrEqual((ROUTE_COSTS / ROUND4_TICKS) * w.views);
+      expect(w.mostRouteCosts).toBeLessThanOrEqual(ROUTE_COSTS_VIEW);
     }, 300_000);
   }
 });
