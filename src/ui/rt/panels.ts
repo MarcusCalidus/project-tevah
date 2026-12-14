@@ -274,11 +274,10 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
             void ctx.act({ type: offer.action });
           }, { className: 'btn rt-offer', focus: `offer:${offer.action}` })
         : null;
-      const buttons: Node[] = offerButton ? [offerButton, close] : [close];
-      // Decision 204: where comfort is offered, what its stay would keep the family from, after the buttons (stay.ts): it fades in when the
-      // answer is there and moves no button.
+      // Decision 204: where comfort is offered, what its stay would keep the family from, directly above its button, read before the choice
+      // (stay.ts): it comes in once when the answer is there, and the game stands while the panel does, so it does not change after that.
       const stayNode = offer?.action === 'comfort' && offerButton ? ctx.stay?.line('comfort', [offerButton]) : undefined;
-      if (stayNode) buttons.push(stayNode);
+      const buttons: Node[] = offerButton ? [...(stayNode ? [stayNode] : []), offerButton, close] : [close];
       const title = isTextEvent(event) ? t('ui.play.dialog') : t(rtEventTitleKey(event.id));
       return { nodes: [head(title), sheet(body), foot(...buttons)], focus: 'panel-close', escape: done };
     }

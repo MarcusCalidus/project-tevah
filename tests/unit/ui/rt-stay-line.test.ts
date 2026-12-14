@@ -7,7 +7,7 @@ import { keysOf, say } from '../../../src/ui/rt/keys.ts';
 import { EVENING_ASKED, stayLine } from '../../../src/ui/rt/stay-line.ts';
 import type { StayChoice, StayHost } from '../../../src/ui/rt/stay-line.ts';
 import { harness, started } from '../app/rt/helpers.ts';
-import { fakeDocument, installFakeDom, removeFakeDom } from './fake-dom.ts';
+import { FakeEvent, fakeDocument, installFakeDom, removeFakeDom } from './fake-dom.ts';
 import type { FakeElement } from './fake-dom.ts';
 
 /*
@@ -45,8 +45,8 @@ afterEach(() => setLanguage('en'));
 
 describe('the line, for every answer', () => {
   it('names the harvest, the sowing or the tending, under way or about to begin, and that nobody will be at the fields for it', () => {
-    expect(say(stayLine(cost({ harvest: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('Nobody will be at the fields for the harvest under way while everyone\'s home.');
-    expect(say(stayLine(cost({ harvest: 'next' })) ?? { key: 'ui.rt.panel.close' })).toBe('Nobody will be at the fields for the harvest about to begin while everyone\'s home.');
+    expect(say(stayLine(cost({ harvest: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('While everyone\'s home, nobody will be at the fields for the harvest under way.');
+    expect(say(stayLine(cost({ harvest: 'next' })) ?? { key: 'ui.rt.panel.close' })).toBe('While everyone\'s home, nobody will be at the fields for the harvest about to begin.');
     expect(keysOf(stayLine(cost({ sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.one', 'ui.rt.stay_fields.sowing_this']);
     expect(keysOf(stayLine(cost({ sowing: 'next' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.one', 'ui.rt.stay_fields.sowing_next']);
     expect(keysOf(stayLine(cost({ tending: 'this' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.one', 'ui.rt.stay_fields.tending_this']);
@@ -60,7 +60,7 @@ describe('the line, for every answer', () => {
     expect(keysOf(stayLine(cost({ tending: 'next', sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.two', 'ui.rt.stay_fields.sowing_this', 'ui.rt.stay_fields.tending_next']);
     expect(keysOf(stayLine(cost({ tending: 'this', harvest: 'next' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.two', 'ui.rt.stay_fields.harvest_next', 'ui.rt.stay_fields.tending_this']);
     expect(keysOf(stayLine(cost({ harvest: 'next', sowing: 'next' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.two', 'ui.rt.stay_fields.harvest_next', 'ui.rt.stay_fields.sowing_next']);
-    expect(say(stayLine(cost({ harvest: 'next', sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('Nobody will be at the fields for the harvest about to begin or the sowing under way while everyone\'s home.');
+    expect(say(stayLine(cost({ harvest: 'next', sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('While everyone\'s home, nobody will be at the fields for the harvest about to begin or the sowing under way.');
     expect(keysOf(stayLine(cost({ harvest: 'next', sowing: 'this', tending: 'next' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.three']);
     setLanguage('de');
     expect(say(stayLine(cost({ harvest: 'next', sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('Solange alle zu Hause sind, ist niemand für die bevorstehende Ernte und die laufende Aussaat auf den Feldern.');
@@ -132,7 +132,8 @@ function countingHost(answer: () => RtStayCost | null): StayHost & { evening: nu
 }
 
 /** A view with the routine and comfort as a test sets them (the lines read nothing else of it). */
-const viewAt = (tick: number, arranged: boolean, comfortPossible: boolean): RtView => ({ tick, routine: { arranged }, comfortPossible }) as unknown as RtView;
+const viewAt = (tick: number, arranged: boolean, comfortPossible: boolean, roles: readonly (string | null)[] = []): RtView =>
+  ({ tick, routine: { arranged }, comfortPossible, members: roles.map((role) => ({ role, zone: null })) }) as unknown as RtView;
 
 describe('the lines ask once when the choice comes into view', () => {
   beforeEach(() => installFakeDom());
@@ -216,6 +217,62 @@ describe('the lines ask once when the choice comes into view', () => {
     expect(node.hidden).toBe(true);
   });
 
+  it('is asked again when the family\'s work changes while it is in view, and not for the same work again', () => {
+    const { host, lines, run } = setup();
+    lines.update(viewAt(1200, false, false, ['farmer', null]));
+    run();
+    lines.update(viewAt(1201, false, false, ['farmer', null]));
+    run();
+    expect(host.evening).toBe(1);
+    lines.update(viewAt(1202, false, false, [null, null]));
+    run();
+    expect(host.evening).toBe(2);
+    lines.update(viewAt(1203, false, false, [null, null]));
+    run();
+    expect(host.evening).toBe(2);
+  });
+
+  it('changes nothing while the player is on the button: a line that would change keeps its box, empty; one that would come waits until they leave', async () => {
+    let answer: RtStayCost | null = cost({ harvest: 'this' });
+    const { lines, toggle, node, run } = setup(() => answer);
+    const said = (): string => t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_this') });
+    const enter = (): void => toggle.dispatchEvent(new FakeEvent('pointerenter'));
+    const leave = (): void => toggle.dispatchEvent(new FakeEvent('pointerleave'));
+    const height = (): string | undefined => (node as unknown as { style: { props: Map<string, string> } }).style.props.get('height');
+    // A line that would come while a pointer is over the button: not put in until it leaves.
+    lines.update(viewAt(1200, false, false));
+    enter();
+    run();
+    expect(node.hidden).toBe(true);
+    leave();
+    expect(node.hidden).toBe(false);
+    expect(node.textContent).toBe(said());
+    // A new season takes the line away while the pointer rests on the button: its box stays, empty, at its height, and describes nothing.
+    answer = null;
+    enter();
+    lines.update(viewAt(1800, false, false));
+    run();
+    expect(node.hidden).toBe(false);
+    expect(node.textContent).toBe('');
+    expect(height()).toMatch(/px$/);
+    expect(toggle.getAttribute('aria-describedby')).toBeNull();
+    // The pointer leaves: the box goes.
+    leave();
+    expect(node.hidden).toBe(true);
+    expect(height()).toBe('');
+    // The focus on the button holds it the same way.
+    answer = cost({ harvest: 'this' });
+    toggle.focus();
+    lines.update(viewAt(2400, false, false));
+    run();
+    expect(node.hidden).toBe(true);
+    toggle.blur();
+    toggle.dispatchEvent(new FakeEvent('focusout'));
+    await new Promise((done) => setTimeout(done, 0));
+    expect(node.hidden).toBe(false);
+    expect(node.textContent).toBe(said());
+  });
+
   it('shows nothing, and describes nothing, where the answer is null', () => {
     const { host, lines, toggle, node, run } = setup(() => null);
     lines.update(viewAt(1200, false, false));
@@ -250,6 +307,13 @@ function prepared(tick: number, comfort = false): RtCampaign {
     c = r.campaign;
   }
   return comfort ? { ...c, current: { ...c.current, lamechDeathSeason: rt.seasonIndexOf(c.current.tick) - 1 } } : c;
+}
+
+/** The element after `node` in its parent (the fake document keeps no sibling links). */
+function nextOf(node: FakeElement | null): FakeElement | undefined {
+  const parent = node?.parentElement;
+  if (!node || !parent) return undefined;
+  return parent.children[parent.children.indexOf(node) + 1];
 }
 
 describe('the line in the four places, on the real controller', () => {
@@ -358,7 +422,7 @@ describe('the line in the four places, on the real controller', () => {
     for (const option of options) expect(JSON.stringify(controller.eveningCost([option])), JSON.stringify(option)).toBe(first);
   });
 
-  it('under comforting, in the overview and in a member\'s panel, and in the panel of Lamech\'s death after its buttons', { timeout: 60_000 }, async () => {
+  it('directly above comforting, in the overview and in a member\'s panel, and in the panel of Lamech\'s death, before the choice', { timeout: 60_000 }, async () => {
     await open(prepared(1200, true));
     expect(controller.view()?.comfortPossible).toBe(true);
     // Two seasons at home from the start of the harvest: the harvest under way and the sowing after the fallow season.
@@ -368,7 +432,8 @@ describe('the line in the four places, on the real controller', () => {
     expect(asked.comfort).toBe(1);
     const inDrawer = lineIn('.rt-together');
     expect(shown(inDrawer)).toBe(expected);
-    expect(q('.rt-together').children.at(-1) === inDrawer).toBe(true);
+    // Directly above the button, read before the choice.
+    expect(nextOf(inDrawer) === q('.rt-together [data-focus="drawer-comfort"]')).toBe(true);
     expect(q('.rt-together [data-focus="drawer-comfort"]').getAttribute('aria-describedby')).toBe((inDrawer as unknown as { id: string }).id);
     // A member's panel, opened from the overview: comfort stays in view, so the answer held is shown and nothing is asked.
     q('.rt-member[data-member="shem"]').click();
@@ -376,6 +441,7 @@ describe('the line in the four places, on the real controller', () => {
     const inPanel = lineIn('.rt-side .rt-together');
     expect(shown(inPanel)).toBe(expected);
     expect(q('[data-focus="member-comfort"]').getAttribute('aria-describedby')).toBe((inPanel as unknown as { id: string }).id);
+    expect(nextOf(inPanel) === q('[data-focus="member-comfort"]')).toBe(true);
     expect(asked.comfort).toBe(1);
     // The panel closed and opened again: comfort came into view again, and is asked again.
     q('.rt-side .rt-close').click();
@@ -393,10 +459,19 @@ describe('the line in the four places, on the real controller', () => {
     const foot = q('.rt-overlay .sheet-foot');
     const inEvent = foot.querySelector('.rt-stay-line');
     expect(shown(inEvent)).toBe(expected);
-    expect(foot.children.at(-1) === inEvent).toBe(true);
     expect(q('.rt-overlay [data-focus="offer:comfort"]').getAttribute('aria-describedby')).toBe((inEvent as unknown as { id: string }).id);
-    // The buttons stand first, as before; the line follows them.
-    expect(foot.children.slice(0, 2).map((node) => node.dataset['focus'])).toEqual(['offer:comfort', 'panel-close']);
+    // The line first, then the buttons: it is read before the choice.
+    expect(foot.children[0] === inEvent).toBe(true);
+    expect(foot.children.slice(1).map((node) => node.dataset['focus'])).toEqual(['offer:comfort', 'panel-close']);
+    // While the game stands on the panel, refreshes ask nothing again and the line stays as it is.
+    for (let i = 0; i < 5; i++) {
+      await controller.dispatch({ type: 'set_speed', speed: i % 2 === 0 ? 1 : 4 });
+      await settle();
+    }
+    expect(asked.comfort).toBe(2);
+    expect(controller.view()?.tick).toBe(tick);
+    expect(q('.rt-overlay .sheet-foot .rt-stay-line') === inEvent).toBe(true);
+    expect(shown(inEvent)).toBe(expected);
   });
 });
 

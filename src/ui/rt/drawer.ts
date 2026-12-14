@@ -2,7 +2,7 @@
  * The drawer: everybody's work at a glance (role and place, each with its member), and the standing routine (rules section 7): which
  * ways of holding the worship evening take turns, whether rest days are kept, which evening comes next, when the family next comes home,
  * where the coming home stands, and the word when rest is not kept. Talking a disagreement through and comforting one another stand here
- * too, where the view offers them. Under the evening's switches and under comforting, the line of decision 204 (`stay.ts`). A card that scrolls inside itself; built when the routine changed, its lines kept current in place.
+ * too, where the view offers them. Under the evening's switches and above comforting, the line of decision 204 (`stay.ts`). A card that scrolls inside itself; built when the routine changed, its lines kept current in place.
  */
 import { t } from '../../i18n/index.ts';
 import { memberKey, prepareTopicKeys, seasonKey, worshipFormatKey } from '../../i18n/keys.ts';
@@ -119,10 +119,9 @@ export function buildDrawer(ctx: RtCtx, view: RtView): SideContent {
   const comfort = button(t('ui.plan.comfort'), () => void ctx.act({ type: 'comfort' }), { className: 'btn rt-comfort', focus: 'drawer-comfort' });
   const talkLine = h('p', 'rt-gathering');
   const comfortLine = h('p', 'rt-gathering');
-  together.append(talk, talkLine, comfort, comfortLine);
-  // Decision 204: what the stay of comforting one another would keep the family from, last in the section (stay.ts).
+  // Decision 204: what the stay of comforting one another would keep the family from, directly above its button (stay.ts).
   const comfortStay = ctx.stay?.line('comfort', [comfort]);
-  if (comfortStay) together.append(comfortStay);
+  together.append(talk, talkLine, ...(comfortStay ? [comfortStay] : []), comfort, comfortLine);
   live.push((v) => {
     talk.hidden = !v.talkPossible;
     comfort.hidden = !v.comfortPossible;

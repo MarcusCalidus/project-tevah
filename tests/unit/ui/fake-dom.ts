@@ -341,6 +341,10 @@ export class FakeElement {
   blur(): void {
     if (fakeDocument.activeElement === this) fakeDocument.activeElement = fakeDocument.body;
   }
+  /** No layout: every box is empty, at the origin. */
+  getBoundingClientRect(): { top: number; left: number; bottom: number; right: number; width: number; height: number } {
+    return { top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0 };
+  }
 }
 
 class FakeDocument {

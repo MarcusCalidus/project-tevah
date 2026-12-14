@@ -524,15 +524,52 @@ export async function checkStayLines(page: Page, lang: Lang): Promise<void> {
   await loadPrepared(page, preparedStay(1200, true));
   expect(await page.evaluate(() => (window as Window).__tevahRt?.view()?.comfortPossible)).toBe(true);
   const both = stayText(lang, 'harvest_this', 'sowing_next');
+  await watchMoves(page, '[data-focus="drawer-comfort"]');
   await openDrawer(page);
-  await expectStayLine(page, side(page).locator('.rt-together .rt-stay-line'), side(page).locator('[data-focus="drawer-comfort"]'), both, `${lang}: comfort's line in the overview`);
+  const inDrawer = side(page).locator('.rt-together .rt-stay-line');
+  await expectStayLine(page, inDrawer, side(page).locator('[data-focus="drawer-comfort"]'), both, `${lang}: comfort's line in the overview`);
+  await expectDirectlyAbove(inDrawer, 'drawer-comfort');
+  await expectMovedOnce(page, inDrawer, `${lang}: the overview`);
   // A member's panel.
   await page.keyboard.press('Escape');
+  await watchMoves(page, '[data-focus="member-comfort"]');
   await tile(page, 'shem').click();
   await expect(side(page)).toHaveAttribute('data-kind', 'member');
-  await expectStayLine(page, side(page).locator('.rt-together .rt-stay-line'), side(page).locator('[data-focus="member-comfort"]'), both, `${lang}: comfort's line in a member's panel`);
+  const inMember = side(page).locator('.rt-together .rt-stay-line');
+  await expectStayLine(page, inMember, side(page).locator('[data-focus="member-comfort"]'), both, `${lang}: comfort's line in a member's panel`);
+  await expectDirectlyAbove(inMember, 'member-comfort');
+  await expectMovedOnce(page, inMember, `${lang}: a member's panel`);
+  // Here time can run: a new season asks again while the panel is open. With the pointer resting on the button, nothing under it moves;
+  // the line keeps its box, empty, until the pointer has left, and then says what the new answer says.
+  const memberComfort = side(page).locator('[data-focus="member-comfort"]');
+  await memberComfort.hover();
+  // What the line itself moves: its height, and the button's distance from its top (other lines of the panel follow the season too).
+  const box = (): Promise<number[]> =>
+    inMember.evaluate((node) => {
+      const button = node.nextElementSibling as HTMLElement;
+      return [node.getBoundingClientRect().height, button.getBoundingClientRect().top - node.getBoundingClientRect().top];
+    });
+  const hovered = await box();
+  const asked = (await movesSoFar(page)).asked;
+  expect(await page.evaluate(async () => (await (window as Window).__tevahRt?.step(600))?.tick)).toBe(1800);
+  await closeEvents(page);
+  expect(await page.evaluate(() => (window as Window).__tevahRt?.view()?.comfortPossible)).toBe(true);
+  await expect.poll(async () => (await movesSoFar(page)).asked, { message: `${lang}: asked again at the new season` }).toBe(asked + 1);
+  await afterFrames(page);
+  // The box keeps its height (its width falls in, being empty: nothing shows), and says nothing.
+  expect(await box(), `${lang}: the line moved nothing under the pointer`).toEqual(hovered);
+  expect(await inMember.evaluate((node) => !(node as HTMLElement).hidden && node.isConnected)).toBe(true);
+  await expect(inMember).toHaveText('');
+  await expect(memberComfort).toHaveAccessibleDescription('');
+  // The pointer leaves: the line says what keeps the family from the fields now, in the fallow season: the sowing about to begin.
+  const next = stayText(lang, 'sowing_next');
+  await page.mouse.move(1, 1);
+  await expect(inMember).toHaveText(next);
+  await expect(memberComfort).toHaveAccessibleDescription(next);
+  await expectLayout(page, `${lang}: comfort's line in a member's panel, the season after`);
   await page.keyboard.press('Escape');
   // The panel of Lamech's death: its pause is put over the controller's clock, as the event brings it, and the screen is told.
+  await watchMoves(page, '.rt-overlay [data-focus="offer:comfort"]');
   await page.evaluate(async () => {
     const hooks = (window as Window).__tevahRt;
     if (!hooks) return;
@@ -545,7 +582,94 @@ export async function checkStayLines(page: Page, lang: Lang): Promise<void> {
   const dialog = panel(page, 'event');
   await expect(dialog).toBeVisible();
   const inPanel = dialog.locator('.sheet-foot .rt-stay-line');
-  await expectStayLine(page, inPanel, dialog.locator('[data-focus="offer:comfort"]'), both, `${lang}: comfort's line in the panel of Lamech's death`);
-  // After the buttons, which stand where they were: the line is the foot's last part.
-  expect(await dialog.locator('.sheet-foot > *').evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset['focus'] ?? node.className))).toEqual(['offer:comfort', 'panel-close', 'rt-stay-line']);
+  await expectStayLine(page, inPanel, dialog.locator('[data-focus="offer:comfort"]'), next, `${lang}: comfort's line in the panel of Lamech's death`);
+  // Before the buttons, read before the choice: the line is the foot's first part.
+  expect(await dialog.locator('.sheet-foot > *').evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset['focus'] ?? node.className))).toEqual(['rt-stay-line', 'offer:comfort', 'panel-close']);
+  await expectMovedOnce(page, inPanel, `${lang}: the panel of Lamech's death`);
+  // While the game stands on the panel, nothing asks again and nothing moves: refreshes of the screen change neither the line nor the buttons.
+  const before = await movesSoFar(page);
+  const resting = await topOf(page);
+  for (const speed of [1, 4, 2] as const) expect(await dispatch(page, { type: 'set_speed', speed })).toEqual({ ok: true });
+  await page.evaluate(() => (window as Window).__tevahRt?.flush());
+  await afterFrames(page);
+  const after = await movesSoFar(page);
+  expect(after.asked, `${lang}: nothing is asked again under the panel`).toBe(before.asked);
+  expect(await topOf(page), `${lang}: the buttons stand where they stood`).toBe(resting);
+  await expect(inPanel).toHaveText(next);
+}
+
+// The buttons a line of decision 204 stands above, watched while the line comes in (`watchMoves`, `expectMovedOnce`).
+interface Moves {
+  /** The button's top, in CSS px: when the question was asked (the line not yet there), then at each look afterwards. */
+  readonly tops: (number | null)[];
+  /** How often comfort was asked since the watch began. */
+  readonly asked: number;
+}
+
+type StayWindow = { __stayMoves?: { selector: string; tops: (number | null)[]; asked: number } };
+
+/** Watches the button `selector` names: its top is taken when comfort is asked, before the answer is there (the line still hidden). */
+async function watchMoves(page: Page, selector: string): Promise<void> {
+  await page.evaluate((watched) => {
+    const hooks = (window as Window).__tevahRt;
+    if (!hooks) return;
+    const controller = hooks.controller as { comfortCost: () => unknown };
+    const marked = controller as { __stayReal?: () => unknown };
+    const real = marked.__stayReal ?? controller.comfortCost.bind(controller);
+    marked.__stayReal = real;
+    (window as StayWindow).__stayMoves = { selector: watched, tops: [], asked: 0 };
+    controller.comfortCost = () => {
+      const moves = (window as StayWindow).__stayMoves;
+      if (moves) {
+        moves.asked++;
+        moves.tops.push(document.querySelector(moves.selector)?.getBoundingClientRect().top ?? null);
+      }
+      return real();
+    };
+  }, selector);
+}
+
+async function topOf(page: Page): Promise<number | null> {
+  return page.evaluate(() => {
+    const moves = (window as StayWindow).__stayMoves;
+    return moves ? (document.querySelector(moves.selector)?.getBoundingClientRect().top ?? null) : null;
+  });
+}
+
+async function afterFrames(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+}
+
+async function movesSoFar(page: Page): Promise<Moves> {
+  return page.evaluate(() => ({ tops: [...((window as StayWindow).__stayMoves?.tops ?? [])], asked: (window as StayWindow).__stayMoves?.asked ?? 0 }));
+}
+
+/**
+ * The line came in once with its final height: the button under it moved once, from where it stood when the question was asked, and not
+ * again when the fade has ended (its animations are run to their end, no real time is waited for) or after the frames that follow.
+ */
+async function expectMovedOnce(page: Page, line: Locator, where: string): Promise<void> {
+  await expect(line).toBeVisible();
+  const shown = await topOf(page);
+  const height = await line.evaluate((node) => node.getBoundingClientRect().height);
+  await line.evaluate((node) => {
+    for (const animation of node.getAnimations()) animation.finish();
+  });
+  await afterFrames(page);
+  const ended = await topOf(page);
+  const { tops, asked } = await movesSoFar(page);
+  expect(asked, `${where}: asked once`).toBe(1);
+  const asTheQuestionWasAsked = tops[0] ?? null;
+  expect(asTheQuestionWasAsked, `${where}: the button stood when the question was asked`).not.toBeNull();
+  expect(shown, `${where}: the button moved when the line came in`).not.toBe(asTheQuestionWasAsked);
+  expect(ended, `${where}: and not again after the fade`).toBe(shown);
+  expect(await line.evaluate((node) => node.getBoundingClientRect().height), `${where}: the line kept its height`).toBe(height);
+}
+
+/** The line stands directly above the button `focus` names, and its box ends above the button's. */
+async function expectDirectlyAbove(line: Locator, focus: string): Promise<void> {
+  const next = await line.evaluate((node) => (node.nextElementSibling as HTMLElement | null)?.dataset['focus'] ?? null);
+  expect(next).toBe(focus);
+  const [lineBox, buttonBox] = await line.evaluate((node) => [node.getBoundingClientRect().bottom, (node.nextElementSibling as HTMLElement).getBoundingClientRect().top]);
+  expect(lineBox ?? 0).toBeLessThanOrEqual(buttonBox ?? 0);
 }

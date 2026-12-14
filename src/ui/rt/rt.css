@@ -466,7 +466,9 @@
 /*
  * Decision 204: what a stay at home would keep the family from, under the choice. The same quiet kind of line as what a role brings: plain
  * text, no border, fill, mark, colour or weight of its own, nothing that reads as a warning. It is hidden (and takes no room) until the
- * answer is there, stands last in its group so that nothing after it moves, and fades in (below, where the device allows movement).
+ * answer is there, stands before the choice (under the evening's switches, directly above the button that comforts), comes in with its
+ * text and so with its final height, and fades in by its opacity only (below, where the device allows movement), so that it moves nothing
+ * a second time. While the player is on its button, a change keeps its box (stay.ts): it does not overflow it, being empty.
  */
 .rt-stay-line {
   margin: 0;
@@ -481,7 +483,7 @@
 }
 
 .sheet-foot .rt-stay-line {
-  padding: 2px 2px 0;
+  padding: 0 2px;
 }
 
 .rt-worship,

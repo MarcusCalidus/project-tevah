@@ -11,11 +11,20 @@
  * - the choice comes into view: a place that offers it is shown where none showed it at the last update (the overview opened, a member's
  *   panel opened, the panel of Lamech's death, comfort offered anew), or is shown again after it was gone;
  * - a new season begins while it is in view (the fields' work is the season's);
+ * - the work the family is given changes while it is in view (a role or a zone: who is at the fields is what the answer rests on);
  * - the game went back (a return, a failure, another game): the tick is earlier than the answer's.
  * Never on a tick by itself, never on a refresh: a place drawn anew while the choice stays in view (a list opened, another member's panel)
  * takes the answer that is held. The question is put off the frame that shows the place (`schedule.later`, then a timer), so that the place
- * opens at once; until the answer is there the line's place is empty (hidden, so it takes no room), and when it comes the line fades in at
- * the end of its group (rt.css), with nothing after it in that group.
+ * opens at once; until the answer is there the line's place is empty (hidden, so it takes no room).
+ *
+ * Where it stands. Before the choice: under the evening's switches with the paragraph that advises arranging it, and directly above the
+ * button that comforts. When the answer comes, the line's box is put in once, with its text already in it, so that it has its final height
+ * at once: what stands under it moves once, by that height, and not again when its fade (opacity only, rt.css) ends. While the game is
+ * paused on the panel of Lamech's death the answer cannot change (the state stands, and the panel holds every other control), so nothing
+ * moves there after that. Where time can run (the overview, a member's panel), a new season or other work may change the line, or take it
+ * away, while the place is open; then the buttons under it move by the difference of its height. While a pointer is over the button or
+ * pressed on it, or the focus is on it, nothing is changed: a line that would change keeps its box, empty, and a line that would come is not
+ * yet put in, until the pointer or the focus has left the button.
  */
 import type { RtStayCost } from '../../app/rt-interface.ts';
 import { rt } from '../../sim/index.ts';
@@ -42,12 +51,41 @@ export interface StayLines {
 interface Place {
   readonly node: HTMLElement;
   readonly describes: readonly HTMLElement[];
+  /** Whether the line's box is kept, empty and at its height, while the player is on the choice's button. */
+  kept: boolean;
+}
+
+/** Controls a pointer is over or pressed on (a touch is over its control from its press to its lift). */
+const pointed = new WeakSet<HTMLElement>();
+
+/** Whether the player is on a control: a pointer over it or pressed on it, or the focus in it. */
+function onIt(control: HTMLElement): boolean {
+  return pointed.has(control) || document.activeElement === control;
+}
+
+/** Follows the pointer and the focus on `control`; `release` runs when the player has left it (after the focus has moved on). */
+function watch(control: HTMLElement, release: () => void): void {
+  control.addEventListener('pointerenter', () => pointed.add(control));
+  const leave = (): void => {
+    pointed.delete(control);
+    release();
+  };
+  control.addEventListener('pointerleave', leave);
+  control.addEventListener('pointercancel', leave);
+  control.addEventListener('focusout', () => setTimeout(release, 0));
+}
+
+/** What the player's work for the family is: each member's role and zone (the answer rests on who works the fields). */
+function workOf(view: RtView): string {
+  return JSON.stringify(view.members.map((m) => [m.role, m.zone]));
 }
 
 interface Held {
   /** The season the answer was asked in, and the tick. */
   readonly season: number;
   readonly tick: number;
+  /** The work it was asked with (`workOf`). */
+  readonly work: string;
   /** The answer, or `pending` while the question waits for its turn. */
   answer: RtStayCost | null | 'pending';
   /** While a question is asked again (a new season), the answer before it stands, so that the line does not blink off and on. */
@@ -76,6 +114,22 @@ export function stayLines(host: StayHost, later: (run: () => void) => void = off
     const text = line ? say(line) : '';
     for (const place of places[choice]) {
       const node = place.node;
+      const changes = node.textContent !== text || node.hidden !== (line === null);
+      if (changes && place.describes.some(onIt)) {
+        // The player is on the button: nothing under them moves. A line that stands keeps its box, empty (what it said may no longer
+        // hold), and is described by nothing; a line that is not there yet waits.
+        if (!node.hidden && !place.kept) {
+          place.kept = true;
+          node.style.setProperty('height', `${String(node.getBoundingClientRect().height)}px`);
+          node.textContent = '';
+          for (const control of place.describes) if (control.getAttribute('aria-describedby') === node.id) control.removeAttribute('aria-describedby');
+        }
+        continue;
+      }
+      if (place.kept) {
+        place.kept = false;
+        node.style.setProperty('height', '');
+      }
       if (node.textContent !== text) node.textContent = text;
       node.hidden = line === null;
       for (const control of place.describes) {
@@ -88,7 +142,7 @@ export function stayLines(host: StayHost, later: (run: () => void) => void = off
   function ask(choice: StayChoice, view: RtView, again: boolean): void {
     const old = held[choice];
     const before = again && old ? (old.answer === 'pending' ? old.before : old.answer) : null;
-    const entry: Held = { season: rt.seasonIndexOf(view.tick), tick: view.tick, answer: 'pending', before };
+    const entry: Held = { season: rt.seasonIndexOf(view.tick), tick: view.tick, work: workOf(view), answer: 'pending', before };
     held[choice] = entry;
     write(choice);
     later(() => {
@@ -107,7 +161,8 @@ export function stayLines(host: StayHost, later: (run: () => void) => void = off
       const node = h('p', 'rt-stay-line');
       node.id = `rt-stay-line-${++ids}`;
       node.hidden = true;
-      places[choice].push({ node, describes });
+      places[choice].push({ node, describes, kept: false });
+      for (const control of describes) watch(control, () => write(choice));
       write(choice);
       return node;
     },
@@ -129,7 +184,7 @@ export function stayLines(host: StayHost, later: (run: () => void) => void = off
         const entry = held[choice];
         // Gone back in time: what was said of a later moment is not shown while the new answer is worked out.
         if (!was || !entry || view.tick < entry.tick) ask(choice, view, false);
-        else if (rt.seasonIndexOf(view.tick) !== entry.season) ask(choice, view, true);
+        else if (rt.seasonIndexOf(view.tick) !== entry.season || workOf(view) !== entry.work) ask(choice, view, true);
       }
     },
     forget() {
