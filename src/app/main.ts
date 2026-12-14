@@ -11,7 +11,7 @@ import { createAmbienceFiles } from './sound/ambience.ts';
 import { loadBytes } from './sound/load.ts';
 import { browserHost, isPhone } from './sound/browser.ts';
 import { sceneOfMap } from './sound/scene.ts';
-import { isFixture, parseMapHooks } from './map-page.ts';
+import { isFixture, parseMapHooks, yawRadians } from './map-page.ts';
 import { mountMap } from '../render/index.ts';
 import type { MapView } from '../render/index.ts';
 import { FIXTURES } from '../sim/index.ts';
@@ -134,7 +134,7 @@ async function start(app: HTMLElement): Promise<void> {
         turn: mapHooks.turn,
         // The new marks at fixed places, on a fixture page only (pictures and browser tests).
         ...(fixture && mapHooks.marks !== undefined ? { marks: mapHooks.marks } : {}),
-        start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}) },
+        start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}), ...(mapHooks.yaw !== undefined ? { yaw: yawRadians(mapHooks.yaw) } : {}) },
       });
       // For the screenshot script and browser tests: the map's numbers (triangles, draw calls, memory).
       (window as unknown as { __tevahMap?: MapView }).__tevahMap = view;

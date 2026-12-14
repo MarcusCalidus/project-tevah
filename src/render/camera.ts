@@ -621,17 +621,17 @@ export class YawTurn {
  */
 export class OpeningView {
   private readonly rig: CameraRig;
-  private readonly start: { readonly x: number; readonly z: number; readonly zoom: number };
+  private readonly start: { readonly x: number; readonly z: number; readonly zoom: number; readonly yaw?: number };
   private held = true;
 
-  constructor(rig: CameraRig, start: { readonly x: number; readonly z: number; readonly zoom: number }) {
+  constructor(rig: CameraRig, start: { readonly x: number; readonly z: number; readonly zoom: number; readonly yaw?: number }) {
     this.rig = rig;
     this.start = start;
   }
 
   /** The opening camera at the rig's current size. */
   opening(): CameraState {
-    return this.rig.clamp({ x: this.start.x, z: this.start.z, dist: this.rig.distOf(this.start.zoom), yaw: 0 });
+    return this.rig.clamp({ x: this.start.x, z: this.start.z, dist: this.rig.distOf(this.start.zoom), yaw: this.start.yaw ?? 0 });
   }
 
   /** The camera after the rig was resized: the opening view again while it is held, else the same state within the new limits. */

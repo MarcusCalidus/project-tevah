@@ -130,6 +130,18 @@ test('without ?turn=1 there is no compass and nothing turns the view: not the ri
   await pageNotZoomedOrScrolled(page);
 });
 
+test('?yaw=<degrees> starts the view facing that way with ?turn=1, wrapped into 0 to 360, and does nothing without it', async ({ page }, testInfo) => {
+  await openMapShown(page, testInfo, '&zoom=0.3&still=1&turn=1&yaw=135');
+  await expect(map(page)).toHaveAttribute('data-yaw', '135.0');
+  expect(await drawnYaw(page)).toBe('135.0');
+  await openMapShown(page, testInfo, '&zoom=0.3&still=1&turn=1&yaw=-45.5');
+  await expect(map(page)).toHaveAttribute('data-yaw', '314.5');
+  // Without ?turn=1 the view faces north whatever the hook says, and has no compass.
+  await openMapShown(page, testInfo, '&zoom=0.3&still=1&yaw=135');
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  await expect(compass(page)).toHaveCount(0);
+});
+
 test('with ?turn=1 a right-drag of 100 px turns the view by 40 degrees and keeps the zoom; Q and E step 15 degrees each way on a still map', async ({ page }, testInfo) => {
   await openMapShown(page, testInfo, '&turn=1&still=1&zoom=0.3');
   await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
