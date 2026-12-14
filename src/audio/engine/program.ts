@@ -163,8 +163,11 @@ interface Main {
 const playing = (playback: Playback | undefined): playback is Playback => playback !== undefined && !playback.stopped;
 /** Begun and not over: its first bar has been heard. One that still waits out a breath or a pause is not sounding. */
 const sounding = (playback: Playback | undefined): boolean => playing(playback) && playback.startsIn() <= 0;
-/** The bar line at which a piece that is set aside now goes on: the one of the bar it is in. */
-const lineOf = (playback: Playback): number => Math.max(0, ...playback.timeline.barTimes.filter((time) => time <= playback.position() + 1e-6));
+/**
+ * The bar line at which a piece that is set aside now goes on: the one of the bar it is in, or where the piece itself
+ * says it goes on (a recording whose bars are not known goes on from where it is).
+ */
+const lineOf = (playback: Playback): number => playback.goesOnAt?.() ?? Math.max(0, ...playback.timeline.barTimes.filter((time) => time <= playback.position() + 1e-6));
 
 /** A piece in between: where it goes on if it was held, and the sound of it while it plays. */
 interface Aside {

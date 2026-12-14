@@ -10,6 +10,11 @@ export interface Playback {
   /** Seconds into the piece; starts again from 0 with every round of a looped piece. */
   position(): number;
   /**
+   * Seconds into the piece at which it goes on if it is set aside now. Without it, the bar line of the bar it is in. A
+   * recording whose bars are not known has it, and answers where it is (`tape.ts`).
+   */
+  goesOnAt?(): number;
+  /**
    * Fades a part in or out: 1 is as mixed, 0 is silent. `seconds` is how long the change takes; without it, a
    * moment (0.15 s). A level that is no number is ignored.
    */

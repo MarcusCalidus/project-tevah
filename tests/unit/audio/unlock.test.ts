@@ -32,21 +32,24 @@ interface Named {
   readonly parts: readonly string[];
 }
 
-/** How a piece was set up to wait for its instruments, if it was. */
+/** How a piece was set up to wait for its recording, if it was. */
 interface Waiting {
   readonly id: string;
-  /** The parts of the timeline the player was given to keep time by. */
-  readonly parts: readonly string[];
-  readonly patience: number | undefined;
-  readonly failed: (() => void) | undefined;
-  readonly settle: ((now: boolean) => { timeline: Named; instruments: unknown } | 'synthesized' | undefined) | undefined;
+  /** Seconds it may wait beyond its delay. */
+  readonly patience: number;
+  /**
+   * Asks what plays it (`now`: it must be answered) and, once that is known, begins it: `recorded` or `synthesized`,
+   * nothing while it is not known.
+   */
+  readonly settle: (now: boolean) => 'recorded' | 'synthesized' | undefined;
 }
 
 const file = (...parts: string[]): string => join(process.cwd(), 'src', 'audio', ...parts);
 
 /**
  * The game's sound on stand-ins: an audio context that only keeps its state, a mixer that only notes its volume,
- * instruments that write down which piece was started on them, and an ambience that writes down what it is told.
+ * a player of scores and a player of recordings that write down which piece was started on them, a wait that writes
+ * down what it waits for, the album as the recordings the test hands in, and an ambience that writes down what it is told.
  */
 async function sound(refuses = 0, catalog?: Record<string, unknown>) {
   const context = { made: 0, state: 'suspended', resumed: 0, suspended: 0, refuses };
@@ -102,30 +105,61 @@ async function sound(refuses = 0, catalog?: Record<string, unknown>) {
     },
   }));
   vi.doMock(file('engine', 'mixer.ts'), () => ({ createMixer: () => ({ setVolume: (volume: number) => volumes.push(volume) }) }));
+  /** A piece that plays, as far as the program sees it: it is where the test says, and its bars lie every ten seconds. */
+  const playing = (timeline: Named) => {
+    let stopped = false;
+    return {
+      timeline: { ...timeline, barTimes: [0, 10, 20, 30, 40] },
+      position: () => place.at,
+      setPart: () => undefined,
+      setLoop: () => undefined,
+      stop: (seconds?: number) => {
+        if (!stopped) faded.push(`${timeline.piece.id} ${seconds}`);
+        stopped = true;
+      },
+      get stopped() {
+        return stopped;
+      },
+      fadeLeft: () => 0,
+      startsIn: () => 0,
+      owes: () => 0,
+    };
+  };
   vi.doMock(file('engine', 'player.ts'), () => ({
-    play: (_mixer: unknown, timeline: Named, options: { loop?: boolean; patience?: number }, setup?: { bus?: string; settle?: Waiting['settle']; failed?: () => void }) => {
+    play: (_mixer: unknown, timeline: Named, options: { loop?: boolean }, setup?: { bus?: string }) => {
       started.push(`${timeline.piece.id} loop ${options.loop ?? false}`);
       buses.push(`${timeline.piece.id} with the ${setup?.bus ?? 'music'}`);
-      waits.push({ id: timeline.piece.id, parts: timeline.parts, patience: options.patience, settle: setup?.settle, failed: setup?.failed });
-      let stopped = false;
-      return {
-        timeline,
-        position: () => place.at,
-        setPart: () => undefined,
-        setLoop: () => undefined,
-        stop: (seconds?: number) => {
-          if (!stopped) faded.push(`${timeline.piece.id} ${seconds}`);
-          stopped = true;
-        },
-        get stopped() {
-          return stopped;
-        },
-        fadeLeft: () => 0,
-        startsIn: () => 0,
-        owes: () => 0,
-      };
+      return playing(timeline);
     },
   }));
+  vi.doMock(file('engine', 'deck.ts'), () => ({
+    playTape: (_mixer: unknown, tape: { readonly recorded: string; readonly broken?: boolean }, piece: Named['piece'], options: { loop?: boolean; from?: number }) => {
+      if (tape.broken) throw new Error('cannot be set up');
+      started.push(`${piece.id} loop ${options.loop ?? false} recorded from ${options.from ?? 0}`);
+      buses.push(`${piece.id} with the music`);
+      return playing({ piece, parts: [] });
+    },
+  }));
+  vi.doMock(file('engine', 'defer.ts'), () => ({
+    waitFor: (_clock: unknown, patience: number, choose: (now: boolean) => ((options: unknown) => unknown) | undefined, timeline: Named, options: unknown) => {
+      let answer: 'recorded' | 'synthesized' | undefined;
+      waits.push({
+        id: timeline.piece.id,
+        patience,
+        settle(now) {
+          if (answer) return answer;
+          const begin = choose(now);
+          if (!begin) return undefined;
+          begin(options);
+          answer = started.at(-1)?.includes(' recorded') ? 'recorded' : 'synthesized';
+          return answer;
+        },
+      });
+      return playing(timeline);
+    },
+  }));
+  // The album is the recordings the test hands in: what they know, ready or not, is what the test says.
+  vi.doMock(file('engine', 'album.ts'), () => ({ createAlbum: (files: unknown) => files }));
   vi.resetModules();
   // Loaded by its path: the module's types need the browser's library, which the tests are checked without.
   const module = (await import(pathToFileURL(file('index.ts')).href)) as { createAudio(): Sound };
@@ -134,24 +168,27 @@ async function sound(refuses = 0, catalog?: Record<string, unknown>) {
 
 /**
  * Recordings that only write down what they are asked, and are as far as the test says. What they hand out for
- * a piece that is ready is a thing that knows its id.
+ * a piece that is ready is a thing that knows its id. They know every piece of music, and nothing else.
  */
 function recordings() {
   const states = new Map<string, string>();
   const log: string[] = [];
+  /** Pieces whose recording cannot be set up to play. */
+  const broken = new Set<string>();
   const of = {
+    knows: (id: string): boolean => id.startsWith('music.'),
     prepare(timeline: Named, urgent: boolean): void {
       const id = timeline.piece.id;
       log.push(`prepare ${id}${urgent ? ' urgent' : ''}, ${timeline.piece.bars.length} bars of ${timeline.parts.join(' and ')}`);
       if ((states.get(id) ?? 'idle') === 'idle') states.set(id, 'preparing');
     },
     state: (id: string): string => states.get(id) ?? 'idle',
-    bank: (id: string): unknown => (states.get(id) === 'ready' ? { recorded: id } : undefined),
+    bank: (id: string): unknown => (states.get(id) === 'ready' ? { recorded: id, broken: broken.has(id) } : undefined),
     keep(ids: readonly string[]): void {
       log.push(`keep ${ids.join(' ') || 'nothing'}`);
     },
   };
-  return { of, log, set: (id: string, state: string) => states.set(id, state) };
+  return { of, log, set: (id: string, state: string) => states.set(id, state), breaks: (id: string) => broken.add(id) };
 }
 
 describe('the unlock', () => {
@@ -160,6 +197,9 @@ describe('the unlock', () => {
     vi.doUnmock(file('engine', 'ambience.ts'));
     vi.doUnmock(file('engine', 'mixer.ts'));
     vi.doUnmock(file('engine', 'player.ts'));
+    vi.doUnmock(file('engine', 'deck.ts'));
+    vi.doUnmock(file('engine', 'defer.ts'));
+    vi.doUnmock(file('engine', 'album.ts'));
     vi.doUnmock(file('catalog.ts'));
     vi.resetModules();
   });
@@ -469,18 +509,21 @@ describe('the unlock', () => {
   });
 });
 
-describe('recorded instruments in the place of the synthesized ones', () => {
+describe('the recordings of the album in the place of the synthesized scores', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.doUnmock(file('engine', 'ambience.ts'));
     vi.doUnmock(file('engine', 'mixer.ts'));
     vi.doUnmock(file('engine', 'player.ts'));
+    vi.doUnmock(file('engine', 'deck.ts'));
+    vi.doUnmock(file('engine', 'defer.ts'));
+    vi.doUnmock(file('engine', 'album.ts'));
     vi.doUnmock(file('catalog.ts'));
     vi.resetModules();
   });
 
   it('sets nothing up to wait as long as none were handed in: every piece begins as it always did', async () => {
-    const { audio, waits } = await sound();
+    const { audio, waits, started } = await sound();
     expect(audio.recorded()).toBe('off');
     audio.playMusic('music.title_theme', { loop: true });
     await audio.unlock();
@@ -489,46 +532,48 @@ describe('recorded instruments in the place of the synthesized ones', () => {
     audio.playRotation(['music.clearing', 'music.frame'], { pauseMs: 0 });
     audio.playSound('sound.order_given');
     audio.prepare(['music.intro']);
-    expect(waits.filter(({ id }) => id.startsWith('music.')).length).toBeGreaterThanOrEqual(3);
-    expect(waits.map(({ id }) => id)).toContain('sound.order_given');
-    expect(waits.filter(({ settle, patience }) => settle !== undefined || patience !== undefined)).toEqual([]);
+    expect(started.filter((line) => line.startsWith('music.')).length).toBeGreaterThanOrEqual(3);
+    expect(started).toContain('sound.order_given loop false');
+    expect(started.filter((line) => line.includes('recorded'))).toEqual([]);
+    expect(waits).toEqual([]);
   });
 
   it('has the music that was asked for before the first tap made ready before it, and plays it recorded from its first note', async () => {
-    const { audio, waits } = await sound();
+    const { audio, waits, started } = await sound();
     const { of, log, set } = recordings();
     audio.playMusic('music.title_theme', { loop: true });
     audio.useRecorded(of);
     expect(audio.recorded()).toBe('on');
+    // It is asked for by the piece's own timeline: the one its score keeps.
     expect(log).toEqual(['keep music.title_theme', expect.stringMatching(/^prepare music\.title_theme, \d+ bars of harp and pipe and voices and drum$/)]);
     set('music.title_theme', 'ready');
     await audio.unlock();
-    expect(waits).toHaveLength(1);
-    // Nothing is waited for: the answer is there when the player asks.
-    expect(waits[0]?.patience).toBe(0);
-    const answer = waits[0]?.settle?.(false);
-    expect(answer).toMatchObject({ instruments: { recorded: 'music.title_theme' }, timeline: { piece: { id: 'music.title_theme' } } });
+    // Nothing is waited for: the recording is there when the piece begins.
+    expect(waits).toEqual([]);
+    expect(started).toEqual(['music.title_theme loop true recorded from 0']);
   });
 
-  it('lets a piece that comes without warning wait a moment for its recordings, and has the synthesized instruments play it if they do not come', async () => {
-    const { audio, waits } = await sound();
+  it('lets a piece that comes without warning wait a moment for its recording, and has the synthesized score play it if it does not come', async () => {
+    const { audio, waits, started } = await sound();
     const { of, log, set } = recordings();
     audio.useRecorded(of);
     await audio.unlock();
     audio.playMusic('music.seasons', { loop: true });
     expect(log).toContainEqual(expect.stringMatching(/^prepare music\.seasons urgent, /));
     expect(waits[0]?.patience).toBe(1.5);
-    expect(waits[0]?.settle?.(false)).toBeUndefined();
-    expect(waits[0]?.settle?.(true)).toBe('synthesized');
+    expect(waits[0]?.settle(false)).toBeUndefined();
+    expect(started).toEqual([]);
+    expect(waits[0]?.settle(true)).toBe('synthesized');
+    expect(started).toEqual(['music.seasons loop true']);
 
-    // The same piece in between, asked for again and ready by now, is played recorded.
+    // A piece in between, asked for and ready by now, is played recorded.
     set('music.warning', 'ready');
     audio.playInterlude('music.warning');
-    expect(waits[1]?.patience).toBe(0);
-    expect(waits[1]?.settle?.(false)).toMatchObject({ instruments: { recorded: 'music.warning' } });
+    expect(waits).toHaveLength(1);
+    expect(started.at(-1)).toBe('music.warning loop false recorded from 0');
   });
 
-  it('keeps a piece that the synthesized instruments began with them when it goes on in its middle after a piece in between', async () => {
+  it('keeps a piece that the synthesized score began with it when it goes on in its middle after a piece in between', async () => {
     const { audio, started, waits, place } = await sound();
     const { of, set } = recordings();
     audio.playMusic('music.seasons', { loop: true });
@@ -539,28 +584,51 @@ describe('recorded instruments in the place of the synthesized ones', () => {
     set('music.warning', 'ready');
     place.at = 20;
     audio.playInterlude('music.warning');
-    expect(waits[1]?.settle?.(false)).toMatchObject({ instruments: { recorded: 'music.warning' } });
     audio.endInterlude();
-    expect(started).toEqual(['music.seasons loop true', 'music.warning loop false', 'music.seasons loop true']);
-    // It goes on where it was, with the instruments it began with, though its recordings stand by now.
-    expect(waits[2]?.settle).toBeUndefined();
+    // It goes on where it was, with the score it began with, though its recording stands by now.
+    expect(started).toEqual(['music.seasons loop true', 'music.warning loop false recorded from 0', 'music.seasons loop true']);
+    expect(waits).toEqual([]);
 
-    // Asked for anew after a stop, it begins at its top: that is a new turn, and the recorded instruments play it.
+    // Asked for anew after a stop, it begins at its top: that is a new turn, and its recording plays it.
     audio.stopMusic();
     audio.playMusic('music.seasons', { loop: true });
-    expect(waits[3]?.settle?.(false)).toMatchObject({ instruments: { recorded: 'music.seasons' } });
+    expect(started.at(-1)).toBe('music.seasons loop true recorded from 0');
   });
 
-  it('never sets a short sound up to wait: the synthesized instruments play it', async () => {
-    const { audio, waits, buses } = await sound();
+  it('has a piece that its recording began go on with it from the bar it was set aside in, and from its top with the score if the recording is gone', async () => {
+    const { audio, started, place } = await sound();
+    const { of, set } = recordings();
+    audio.useRecorded(of);
+    set('music.seasons', 'ready');
+    set('music.warning', 'ready');
+    await audio.unlock();
+    audio.playMusic('music.seasons', { loop: true });
+    place.at = 23;
+    audio.playInterlude('music.warning');
+    audio.endInterlude();
+    expect(started).toEqual(['music.seasons loop true recorded from 0', 'music.warning loop false recorded from 0', 'music.seasons loop true recorded from 20']);
+
+    // Its recording was given up meanwhile: the score cannot go on where the recording was, and begins at its top.
+    place.at = 33;
+    audio.playInterlude('music.warning');
+    set('music.seasons', 'failed');
+    audio.endInterlude();
+    expect(started.at(-1)).toBe('music.seasons loop true');
+  });
+
+  it('never sets a short sound or a piece the album has no recording of up to wait: the synthesized instruments play it', async () => {
+    const { audio, waits, buses, started } = await sound();
     const { of, log, set } = recordings();
     set('sound.order_given', 'ready');
     audio.useRecorded(of);
     await audio.unlock();
     audio.playSound('sound.order_given');
     expect(buses).toEqual(['sound.order_given with the sound']);
-    expect(waits[0]?.settle).toBeUndefined();
     expect(log.filter((line) => line.includes('sound.order_given'))).toEqual([]);
+    // The cue for a finished stage is music, and the album has none of it.
+    audio.playInterlude('sound.stage_checked');
+    expect(started.at(-1)).toBe('sound.stage_checked loop false');
+    expect(waits).toEqual([]);
   });
 
   it('makes ready what a screen names, passes over what is no piece of music, and gives it back when the screen takes it back', async () => {
@@ -569,7 +637,7 @@ describe('recorded instruments in the place of the synthesized ones', () => {
     audio.useRecorded(of);
     log.length = 0;
     audio.prepare(['music.intro', 'sound.order_given', 'music.no_such_piece', 'sound.stage_checked']);
-    // The cue is a piece with a tune, played in between: it counts as music here.
+    // The cue is a piece with a tune, played in between: it counts as music here (the album passes it over).
     expect(log).toEqual(['keep music.intro sound.stage_checked', expect.stringMatching(/^prepare music\.intro, /), expect.stringMatching(/^prepare sound\.stage_checked, /)]);
     log.length = 0;
     audio.playMusic('music.title_theme', { loop: true });
@@ -579,24 +647,23 @@ describe('recorded instruments in the place of the synthesized ones', () => {
     expect(log).toEqual(['keep music.title_theme']);
   });
 
-  it('counts a piece whose recorded instruments could not be set up against the recordings', async () => {
-    const { audio, waits } = await sound();
-    const { of, set } = recordings();
+  it('counts a piece whose recording could not be set up against the recordings, and has its score play it', async () => {
+    const { audio, started } = await sound();
+    const { of, set, breaks } = recordings();
     audio.useRecorded(of);
     await audio.unlock();
     for (const id of ['music.seasons', 'music.warning', 'music.market']) {
       expect(audio.recorded()).toBe('on');
       set(id, 'ready');
+      breaks(id);
       audio.playMusic(id);
-      expect(waits.at(-1)?.settle?.(false)).toMatchObject({ instruments: { recorded: id } });
-      // The player could not set them up, and says so.
-      waits.at(-1)?.failed?.();
+      expect(started.at(-1)).toBe(`${id} loop false`);
     }
     expect(audio.recorded()).toBe('stopped');
   });
 
   it('says so when the recordings were given up, and sets nothing up to wait from then on', async () => {
-    const { audio, waits } = await sound();
+    const { audio, waits, started } = await sound();
     const { of, log, set } = recordings();
     audio.useRecorded(of);
     await audio.unlock();
@@ -609,7 +676,8 @@ describe('recorded instruments in the place of the synthesized ones', () => {
     expect(log.at(-1)).toBe('keep nothing');
     set('music.danger', 'ready');
     audio.playMusic('music.danger');
-    expect(waits.map(({ settle }) => settle)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(waits).toEqual([]);
+    expect(started).toEqual(['music.seasons loop false', 'music.warning loop false', 'music.market loop false', 'music.danger loop false']);
 
     // Switched off and on again, they are tried anew.
     audio.useRecorded(undefined);
@@ -619,80 +687,49 @@ describe('recorded instruments in the place of the synthesized ones', () => {
     audio.playMusic('music.danger', { loop: true });
     audio.stopMusic();
     audio.playMusic('music.danger');
-    expect(waits.at(-1)?.settle?.(false)).toMatchObject({ instruments: { recorded: 'music.danger' } });
+    expect(started.at(-1)).toBe('music.danger loop false recorded from 0');
   });
 });
 
-describe('the fuller arrangement of a piece', () => {
+describe('a piece with a fuller arrangement, and the recordings', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.doUnmock(file('engine', 'ambience.ts'));
     vi.doUnmock(file('engine', 'mixer.ts'));
     vi.doUnmock(file('engine', 'player.ts'));
+    vi.doUnmock(file('engine', 'deck.ts'));
+    vi.doUnmock(file('engine', 'defer.ts'));
+    vi.doUnmock(file('engine', 'album.ts'));
     vi.doUnmock(file('catalog.ts'));
     vi.resetModules();
   });
 
   const bars = (count: number, more = false) => Array.from({ length: count }, () => ({ section: 's', harp: ['G3:4'], ...(more ? { pipe: 'G4:4' } : {}) }));
   const written = { id: 'music.small', tempo: 60, meter: 4, bars: bars(2), tail: 1, seed: 1 };
-  /**
-   * A catalog of two pieces, one with a fuller arrangement that keeps its time and one with an arrangement that
-   * does not, and a short sound.
-   */
+  /** A catalog of a piece with a fuller arrangement, and a short sound. */
   const catalog = () => {
     const entries = [
       { id: 'music.small', kind: 'music', piece: written, fuller: { ...written, bars: bars(2, true) } },
-      { id: 'music.wrong', kind: 'music', piece: { ...written, id: 'music.wrong' }, fuller: { ...written, id: 'music.wrong', bars: bars(3, true) } },
       { id: 'sound.small', kind: 'sound', piece: { ...written, id: 'sound.small' } },
     ];
     return { CATALOG: entries, BUILD_PHASES: [], entryOf: (id: string) => entries.find((entry) => entry.id === id) };
   };
 
-  it('is what the recorded instruments are asked for and play, while the player keeps time by the piece as written', async () => {
-    const { audio, waits, started } = await sound(0, catalog());
-    const { of, log, set } = recordings();
-    audio.useRecorded(of);
-    set('music.small', 'ready');
-    await audio.unlock();
-    audio.playMusic('music.small');
-    expect(started).toEqual(['music.small loop false']);
-    const answer = waits[0]?.settle?.(false);
-    expect(answer).toMatchObject({ instruments: { recorded: 'music.small' } });
-    expect(answer).toMatchObject({ timeline: { parts: ['harp', 'pipe'] } });
-    expect(log.filter((line) => line.startsWith('prepare'))).toEqual([]);
-  });
-
-  it('is what the recordings are asked to make ready, for a piece that begins and for one that a screen names', async () => {
+  it('is asked for and played as written: the recording takes the place of the score, and the fuller arrangement plays nowhere', async () => {
     const begun = await sound(0, catalog());
     const first = recordings();
     begun.audio.useRecorded(first.of);
     await begun.audio.unlock();
     begun.audio.playMusic('music.small');
-    expect(first.log).toContain('prepare music.small urgent, 2 bars of harp and pipe');
+    expect(first.log).toContain('prepare music.small urgent, 2 bars of harp');
+    expect(begun.waits[0]?.settle(true)).toBe('synthesized');
+    expect(begun.started).toEqual(['music.small loop false']);
 
     const named = await sound(0, catalog());
     const second = recordings();
     named.audio.useRecorded(second.of);
-    named.audio.prepare(['music.small', 'music.wrong']);
-    expect(second.log.filter((line) => line.startsWith('prepare'))).toEqual(['prepare music.small, 2 bars of harp and pipe', 'prepare music.wrong, 2 bars of harp']);
-  });
-
-  it('is never played by the synthesized instruments: they are given the piece as written, and the player keeps time by it in every case', async () => {
-    const { audio, waits } = await sound(0, catalog());
-    await audio.unlock();
-    audio.playMusic('music.small');
-    expect(waits[0]?.settle).toBeUndefined();
-    expect(waits[0]?.parts).toEqual(['harp']);
-
-    // Also when recorded instruments will play the fuller arrangement, the player itself is given the piece as written.
-    const recorded = await sound(0, catalog());
-    const { of, set } = recordings();
-    set('music.small', 'ready');
-    recorded.audio.useRecorded(of);
-    await recorded.audio.unlock();
-    recorded.audio.playMusic('music.small');
-    expect(recorded.waits[0]?.parts).toEqual(['harp']);
-    expect(recorded.waits[0]?.settle?.(false)).toMatchObject({ timeline: { parts: ['harp', 'pipe'] } });
+    named.audio.prepare(['music.small']);
+    expect(second.log.filter((line) => line.startsWith('prepare'))).toEqual(['prepare music.small, 2 bars of harp']);
   });
 
   it('is for music only: a short sound of the catalog is not made ready, and is not begun as music', async () => {
@@ -702,21 +739,10 @@ describe('the fuller arrangement of a piece', () => {
     await audio.unlock();
     log.length = 0;
     audio.prepare(['sound.small', 'music.small']);
-    expect(log).toEqual(['keep music.small', 'prepare music.small, 2 bars of harp and pipe']);
+    expect(log).toEqual(['keep music.small', 'prepare music.small, 2 bars of harp']);
     audio.playMusic('sound.small');
     audio.playInterlude('sound.small');
     audio.playRotation(['sound.small']);
     expect(started).toEqual([]);
-  });
-
-  it('is left aside when it does not keep the time of its piece bar for bar: the recorded instruments play the piece as written', async () => {
-    const { audio, waits } = await sound(0, catalog());
-    const { of, log, set } = recordings();
-    audio.useRecorded(of);
-    await audio.unlock();
-    audio.playMusic('music.wrong');
-    expect(log).toContain('prepare music.wrong urgent, 2 bars of harp');
-    set('music.wrong', 'ready');
-    expect(waits[0]?.settle?.(false)).toMatchObject({ instruments: { recorded: 'music.wrong' }, timeline: { parts: ['harp'] } });
   });
 });
