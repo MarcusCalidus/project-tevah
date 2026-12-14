@@ -842,8 +842,8 @@ export function scatterAt(map: GameMap, index: number): ScatterPlace[] {
  * Low things that dress the ground (tools/blender/models_plants.py): grass and now and then low
  * scrub on open meadow and hill;
  * ferns, mossy rocks and old broken stumps on a forest's floor; reeds and pebbles along the river's
- * banks. `dry` asks for the drier grass of a hill. Rotations stay small for the plant cards, which
- * face the map's camera (it never turns).
+ * banks. `dry` asks for the drier grass of a hill. The plants made of cards face all round
+ * (`cardFacing`), as the map's camera turns.
  */
 export type CoverKind = 'grass' | 'scrub' | 'fern' | 'forestRock' | 'oldStump' | 'reeds' | 'pebbles';
 
@@ -856,6 +856,17 @@ export interface CoverPlace {
   readonly size: number;
   readonly variation: number;
   readonly dry: boolean;
+}
+
+/**
+ * The facing of a plant made of cards (grass, scrub, reeds), radians, from its place's own draw `t` (0 to 1): all round,
+ * evenly. A model's cards face south within about 40 degrees (tools/blender/models_plants.py); the camera turns (decision
+ * 162), and with every plant turned only a little, nearly every card would be seen edge-on, as a line, from the east and the
+ * west at once. Turned all round, about a ninth of the cards stands within 10 degrees of edge-on from any direction, and as
+ * many from one as from another (step 26b). Ferns, rocks, stumps and pebbles were turned all round before.
+ */
+export function cardFacing(t: number): number {
+  return (t * 2 - 1) * Math.PI;
 }
 
 /** Grid of candidate spots for grass on open ground and for the forest floor's dressing (world units). */
@@ -907,7 +918,7 @@ function grassAt(map: GameMap, index: number, out: CoverPlace[]): void {
       if (s.mat !== MAT.meadow && s.mat !== MAT.hill) continue;
       if (!freeGround(map, index, x, y, s)) continue;
       const dry = s.mat === MAT.hill;
-      out.push({ kind: scrub ? 'scrub' : 'grass', x, y, rotation: v.range(-0.25, 0.25), size: scrub ? v.range(0.8, 1.2) : v.range(0.8, 1.2), variation: v.next(), dry });
+      out.push({ kind: scrub ? 'scrub' : 'grass', x, y, rotation: cardFacing(v.next()), size: scrub ? v.range(0.8, 1.2) : v.range(0.8, 1.2), variation: v.next(), dry });
     }
   }
 }
@@ -991,7 +1002,7 @@ function shore(map: GameMap): Map<number, CoverPlace[]> {
           const c = worldCentre(hex.col, hex.row);
           if (Math.hypot(x - c.x, y - c.y) < COVER_MIDDLE) continue;
           const list = byHex.get(index) ?? [];
-          list.push({ kind, x, y, rotation: kind === 'reeds' ? v.range(-0.3, 0.3) : v.range(0, Math.PI * 2), size: kind === 'reeds' ? v.range(1.0, 1.45) : v.range(1.4, 2.0), variation: v.next(), dry: false });
+          list.push({ kind, x, y, rotation: kind === 'reeds' ? cardFacing(v.next()) : v.range(0, Math.PI * 2), size: kind === 'reeds' ? v.range(1.0, 1.45) : v.range(1.4, 2.0), variation: v.next(), dry: false });
           byHex.set(index, list);
         }
       }

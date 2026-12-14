@@ -100,7 +100,7 @@ function library(): ReturnType<typeof standInLibrary> {
   lib.useFiles(
     [
       ...KINDS.map((kind) => ({ kind, model: model(FILES[kind], readGlb(FILES[kind])) })),
-      { kind: 'fern', model: model('fern_a', [{ material: 'fern', position: [0, 0, 0, 1, 0, 0, 0, 1, 0], index: [0, 1, 2] }]) },
+      { kind: 'fern', model: model('fern_a', [{ material: 'fern', position: [0, 0, 0, 1, 0, 0, 0, 1, 0], normal: [], index: [0, 1, 2] }]) },
     ],
     [...materials.values()],
   );
