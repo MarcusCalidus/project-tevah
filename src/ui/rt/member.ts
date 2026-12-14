@@ -6,15 +6,25 @@
  *
  * The panel is built when what it shows changed (another member, a list opened, a role or a zone given, newly explored land); while time
  * runs only its live lines change, and the places' and roles' refusals are asked again now and then (not on every tick).
+ *
+ * What a season of a role brings (step 29d, `brings.ts`): under what the member does now, the lines of the role they have, from the view
+ * (every tick; a line is written only when its words changed). In the list of roles and in the list of places each row says what a season of
+ * that work would bring for this member, as the controller's `outlook` answers (asked again with the refusals, not on every tick). Every row
+ * has the same parts and no row is sorted, marked or named above another.
  */
 import type { RtControllerAction } from '../../app/rt-interface.ts';
 import { t } from '../../i18n/index.ts';
 import { memberKey, regionInKey, toolConditionKey, toolSetKey } from '../../i18n/keys.ts';
-import { rtOrderKindKey, rtOrderRefusalKey, rtOrderStageKey, rtOrderWaitKey, rtRoleHintKey, rtRoleKey, rtRoleRefusalKey } from '../../i18n/rt-keys.ts';
+import { rtOrderKindKey, rtOrderRefusalKey, rtOrderStageKey, rtOrderWaitKey, rtRoleHintKey, rtRoleKey, rtRoleOwnTasks, rtRoleRefusalKey } from '../../i18n/rt-keys.ts';
 import { rt, TOOL_SETS } from '../../sim/index.ts';
-import type { MemberId, RegionId, RtOrder, RtRoleId, RtView, RtViewMember, ToolSet } from '../../sim/index.ts';
+import type { MemberId, RegionId, RtOrder, RtPoint, RtRoleId, RtView, RtViewMember, ToolSet } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
 import { tileFace } from '../play/parts.ts';
+import { bringsModel } from './brings.ts';
+import { inFrames } from './budget.ts';
+import type { Job } from './budget.ts';
+import type { BringsModel } from './brings.ts';
+import { renderBrings } from './brings-view.ts';
 import type { OrderChoice, Question, RtCtx, SideList } from './ctx.ts';
 import { said, say } from './keys.ts';
 import type { Said } from './keys.ts';
@@ -115,7 +125,13 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
   const marks = h('ul', 'rt-now-marks');
   const recall = button(t('ui.rt.member.recall', { member: name }), () => void ctx.act({ type: 'recall', members: [member] }), { className: 'btn btn-primary rt-recall', focus: 'member-recall' });
   const callOff = button(t('ui.rt.order.call_off'), () => void ctx.act({ type: 'order', member, order: null }), { className: 'btn rt-call-off', focus: 'member-call-off' });
-  now.body.append(doing, reason, order, wait, marks, recall, callOff);
+  // What a season of the role they have brings, at the present pace: only for a member who has a role (a role is given by a rebuilt panel).
+  const nowBrings = h('div', 'rt-now-brings');
+  const nowBringsBox = h('div', 'rt-brings rt-brings-now');
+  nowBringsBox.dataset['slot'] = 'role-yield';
+  nowBrings.append(h('p', 'rt-brings-title', t('ui.rt.brings.title')), nowBringsBox);
+  nowBrings.hidden = m.role === null;
+  now.body.append(doing, reason, order, wait, marks, nowBrings, recall, callOff);
   body.append(now.root);
   live.push((v) => {
     const me = v.members.find((x) => x.id === member);
@@ -134,24 +150,24 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
     if (words.join('\n') !== [...marks.children].map((li) => li.textContent).join('\n')) marks.replaceChildren(...words.map((word) => h('li', undefined, word)));
     marks.hidden = words.length === 0;
     recall.hidden = alertsNaming(v, member).length === 0 || me.recalled;
+    nowBrings.hidden = me.role === null;
+    renderBrings(nowBringsBox, me.role === null ? null : bringsModel(me.brings, rtRoleOwnTasks(me.role)));
   });
 
   // ---- Work: every role, then where the member works.
   const work = section(t('ui.rt.member.work'));
   const roles = h('div', 'rt-choices');
-  const roleRows = new Map<RtRoleId | null, { node: HTMLButtonElement; note: HTMLElement }>();
+  const roleRows = new Map<RtRoleId | null, { node: HTMLButtonElement; note: HTMLElement; brings: HTMLElement | null }>();
   for (const role of [...rt.ROLES, null] as const) {
-    const row = choice(t(rtRoleKey(role)), t(rtRoleHintKey(role)), () => chooseRole(role), `role:${role ?? 'none'}`);
+    const row = choice(t(rtRoleKey(role)), t(rtRoleHintKey(role)), () => chooseRole(role), `role:${role ?? 'none'}`, role !== null);
     row.node.setAttribute('aria-pressed', String(m.role === role));
     roleRows.set(role, row);
     roles.append(row.node);
   }
-  work.body.append(roles);
-  // What a role brings in a season is the simulation's to tell (docs/rtwp-rules.md section 17); the place for it stays empty until then.
-  const brings = h('div', 'rt-brings');
-  brings.dataset['slot'] = 'role-yield';
-  brings.hidden = true;
-  work.body.append(brings);
+  // What a season of each role would bring for this member is the simulation's to tell (`controller.outlook`); the note says for what it is.
+  const paceNote = h('p', 'rt-brings-note', t('ui.rt.brings.pace_note'));
+  paceNote.hidden = true;
+  work.body.append(paceNote, roles);
   body.append(work.root);
 
   function chooseRole(role: RtRoleId | null): void {
@@ -162,11 +178,16 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
     askOrSend(ctx, member, () => NOTHING_TO_ASK, { type: 'set_role', member, role, zone: null }, () => undefined);
   }
 
+  // The note stands only while some row really shows lines (a row whose box is hidden says nothing it could be a note to).
+  const showNote = (): void => {
+    paceNote.hidden = ![...roleRows.values()].some((row) => row.brings !== null && !row.brings.hidden);
+  };
   let checkedAt = -Infinity;
   const recheckRoles = (v: RtView, full: boolean): void => {
     if (!full && Math.abs(v.tick - checkedAt) < RECHECK_TICKS) return;
     checkedAt = v.tick;
     const me = v.members.find((x) => x.id === member);
+    const jobs: Job[] = [];
     for (const [role, row] of roleRows) {
       const check = ctx.host.checkRole(member, role, null);
       // A role that works in a zone is asked without one: "a zone is needed" is no refusal of the role, the list asks for the place.
@@ -174,9 +195,32 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
       row.node.setAttribute('aria-disabled', String(refused !== null && me?.role !== role));
       setText(row.note, refused !== null && me?.role !== role ? t(rtRoleRefusalKey(refused)) : t(rtRoleHintKey(role)));
       row.node.classList.toggle('is-refused', refused !== null && me?.role !== role);
+      // The roles that need a place say what they bring in the list of places; the others, here, as the controller would answer if the role were given.
+      const brings = row.brings;
+      if (role !== null && brings && me?.role !== role) {
+        jobs.push({
+          alive: () => row.node.isConnected,
+          run: () => {
+            renderBrings(brings, outlookFor(ctx, member, role, null));
+            showNote();
+          },
+        });
+      }
     }
+    // Each answer costs the simulation a little: a few rows at once, the rest in the frames that follow (budget.ts).
+    inFrames(roleRows, jobs);
+    showNote();
   };
   live.push(recheckRoles);
+  // The role the member has: its row says the same as the lines under what they do now, from the view, on every tick.
+  live.push((v) => {
+    const me = v.members.find((x) => x.id === member);
+    const row = me?.role ? roleRows.get(me.role) : undefined;
+    if (me?.role && row?.brings) {
+      renderBrings(row.brings, bringsModel(me.brings, rtRoleOwnTasks(me.role)));
+      showNote();
+    }
+  });
 
   if (m.role !== null) {
     const where = section(t('ui.rt.member.where'));
@@ -229,11 +273,24 @@ function section(heading: string): { root: HTMLElement; body: HTMLElement } {
 }
 
 /** One row of a list of choices: its word, and a line under it (a hint, or why it cannot be chosen). One column: no gaps meet. */
-function choice(word: string, note: string, onClick: () => void, focus: string): { node: HTMLButtonElement; note: HTMLElement } {
+function choice(word: string, note: string, onClick: () => void, focus: string, withBrings = false): { node: HTMLButtonElement; note: HTMLElement; brings: HTMLElement | null } {
   const node = button('', onClick, { className: 'btn rt-choice', focus });
   const line = h('small', 'rt-choice-note', note);
-  node.append(h('b', 'rt-choice-word', word), line);
-  return { node, note: line };
+  node.append(h('b', 'rt-choice-word', word), ' ', line, ' ');
+  // What a season of this work would bring: the same parts in every row, empty (and hidden) where the controller gives no answer.
+  let brings: HTMLElement | null = null;
+  if (withBrings) {
+    brings = h('span', 'rt-brings rt-choice-brings');
+    renderBrings(brings, null);
+    node.append(brings);
+  }
+  return { node, note: line, brings };
+}
+
+/** What a season of `role` with `zone` would bring the member, as the controller says (null: refused, or no answer). */
+function outlookFor(ctx: RtCtx, member: MemberId, role: RtRoleId, zone: RtPoint | null): BringsModel | null {
+  const result = ctx.host.outlook(member, role, zone);
+  return result?.ok ? bringsModel(result.outlook, rtRoleOwnTasks(role)) : null;
 }
 
 /** The errand and where it stands (why it waits is a line of its own). */
@@ -289,9 +346,13 @@ function buildList(ctx: RtCtx, view: RtView, m: RtViewMember, list: SideList, bo
   }
 
   const choices = h('div', 'rt-choices rt-places');
-  const rows: { place: (typeof places)[number]; node: HTMLButtonElement; note: HTMLElement }[] = [];
+  const rows: { place: (typeof places)[number]; node: HTMLButtonElement; note: HTMLElement; brings: HTMLElement | null }[] = [];
+  // For a role's places each row also says what a season there would bring for the member; the note says for what the amounts are.
+  const paceNote = h('p', 'rt-brings-note', t('ui.rt.brings.pace_note'));
+  paceNote.hidden = true;
+  if (list.kind === 'role') body.append(paceNote);
   for (const place of places) {
-    const row = choice(say(place.label), '', () => choosePlace(place), `place:${place.id}`);
+    const row = choice(say(place.label), '', () => choosePlace(place), `place:${place.id}`, list.kind === 'role');
     rows.push({ place, ...row });
     choices.append(row.node);
   }
@@ -326,13 +387,30 @@ function buildList(ctx: RtCtx, view: RtView, m: RtViewMember, list: SideList, bo
   live.push((v, full) => {
     if (!full && Math.abs(v.tick - checkedAt) < RECHECK_TICKS) return;
     checkedAt = v.tick;
+    const jobs: Job[] = [];
     for (const row of rows) {
       const found = checkOf(row.place);
       row.node.setAttribute('aria-disabled', String(found.refused !== null));
       row.node.classList.toggle('is-refused', found.refused !== null);
       row.note.hidden = found.refused === null;
       setText(row.note, found.refused ?? '');
+      const brings = row.brings;
+      if (!brings || list.kind !== 'role') continue;
+      // What a season there would bring, from the top row down: a few rows at once, the rest in the frames that follow (budget.ts).
+      const role = list.role;
+      if (found.refused !== null) renderBrings(brings, null);
+      else {
+        jobs.push({
+          alive: () => row.node.isConnected,
+          run: () => {
+            renderBrings(brings, outlookFor(ctx, member, role, row.place.point));
+            paceNote.hidden = !rows.some((each) => each.brings !== null && !each.brings.hidden);
+          },
+        });
+      }
     }
+    inFrames(rows, jobs);
+    paceNote.hidden = !rows.some((row) => row.brings !== null && !row.brings.hidden);
   });
 }
 

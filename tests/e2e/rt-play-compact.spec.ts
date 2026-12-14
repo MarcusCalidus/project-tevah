@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectStockNames } from './hud-helpers.ts';
-import { checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
+import { checkOutlookLines, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
 
 /**
  * The play screen of the game in real time (step 29a), and its other screens (step 29c), in the compact wide layout: a window 1100 px wide or more and 600 to 739 px high, as
@@ -38,6 +38,17 @@ for (const size of SIZES) {
     test(`the tight lines fit at ${where}: tiles on an errand and waiting, the longest reasons, the longest name and its call home`, async ({ page }) => {
       await page.setViewportSize(size);
       await checkTightLines(page, lang);
+      await expect(play(page)).toHaveAttribute('data-layout', 'compact');
+    });
+  }
+}
+
+for (const size of SIZES) {
+  for (const lang of LANGS) {
+    const where = `${size.width} x ${size.height}, ${lang}`;
+    test(`the food forecast and what a season of a role brings fit at ${where}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await checkOutlookLines(page, lang);
       await expect(play(page)).toHaveAttribute('data-layout', 'compact');
     });
   }
