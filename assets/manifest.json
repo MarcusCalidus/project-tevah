@@ -239,7 +239,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "13657ca355dfe8bae357c7f6a515830f67d4a2fdaaee758f8494655244feb986"
+      "sha256": "262f0683fed0cb94013ee7eff5008fe3c628b644ec03299a16857466fecf93b8"
     },
     {
       "path": "assets/models/beam_stack.glb",
@@ -1994,8 +1994,8 @@
       "source": "tools/blender/models_props.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "de121aed9572c5d7b7b152fbd1a55723e885483e607831d92d977334743ec7f8"
+      "date": "2026-12-14",
+      "sha256": "34a8601d088184ea035466c30ce6d6def4e477e82ac1189bfb1f3e31603898c5"
     },
     {
       "path": "assets/models/tar_seep.glb",

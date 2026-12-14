@@ -1,61 +1,98 @@
 import { describe, expect, it } from 'vitest';
-import { POT_ASIDE, siteWork } from '../../../src/art/ark.ts';
+import { BOIL_OUT, siteWork } from '../../../src/art/ark.ts';
 import type { GearPlace, StationPlace } from '../../../src/art/ark.ts';
 import { onScreen, PEOPLE_TILTS, PEOPLE_YAWS, ROUND_CLEAR } from '../../../src/art/rounds.ts';
 import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import { glbNodes } from './ark-glb.ts';
+import { clipLength, HEAD_POINT, MEMBER_FIGURES, nodeAt } from './figure-pose.ts';
 
 /**
  * Step 26f: the tar pot and its boilers seen from every side (CONTRIBUTING section 3: "a round thing just
- * behind a head reads as a ring round it"; "a post rising from the middle of a rail"; section 4: "in 3D a
- * shape is seen from many angles").
+ * behind a head reads as a ring round it"; "a post rising from the middle of a rail"; "an upright post
+ * standing across a level horizon line"; section 4: "in 3D a shape is seen from many angles").
  *
  * The pole: until step 26f a stirring pole leant out of the round pot (models_ark_gear.py `tar_pot`); seen
- * from the side it leant towards, or away from, it stood upright out of the pot's middle, a post out of
- * a ring. Nobody holds it (the boilers' movement is the stoop, a hand to the fire), so it is left out:
- * nothing of the file rises above the pot's lip.
+ * from the side it leant towards, or away from, it stood upright out of the pot's middle. Nobody holds
+ * it, so it is left out: nothing of the file rises above the pot's lip.
  *
- * The pot: a round clay pot (its outline read from the file's pottery), and its two boilers at each pot
- * (art/ark.ts `boilerAt`), stooped: the head of each of the eight as the figure files' stoop puts it
- * (`HEADS`). Until round 2 of step 26f the pot was 1 m across and both boilers stood 0.2 m south of the
- * line through its middle, facing along it; from yaw 90 and 270 the pot lay round the stooped head of
- * the boiler with its back to the camera (−0.072 m for a head 0.93 m up, −0.158 m for the shortest of
- * the eight). Now the pot is a tenth narrower and the boilers stand `POT_ASIDE` to either side of that
- * line, facing the pot: from all eight directions, at every tilt where people show, every head stays
- * `CLEAR` outside the pot's outline, and from the north (the published view) `ROUND_CLEAR`.
+ * The firewood (round 3): three long sticks lay parallel under the pot and out past the hearth stones;
+ * seen from behind a boiler they passed level behind the body, out on both sides of it, and from the
+ * north they read as three legs under the pot, which hung over the pit on nothing. Now the pot rests on
+ * a low ring of stones, and three short stubs lie pushed in through the gaps between them, pointing at
+ * the middle, with embers between, all inside the hearth's horseshoe of stones, at different angles and
+ * apart, none standing: read from the file, and on screen behind no boiler's body on both sides, from all
+ * eight directions at the people's tilts.
+ *
+ * The pot and the boilers: the pot's outline read from the file's pottery; each of the eight as the
+ * figure files put their head, stooped (the clip `stoop`) and upright (`stand`, a boiler straightening up
+ * between stoops), at each boiler's place (art/ark.ts `boilerAt`). From all eight directions at every
+ * tilt where people show every head stays `CLEAR` outside the pot's outline, and from the north (the
+ * published view) `ROUND_CLEAR`. `CLEAR` is less than the project's ROUND_CLEAR (0.30 m), and that is
+ * open for the lead (round 3): seen from behind a stooped boiler the pot rises on the screen round the
+ * head. The stoop's hands reach 0.41 to 0.49 m before the feet, so they stop 1.5 m from the pot's middle,
+ * short of the stones' outer edge (about 1.0 m); with the hands at the stones (feet 1.45 m) the pot
+ * lies round a head (−0.13 m), and even a pot of 0.6 times its size keeps only 0.05 m. From all eight
+ * directions 0.30 m is reached only with the feet about 2.2 m or more from the pot's middle.
  */
 
 const map = getMap();
 /** Metres per world unit. */
 const W = 20;
-/** Each member's stooped head (tools/blender/figures_moves.py `stoop`): metres before the feet, up, and to the figure's right. */
-const HEADS: readonly { readonly who: string; readonly front: number; readonly up: number; readonly right: number }[] = [
-  { who: 'noah', front: 0.47, up: 0.98, right: 0.06 },
-  { who: 'noah_wife', front: 0.42, up: 0.89, right: 0.06 },
-  { who: 'shem', front: 0.47, up: 0.99, right: 0.06 },
-  { who: 'shem_wife', front: 0.42, up: 0.89, right: 0.06 },
-  { who: 'ham', front: 0.46, up: 0.97, right: 0.06 },
-  { who: 'ham_wife', front: 0.41, up: 0.87, right: 0.06 },
-  { who: 'japheth', front: 0.47, up: 1.0, right: 0.06 },
-  { who: 'japheth_wife', front: 0.43, up: 0.91, right: 0.06 },
-];
-/** The least a head keeps outside the pot's outline on the screen from any of the eight directions, metres. */
-const CLEAR = 0.05;
-
-/** The pot's points (glTF metres: x east, y up, z south), from the file's pottery. */
-function potPoints(): [number, number, number][] {
-  const out: [number, number, number][] = [];
-  for (const t of glbNodes('ark_tar_pot').values()) {
-    for (let i = 0; i < t.material.length; i++) {
-      if (t.material[i] !== 'pottery') continue;
-      for (let k = 0; k < 3; k++) out.push([t.pos[i * 9 + k * 3] as number, t.pos[i * 9 + k * 3 + 1] as number, t.pos[i * 9 + k * 3 + 2] as number]);
-    }
-  }
-  return out;
-}
-const POT = potPoints();
+/** The least a head keeps outside the pot's outline on the screen from all eight directions, metres (round 2: 0.05; measured 0.137 since round 3). */
+const CLEAR = 0.13;
 
 type P2 = { u: number; v: number };
+type P3 = [number, number, number];
+type Spot = { x: number; y: number; rotation: number };
+
+/** Each member's head in the figure's frame (x to its left, y up, z forward), stooped and upright, read from the files over each clip; a head that stays put is counted once. */
+const HEADS: { who: string; at: P3 }[] = [];
+/** How far before the feet the stoop's hands reach at most, metres. */
+let REACH = 0;
+for (const m of MEMBER_FIGURES) {
+  for (const move of ['stoop', 'stand']) {
+    const len = clipLength(move);
+    for (let i = 0; i < 8; i++) {
+      const t = (i / 8) * len;
+      const at = nodeAt(`figure_${m}`, move, t, 'head', HEAD_POINT);
+      if (!HEADS.some((h) => Math.hypot(h.at[0] - at[0], h.at[1] - at[1], h.at[2] - at[2]) < 0.005)) HEADS.push({ who: `${m} (${move})`, at });
+      if (move === 'stoop') for (const g of ['grip_l', 'grip_r']) REACH = Math.max(REACH, nodeAt(`figure_${m}`, move, t, g)[2]);
+    }
+  }
+}
+
+/** The pieces of the given materials in the pot's file (glTF metres: x east, y up, z south), each the points of the triangles that share corners. */
+function pieces(file: string, mats: readonly string[]): P3[][] {
+  const tris: P3[][] = [];
+  for (const t of glbNodes(file).values()) {
+    for (let i = 0; i < t.material.length; i++) {
+      if (!mats.includes(t.material[i] as string)) continue;
+      tris.push([0, 1, 2].map((k): P3 => [t.pos[i * 9 + k * 3] as number, t.pos[i * 9 + k * 3 + 1] as number, t.pos[i * 9 + k * 3 + 2] as number]));
+    }
+  }
+  const key = (p: P3): string => p.map((v) => v.toFixed(4)).join(',');
+  const parent = tris.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i] as number)));
+  const owner = new Map<string, number>();
+  tris.forEach((tri, i) => {
+    for (const p of tri) {
+      const o = owner.get(key(p));
+      if (o === undefined) owner.set(key(p), i);
+      else parent[find(i)] = find(o);
+    }
+  });
+  const groups = new Map<number, P3[]>();
+  tris.forEach((tri, i) => groups.set(find(i), [...(groups.get(find(i)) ?? []), ...tri]));
+  return [...groups.values()];
+}
+
+const POT = pieces('ark_tar_pot', ['pottery']).flat();
+const FIREWOOD = pieces('ark_tar_pot', ['bark_conifer', 'wood_end']);
+const ROCKS = pieces('ark_tar_pot', ['rock']);
+/** Whether a stone lies under the pot (the low ring it rests on) rather than in the hearth's horseshoe round it. */
+const underPot = (stone: readonly P3[]): boolean => stone.reduce((a, [x, , z]) => a + Math.hypot(x, z), 0) / stone.length < 0.6;
+/** The hearth's horseshoe of stones round the fire. */
+const STONES = ROCKS.filter((r) => !underPot(r)).flat();
 
 /** The convex hull of points on the screen (Andrew's monotone chain). */
 function hull(pts: P2[]): P2[] {
@@ -90,29 +127,39 @@ function outside(px: number, py: number, poly: readonly P2[]): number {
   return inside ? -d : d;
 }
 
-/** The nearest the pot's outline comes to a boiler's head on the screen, from `yaws` at the people's tilts, for every member's head (metres; negative: round it). */
-function potBehind(pot: { x: number; y: number }, spot: { x: number; y: number; rotation: number }, yaws: readonly number[]): { least: number; yaw: number; tilt: number; who: string } {
-  // Metres: x east, y up, z south; the building ground is level, so heights are from its ground. A
-  // figure turned by `rotation` faces (sin, cos) and has its right at (−cos, sin).
-  const fx = Math.sin(spot.rotation);
-  const fz = Math.cos(spot.rotation);
+/** A point of a figure's own frame (x to its left, y up, z forward) on the building ground, metres (x east, y up, z south). */
+function placed(spot: Spot, p: P3): P3 {
+  const c = Math.cos(spot.rotation);
+  const s = Math.sin(spot.rotation);
+  return [spot.x * W + p[0] * c + p[2] * s, p[1], spot.y * W - p[0] * s + p[2] * c];
+}
+
+/** The pot's outline on the screen and its mean depth, for each view, about the pot's middle (the screen is linear: a pot elsewhere is the same outline moved). */
+const OUTLINES = new Map<string, { hull: P2[]; depth: number }>();
+function outlineOf(tilt: number, yaw: number): { hull: P2[]; depth: number } {
+  const key = `${tilt},${yaw}`;
+  let o = OUTLINES.get(key);
+  if (!o) {
+    const pts = POT.map(([x, y, z]) => onScreen(x, y, z, tilt, yaw));
+    o = { hull: hull(pts), depth: pts.reduce((a, q) => a + q.depth, 0) / pts.length };
+    OUTLINES.set(key, o);
+  }
+  return o;
+}
+
+/** The nearest the pot's outline comes to a boiler's head on the screen, from `yaws` at the people's tilts, for every head (metres; negative: round it). */
+function potBehind(pot: { x: number; y: number }, spot: Spot, yaws: readonly number[]): { least: number; yaw: number; tilt: number; who: string } {
   let best = { least: Infinity, yaw: 0, tilt: 0, who: '' };
   for (const head of HEADS) {
-    const hx = spot.x * W + fx * head.front - fz * head.right;
-    const hz = spot.y * W + fz * head.front + fx * head.right;
+    const [hx, hy, hz] = placed(spot, head.at);
     for (const yaw of yaws) {
       for (const tilt of PEOPLE_TILTS) {
-        const h = onScreen(hx, head.up, hz, tilt, yaw);
-        const pts: P2[] = [];
-        let depth = 0;
-        for (const [x, y, z] of POT) {
-          const s = onScreen(pot.x * W + x, y, pot.y * W + z, tilt, yaw);
-          pts.push(s);
-          depth += s.depth;
-        }
+        // The head about the pot's middle.
+        const h = onScreen(hx - pot.x * W, hy, hz - pot.y * W, tilt, yaw);
+        const o = outlineOf(tilt, yaw);
         // Only a pot that lies deeper than the head.
-        if (depth / pts.length <= h.depth + 0.05) continue;
-        const d = outside(h.u, h.v, hull(pts));
+        if (o.depth <= h.depth + 0.05) continue;
+        const d = outside(h.u, h.v, o.hull);
         if (d < best.least) best = { least: d, yaw, tilt, who: head.who };
       }
     }
@@ -120,23 +167,68 @@ function potBehind(pot: { x: number; y: number }, spot: { x: number; y: number; 
   return best;
 }
 
+/** The most a stick lying deeper than a boiler's body reaches past both of its sides at once on the screen, over the eight directions and the tilts (metres; negative: it stops short of a side). */
+function sticksBehind(pot: { x: number; y: number }, spot: Spot): { most: number; yaw: number; tilt: number } {
+  let most = -Infinity;
+  let at = { yaw: 0, tilt: 0 };
+  for (const head of HEADS) {
+    // The body: shoulders wide, from the ground to the head, from the back to the head's front.
+    const body: P3[] = [];
+    for (const x of [-0.22, 0.22]) for (const z of [-0.12, Math.max(0.1, head.at[2])]) for (const y of [0, head.at[1]]) body.push(placed(spot, [x, y, z]));
+    for (const yaw of PEOPLE_YAWS) {
+      for (const tilt of PEOPLE_TILTS) {
+        const b = body.map((q) => onScreen(q[0], q[1], q[2], tilt, yaw));
+        const u0 = Math.min(...b.map((q) => q.u));
+        const u1 = Math.max(...b.map((q) => q.u));
+        const v0 = Math.min(...b.map((q) => q.v));
+        const v1 = Math.max(...b.map((q) => q.v));
+        const deep = Math.min(...b.map((q) => q.depth));
+        for (const stick of FIREWOOD) {
+          const s = stick.map(([x, y, z]) => onScreen(pot.x * W + x, y, pot.y * W + z, tilt, yaw)).filter((q) => q.v >= v0 && q.v <= v1 && q.depth > deep);
+          if (s.length === 0) continue;
+          const both = Math.min(u0 - Math.min(...s.map((q) => q.u)), Math.max(...s.map((q) => q.u)) - u1);
+          if (both > most) {
+            most = both;
+            at = { yaw, tilt };
+          }
+        }
+      }
+    }
+  }
+  return { most, ...at };
+}
+
+/** The shortest distance in plan between two sticks' axes (sampled along the first), metres. */
+function apart(p: { a: P3; b: P3 }, q: { a: P3; b: P3 }): number {
+  let best = Infinity;
+  const ex = q.b[0] - q.a[0];
+  const ez = q.b[2] - q.a[2];
+  for (let i = 0; i <= 20; i++) {
+    const x = p.a[0] + ((p.b[0] - p.a[0]) * i) / 20;
+    const z = p.a[2] + ((p.b[2] - p.a[2]) * i) / 20;
+    const k = Math.max(0, Math.min(1, ((x - q.a[0]) * ex + (z - q.a[2]) * ez) / (ex * ex + ez * ez)));
+    best = Math.min(best, Math.hypot(x - q.a[0] - k * ex, z - q.a[2] - k * ez));
+  }
+  return best;
+}
+
 const deg = (r: number): number => Math.round((r * 180) / Math.PI);
 
 /** Every pot the building ground shows or keeps a room for, with its two boilers' places, over the fixtures. */
-function potsAndBoilers(): { pot: GearPlace | StationPlace; spots: { x: number; y: number; rotation: number }[]; label: string }[] {
-  const out: { pot: GearPlace | StationPlace; spots: { x: number; y: number; rotation: number }[]; label: string }[] = [];
+function potsAndBoilers(): { pot: GearPlace | StationPlace; spots: Spot[]; label: string }[] {
+  const out: { pot: GearPlace | StationPlace; spots: Spot[]; label: string }[] = [];
   for (const fixture of FIXTURES) {
     const s = siteWork(map, playerView(fixtureState(fixture)));
     const pots: (GearPlace | StationPlace)[] = [...s.gear.filter((g) => g.kind === 'tarPot'), ...s.stations.filter((q) => q.kind === 'tarPot')];
     for (const pot of pots) {
-      const spots = s.spots.filter((p) => p.doing === 'boil_tar' && Math.abs(Math.abs(p.y - pot.y) - POT_ASIDE / W) < 1e-9 && Math.abs(Math.abs(p.x - pot.x) - (pot.halfX + 0.7 / W)) < 1e-9);
+      const spots = s.spots.filter((p) => p.doing === 'boil_tar' && Math.abs(Math.hypot(p.x - pot.x, p.y - pot.y) * W - BOIL_OUT) < 1e-6);
       out.push({ pot, spots, label: `${fixture}: pot at ${pot.x.toFixed(3)},${pot.y.toFixed(3)}` });
     }
   }
   return out;
 }
 
-describe('the tar pot and its boilers (models_ark_gear.py `tar_pot`, art/ark.ts)', () => {
+describe('the tar pot, its fire and its boilers (models_ark_gear.py `tar_pot`, models_props.py `tar_pot_pit`, art/ark.ts)', () => {
   it('ark_tar_pot: no stirring pole, nothing above the pot’s lip', () => {
     let top = -Infinity;
     for (const t of glbNodes('ark_tar_pot').values()) for (let i = 1; i < t.pos.length; i += 3) top = Math.max(top, t.pos[i] as number);
@@ -151,15 +243,69 @@ describe('the tar pot and its boilers (models_ark_gear.py `tar_pot`, art/ark.ts)
     expect(Math.max(...POT.map(([, y]) => y))).toBeCloseTo(0.86, 1);
   });
 
-  it('from all eight directions no pot lies round a boiler’s head (and from the north not near it), the boilers facing the pot from either side of its line', () => {
+  it('the pot rests on the stones under it', () => {
+    const under = ROCKS.filter(underPot);
+    expect(under.length).toBeGreaterThanOrEqual(3);
+    const bottom = Math.min(...POT.map(([, y]) => y));
+    // Each stone under the pot reaches up to its belly.
+    for (const stone of under) expect(Math.max(...stone.map(([, y]) => y))).toBeGreaterThan(bottom + 0.05);
+  });
+
+  it('the firewood lies inside the ring of stones: short, low, at different angles and apart', () => {
+    expect(FIREWOOD.length).toBeGreaterThanOrEqual(2);
+    const ring = Math.min(...STONES.map(([x, , z]) => Math.hypot(x, z)));
+    const axes: { a: P3; b: P3 }[] = [];
+    for (const stick of FIREWOOD) {
+      const far = Math.max(...stick.map(([x, , z]) => Math.hypot(x, z)));
+      expect(far, `a stick reaches ${far.toFixed(2)} m out; the stones begin at ${ring.toFixed(2)} m`).toBeLessThan(ring);
+      expect(Math.max(...stick.map(([, y]) => y)), 'a stick stands up').toBeLessThan(0.15);
+      // Its axis in plan: the main direction of its points (from their spread), its ends the points' extent along it.
+      const mx = stick.reduce((t, p) => t + p[0], 0) / stick.length;
+      const mz = stick.reduce((t, p) => t + p[2], 0) / stick.length;
+      let sxx = 0;
+      let sxz = 0;
+      let szz = 0;
+      for (const [x, , z] of stick) {
+        sxx += (x - mx) ** 2;
+        sxz += (x - mx) * (z - mz);
+        szz += (z - mz) ** 2;
+      }
+      const dir = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+      const along = stick.map(([x, , z]) => (x - mx) * Math.cos(dir) + (z - mz) * Math.sin(dir));
+      const lo = Math.min(...along);
+      const hi = Math.max(...along);
+      const a: P3 = [mx + lo * Math.cos(dir), 0, mz + lo * Math.sin(dir)];
+      const b: P3 = [mx + hi * Math.cos(dir), 0, mz + hi * Math.sin(dir)];
+      expect(hi - lo, 'a stick is longer than the ring is wide').toBeLessThan(ring);
+      axes.push({ a, b });
+    }
+    // No rack (no two near parallel) and none touching another.
+    for (let i = 0; i < axes.length; i++) {
+      for (let j = i + 1; j < axes.length; j++) {
+        const p = axes[i] as { a: P3; b: P3 };
+        const q = axes[j] as { a: P3; b: P3 };
+        const ang = Math.abs(Math.atan2(p.b[2] - p.a[2], p.b[0] - p.a[0]) - Math.atan2(q.b[2] - q.a[2], q.b[0] - q.a[0])) % Math.PI;
+        expect(Math.min(ang, Math.PI - ang), 'two sticks lie near parallel').toBeGreaterThan((20 * Math.PI) / 180);
+        expect(apart(p, q), 'two sticks touch').toBeGreaterThan(0.05);
+      }
+    }
+  });
+
+  it('from all eight directions no pot lies round a boiler’s head, stooped or upright (from the north not near it), and no stick passes behind a boiler on both sides', () => {
     const all = potsAndBoilers();
     expect(all.length).toBeGreaterThan(0);
     let north = Infinity;
     let turned = { least: Infinity, yaw: 0, tilt: 0, who: '' };
+    let sticks = -Infinity;
+    const measured = new Set<string>();
     for (const { pot, spots, label } of all) {
       expect(spots.length, label).toBe(2);
       // One on each side, not opposite: one north of the line, one south.
-      expect(Math.sign((spots[0] as { y: number }).y - pot.y)).toBe(-Math.sign((spots[1] as { y: number }).y - pot.y));
+      expect(Math.sign((spots[0] as Spot).y - pot.y)).toBe(-Math.sign((spots[1] as Spot).y - pot.y));
+      // The same pot with its boilers in the same places is measured once.
+      const key = [pot.x, pot.y, ...spots.flatMap((p) => [p.x, p.y])].map((v) => v.toFixed(5)).join(',');
+      if (measured.has(key)) continue;
+      measured.add(key);
       for (const spot of spots) {
         // Facing the pot.
         const toPot = Math.atan2(pot.x - spot.x, pot.y - spot.y);
@@ -170,8 +316,13 @@ describe('the tar pot and its boilers (models_ark_gear.py `tar_pot`, art/ark.ts)
         const t = potBehind(pot, spot, PEOPLE_YAWS);
         if (t.least < turned.least) turned = t;
         expect(t.least, `${label}: a boiler at ${spot.x.toFixed(3)},${spot.y.toFixed(3)} (${t.who}), yaw ${deg(t.yaw)}, tilt ${deg(t.tilt)}`).toBeGreaterThanOrEqual(CLEAR);
+        const st = sticksBehind(pot, spot);
+        sticks = Math.max(sticks, st.most);
+        expect(st.most, `${label}: a stick behind a boiler at ${spot.x.toFixed(3)},${spot.y.toFixed(3)} on both sides, yaw ${deg(st.yaw)}, tilt ${deg(st.tilt)}`).toBeLessThanOrEqual(0);
       }
     }
-    console.log(`the pot beside a boiler's head: no nearer than ${north.toFixed(3)} m looking north, ${turned.least.toFixed(3)} m from all eight (${turned.who}, yaw ${deg(turned.yaw)}, tilt ${deg(turned.tilt)})`);
+    console.log(
+      `the pot beside a boiler's head: no nearer than ${north.toFixed(3)} m looking north, ${turned.least.toFixed(3)} m from all eight (${turned.who}, yaw ${deg(turned.yaw)}, tilt ${deg(turned.tilt)}); sticks past both sides of a body at most ${sticks.toFixed(3)} m; the stoop's hands reach ${REACH.toFixed(2)} m before the feet, ${(BOIL_OUT - REACH).toFixed(2)} m from the pot's middle`,
+    );
   });
 });

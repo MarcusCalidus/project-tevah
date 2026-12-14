@@ -1340,20 +1340,24 @@ function layOutSite(map: GameMap, view: GroundView): SiteWork {
 }
 
 /**
- * A tar boiler's place at a pot, on its east (`side` 1) or west (−1) side (step 26f, round 2): 0.7 m
- * past the hearth's half width, POT_ASIDE off the line through the pot's middle (the east one north of
- * it, the west one south: two people at a fire do not stand exactly opposite each other), facing the
- * pot. Until then both stood 0.2 m south of that line, facing along it, and from yaw 90 and 270 the
- * round pot lay round a boiler's stooped head (tests/unit/art/tar-pot.test.ts).
+ * A tar boiler's place at a pot, on its east (`side` 1) or west (−1) side (step 26f, rounds 2 and 3):
+ * BOIL_OUT from the pot's middle, BOIL_TURN off the line through it from east to west (the east one north
+ * of that line, the west one south: two people at a fire do not stand exactly opposite each other),
+ * facing the pot. BOIL_TURN lies halfway between two of the eight directions the camera is tested from,
+ * so that no one of them looks straight past a boiler's head at the round pot
+ * (tests/unit/art/tar-pot.test.ts). Until round 2 both stood 0.2 m south of that line, facing along it,
+ * and from yaw 90 and 270 the pot lay round a stooped head; in round 2 0.6 m aside (17.5 degrees).
  */
 function boilerAt(p: GearPlace | StationPlace, side: number): { doing: 'boil_tar'; x: number; y: number; rotation: number } {
-  const dx = side * (p.halfX + 0.7 * M);
-  const dy = -side * POT_ASIDE * M;
+  const dx = side * BOIL_OUT * Math.cos(BOIL_TURN) * M;
+  const dy = -side * BOIL_OUT * Math.sin(BOIL_TURN) * M;
   return { doing: 'boil_tar', x: p.x + dx, y: p.y + dy, rotation: Math.atan2(-dx, -dy) };
 }
 
-/** How far a tar boiler stands off the line through the pot's middle, metres (`boilerAt`). */
-export const POT_ASIDE = 0.6;
+/** How far a tar boiler's feet stand from the pot's middle, metres (`boilerAt`): as since round 2 (1.9 m along, 0.6 m aside). */
+export const BOIL_OUT = Math.hypot(1.9, 0.6);
+/** How far a tar boiler stands turned off the east–west line through the pot's middle, radians (`boilerAt`). */
+export const BOIL_TURN = Math.PI / 8;
 
 /** The footprints of the gear and the hull as round blocks and a rectangle (for the people's layout). */
 export function gearBlocks(site: SiteWork): { x: number; y: number; r: number }[] {

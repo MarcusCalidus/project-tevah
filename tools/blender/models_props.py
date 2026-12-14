@@ -204,8 +204,9 @@ def tar_heap():
 
 
 def tar_pot_pit(pot_r=1.0):
-    """A pot for boiling tar on hearth stones over a shallow pit: stones in a horseshoe (open toward
-    the camera for feeding the fire), sticks laid parallel (none crossing), ash; tar in the pot.
+    """A pot for boiling tar over a shallow pit: hearth stones in a horseshoe (open toward the camera
+    for feeding the fire), three stones under the pot that it rests on, short pieces of firewood and
+    embers under it, ash; tar in the pot.
     `pot_r` scales the pot's width (the building ground's pot is a little narrower: models_ark_gear.py)."""
     rng = rng_for("tar_pot_pit")
     b = Builder()
@@ -217,12 +218,31 @@ def tar_pot_pit(pot_r=1.0):
         ang = math.radians(-10 + 220 * k / 6) + rng.uniform(-0.08, 0.08)
         x, y = math.cos(ang) * 0.8, math.sin(ang) * 0.8
         b.blob((x, y, 0.08), (rng.uniform(0.16, 0.24), rng.uniform(0.14, 0.2), rng.uniform(0.13, 0.2)), "rock", col_mix(linear("stone_dark"), linear("stone"), rng.random()), subdiv=2, amp=0.2, seed=k, cuts=[((0, 0, -1), 0.4)])
-    # sticks laid parallel under the pot
-    for k in range(3):
-        y0 = -0.9 - rng.uniform(0, 0.2)
-        x = -0.18 + 0.18 * k
-        pts = path_line((x, y0, 0.03), (x + rng.uniform(-0.05, 0.05), 0.25, 0.0), 3)
-        b.sweep(pts, ring_profile(lambda i, s: 0.035, 5, k, rough=0.1), "bark_conifer", col_mix(linear("bark"), linear("charcoal"), 0.3 + 0.5 * (k == 1)), cap0=True, cap1=False, cap_mat="wood_end", cap_col=linear("wood_end"))
+    # a low ring of five sooted stones under the pot's belly, so that it rests on them over the fire
+    # (step 26f, round 3: it hung 0.3 m over the pit's floor on nothing), wide and low so that none
+    # reads as a leg, with gaps between them for the firewood
+    for k in range(5):
+        ang = math.radians(90 + 72 * k + 8)
+        x, y = math.cos(ang) * 0.38 * pot_r, math.sin(ang) * 0.38 * pot_r
+        b.blob((x, y, 0.08), (0.17, 0.15, 0.19), "rock", col_mix(linear("stone_dark"), linear("charcoal"), 0.3 + 0.2 * rng.random()), subdiv=2, amp=0.18, seed=11 + k, rot=Matrix.Rotation(ang, 3, "Z"))
+    # Short pieces of firewood burning down under the pot (step 26f, round 3): three stubs pushed in
+    # through three of the gaps between the stones under the pot, each pointing at the middle, apart from one another (no
+    # rack, no cross, none standing), lying on the ground as the map draws it (the map sets the gear
+    # 0.04 m into it: render/ark.ts `buildGear`; the pit's hollow lies under it), and embers between, all well inside the
+    # ring of hearth stones, so that no stick reaches past a stone or behind a boiler. Until then three
+    # long sticks lay parallel under the pot and out past the stones.
+    for k, ln in enumerate((0.3, 0.27, 0.25)):
+        ang = math.radians(90 + 36 + 72 * (2 * k) + 8)
+        c, s_ = math.cos(ang), math.sin(ang)
+        r0, r1 = 0.16, 0.16 + ln
+        rad = 0.032
+        pts = [Vector((c * r, s_ * r, 0.04 + rad)) for r in (r0, (r0 + r1) / 2, r1)]
+        b.sweep(pts, ring_profile(lambda i, s: rad, 5, k, rough=0.1), "bark_conifer", col_mix(linear("bark"), linear("charcoal"), 0.55 + 0.15 * k), cap0=True, cap1=True, cap_mat="wood_end", cap_col=col_mix(linear("charcoal"), linear("wood_end"), 0.3))
+    for k in range(7):
+        a = rng.uniform(0, 2 * math.pi)
+        r = rng.uniform(0.05, 0.4)
+        x, y = math.cos(a) * r, math.sin(a) * r
+        b.blob((x, y, 0.045), (0.05, 0.04, 0.025), "ash", col_mix(linear("charcoal"), linear("tar_crust"), rng.random() * 0.4), subdiv=1, amp=0.3, seed=20 + k, smooth=False)
     # the pot: round-bellied clay pot with a wide mouth and a thick lip, tar inside
     prof = [(0.0, 0.18), (0.22, 0.2), (0.42, 0.32), (0.5, 0.5), (0.48, 0.66), (0.4, 0.78), (0.42, 0.82), (0.45, 0.85), (0.4, 0.86), (0.36, 0.78), (0.34, 0.72)]
     prof = [(r * pot_r, z) for r, z in prof]
