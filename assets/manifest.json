@@ -1590,7 +1590,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "da7778b01375337e9dae3499c18f2bcda9e0f2eab1ec13885c67fd9d63f5fd99"
+      "sha256": "d50efed2cb4403401869d1d40a245ee3fe4e627888d940a736028e751fb6682f"
     },
     {
       "path": "assets/models/nephilim_a_lod1.glb",
@@ -1619,7 +1619,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "44549768e97c60d19229b584ffb22e90c340e7417b80c490fac6152b4328a9de"
+      "sha256": "8cad461dc5ccf385722c43802ff232a784a20669f168a1875e9b9d89976f6fef"
     },
     {
       "path": "assets/models/nephilim_b.glb",
@@ -1648,7 +1648,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d0423c2b821ca3cebcdf37cbb59efd448ffa9d55cea3ac56c71d1f3e0a1565a9"
+      "sha256": "49a1aded1031348f100f9a2f462be9a34a0912eb542389f7891f9e6aa503e12e"
     },
     {
       "path": "assets/models/nephilim_b_lod1.glb",
@@ -1677,7 +1677,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "50b93b643998467e02d4e86d812a1f7c8fcf523ad218f561a3e3112a240ed4a6"
+      "sha256": "1855f23b927072dddeef5696b90a3bc40baee55e553894dba7b06907f80193b5"
     },
     {
       "path": "assets/models/nephilim_c.glb",
@@ -1706,7 +1706,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a418b0cfc5cea1b54321a135d84d5fe1454401f09fa7b0c36c0c0458690e279b"
+      "sha256": "3d9bebf6bcac6ca4bfa93d9de52dae61c75634efdfcc0cd093c3dcb39a9bf628"
     },
     {
       "path": "assets/models/nephilim_c_lod1.glb",
@@ -1735,7 +1735,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "416a3f43f6e6b9397123f26cc268cdab0da7a96ec20d0d6f2f463208fda563b7"
+      "sha256": "19d1a45b3ddfe7cd418e768acdfc45e98bb251ae6ac79a0997ffbba82f21648b"
     },
     {
       "path": "assets/models/pebbles_a.glb",
