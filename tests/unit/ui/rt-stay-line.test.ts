@@ -7,6 +7,10 @@ import { keysOf, say } from '../../../src/ui/rt/keys.ts';
 import { schedule } from '../../../src/ui/rt/budget.ts';
 import { EVENING_ASKED, stayLine } from '../../../src/ui/rt/stay-line.ts';
 import type { StayChoice, StayHost } from '../../../src/ui/rt/stay-line.ts';
+import { STAY_ANSWER_LIMIT_MS, createStayAsker } from '../../../src/app/rt/stay-asker.ts';
+import type { StayWorkerPort } from '../../../src/app/rt/stay-asker.ts';
+import { stayHandler } from '../../../src/app/rt/stay-work.ts';
+import type { StayAsk, StayReply } from '../../../src/app/rt/stay-work.ts';
 import { harness, started } from '../app/rt/helpers.ts';
 import { restCases } from '../sim/rt/stay-rest-cases.ts';
 import { FakeEvent, fakeDocument, installFakeDom, removeFakeDom } from './fake-dom.ts';
@@ -102,7 +106,7 @@ describe('the line, for every answer', () => {
 /** The screen's parts are loaded by name, as the other tests of the screen do: they need the DOM's types, which the tests are checked without. */
 interface StayModule {
   REASK_MS: number;
-  stayLines(host: StayHost, later: (run: () => void) => void): {
+  stayLines(host: StayHost, later: (run: () => void) => void, after?: (ms: number, run: () => void) => () => void): {
     line(choice: StayChoice, describes: readonly unknown[]): FakeElement;
     update(view: RtView): void;
   };
@@ -525,6 +529,214 @@ describe('the lines ask once when the choice comes into view', () => {
     fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerup'), { pointerId: 3 }));
     expect(node.hidden).toBe(false);
     expect(node.textContent).toBe(t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_this') }));
+  });
+
+  it('writes nothing while a pointer is pressed: an answer that came during the press and was overtaken on another state of the stopped clock never shows, and the line shown stands until the lift (step 22k)', async () => {
+    const answers: ((given: RtStayCost | null) => void)[] = [];
+    const host: StayHost & { evening: number } = {
+      evening: 0,
+      clock: () => ({ running: false, speed: 1 }),
+      eveningCost() {
+        host.evening++;
+        return new Promise((resolve) => answers.push(resolve));
+      },
+      comfortCost: () => Promise.resolve(null),
+      restCost: () => Promise.resolve(null),
+    };
+    const waiting: (() => void)[] = [];
+    const lines = stayLines(host, (job) => waiting.push(job));
+    const run = async (): Promise<void> => {
+      for (const job of waiting.splice(0)) job();
+      await answered();
+    };
+    const group = fakeDocument.createElement('div');
+    fakeDocument.body.append(group);
+    const toggle = fakeDocument.createElement('button');
+    group.append(toggle);
+    const node = lines.line('evening', [toggle]);
+    group.append(node);
+    const id = (node as unknown as { id: string }).id;
+    const height = (): string | undefined => (node as unknown as { style: { props: Map<string, string> } }).style.props.get('height');
+    const harvest = t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_this') });
+    // The node as it stands: its text, whether it is hidden, its kept height and whom it describes.
+    const looks = (): unknown[] => [node.textContent, node.hidden, height() ?? '', toggle.getAttribute('aria-describedby')];
+    lines.update(viewAt(1200, false, false));
+    await run();
+    answers[0]?.(cost({ harvest: 'this' }));
+    await answered();
+    expect(node.textContent).toBe(harvest);
+    const standing = looks();
+    expect(standing).toEqual([harvest, false, '', id]);
+    // The clock stands on another state: asked again, the line shown stands meanwhile.
+    lines.update(viewAt(1201, false, false));
+    await run();
+    expect(host.evening).toBe(2);
+    expect(looks()).toEqual(standing);
+    // A finger goes down on the map; the answer of that state comes, and is held back.
+    fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerdown'), { pointerId: 4 }));
+    answers[1]?.(cost({ sowing: 'next' }));
+    await answered();
+    expect(looks()).toEqual(standing);
+    // During the same press the stopped clock moves to another state (a step, an order taken): asked again, and the answer held back is
+    // not of the moment any more. Nothing on the line moves, and nothing is sent, until the lift.
+    lines.update(viewAt(1202, false, false));
+    await run();
+    expect(looks()).toEqual(standing);
+    expect(host.evening).toBe(2);
+    fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerup'), { pointerId: 4 }));
+    expect(looks()).toEqual(standing);
+    await run();
+    expect(host.evening).toBe(3);
+    answers[2]?.(cost({ harvest: 'next' }));
+    await answered();
+    expect(node.textContent).toBe(t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_next') }));
+    // Gone back during a press: what was said of a later moment is taken out at once, its box kept so that nothing under the finger
+    // moves; the box goes when the press lifts.
+    fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerdown'), { pointerId: 5 }));
+    lines.update(viewAt(1100, false, false));
+    expect([node.textContent, node.hidden, height()]).toEqual(['', false, expect.stringMatching(/px$/)]);
+    expect(toggle.getAttribute('aria-describedby')).toBeNull();
+    fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerup'), { pointerId: 5 }));
+    expect([node.hidden, height()]).toEqual([true, '']);
+  });
+
+  describe('a worker that never answers (step 22k: the controller then works the answers out on the main thread)', () => {
+    /**
+     * The real asker with a stand-in worker that answers its first `replies` asks and then never again, on one state (the engine's case
+     * rest 12 errand @1230, where switching the rest days on would keep the family from the harvest), and the rest days' line.
+     */
+    function silentAfter(replies: number, running = false) {
+      const found = restCases().find((c) => c.name === 'rest 12 errand @1230');
+      if (!found) throw new Error('the engine\'s case is gone');
+      const state = found.state;
+      const timers: { ms: number; run: () => void; cancelled: boolean }[] = [];
+      const after = (ms: number, run: () => void): (() => void) => {
+        const timer = { ms, run, cancelled: false };
+        timers.push(timer);
+        return () => {
+          timer.cancelled = true;
+        };
+      };
+      const fire = (): void => {
+        for (const timer of timers.splice(0)) if (!timer.cancelled) timer.run();
+      };
+      const handle = stayHandler();
+      let reply: ((r: StayReply) => void) | null = null;
+      let posted = 0;
+      const port: StayWorkerPort = {
+        post(ask: StayAsk) {
+          posted++;
+          const copy = structuredClone(ask);
+          if (posted > replies) return;
+          setTimeout(() => reply?.(structuredClone(handle(copy))), 0);
+        },
+        listen(onReply) {
+          reply = onReply;
+          setTimeout(() => onReply({ kind: 'ready' }), 0);
+        },
+        stop() {
+          reply = null;
+        },
+      };
+      const tasks: (() => void)[] = [];
+      const asker = createStayAsker({ worker: port, after, later: (run) => tasks.push(run) });
+      const host: StayHost = {
+        clock: () => ({ running, speed: 1 }),
+        eveningCost: (rotation) => asker.ask(state, { kind: 'evening', rotation }),
+        comfortCost: () => asker.ask(state, { kind: 'comfort' }),
+        restCost: () => asker.ask(state, { kind: 'rest' }),
+      };
+      const waiting: (() => void)[] = [];
+      const lines = stayLines(host, (job) => waiting.push(job), after);
+      const group = fakeDocument.createElement('div');
+      fakeDocument.body.append(group);
+      const node = lines.line('rest', []);
+      group.append(node);
+      const run = async (): Promise<void> => {
+        for (const job of waiting.splice(0)) job();
+        await answered();
+        await answered();
+      };
+      const line = stayLine(rtEngine.restCost(state));
+      if (!line) throw new Error('the engine\'s case answers null');
+      const height = (): string | undefined => (node as unknown as { style: { props: Map<string, string> } }).style.props.get('height');
+      return { asker, lines, node, run, fire, timers, tasks, said: say(line), height };
+    }
+
+    it('the limit is REASK_MS, the time an answer is held while time runs', () => {
+      expect(STAY_ANSWER_LIMIT_MS).toBe(REASK_MS);
+    });
+
+    it('first ask: no line until the limit, then the main thread\'s answer', async () => {
+      const { asker, lines, node, run, fire, timers, tasks, said } = silentAfter(0);
+      lines.update(restViewAt(1200, false, true));
+      await run();
+      expect(node.hidden).toBe(true);
+      expect(tasks).toHaveLength(0);
+      expect(timers.map((timer) => timer.ms)).toEqual([REASK_MS, STAY_ANSWER_LIMIT_MS]);
+      fire();
+      expect(asker.mode()).toBe('main');
+      expect(node.hidden).toBe(true);
+      expect(tasks).toHaveLength(1);
+      tasks.shift()?.();
+      await answered();
+      expect(node.hidden).toBe(false);
+      expect(node.textContent).toBe(said);
+      asker.dispose();
+    });
+
+    it('asked again: the line before it stands until the limit, is then taken out of its box, and the main thread\'s answer follows', async () => {
+      const { asker, lines, node, run, fire, tasks, said, height } = silentAfter(1);
+      lines.update(restViewAt(1200, false, true));
+      await run();
+      expect(asker.mode()).toBe('worker');
+      expect(node.textContent).toBe(said);
+      // The clock stands on another state: asked again, and the worker says nothing more.
+      lines.update(restViewAt(1201, false, true));
+      await run();
+      expect(node.textContent).toBe(said);
+      expect(tasks).toHaveLength(0);
+      fire();
+      expect(node.hidden).toBe(false);
+      expect(node.textContent).toBe('');
+      expect(height()).toMatch(/px$/);
+      expect(asker.mode()).toBe('main');
+      tasks.shift()?.();
+      await answered();
+      expect(node.textContent).toBe(said);
+      expect(height()).toBe('');
+      asker.dispose();
+    });
+
+    it('while time runs, the question asked again at the limit (the update before the timer) keeps the line out until the answer is there', async () => {
+      const { asker, lines, node, run, fire, tasks, said } = silentAfter(1, true);
+      lines.update(restViewAt(1200, false, true));
+      await run();
+      expect(node.textContent).toBe(said);
+      // Six seconds on: asked again, and the worker says nothing more.
+      clockNow = REASK_MS;
+      lines.update(restViewAt(1260, false, true));
+      await run();
+      expect(node.textContent).toBe(said);
+      // Six seconds more: the update comes before the limit's timer, asks again, and the line it cannot vouch for is taken out.
+      clockNow = 2 * REASK_MS;
+      lines.update(restViewAt(1320, false, true));
+      expect(node.hidden).toBe(false);
+      expect(node.textContent).toBe('');
+      await run();
+      fire();
+      expect(node.textContent).toBe('');
+      // On the main thread: the question overtaken is answered dropped without being worked out, then the newest is worked out.
+      expect(tasks).toHaveLength(1);
+      tasks.shift()?.();
+      await answered();
+      expect(node.textContent).toBe('');
+      expect(tasks).toHaveLength(1);
+      tasks.shift()?.();
+      await answered();
+      expect(node.textContent).toBe(said);
+      asker.dispose();
+    });
   });
 
   it('is asked again at once when a region changes while time runs (a region safe or unsafe again never stops the clock)', async () => {
