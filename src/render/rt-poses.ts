@@ -3,8 +3,11 @@
  * as targets for the motion (rt-motion.ts). Reads the map, the ground (rt-view.ts) and the view's
  * members only; never the state.
  *
- * - **On a way** (`place` null): the game's point, the way's direction (the two hexes of the stretch,
- *   or from the points where the view gives none, decision 193), walking with the load's carrying
+ * - **On a way** (`place` null): the game's point on the walk the view tells (rules section 3): a
+ *   stretch of a way (`heading`: two neighbouring hexes), a line straight across a zone (decision 193:
+ *   any two hexes of it), or the walk off a line after a recall (step 22e: `heading` names the land
+ *   under the point twice; the walk runs from where the member stood to that land's middle). Each is
+ *   straight, and the figure is drawn on it (`wayFor`), walking with the load's carrying
  *   (art/rt-family.ts `loadMove`). A member held on the way (cut off) stands. A member whose point is
  *   still the stretch's first hex (a walk that has not begun) is at that place.
  * - **At a place** (`place` a hex): the layout's own spot of that member for that kind of work there
@@ -14,12 +17,13 @@
  *   walls, the ring only for the family come together, the storer to and fro along the store.
  * - The places at a hex are worked out once per key of what they read (the land and the mist there and
  *   beside it, the pile, the standing timber, the building ground's layout), not per view (`tables`).
- * - What a figure walks round (`cost`): the houses at home (their own footprints), the hull, the
- *   rounds of the settlements' and the building ground's things (art/family.ts `figureBlocks`), tar,
- *   and a field's rows (a person walks on a field's bound or headland: `onRows`). The line drawn for a
- *   stretch of a way goes round them (`wayOf`, rt-paths.ts), worked out once per stretch; its ends are
- *   cut back to open land, so that a figure never walks into a house or the hull at a way's end (the
- *   ways run from hex centre to hex centre, and the centres at home and at the ark lie inside them).
+ * - What a figure keeps off (`cost`): the houses at home (their own footprints), the hull, the rounds of
+ *   the settlements' and the building ground's things (art/family.ts `figureBlocks`), tar, and a field's
+ *   rows (a person walks on a field's bound or headland: `onRows`). A walk is the engine's own line, its
+ *   ends cut back to open land (the ways run from hex centre to hex centre, and the centres at home and
+ *   on a field lie in a house or on the rows), stepped aside where it passes through one of those
+ *   (`waySteps`), worked out once per walk and kept by what it read. Hidden land is open land here:
+ *   nothing on it is read.
  */
 
 import type { GameMap, MemberId, RtNetwork, RtView, RtViewMember } from '../sim/index.ts';
@@ -39,18 +43,20 @@ import { hewSpot, tarSpot, trestleBlocks } from './rt-spots.ts';
 import { homeFootprints, homeYard, inFootprint, ringSeat, storeRoute, WALL_KEEP } from './rt-home.ts';
 import type { Footprint } from './rt-home.ts';
 import { shownAtFor, shownHex, shownKey } from './explored.ts';
-import { ROOM_MOST, ROOM_STEP, TURN_HALF } from './rt-motion.ts';
+import { ROOM_MOST, ROOM_STEP, SIDE_SLOPE, sideAt, TURN_HALF } from './rt-motion.ts';
 import type { MemberTarget, MotionGround, MotionMove, WayLine } from './rt-motion.ts';
-import { directionAt, drain, findPath, findPathSteps, openLine, pointAt } from './rt-paths.ts';
+import { directionAt, drain, findPath, openLine, pathOf, pointAt, WALLED } from './rt-paths.ts';
 import type { Cost, Path } from './rt-paths.ts';
 
 const STAND: PlacePicture = { kind: 'work', show: 'stay', move: 'stand' };
 /** The grid the line round something is sought on, and how far beyond the box of its ends, scene units (30 cm and 8 m). */
 const PATH_CELL = 0.01;
 const PATH_MARGIN = 0.3;
-/** How far from a way's end open land is looked for, and in what steps, scene units (12 m and 20 cm). */
-const OPEN_REACH = 0.6;
-const OPEN_STEP = 0.01;
+/** How far a walk is stepped aside at most, and in what steps the open land beside it is looked for, scene units (30 m and 10 cm). */
+const SIDE_MOST = 1.5;
+const SIDE_PROBE = 0.005;
+/** How often a sidestep is raised where, grown towards an obstacle, it meets another. */
+const SIDE_ROUNDS = 8;
 /** What a step costs where a person keeps off (rt-paths.ts `Cost`): so high that the line goes round where it can. */
 const COST_BUILT = 400;
 const COST_ROWS = 300;
@@ -90,6 +96,8 @@ export class RtPoses {
   private readonly houses: readonly Footprint[];
   private readonly sample = newSample();
   private members: readonly MemberId[] = [];
+  /** Where a member who leaves a line (step 22e) began that walk, by member: the walk's start. */
+  private readonly offStart = new Map<string, { hex: number; x: number; y: number }>();
   /** Each member's last point on a way, for a direction where the view gives none. */
   private readonly lastPoint = new Map<string, { x: number; y: number; dx: number; dy: number }>();
   /** For the tests and the numbers: how often the places of a hex were worked out. */
@@ -327,15 +335,34 @@ export class RtPoses {
       let way: WayLine | null = null;
       let along = 0;
       if (m.heading) {
-        const a = sceneOfMm(rt.centreOf(m.heading.from));
+        // Every walk the engine tells is straight: a stretch of a way and a line across a zone from the
+        // centre of `from` to the centre of `to`; leaving a line (step 22e, `from` = `to`), from where
+        // the member stood on it to the middle of the land under that point (kept from the first view
+        // of that walk). The figure is drawn at the engine's point on it (`wayOf`).
+        let a: { x: number; z: number };
+        let key: string;
+        if (m.heading.from === m.heading.to) {
+          let start = this.offStart.get(m.id);
+          if (!start || start.hex !== m.heading.from) {
+            start = { hex: m.heading.from, x: m.point.x, y: m.point.y };
+            this.offStart.set(m.id, start);
+          }
+          a = sceneOfMm(start);
+          key = `${start.x},${start.y}~${m.heading.to}`;
+        } else {
+          this.offStart.delete(m.id);
+          a = sceneOfMm(rt.centreOf(m.heading.from));
+          key = `${m.heading.from}>${m.heading.to}`;
+        }
         const b = sceneOfMm(rt.centreOf(m.heading.to));
-        const d = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-        dx = (b.x - a.x) / d;
-        dy = (b.z - a.z) / d;
-        way = this.wayOf(m.heading.from, m.heading.to);
-        // How far along the stretch the game's point is, as a share of the line drawn for it.
-        const share = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dy) / d));
-        along = Math.min(way.s1, Math.max(way.s0, share * way.path.length));
+        const d = Math.hypot(b.x - a.x, b.z - a.z);
+        if (d > 1e-9) {
+          dx = (b.x - a.x) / d;
+          dy = (b.z - a.z) / d;
+        }
+        way = this.wayFor(key, a.x, a.z, b.x, b.z);
+        // How far along the walk the engine's point is (it lies on the line, to a millimetre).
+        along = Math.min(way.s1, Math.max(way.s0, (p.x - a.x) * dx + (p.z - a.z) * dy));
       } else {
         // A straight walk inside a zone (decision 193): the direction from the points.
         const last = this.lastPoint.get(m.id);
@@ -355,6 +382,7 @@ export class RtPoses {
       return { key: m.id, index: mi, onWay: true, x: p.x, y: p.z, dx, dy, way, along, rotation: Math.atan2(dx, dy), move: held ? 'stand' : walkMove, walkMove, route: null, held, phase: (mi * 0.137) % 1 };
     }
     this.lastPoint.delete(m.id);
+    this.offStart.delete(m.id);
     const place = this.placeFor(view, m, mi, at, picture.way ? STAND : picture.place);
     return { key: m.id, index: mi, onWay: false, x: place.x, y: place.y, dx: 0, dy: 0, way: null, along: 0, rotation: place.rotation, move: place.move, walkMove, route: place.route, held: false, phase: place.phase };
   }
@@ -507,15 +535,25 @@ export class RtPoses {
   }
 
   /**
-   * The line drawn for a stretch of a way (from hex centre to hex centre): straight where the land is
-   * open, round what a person keeps off where it is not, and cut back at either end to the last open
-   * point, so that a figure waits there while the game's point is inside a house or the hull.
+   * The walk drawn for a stretch of a way (from hex centre to hex centre): `wayFor` with its key.
    */
   wayOf(from: number, to: number): WayLine {
-    const hit = this.ways.get(`${from}>${to}`);
+    const a = sceneOfMm(rt.centreOf(from));
+    const b = sceneOfMm(rt.centreOf(to));
+    return this.wayFor(`${from}>${to}`, a.x, a.z, b.x, b.z);
+  }
+
+  /**
+   * The walk drawn for a straight walk of the engine from (ax, ay) to (bx, by), kept by `key`: the
+   * engine's line itself, cut back at either end to the last open point (a way's end at home lies in a
+   * house, at a field in its rows: the figure waits there while the engine's point is inside), and
+   * stepped aside where it passes through something in between (`waySteps`). Never a second route.
+   */
+  wayFor(key: string, ax: number, ay: number, bx: number, by: number): WayLine {
+    const hit = this.ways.get(key);
     if (hit) return hit;
     this.counts.waysNow++;
-    return drain(this.waySteps(from, to));
+    return drain(this.waySteps(key, ax, ay, bx, by));
   }
 
   /**
@@ -537,9 +575,9 @@ export class RtPoses {
    * stretch each walker takes after the one they are on (towards home, and towards each aim), then
    * every stretch of the ways (rules section 3: the network from home) from home to each hex a member
    * is at, works in or walks to, to the ark, the household's fields, the piles and the timber, both
-   * ways, those nearest home first. A line sought ahead is the line `wayOf` would seek in a view (the
-   * same search on the same kept costs, rt-paths.ts `findPathSteps`); a search is dropped, never kept,
-   * when the ground changes before it is whole. Returns whether nothing is left to seek.
+   * ways, those nearest home first. A walk worked out ahead is the walk `wayFor` would work out in a view
+   * (the same steps on the same kept costs, `waySteps`); one in hand is dropped, never kept, when the
+   * ground changes before it is whole. Returns whether nothing is left to seek.
    */
   warm(view: RtView, budgetMs: number, now: () => number = () => performance.now()): boolean {
     const ground = this.ground;
@@ -563,7 +601,9 @@ export class RtPoses {
           const next = this.nextOf(view, w.net, aims).find((k) => !this.ways.has(k)) ?? this.listed(w);
           if (next === null) return true;
           const [a, b] = next.split('>').map(Number) as [number, number];
-          w.search = { key: next, steps: this.waySteps(a, b) };
+          const pa = sceneOfMm(rt.centreOf(a));
+          const pb = sceneOfMm(rt.centreOf(b));
+          w.search = { key: next, steps: this.waySteps(next, pa.x, pa.z, pb.x, pb.z) };
         }
         if (!w.search.steps.next().done) return false;
         w.search = null;
@@ -584,18 +624,24 @@ export class RtPoses {
     const differ: string[] = [];
     let checked = 0;
     for (const [key, kept] of [...this.ways]) {
-      const [a, b] = key.split('>').map(Number) as [number, number];
       const read = this.reads.get(key);
+      if (!read) continue;
       this.ways.delete(key);
-      const fresh = drain(this.waySteps(a, b));
+      const fresh = drain(this.waySteps(key, read.ax, read.ay, read.bx, read.by));
       this.counts.ways--;
       this.ways.set(key, kept);
-      if (read) this.reads.set(key, read);
+      this.reads.set(key, read);
       checked++;
-      const same = fresh.key === kept.key && fresh.s0 === kept.s0 && fresh.s1 === kept.s1 && fresh.path.xs.length === kept.path.xs.length && fresh.path.xs.every((x, i) => x === kept.path.xs[i] && fresh.path.ys[i] === kept.path.ys[i]) && fresh.room.every((r, i) => r === kept.room[i]) && fresh.room.length === kept.room.length;
+      const sameSide = (fresh.side?.length ?? 0) === (kept.side?.length ?? 0) && (fresh.side ?? []).every((v, i) => v === kept.side?.[i]);
+      const same = fresh.key === kept.key && fresh.s0 === kept.s0 && fresh.s1 === kept.s1 && fresh.path.xs.length === kept.path.xs.length && fresh.path.xs.every((x, i) => x === kept.path.xs[i] && fresh.path.ys[i] === kept.path.ys[i]) && fresh.room.every((r, i) => r === kept.room[i]) && fresh.room.length === kept.room.length && sameSide;
       if (!same) differ.push(key);
     }
     return { checked, differ };
+  }
+
+  /** For the tests: every walk kept now, by its key. */
+  keptWays(): ReadonlyMap<string, WayLine> {
+    return this.ways;
   }
 
   /** The next stretch down the list of `warm` that has no line yet, or null. */
@@ -666,48 +712,135 @@ export class RtPoses {
   }
 
   /**
-   * `wayOf` in steps (rt-paths.ts `findPathSteps`): the line is kept when the search has run to its end,
-   * with the box of all the land it read (`reads`: the search, the ends moved to open land, the room
-   * beside it), so that it is dropped when anything there changes.
+   * `wayFor` in steps, so that a walk can be worked out ahead in short slices of idle time (`warm`). The
+   * walk is kept when it is whole, with the box of all the land it read (`reads`), so that it is dropped
+   * when anything there changes.
+   *
+   * The sidestep (CONTRIBUTING section 4, "The map is alive": the drawn way follows the engine's walk):
+   * along the line, at every `ROOM_STEP`, the least distance to either side at which a figure stands on
+   * open land (`blockedAt`); the stretches of the line that pass through something are grouped where
+   * their sidesteps would meet, and each group steps aside to the one side where it has to go least far.
+   * The sidestep is the smallest that clears every point and changes by no more than `SIDE_SLOPE` for
+   * each unit walked: it grows before the obstacle and shrinks after it, continuous in the engine's
+   * progress, and never switches sides between two points of the line.
    */
-  private *waySteps(from: number, to: number): Generator<void, WayLine, void> {
-    const key = `${from}>${to}`;
-    const a = sceneOfMm(rt.centreOf(from));
-    const b = sceneOfMm(rt.centreOf(to));
-    // Every point this search reads, kept or worked out now, widens its box.
-    const read = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  private *waySteps(key: string, ax: number, ay: number, bx: number, by: number): Generator<void, WayLine, void> {
+    // Every point this walk reads widens its box.
+    const read = { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) };
     const saw = (x: number, y: number): void => {
       if (x < read.x0) read.x0 = x;
       if (x > read.x1) read.x1 = x;
       if (y < read.y0) read.y0 = y;
       if (y > read.y1) read.y1 = y;
     };
+    // The costs kept per point of the search grid (a person keeps a little wider of a house, the hull or
+    // a thing that stands there: `SEARCH_PAD`), so that a walk is worked out from what is kept.
     const kept: Cost = (x, y) => (saw(x, y), this.costFn(x, y));
-    const now: Cost = (x, y) => (saw(x, y), this.cost(x, y));
-    // The ends moved out to the nearest open land (a way's end at home lies in the house, at the ark
-    // in the hull, at a field in its rows): the figure walks between those, the line round what lies
-    // between them.
-    const a1 = this.openNear(now, a.x, a.z, b.x - a.x, b.z - a.z);
+    const path = pathOf([
+      { x: ax, y: ay },
+      { x: bx, y: by },
+    ]);
+    const length = path.length;
+    const ux = length > 0 ? (bx - ax) / length : 0;
+    const uy = length > 0 ? (by - ay) / length : 0;
+    // The right of the line (as rt-motion.ts lays a lane): (−uy, ux).
+    const n = Math.max(1, Math.ceil(length / ROOM_STEP));
+    const sAt = (k: number): number => Math.min(length, k * ROOM_STEP);
+    const blocked = (x: number, y: number): boolean => kept(x, y) >= WALLED;
+    const pointOn = (k: number, off: number): { x: number; y: number } => ({ x: ax + ux * sAt(k) - uy * off, y: ay + uy * sAt(k) + ux * off });
+    const onLine = new Uint8Array(n + 1);
+    for (let k = 0; k <= n; k++) {
+      const p = pointOn(k, 0);
+      onLine[k] = blocked(p.x, p.y) ? 1 : 0;
+      if (this.pause()) yield;
+    }
+    // The ends cut back to the last open point; where no point of the line is open, all of it steps aside.
+    let k0 = 0;
+    while (k0 <= n && onLine[k0]) k0++;
+    let k1 = n;
+    while (k1 >= 0 && onLine[k1]) k1--;
+    if (k0 > k1) {
+      k0 = 0;
+      k1 = n;
+    }
+    // The least sidestep to one side at point k from `from` outwards (Infinity beyond SIDE_MOST).
+    const least = (k: number, sign: number, from: number): number => {
+      for (let o = from; o <= SIDE_MOST + 1e-9; o += SIDE_PROBE) {
+        const p = pointOn(k, sign * o);
+        if (!blocked(p.x, p.y)) return o;
+      }
+      return Infinity;
+    };
+    const side = new Float32Array(n + 1);
+    // The runs of the line between its ends that pass through something.
+    const runs: { a: number; b: number }[] = [];
+    for (let k = k0; k <= k1; k++) {
+      if (!onLine[k]) continue;
+      const last = runs[runs.length - 1];
+      if (last && last.b === k - 1) last.b = k;
+      else runs.push({ a: k, b: k });
+    }
+    // Each run's least sidestep to either side, the larger of its points: what decides the side and the groups.
+    const need = (run: { a: number; b: number }, sign: number): number => {
+      let most = 0;
+      for (let k = run.a; k <= run.b; k++) most = Math.max(most, least(k, sign, SIDE_PROBE));
+      return most;
+    };
+    const sized = runs.map((r) => ({ ...r, right: need(r, 1), left: need(r, -1) }));
     if (this.pause()) yield;
-    const b1 = this.openNear(now, b.x, b.z, a.x - b.x, a.z - b.z);
-    if (this.pause()) yield;
-    const path = yield* findPathSteps(kept, a1.x, a1.y, b1.x, b1.y, PATH_CELL, PATH_MARGIN, { widen: this.widen, pause: this.pause });
-    const ends = yield* this.openEnds(now, path);
-    const room = yield* this.roomOf(kept, path, ends.s0, ends.s1);
+    // Runs whose sidesteps would meet are one group, which steps aside to one side.
+    const groups: (typeof sized)[] = [];
+    for (const r of sized) {
+      const g = groups[groups.length - 1];
+      const prev = g?.[g.length - 1];
+      const reach = (x: (typeof sized)[number]): number => Math.min(x.right, x.left, SIDE_MOST) / SIDE_SLOPE;
+      if (g && prev && (r.a - prev.b) * ROOM_STEP <= reach(prev) + reach(r) + ROOM_STEP) g.push(r);
+      else groups.push([r]);
+    }
+    const profile = new Float32Array(n + 1);
+    for (const g of groups) {
+      const right = Math.max(...g.map((r) => r.right));
+      const left = Math.max(...g.map((r) => r.left));
+      const sign = right <= left ? 1 : -1;
+      // The least sidestep wanted at each point of the group's runs, then raised until every point it
+      // reaches stands on open land (a sidestep that grows towards a run may meet something else).
+      const want = new Float32Array(n + 1);
+      for (const r of g) for (let k = r.a; k <= r.b; k++) want[k] = Math.min(SIDE_MOST, least(k, sign, SIDE_PROBE));
+      for (let round = 0; round < SIDE_ROUNDS; round++) {
+        slopeUp(want, profile, k0, k1);
+        let raised = false;
+        for (let k = k0; k <= k1; k++) {
+          const o = profile[k] as number;
+          if (o <= 0) continue;
+          const p = pointOn(k, sign * o);
+          if (!blocked(p.x, p.y)) continue;
+          const more = least(k, sign, o);
+          if (!Number.isFinite(more) || more <= (want[k] as number)) continue;
+          want[k] = more;
+          raised = true;
+        }
+        if (this.pause()) yield;
+        if (!raised) break;
+      }
+      for (let k = k0; k <= k1; k++) if ((profile[k] as number) > 0) side[k] = (side[k] as number) + sign * (profile[k] as number);
+    }
+    const s0 = sAt(k0);
+    const s1 = sAt(k1);
+    const room = yield* this.roomOf(kept, path, side, s0, s1);
     const before = this.ways.get(key);
     if (before) return before;
     // A point read stands for the land of the grid's cell round it and for what it reads beside it (a
     // house's or a thing's round, the plots): the box is widened by a cell and the widest such reach.
     const pad = PATH_CELL + SEARCH_PAD;
-    const box = { x0: read.x0 - pad, y0: read.y0 - pad, x1: read.x1 + pad, y1: read.y1 + pad };
-    const way: WayLine = { key: `${key}|${this.nearSite(box.x0, box.y0, box.x1, box.y1) ? this.waysFor : ''}`, path, ...ends, room };
+    const box = { x0: read.x0 - pad, y0: read.y0 - pad, x1: read.x1 + pad, y1: read.y1 + pad, ax, ay, bx, by };
+    const way: WayLine = { key: `${key}|${this.nearSite(box.x0, box.y0, box.x1, box.y1) ? this.waysFor : ''}`, path, s0, s1, side, room };
     this.counts.ways++;
     this.ways.set(key, way);
     this.reads.set(key, box);
     return way;
   }
   /** The box of the land each kept line read (`waySteps`), by its stretch. */
-  private readonly reads = new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
+  private readonly reads = new Map<string, { x0: number; y0: number; x1: number; y1: number; ax: number; ay: number; bx: number; by: number }>();
 
   /** The building ground changed: the lines that read land near it are sought again, the others stay; the costs near it are asked anew. */
   private siteChanged(): void {
@@ -723,18 +856,21 @@ export class RtPoses {
   }
 
   /**
-   * How far to the right of a path the land is open, at every ROOM_STEP from `s0` to `s1` (rt-motion.ts
-   * `WayLine.room`), as the search sees it (its cost per point of its grid, kept: the search has asked
-   * most of those points already; what a person keeps off is a little wider there, `SEARCH_PAD`).
+   * How far to the right of a walk (stepped aside) the land is open, at every ROOM_STEP from `s0` to
+   * `s1` (rt-motion.ts `WayLine.room`), as the search sees it (its cost per point of its grid, kept;
+   * what a person keeps off is a little wider there, `SEARCH_PAD`).
    */
-  private *roomOf(cost: Cost, path: Path, s0: number, s1: number): Generator<void, Float32Array, void> {
+  private *roomOf(cost: Cost, path: Path, side: Float32Array, s0: number, s1: number): Generator<void, Float32Array, void> {
     const n = Math.max(1, Math.ceil((s1 - s0) / ROOM_STEP) + 1);
     const room = new Float32Array(n);
     const at = { x: 0, y: 0, dx: 0, dy: 0 };
+    const way = { key: '', path, s0, s1, side, room };
     for (let k = 0; k < n; k++) {
-      directionAt(path, Math.min(s1, s0 + k * ROOM_STEP), TURN_HALF, at);
+      const s = Math.min(s1, s0 + k * ROOM_STEP);
+      directionAt(path, s, TURN_HALF, at);
+      const o = sideAt(way, s);
       let r = 0;
-      while (r < ROOM_MOST && cost(at.x - at.dy * (r + ROOM_STEP / 2), at.y + at.dx * (r + ROOM_STEP / 2)) <= 1) r += ROOM_STEP / 2;
+      while (r < ROOM_MOST && cost(at.x - at.dy * (o + r + ROOM_STEP / 2), at.y + at.dx * (o + r + ROOM_STEP / 2)) <= 1) r += ROOM_STEP / 2;
       room[k] = r;
       if (this.pause()) yield;
     }
@@ -746,49 +882,6 @@ export class RtPoses {
   private clock: () => number = () => performance.now();
   /** Whether a search sought ahead pauses: its slice of idle time is used up. */
   private readonly pause = (): boolean => this.deadline !== Infinity && this.clock() >= this.deadline;
-
-  /** The nearest open point to a point (itself where it is open), looked for in rings, the side towards `(tx, ty)` first. */
-  private openNear(cost: Cost, x: number, y: number, tx: number, ty: number): { x: number; y: number } {
-    if (cost(x, y) <= 1) return { x, y };
-    const toward = Math.atan2(ty, tx);
-    for (let r = OPEN_STEP; r <= OPEN_REACH; r += OPEN_STEP) {
-      const n = Math.max(12, Math.ceil((2 * Math.PI * r) / OPEN_STEP));
-      for (let k = 0; k < n; k++) {
-        // Towards the other end first, then alternately to either side of it.
-        const turn = (k % 2 === 0 ? 1 : -1) * Math.ceil(k / 2) * ((2 * Math.PI) / n);
-        const px = x + Math.cos(toward + turn) * r;
-        const py = y + Math.sin(toward + turn) * r;
-        if (cost(px, py) <= 1) return { x: px, y: py };
-      }
-    }
-    return { x, y };
-  }
-
-  /**
-   * The part of a path a figure walks: the longest run of it that is clear of houses, the hull, tar
-   * and a field's rows (a bank may be crossed), as arc lengths. The ends of a way lie in a house at
-   * home, in the hull at the ark and on a field's rows at a field's centre: they are cut off.
-   */
-  private *openEnds(cost: Cost, path: Path): Generator<void, { s0: number; s1: number }, void> {
-    const step = PATH_CELL / 2;
-    const at = { x: 0, y: 0, dx: 0, dy: 0 };
-    let best = { s0: path.length / 2, s1: path.length / 2, len: -1 };
-    let start = -1;
-    const n = Math.max(1, Math.ceil(path.length / step));
-    for (let k = 0; k <= n; k++) {
-      const s = (path.length * k) / n;
-      pointAt(path, s, at);
-      const ok = cost(at.x, at.y) < COST_ROWS;
-      if (this.pause()) yield;
-      if (ok && start < 0) start = s;
-      if ((!ok || k === n) && start >= 0) {
-        const end = ok ? s : (path.length * (k - 1)) / n;
-        if (end - start > best.len) best = { s0: start, s1: end, len: end - start };
-        start = -1;
-      }
-    }
-    return { s0: best.s0, s1: best.s1 };
-  }
 
   /** Whether the straight line between two points is open land. */
   openLine(ax: number, ay: number, bx: number, by: number): boolean {
@@ -874,3 +967,14 @@ function onRows(map: GameMap, x: number, y: number, pad = 0): 'rows' | 'bank' | 
 }
 const rowPoint = newPlotPoint();
 
+
+/**
+ * The smallest profile at or above `want` between k0 and k1 whose change from one point to the next is
+ * at most SIDE_SLOPE × ROOM_STEP (a forward and a backward pass), into `out` (0 elsewhere).
+ */
+function slopeUp(want: Float32Array, out: Float32Array, k0: number, k1: number): void {
+  const d = SIDE_SLOPE * ROOM_STEP;
+  out.fill(0);
+  for (let k = k0; k <= k1; k++) out[k] = Math.max(want[k] as number, k > k0 ? (out[k - 1] as number) - d : 0);
+  for (let k = k1 - 1; k >= k0; k--) out[k] = Math.max(out[k] as number, (out[k + 1] as number) - d);
+}

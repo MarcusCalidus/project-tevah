@@ -15,11 +15,14 @@ import type { Path } from './rt-paths.ts';
  *   there at the walking pace of the game's speed; on a way it catches up with the game's point at
  *   most `CATCH_UP` times the way's own pace. Only `reset` (the first view, a return to a restore
  *   point, a loaded game), a view while the game is paused and reduced motion place a figure at once.
- * - **On a way** a figure walks the line drawn for the stretch (rt-poses.ts `wayOf`: round a house,
- *   the hull, tar and a field's rows), at the share of it the game's point has reached; each member keeps
- *   to the right of that line by a distance of their own (`laneOf`) where the land beside it is open,
- *   so that two who walk together walk side by side and two who meet pass each other; and no two figures
- *   are drawn through each other (`APART`, pushed apart where the land allows).
+ * - **On a way** (a stretch of a way, a line across a zone, the walk off a line: every walk the engine
+ *   tells is straight) a figure is drawn at the engine's point on the walk's own line (rt-poses.ts
+ *   `wayFor`), stepped aside where that line passes through a house, the hull, a thing that stands, tar
+ *   or a field's rows (`WayLine.side`: continuous in the engine's progress, never further than it must);
+ *   no second route is sought and mapped onto the engine's progress. Each member keeps to the right of
+ *   that line by a distance of their own (`laneOf`) where the land beside it is open, so that two who
+ *   walk together walk side by side and two who meet pass each other; and no two figures are drawn
+ *   through each other (`APART`, pushed apart where the land allows).
  * - **To a spot, and onto a way,** a figure walks the line `MotionGround.route` finds (straight where it
  *   is open).
  * - **While paused** nothing that stands for the game's time moves: the figures stand where they are
@@ -63,17 +66,43 @@ const TICK_S = 0.1;
 
 export type MotionMove = 'stand' | 'walk' | 'carry' | 'fell' | 'hew' | 'stoop' | 'sit_a' | 'sit_b';
 
-/** The line drawn for one stretch of a way (rt-poses.ts `wayOf`): open land between `s0` and `s1`. */
+/**
+ * One walk the engine tells (rt-poses.ts `wayOf`): a stretch of a way, a line across a zone, or the
+ * walk off a line, each straight from `path`'s start to its end as the engine walks it. The figure is
+ * drawn at the engine's point on it, between `s0` and `s1` (where the walk's ends lie inside a house or
+ * the hull, the figure waits at the last open point), stepped aside by `side` where the line passes
+ * through something a person does not walk through.
+ */
 export interface WayLine {
   readonly key: string;
   readonly path: Path;
   readonly s0: number;
   readonly s1: number;
   /**
-   * How far to the right of the line the land is open, at every `ROOM_STEP` of it from `s0` (as far as
-   * `ROOM_MOST`): a figure keeps a lane no wider than the room here and a little ahead.
+   * The sidestep to the right of the line (negative: to the left), scene units, at every `ROOM_STEP`
+   * of it from its start (none where absent). It grows and shrinks along the line no faster than the
+   * walk goes on (`SIDE_SLOPE`), so the drawn place is continuous in the engine's progress.
+   */
+  readonly side?: Float32Array;
+  /**
+   * How far to the right of the line (stepped aside) the land is open, at every `ROOM_STEP` of it from
+   * `s0` (as far as `ROOM_MOST`): a figure keeps a lane no wider than the room here and a little ahead.
    */
   readonly room: Float32Array;
+}
+
+/** How much the sidestep may change for each unit walked along the line (1: never more sideways than forwards). */
+export const SIDE_SLOPE = 1;
+
+/** The sidestep of a walk at `s` along it (rt-motion.ts `WayLine.side`), between its samples. */
+export function sideAt(way: WayLine, s: number): number {
+  const side = way.side;
+  if (!side || side.length === 0) return 0;
+  const f = Math.min(side.length - 1, Math.max(0, s / ROOM_STEP));
+  const k = Math.floor(f);
+  const a = side[k] as number;
+  const b = (side[Math.min(side.length - 1, k + 1)] ?? a) as number;
+  return a + (b - a) * (f - k);
 }
 
 /** The step along a way's line at which its room is known, and the widest room looked for, scene units. */
@@ -479,11 +508,13 @@ export class FamilyMotion {
     return 0;
   }
 
-  /** A point of a way's line at `s` with a lane to its right. */
+  /** A point of a way's line at `s`, stepped aside where it must be (`side`), with a lane to its right. */
   private wayPoint(way: WayLine, s: number, lane: number, index: number): { x: number; y: number } {
     void index;
-    directionAt(way.path, Math.min(way.s1, Math.max(way.s0, s)), TURN_HALF, scratch);
-    return { x: scratch.x - scratch.dy * lane, y: scratch.y + scratch.dx * lane };
+    const at = Math.min(way.s1, Math.max(way.s0, s));
+    directionAt(way.path, at, TURN_HALF, scratch);
+    const off = sideAt(way, at) + lane;
+    return { x: scratch.x - scratch.dy * off, y: scratch.y + scratch.dx * off };
   }
 
   /** The direction a figure goes (along its way's line or its route), or faces where it stands. */

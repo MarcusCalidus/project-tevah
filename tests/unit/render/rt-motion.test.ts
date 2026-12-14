@@ -3,7 +3,8 @@ import { WALLED } from '../../../src/render/rt-paths.ts';
 import { APART, CATCH_UP, FamilyMotion, FADE_S, WALK_PACE } from '../../../src/render/rt-motion.ts';
 import type { MemberTarget, MotionGround } from '../../../src/render/rt-motion.ts';
 import { pathOf } from '../../../src/render/rt-paths.ts';
-import { playMap } from './rt-harness.ts';
+import { leaveLineState, playMap, playMapFrom, walkHomeUnexploredState } from './rt-harness.ts';
+import type { Frame, Map25b } from './rt-harness.ts';
 
 /**
  * Step 25b: the eight figures between the views of the engine in ticks (rt-motion.ts), fed tick by tick
@@ -33,11 +34,12 @@ interface Tally {
   unshown: string[];
 }
 
-function check(seed: number, units: number, speed: 1 | 2 | 4, frames: number): Tally {
+/** What every frame is checked for (above), into a tally. */
+function watcher(speed: 1 | 2 | 4): { readonly t: Tally; readonly onFrame: (f: Frame, parts: Map25b) => void } {
   const t: Tally = { frames: 0, jumps: [], standing: [], longPass: [], entries: [], farmerOnRows: [], unshown: [] };
   const last = new Map<string, { x: number; y: number }>();
   const close = new Map<string, number>();
-  playMap({ seed, units, speed, frames }, (f, parts) => {
+  const onFrame = (f: Frame, parts: Map25b): void => {
     t.frames++;
     // The fastest a figure may be drawn moving: catching up on a hurried way with a load, and a push.
     const most = WALK_PACE * speed * 1.5 * CATCH_UP * 1.5 * f.dt + APART;
@@ -68,8 +70,14 @@ function check(seed: number, units: number, speed: 1 | 2 | 4, frames: number): T
       }
     }
     for (const d of f.family) last.set(d.key, { x: d.x, y: d.y });
-  });
-  return t;
+  };
+  return { t, onFrame };
+}
+
+function check(seed: number, units: number, speed: 1 | 2 | 4, frames: number): Tally {
+  const w = watcher(speed);
+  playMap({ seed, units, speed, frames }, w.onFrame);
+  return w.t;
 }
 
 describe('the eight between the ticks (rt-motion.ts), tick by tick from the engine', () => {
@@ -114,6 +122,35 @@ const onWay = (key: string, index: number, x: number, along: number): MemberTarg
   route: null,
   held: false,
   phase: 0,
+});
+
+describe('the eight on the walks the engine tells since steps 22b and 22e (step 25b, round 3)', () => {
+  it('seed 7: Shem, recalled late on a line across his zone (19 to 67 at 12,001 mm, 30 ticks of the window left), leaves the line for the middle of the land under him and walks home: no jump, nobody into a wall, nobody on hidden land', () => {
+    const w = watcher(4);
+    let off = 0;
+    playMapFrom(leaveLineState(), 900, { speed: 4, frames: 2 }, (f, parts) => {
+      const m = f.view.members.find((x) => x.id === 'shem');
+      if (m && m.place === null && m.heading && m.heading.from === m.heading.to) off++;
+      w.onFrame(f, parts);
+    });
+    expect(off).toBeGreaterThan(0);
+    expect(w.t.jumps).toEqual([]);
+    expect(w.t.standing).toEqual([]);
+    expect(w.t.longPass).toEqual([]);
+    expect(w.t.entries).toEqual([]);
+    expect(w.t.unshown).toEqual([]);
+  }, 120_000);
+
+  it('seed 7: Japheth, recalled with no explored way home, walks home over land nobody had explored (decision 206): no jump, nobody into a wall, nobody on hidden land', () => {
+    const w = watcher(1);
+    playMapFrom(walkHomeUnexploredState(), 463, { speed: 1, frames: 6 }, w.onFrame);
+    expect(w.t.frames).toBeGreaterThan(463 * 6);
+    expect(w.t.jumps).toEqual([]);
+    expect(w.t.standing).toEqual([]);
+    expect(w.t.longPass).toEqual([]);
+    expect(w.t.entries).toEqual([]);
+    expect(w.t.unshown).toEqual([]);
+  }, 120_000);
 });
 
 describe('the motion\'s own rules', () => {

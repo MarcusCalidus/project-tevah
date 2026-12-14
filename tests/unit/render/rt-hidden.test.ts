@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { showPlots } from '../../../src/art/plots.ts';
-import { getMap, neighbours, rtEngine } from '../../../src/sim/index.ts';
+import { getMap, neighbours, rt, rtEngine } from '../../../src/sim/index.ts';
+import { centreOf } from '../../../src/sim/rt/geometry.ts';
+import { lineAhead } from '../../../src/sim/rt/line.ts';
+import { tick } from '../../../src/sim/rt/tick.ts';
+import type { RtState } from '../../../src/sim/rt/types.ts';
+import { fedGame, patchRt, withMembers } from '../sim/rt/helpers.ts';
 import { hexIndexAt } from '../../../src/art/family.ts';
-import { hexCentre } from '../../../src/render/coords.ts';
+import { hexCentre, sceneOfMm } from '../../../src/render/coords.ts';
 import type { GameMap, RtView } from '../../../src/sim/index.ts';
-import { shownHex } from '../../../src/render/explored.ts';
+import { shownAtFor, shownHex } from '../../../src/render/explored.ts';
 import type { MemberTarget } from '../../../src/render/rt-motion.ts';
 import { RtPoses } from '../../../src/render/rt-poses.ts';
 import { RtSync } from '../../../src/render/rt-view.ts';
 import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
-import { policyOf } from './rt-harness.ts';
+import { policyOf, walkHomeUnexploredState } from './rt-harness.ts';
 
 /**
  * Step 25b, in the manner of plots-hidden.test.ts (blocker 1 of the review of step 24): where the eight
@@ -61,7 +66,7 @@ const shape = (t: MemberTarget): unknown => ({
   move: t.move,
   held: t.held,
   route: t.route?.map((p) => [r(p.x), r(p.y)]) ?? null,
-  way: t.way ? { s0: r(t.way.s0), s1: r(t.way.s1), xs: [...t.way.path.xs].map(r), ys: [...t.way.path.ys].map(r), room: [...t.way.room].map(r) } : null,
+  way: t.way ? { s0: r(t.way.s0), s1: r(t.way.s1), xs: [...t.way.path.xs].map(r), ys: [...t.way.path.ys].map(r), room: [...t.way.room].map(r), side: [...(t.way.side ?? [])].map(r) } : null,
   along: r(t.along),
 });
 
@@ -109,5 +114,85 @@ describe('the eight tell nothing of hidden land (rt-poses.ts)', () => {
     }
     expect(points).toBeGreaterThan(10_000);
     expect(onWays).toBeGreaterThan(500);
+  }, 300_000);
+});
+
+/**
+ * Plays `ticks` ticks of the engine from `state`, and compares every member's target (place, facing,
+ * movement, the walk with its sidestep and its room) on the game's map with those on copies in which the
+ * land hidden all through the run is another terrain. Returns the views, for the callers' own checks.
+ */
+function compareFrom(state: RtState, ticks: number): RtView[] {
+  const views: RtView[] = [];
+  let s = state;
+  views.push(rtEngine.view(s));
+  for (let i = 0; i < ticks; i++) {
+    const next = tick(s);
+    if (!next.ok) throw new Error(`failed at tick ${s.tick}: ${JSON.stringify(next.failure)}`);
+    s = next.state;
+    views.push(rtEngine.view(s));
+  }
+  const end = views[views.length - 1] as RtView;
+  const hidden = new Set(map.hexes.filter((h) => !shownHex(map, end, h.index)).map((h) => h.index));
+  expect(hidden.size).toBeGreaterThan(50);
+  const others = AS.map((terrain) => ({ terrain, at: layers(turned(hidden, terrain)) }));
+  const own = layers(map);
+  for (const view of views) {
+    const want = own(view).map(shape);
+    for (const o of others) {
+      const got = o.at(view).map(shape);
+      if (JSON.stringify(got) !== JSON.stringify(want)) expect(got, `tick ${view.tick}, hidden land as ${o.terrain}`).toEqual(want);
+    }
+  }
+  return views;
+}
+
+describe('the eight tell nothing of hidden land on the walks of the engine since step 22b (rt-poses.ts, round 3)', () => {
+  it('seed 1: Shem, a feller, walks the straight line across his zone from hex 249 to hex 246 (decision 193) through woods beside hidden land, and on by the ways: nothing he is drawn at or stepped aside by changes with the hidden land', () => {
+    const g = fedGame(1, 1e6);
+    const from = 249;
+    const to = 246;
+    // The line's own land explored (the hexes beside it stay hidden), as if he had walked there.
+    const explored = g.explored.map((e, h) => (e === 1 || lineAhead(from, to, 0).includes(h) ? 1 : 0));
+    const s = patchRt(withMembers(g, { shem: { where: { kind: 'line', from, to, mm: 0 }, route: [], role: 'feller', zone: centreOf(from), doing: 'walk_to_work', why: null } }), { explored });
+    const views = compareFrom(s, 450);
+    // He was on the line for most of its 60 m, its far end beside hidden land.
+    const onLine = views.filter((v) => {
+      const m = v.members.find((x) => x.id === 'shem');
+      return m?.place === null && m.heading?.from === from && m.heading.to === to;
+    }).length;
+    expect(onLine).toBeGreaterThan(150);
+    // Land near the line stayed hidden all through: three rings out (his sight, 40 m, explores two rings
+    // round where he walks, and a sidestep reaches at most 30 m; at the first view of the line the land
+    // beside it was hidden too, and is compared there as it was).
+    const last = views[views.length - 1] as RtView;
+    const ring = (hexes: readonly number[]): number[] => [...new Set([...hexes, ...hexes.flatMap((h) => neighbours(h)).filter((n) => n >= 0)])];
+    const near = ring(ring(ring(lineAhead(from, to, 0)))).filter((h) => !shownHex(map, last, h));
+    expect(near.length).toBeGreaterThan(0);
+  }, 300_000);
+
+  it('seed 7: Japheth, recalled with no explored way home, walks home over land nobody had explored (decision 206): nothing he is drawn at changes with the hidden land, and he is drawn only on land the map shows', () => {
+    const s = walkHomeUnexploredState();
+    const explored0 = s.explored;
+    const views = compareFrom(s, 463);
+    let walking = 0;
+    let overNew = 0;
+    let inMist = 0;
+    for (const v of views) {
+      const m = v.members.find((x) => x.id === 'japheth');
+      if (!m || m.place !== null) continue;
+      walking++;
+      // A stretch into land that was not explored when the recall came.
+      if (m.heading && explored0[m.heading.to] !== 1) overNew++;
+      // The land under his point is explored (he explores by walking, 40 m round him), so the map shows
+      // him there, clear of the mist's soft edge (`shownAt`): the player sees him walk in full on land
+      // that opens round him, and nothing of the land beyond his sight.
+      expect(shownHex(map, v, rt.hexAt(m.point)), `tick ${v.tick}`).toBe(true);
+      const p = sceneOfMm(m.point);
+      if (!shownAtFor(map, v)(p.x, p.z)) inMist++;
+    }
+    expect(walking).toBeGreaterThan(300);
+    expect(overNew).toBeGreaterThan(50);
+    expect(inMist).toBe(0);
   }, 300_000);
 });
