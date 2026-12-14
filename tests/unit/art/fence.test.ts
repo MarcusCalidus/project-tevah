@@ -159,6 +159,8 @@ describe('the fences as laid at the settlements (objects.ts `fence`)', () => {
     let fenced = 0;
     let steep = 0;
     let throughStall = 0;
+    let pieces = 0;
+    let pairs = 0;
     const problems: string[] = [];
     for (const s of map.settlements) {
       const segs: Seg[] = [];
@@ -182,9 +184,10 @@ describe('the fences as laid at the settlements (objects.ts `fence`)', () => {
         }
         // The pieces objects.ts lays (rounds.ts `laidFencePieces`), each piece's top line in the world (metres).
         const top = (q: { x: number; y: number }): V3 => [q.x * W, heightAt(map, q.x, q.y) * HEIGHT_SCALE * W + 0.9 * 0.9, q.y * W];
-        // Every piece the other rules leave, also one that the rule of three joined pieces leaves out (so that this test still sees pieces).
+        // Every piece the other rules leave, also one that the rule of three joined pieces leaves out.
         for (const [k, piece] of laidFencePieces(map, f, settlementLayout(map, s).stalls, 4 / W, 1).entries()) segs.push({ a: top(piece.a), b: top(piece.b), who: `${s} fence ${fi} piece ${k}` });
       }
+      pieces += segs.length;
       for (const yaw of PEOPLE_YAWS) {
         for (const tilt of PEOPLE_TILTS) {
           const on = segs.map((g) => ({ g, p: onScreen(g.a[0], g.a[1], g.a[2], tilt, yaw), q: onScreen(g.b[0], g.b[1], g.b[2], tilt, yaw) }));
@@ -192,6 +195,7 @@ describe('the fences as laid at the settlements (objects.ts `fence`)', () => {
             for (let j = i + 1; j < on.length; j++) {
               const A = on[i] as (typeof on)[number];
               const B = on[j] as (typeof on)[number];
+              pairs++;
               const r = [A.q.u - A.p.u, A.q.v - A.p.v];
               const t = [B.q.u - B.p.u, B.q.v - B.p.v];
               const den = (r[0] as number) * (t[1] as number) - (r[1] as number) * (t[0] as number);
@@ -211,6 +215,11 @@ describe('the fences as laid at the settlements (objects.ts `fence`)', () => {
     // (The steep end stretches are left out, objects.ts says why; and the piece through a stall.)
     expect(steep).toBeGreaterThan(0);
     expect(throughStall).toBeGreaterThan(0);
+    // Said plainly (the second look of step 26e): on today's map the other rules leave ONE piece, at one settlement, so there is no
+    // pair of pieces to compare and the measure above runs on nothing. These two lines hold that fact: when a fence is laid again
+    // they fail, and whoever lays it replaces them by a floor on `pairs`, so that the check for a plus is seen to look at pieces.
+    expect(pieces).toBe(1);
+    expect(pairs).toBe(0);
     expect(problems).toEqual([]);
   });
 
