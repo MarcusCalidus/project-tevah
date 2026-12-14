@@ -4,11 +4,11 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { albumTracks, parseArgs, parseLoudness } from '../../tools/music/import.ts';
 import { barOf, barSeconds, barTicks, readMidi, secondsAt } from '../../tools/music/midi.ts';
-import { INDEX_FORMAT, folderProblems, indexProblems, sha256, writeIndexText } from '../../tools/music/music-index.ts';
+import { INDEX_FORMAT, folderProblems, indexProblems, loudnessProblems, sha256, writeIndexText } from '../../tools/music/music-index.ts';
 import type { MusicIndex } from '../../tools/music/music-index.ts';
 import { segmentTable } from '../../tools/music/segments.ts';
 import type { Segment } from '../../tools/music/segments.ts';
-import { PIECE_OF_SLUG, fileOf, matchPieces } from '../../tools/music/pieces.ts';
+import { PIECE_OF_SLUG, TENSION_PIECES, fileOf, matchPieces } from '../../tools/music/pieces.ts';
 import { CATALOG } from '../../src/audio/catalog.ts';
 
 /** The masters' names of the whole album, as the mapping table has them. */
@@ -213,6 +213,22 @@ describe('the music index', () => {
       'music.g: segment 2: it does not follow the segment before',
       'music.h: the segments hold 1248000 samples, the recording 1200000',
     ]);
+  });
+
+  it('refuses a piece of tension that is louder than the median of the others, after their gain, naming both numbers', () => {
+    expect(TENSION_PIECES).toEqual(['music.danger']);
+    const bytes = stream(1);
+    const at = (lufs: number, gain = 0) => ({ ...piece('x.aac', bytes), lufs, gain });
+    // The others at -15, -16, -16.5 and -17: their median is -16.25.
+    const others = { 'music.seasons': at(-15), 'music.window': at(-16), 'music.mourning': at(-16.5), 'music.not_yet': at(-17) };
+    const index = (danger: { lufs: number; gain: number }): MusicIndex => ({ format: 2, made: '2026-12-14', encoder: 'x', kbps: 160, pieces: { ...others, 'music.danger': { ...at(0), ...danger } } });
+    expect(loudnessProblems(index({ lufs: -18, gain: 0 }))).toEqual([]);
+    expect(loudnessProblems(index({ lufs: -16.25, gain: 0 }))).toEqual([]);
+    expect(loudnessProblems(index({ lufs: -16.2, gain: 0 }))).toEqual(['music.danger is -16.2 LUFS after its gain, louder than the median of the other pieces, -16.3 LUFS: tension is no louder than the rest']);
+    // Its gain counts: quiet as recorded, raised above the rest.
+    expect(loudnessProblems(index({ lufs: -18, gain: 3 }))).toHaveLength(1);
+    // An index without the piece of tension has nothing to compare.
+    expect(loudnessProblems({ ...index({ lufs: -18, gain: 0 }), pieces: others })).toEqual([]);
   });
 
   it('agrees with the folder it lies in, or names what differs', () => {

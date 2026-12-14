@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { FRAME_SAMPLES, JOIN, SEGMENT_RATE } from '../../src/audio/engine/segment.ts';
 import type { Segment } from '../../src/audio/engine/segment.ts';
+import { TENSION_PIECES } from './pieces.ts';
 
 /**
  * The music index (step 33): what `npm run music:import` writes beside the encoded pieces, and what the game reads to know
@@ -228,6 +229,29 @@ export function writeIndexText(index: MusicIndex): string {
 }
 
 const segmentsText = (segments: readonly Segment[]): Segment[] => segments.map(({ from, to, frames, lead, length }) => ({ from, to, frames, lead, length }));
+
+/**
+ * Every piece of tension (`TENSION_PIECES`) that is louder than the rest, named with both numbers: its integrated
+ * loudness after its gain (`lufs` + `gain`) above the median of the other pieces' (CONTRIBUTING section 4: tension is no
+ * louder than the rest). The import refuses such an index, and `--check` fails on it.
+ */
+export function loudnessProblems(index: MusicIndex, tension: readonly string[] = TENSION_PIECES): string[] {
+  const heard = (piece: IndexPiece): number => piece.lufs + piece.gain;
+  const problems: string[] = [];
+  for (const id of tension) {
+    const piece = index.pieces[id];
+    if (!piece) continue;
+    const others = Object.entries(index.pieces)
+      .filter(([other]) => other !== id && !tension.includes(other))
+      .map(([, one]) => heard(one))
+      .sort((a, b) => a - b);
+    if (others.length === 0) continue;
+    const middle = others.length / 2;
+    const median = others.length % 2 === 1 ? (others[Math.floor(middle)] as number) : ((others[middle - 1] as number) + (others[middle] as number)) / 2;
+    if (heard(piece) > median) problems.push(`${id} is ${heard(piece).toFixed(1)} LUFS after its gain, louder than the median of the other pieces, ${median.toFixed(1)} LUFS: tension is no louder than the rest`);
+  }
+  return problems;
+}
 
 export const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 

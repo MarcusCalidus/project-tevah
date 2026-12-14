@@ -10,7 +10,8 @@
  * game's piece id (`tools/music/pieces.ts`), and then `index.json` (`tools/music/music-index.ts`) with each piece's
  * segments, by which the game unpacks it fifteen seconds at a time (`tools/music/segments.ts`). The output folder is `local/music/` by
  * default, which git ignores: no recording is committed in this step. `--only` encodes some tracks and keeps the others
- * that the index already has. `--check` changes nothing and fails if a file differs from the index.
+ * that the index already has. `--check` changes nothing and fails if a file differs from the index. Either refuses an
+ * index in which a piece of tension is louder than the rest (`loudnessProblems`).
  *
  * The encoder: on a Mac, Apple's AAC encoder through `afconvert` (constrained VBR, best quality, from the 24-bit master
  * as it is), whose file is then copied by ffmpeg without its metadata so that the same master gives the same bytes; where
@@ -25,7 +26,7 @@ import { join, resolve } from 'node:path';
 import { align } from './align.ts';
 import type { Alignment } from './align.ts';
 import { barOf, barSeconds, barTicks, readMidi, secondsAt } from './midi.ts';
-import { INDEX_FILE, INDEX_FORMAT, folderProblems, readIndex, sha256, writeIndexText } from './music-index.ts';
+import { INDEX_FILE, INDEX_FORMAT, folderProblems, loudnessProblems, readIndex, sha256, writeIndexText } from './music-index.ts';
 import type { IndexPiece, LoopCut, MusicIndex, Section } from './music-index.ts';
 import { GAIN_DB, fileOf, matchPieces } from './pieces.ts';
 import { SEGMENT_FRAMES, adtsFrames, segmentTable } from './segments.ts';
@@ -208,6 +209,8 @@ export function runImport(options: ImportOptions, log: (line: string) => void = 
     const index = readIndex(join(out, INDEX_FILE));
     const problems = folderProblems(out, index);
     if (problems.length > 0) throw new Error(`${options.out} differs from its index:\n  ${problems.join('\n  ')}`);
+    const louder = loudnessProblems(index);
+    if (louder.length > 0) throw new Error(`${options.out}: ${louder.join('; ')}`);
     log(`${options.out}: ${Object.keys(index.pieces).length} pieces, every file as the index says.`);
     return;
   }
@@ -230,6 +233,9 @@ export function runImport(options: ImportOptions, log: (line: string) => void = 
     rmSync(work, { recursive: true, force: true });
   }
   const index: MusicIndex = { format: INDEX_FORMAT, made: today(), encoder, kbps: options.kbps, pieces };
+  // Refused before it is written: the files stay, the index that would name them is not made.
+  const louder = loudnessProblems(index);
+  if (louder.length > 0) throw new Error(`the index is refused: ${louder.join('; ')}`);
   writeFileSync(join(out, INDEX_FILE), writeIndexText(index));
   const problems = folderProblems(out, readIndex(join(out, INDEX_FILE)));
   if (problems.length > 0) throw new Error(`the folder does not match the index it was given:\n  ${problems.join('\n  ')}`);

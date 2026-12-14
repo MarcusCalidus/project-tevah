@@ -25,6 +25,15 @@ export const PIECE_OF_SLUG: Readonly<Record<string, string>> = {
 };
 
 /**
+ * The pieces that carry tension: danger alone, the one piece whose score is written as tension (`src/audio/music/danger.ts`).
+ * Tension is no louder than the rest of the music (CONTRIBUTING section 4), so the import refuses an index in which such a
+ * piece, after its gain, is louder than the median of the other pieces (`loudnessProblems` in music-index.ts). The
+ * warning, mourning and not yet are not tension: the warning is speech over a walk, mourning is grief, and not yet is
+ * written not to punish.
+ */
+export const TENSION_PIECES: readonly string[] = ['music.danger'];
+
+/**
  * The one level offset the game applies to every recording, in decibels (`gain` in the index). One number for all
  * pieces keeps the album's own balance between them; it is chosen so that the symphonic pieces sit where the approved
  * synthesized building music sits, measured at the same point of the chain (the audition page's offline render, after
