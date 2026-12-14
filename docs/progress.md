@@ -87,7 +87,7 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 
 **Not done yet, in this order.**
 
-1. **The terms of every instrument library in the album are read** (a condition in the option he chose). Until that is on record, no recording is committed.
+1. **The terms of every instrument library in the album were read on 2026-12-14** (a condition in the option he chose), as installed and on each vendor's own pages. Every one that could be read allows its sound in finished, original music, in a game, free of charge and published as files; what they forbid is passing on the sounds themselves, so the game ships whole mixed pieces only, never a single instrument's layer, a stem or a loop of one library. Four recordings from Freesound under CC BY 4.0 are inside three of the instruments and are owed a credit, which goes into `docs/assets.md` with the music. Three points of the read are with Marco and are settled before a recording is committed; the full read with its sources goes on record with the music.
 2. **Step 33, in work:** a player for a recorded piece in `src/audio`, an import tool that takes the album's masters as arguments, and a local build with local files, for his playtest (decision 231). It commits no music.
 3. **His word after the playtest.** Then the recordings are added in one import, with their manifest entries, their credits in `docs/assets.md`, and the audio limit raised to what they weigh (decision 228), the number recorded and told to him.
 
