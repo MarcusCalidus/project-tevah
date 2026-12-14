@@ -141,6 +141,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     closed: new Set(),
     dismissed: new Set(),
     foodDismissed: null,
+    foodDismissedAt: 0,
     events: controller.seasonEvents().running.filter((e) => EVENT_NOTICES.has(e.event.id)),
     commissionStep: 0,
     reading: null,
@@ -259,9 +260,11 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         if (notice.kind === 'carried') void ctx.act({ type: 'dismiss', notice: 'carried_over' });
         else if (notice.kind === 'food') {
           const now = controller.view();
-          if (now) ui.foodDismissed = seasonId(now);
-        }
-        else ui.dismissed.add(notice.id);
+          if (now) {
+            ui.foodDismissed = seasonId(now);
+            ui.foodDismissedAt = now.tick;
+          }
+        } else ui.dismissed.add(notice.id);
         update(true);
         focusOn('time-toggle');
         return;
@@ -418,7 +421,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
    * (each named with its tick), the failure seen, how far the commission was read, the events a notice tells, a text being read and a
    * question. A notice or a pause that comes again comes with the same name, and must not stay hidden:
    * - another game drops all of it;
-   * - when the game goes back to tick T, what lies after T goes: an event is named by the tick it was told in, the tick that leads from
+   * - when the game goes back to tick T, what lies after T goes (a dismissal of the food notice too): an event is named by the tick it was told in, the tick that leads from
    *   it to the next, so one told at T or later comes again; a pause is named by the tick after it, so one at T came before T and does
    *   not come again. What lies before T stays, unopened notices too.
    * (The failure seen goes once no failure is held: `update`.)
@@ -448,6 +451,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     const at = (name: string): number => Number(name.split(':')[1]);
     const eventLater = (name: string): boolean => name.startsWith('event:') && at(name) >= tick;
     ui.events = ui.events.filter((e) => e.tick < tick);
+    // A dismissal of the food notice made at this tick or later lies in what the game has gone back over: the notice stands again.
+    if (ui.foodDismissed !== null && ui.foodDismissedAt >= tick) ui.foodDismissed = null;
     if (ui.reading && ui.reading.tick >= tick) ui.reading = null;
     for (const name of [...ui.opened]) if (eventLater(name)) ui.opened.delete(name);
     for (const name of [...ui.dismissed]) if (eventLater(name)) ui.dismissed.delete(name);

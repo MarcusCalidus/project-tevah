@@ -292,6 +292,8 @@ export async function foodLinesNow(page: Page, lang: Lang): Promise<string[]> {
   const food = await page.evaluate(() => (window as Window).__tevahRt?.view()?.food);
   if (!food) throw new Error('no view');
   if (food.foodLastsToHarvest) return [text(lang, 'ui.forecast.food_lasts')];
+  // Not even this season's meal, with or without the crop: the first line stops at the harvest and the crop's line says the rest.
+  if (food.foodSeasons <= 0 && food.expectedCrop > 0 && food.foodSeasonsWithCrop <= 0) return [text(lang, 'ui.rt.forecast.food_short_lead'), text(lang, 'ui.rt.forecast.food_short_crop_none')];
   const lines = [food.foodSeasons > 0 ? text(lang, 'ui.forecast.food_short').replace('{seasons}', String(food.foodSeasons)) : text(lang, 'ui.rt.forecast.food_short_none')];
   if (food.expectedCrop > 0) lines.push(food.foodSeasonsWithCrop > 0 ? text(lang, 'ui.forecast.food_short_crop').replace('{seasons}', String(food.foodSeasonsWithCrop)) : text(lang, 'ui.rt.forecast.food_short_crop_none'));
   return lines;
@@ -318,6 +320,15 @@ export async function checkOutlookLines(page: Page, lang: Lang): Promise<void> {
   await expect(now.locator('.rt-brings-gives .rt-brings-label')).toHaveText(text(lang, 'ui.outlook.gives_title'));
   await expect(now.locator('.rt-brings-takes .rt-brings-label')).toHaveText(text(lang, 'ui.outlook.takes_title'));
   await expect(side(page).locator('.rt-brings-note')).toHaveText(text(lang, 'ui.rt.brings.pace_note'));
+  // Each amount is a line of its own, the name first and the amount worded as "about" (a separator is never written: no comma in the text).
+  const about = lang === 'en' ? 'about' : 'etwa';
+  await expect(now.locator('.rt-brings-gives .rt-brings-item:visible')).toHaveText([new RegExp(`^${lang === 'en' ? 'Beams' : 'Balken'}: ${about} \\d+([.,]\\d)?$`)]);
+  await expect(now.locator('.rt-brings-takes .rt-brings-item:visible')).toHaveText([new RegExp(`^${lang === 'en' ? 'Logs' : 'Stämme'}: ${about} \\d+([.,]\\d)?$`)]);
+  expect(await now.innerText()).not.toContain(',,');
+  // The button of a row reads as separate words to a screen reader: the role, its hint, "Gives", the amount, "Takes", the amount.
+  const hewerRow = side(page).locator('[data-focus="role:hewer"]');
+  const roleName = text(lang, 'ui.rt.role.hewer');
+  await expect(hewerRow).toHaveAccessibleName(new RegExp(`^${roleName} .+ ${text(lang, 'ui.outlook.gives_title')} .+: ${about} \\d+([.,]\\d)? ${text(lang, 'ui.outlook.takes_title')} .+: ${about} \\d+([.,]\\d)?$`));
   for (const role of ['hewer', 'hauler', 'farmer']) await expect(side(page).locator(`[data-focus="role:${role}"] .rt-choice-brings`)).toBeVisible();
   // The role that needs a skill says why and shows no outlook; the role that needs a place says it in its list.
   await expect(side(page).locator('[data-focus="role:joiner"] .rt-choice-brings')).toBeHidden();

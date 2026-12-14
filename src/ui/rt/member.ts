@@ -178,15 +178,16 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
     askOrSend(ctx, member, () => NOTHING_TO_ASK, { type: 'set_role', member, role, zone: null }, () => undefined);
   }
 
+  // The note stands only while some row really shows lines (a row whose box is hidden says nothing it could be a note to).
+  const showNote = (): void => {
+    paceNote.hidden = ![...roleRows.values()].some((row) => row.brings !== null && !row.brings.hidden);
+  };
   let checkedAt = -Infinity;
   const recheckRoles = (v: RtView, full: boolean): void => {
     if (!full && Math.abs(v.tick - checkedAt) < RECHECK_TICKS) return;
     checkedAt = v.tick;
     const me = v.members.find((x) => x.id === member);
     const jobs: Job[] = [];
-    const showNote = (): void => {
-      paceNote.hidden = ![...roleRows.values()].some((row) => row.brings !== null && !row.brings.hidden);
-    };
     for (const [role, row] of roleRows) {
       const check = ctx.host.checkRole(member, role, null);
       // A role that works in a zone is asked without one: "a zone is needed" is no refusal of the role, the list asks for the place.
@@ -217,7 +218,7 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
     const row = me?.role ? roleRows.get(me.role) : undefined;
     if (me?.role && row?.brings) {
       renderBrings(row.brings, bringsModel(me.brings, rtRoleOwnTasks(me.role)));
-      paceNote.hidden = false;
+      showNote();
     }
   });
 
@@ -275,7 +276,7 @@ function section(heading: string): { root: HTMLElement; body: HTMLElement } {
 function choice(word: string, note: string, onClick: () => void, focus: string, withBrings = false): { node: HTMLButtonElement; note: HTMLElement; brings: HTMLElement | null } {
   const node = button('', onClick, { className: 'btn rt-choice', focus });
   const line = h('small', 'rt-choice-note', note);
-  node.append(h('b', 'rt-choice-word', word), line);
+  node.append(h('b', 'rt-choice-word', word), ' ', line, ' ');
   // What a season of this work would bring: the same parts in every row, empty (and hidden) where the controller gives no answer.
   let brings: HTMLElement | null = null;
   if (withBrings) {

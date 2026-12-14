@@ -2,10 +2,11 @@
  * What a role brings in a season, in words (step 29d, docs/rtwp-rules.md section 17). The simulation gives the amounts (the view's `brings`,
  * the controller's `outlook`); this file only puts them into lines, and works out nothing of its own from other fields of the view.
  *
- * - The amounts are shown to one decimal, to the nearest tenth, as the strip shows a stock. An amount above zero that would show as 0 says
- *   "under 0.1", so that a small amount is never shown as nothing; a whole number is never made of a fraction beyond that rounding. Where the
- *   simulation gives a range (a hauler, whose loads come in whole) the line gives the range, "low to high", not the mean alone. An amount
- *   that is exactly nothing is left out.
+ * - The amounts are shown to one decimal, to the nearest tenth, as the strip shows a stock, and every one is worded as "about". An amount
+ *   above zero that would show as 0 says "under 0.1", so that a small amount is never shown as nothing. Where the simulation gives a range (a
+ *   hauler, whose loads come in whole) the line gives the range, "about low to high", not the mean alone. An amount that is exactly nothing
+ *   is left out.
+ * - An amount is a line of its own, the name first and then the amount's phrase ("Logs: about 15"), so that no noun is counted ("1 logs").
  * - Every row of every list has the same shape: the season's work (only where it is more than the work the role is named for), what the
  *   season gives, what it takes. Nothing sorts, marks or names one kind of work or one place above another (decisions 106 and 107).
  * - Unity's effect is in the amounts alone: no factor, share or bar is shown for it, for the tools or for practice.
@@ -35,13 +36,18 @@ const tenth = (value: number): number => Math.round(value * 10) / 10;
 /** Below this an amount is nothing (the simulation's amounts are sums of small steps). */
 const NOTHING = 1e-9;
 
-/** The number or range an amount shows: a range where the simulation gives one that the rounding keeps apart, "under 0.1" for what is small but not nothing. */
-function figure(amount: RtOutlookAmount): number | Said {
+/**
+ * The phrase an amount shows. Every amount is worded as "about" (docs/rtwp-rules.md section 17): the outlook can say too much in known cases,
+ * and a bare number would promise it. The number is rounded to the tenth; a range the simulation gives (a hauler, whose loads come in whole)
+ * is shown as "low to high" inside the "about", never the mean alone. Where the two ends of a range round to the same number, one number is
+ * shown: the range has become that number. What is small but not nothing says "under 0.1" (not "about": it is a bound, and 0 would be wrong).
+ */
+function figure(amount: RtOutlookAmount): Said {
   const low = tenth(amount.low);
   const high = tenth(amount.high);
-  if (amount.high - amount.low > NOTHING && low !== high) return said('ui.rt.brings.range', { low, high });
+  if (amount.high - amount.low > NOTHING && low !== high) return said('ui.rt.brings.about', { amount: said('ui.rt.brings.range', { low, high }) });
   if (high === 0) return said('ui.rt.brings.under', { amount: 0.1 });
-  return high;
+  return said('ui.rt.brings.about', { amount: high });
 }
 
 /** One amount as a line, or null where it is nothing or names nothing a role does. */

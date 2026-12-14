@@ -1,6 +1,6 @@
 /**
  * Draws what a season of a role brings (`brings.ts`) into the DOM. The same parts stand in every box, whatever the model holds: the single
- * line, and the three groups (the season's work, what it gives, what it takes) with a label and their items. While time runs the amounts
+ * line, and the three groups (the season's work, what it gives, what it takes) with a label and their items, each item a line of its own. While time runs the amounts
  * change from tick to tick and the lines come and go with them (a season's work changes with the season): no node is taken out. A node is
  * made when a group needs one more item than it has had, and a part that has nothing to say is hidden; only the words that changed are
  * written. So nothing is rebuilt under a finger and nothing flickers.
@@ -35,10 +35,12 @@ function partsOf(box: HTMLElement): Parts {
     const node = h('span', `rt-brings-group rt-brings-${name}`);
     const label = h('span', 'rt-brings-label');
     node.hidden = true;
-    node.append(label);
+    node.append(label, ' ');
     return { node, label, items: [] as HTMLElement[] };
   });
-  box.append(none, ...groups.map((group) => group.node));
+  // A space between the parts: the text of a button that holds a box reads as separate words (a name for the button, a screen reader's line),
+  // and a space between boxes of a flex or grid container takes no room.
+  box.append(none, ' ', ...groups.flatMap((group) => [group.node, ' ']));
   const made = { none, groups };
   parts.set(box, made);
   return made;
@@ -57,11 +59,12 @@ export function renderBrings(box: HTMLElement, model: BringsModel | null): void 
     if (!group) return;
     const words = model.line ? [] : model[name];
     group.node.hidden = words.length === 0;
-    setText(group.label, t(label));
+    // A group with nothing to say holds no words at all: the text of the box (and of a button that holds it) is only what it shows.
+    setText(group.label, words.length === 0 ? '' : t(label));
     while (group.items.length < words.length) {
       const item = h('span', 'rt-brings-item');
       group.items.push(item);
-      group.node.append(item);
+      group.node.append(item, ' ');
     }
     group.items.forEach((item, i) => {
       const word = words[i];

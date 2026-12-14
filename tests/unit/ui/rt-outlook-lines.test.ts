@@ -1,10 +1,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { RtController, RtFoodForecast } from '../../../src/app/rt-interface.ts';
+import type { RtController, RtFoodForecast, RtRoleOutlook } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { unityKey } from '../../../src/i18n/keys.ts';
 import { rtRoleOwnTasks } from '../../../src/i18n/rt-keys.ts';
-import { DESIGN_PARAMETERS, SEASONS, rt } from '../../../src/sim/index.ts';
-import type { RtView } from '../../../src/sim/index.ts';
+import { fixtureCampaign, rt, serializeCampaign } from '../../../src/sim/index.ts';
+import type { FixtureName, MemberId, RtRoleId, RtView } from '../../../src/sim/index.ts';
 import { bringsModel } from '../../../src/ui/rt/brings.ts';
 import { schedule } from '../../../src/ui/rt/budget.ts';
 import { say } from '../../../src/ui/rt/keys.ts';
@@ -137,18 +137,24 @@ describe('the card of the food stocks', () => {
     expect(cardLines()).toEqual([t('ui.forecast.food_lasts')]);
   });
 
-  it('says it in words where the food does not cover the meal at this season\'s end (zero), in both languages', async () => {
+  it('says it in words where the food does not cover the meal at this season\'s end (zero), in both languages, and does not say it twice', async () => {
     await ready();
     overrideView(() => ({ food: forecast({ foodLastsToHarvest: false, foodSeasons: 0, seasonsToHarvest: 1, expectedCrop: 3, foodSeasonsWithCrop: 0 }) }));
     q('.hud-stock[data-stock="larder"]').click();
     await settle();
-    expect(cardLines()).toEqual([t('ui.rt.forecast.food_short_none'), t('ui.rt.forecast.food_short_crop_none')]);
+    // The meal is covered neither by the food nor by the food with the crop: the first line stops at the harvest, the second says the rest.
+    expect(cardLines()).toEqual(["The food won't last until the next harvest.", "Even with the crop the fields are expected to give, the meal at the end of this season isn't covered."]);
     for (const line of cardLines()) expect(line).not.toMatch(/\d/);
     setLanguage('de');
     q('.hud-stock[data-stock="larder"]').click();
     await settle();
     q('.hud-stock[data-stock="larder"]').click();
     await settle();
+    expect(cardLines()).toEqual(['Die Nahrung reicht nicht bis zur nächsten Ernte.', 'Auch mit der erwarteten Ernte der Felder ist die Mahlzeit am Ende dieser Jahreszeit nicht gedeckt.']);
+    // No crop expected: one line, with the meal.
+    overrideView(() => ({ food: forecast({ foodLastsToHarvest: false, foodSeasons: 0, seasonsToHarvest: 1, expectedCrop: 0, foodSeasonsWithCrop: 0 }) }));
+    await tickOn();
+    expect(cardLines()).toEqual(['Die Nahrung reicht nicht bis zur nächsten Ernte. Sie deckt die Mahlzeit am Ende dieser Jahreszeit nicht.']);
   });
 
   it('reads the real forecast of a game in which nobody works: from "lasts" to "won\'t last" at the harvest, and "not even this season\'s meal" in the end', async () => {
@@ -251,6 +257,34 @@ describe('the notice for food that will not last', () => {
     expect(noticeOf()).not.toBeNull();
   });
 
+  it('forgets a dismissal made later when the game goes back in time: the notice stands again at the earlier tick', async () => {
+    await ready();
+    overrideView(() => ({ food: forecast({ foodLastsToHarvest: false, foodSeasons: 1 }), season: 'harvest' }));
+    await tickOn();
+    await stepThrough(controller, 40);
+    await settle();
+    await closePanels();
+    expect(noticeOf()).not.toBeNull();
+    const dismissedAt = controller.view()?.tick ?? 0;
+    noticeOf()?.querySelector('button')?.click();
+    await settle();
+    expect(noticeOf()).toBeNull();
+    // Time goes on: still away, the same season.
+    await stepThrough(controller, 20);
+    await settle();
+    expect(noticeOf()).toBeNull();
+    // The game goes back to the start of the season, before the dismissal: what the player said later lies in what was gone back over.
+    expect((await controller.dispatch({ type: 'return_to', point: { kind: 'season' } })).ok).toBe(true);
+    await settle();
+    expect(controller.view()?.tick ?? Infinity).toBeLessThan(dismissedAt);
+    await closePanels();
+    expect(noticeOf()).not.toBeNull();
+    // And it can be dismissed again from there.
+    noticeOf()?.querySelector('button')?.click();
+    await settle();
+    expect(noticeOf()).toBeNull();
+  });
+
   it('is said once in the live region when it comes, not on every refresh, and again when it comes again', async () => {
     await ready();
     let food = forecast({});
@@ -321,7 +355,7 @@ describe("a member's panel: what the role they have brings in a season", () => {
     expect(brings?.role).toBe('hewer');
     const model = bringsModel(brings ?? null, rtRoleOwnTasks('hewer'));
     expect(words(q('.rt-side .rt-brings-now'))).toEqual({ tasks: [], gives: model?.gives.map(say), takes: model?.takes.map(say), none: [] });
-    expect(words(q('.rt-side .rt-brings-now')).gives[0]).toMatch(/^\d+(\.\d)? beams$/);
+    expect(words(q('.rt-side .rt-brings-now')).gives[0]).toMatch(/^Beams: about \d+(\.\d)?$/);
     expect(now.textContent).toContain(t('ui.rt.brings.title'));
     // The lines are under the member's own "now" lines, before the buttons.
     const order = q('.rt-side .rt-section-body').children.map((node) => node.className);
@@ -337,8 +371,8 @@ describe("a member's panel: what the role they have brings in a season", () => {
     await openPanel('shem');
     await controller.dispatch({ type: 'set_role', member: 'shem', role: 'hewer', zone: null });
     await settle();
-    expect(words(q('.rt-side .rt-brings-now')).gives[0]).toMatch(/^\d+(,\d)? Balken$/);
-    expect(words(q('.rt-side .rt-brings-now')).takes[0]).toMatch(/^\d+(,\d)? Stämme$/);
+    expect(words(q('.rt-side .rt-brings-now')).gives[0]).toMatch(/^Balken: etwa \d+(,\d)?$/);
+    expect(words(q('.rt-side .rt-brings-now')).takes[0]).toMatch(/^Stämme: etwa \d+(,\d)?$/);
     expect(q('.rt-side .rt-brings-now .rt-brings-gives .rt-brings-label').textContent).toBe(t('ui.outlook.gives_title'));
   });
 
@@ -401,6 +435,23 @@ describe('the list of roles: what a season of each would bring for this member',
     // The note that says what the amounts are for stands while a row shows them.
     expect(q('.rt-side .rt-brings-note').hidden).toBe(false);
     expect(q('.rt-side .rt-brings-note').textContent).toBe(t('ui.rt.brings.pace_note'));
+  });
+
+  it('the note of what the amounts are for stands only while a row really shows lines: not when no row does, though the member has a role', async () => {
+    await ready();
+    // The simulation gives no outlook at all, and the view's own lines of the member are none.
+    (controller as { outlook: RtController['outlook'] }).outlook = () => null;
+    const real = controller.view.bind(controller);
+    (controller as { view: RtController['view'] }).view = () => {
+      const view = real();
+      return view ? ({ ...view, members: view.members.map((m) => ({ ...m, brings: null })) } as RtView) : view;
+    };
+    await controller.dispatch({ type: 'set_role', member: 'ham', role: 'hewer', zone: null });
+    await openPanel('ham');
+    for (const role of ['hewer', 'hauler', 'farmer']) expect(rowBrings(role).hidden, role).toBe(true);
+    expect(q('.rt-side .rt-brings-note').hidden).toBe(true);
+    await tickOn();
+    expect(q('.rt-side .rt-brings-note').hidden).toBe(true);
   });
 
   it('the role the member has says the same as the lines under what they do now', async () => {
@@ -536,18 +587,92 @@ describe('the list of places: what a season at each place would bring', () => {
   });
 });
 
-describe('a design of the ark as commanded: the lines of a season that builds', () => {
-  it('a joiner and a pitch worker say what they build into which stage', async () => {
-    await ready();
-    for (const section of new Set(DESIGN_PARAMETERS.map((p) => p.section))) {
-      const values = Object.fromEntries(DESIGN_PARAMETERS.filter((p) => p.section === section).map((p) => [p.id, p.commanded]));
-      await controller.dispatch({ type: 'set_design', section, values });
-    }
+/** A prepared game of the tests (a save of the season engine, carried over) in place of the seed-12 start, with the screen mounted on it. */
+async function useFixture(name: FixtureName): Promise<void> {
+  dispose();
+  controller.dispose();
+  h = harness({ campaignText: serializeCampaign(fixtureCampaign(name)) });
+  controller = await started(h, 1);
+  mount();
+  await ready();
+}
+
+/** The first member the controller would give the role as it stands (the lines of a season of it), with the outlook it answers. */
+function whoCanDo(role: RtRoleId): { member: string; outlook: RtRoleOutlook } {
+  for (const member of controller.view()?.members ?? []) {
+    const result = controller.outlook(member.id, role, null);
+    if (result?.ok && result.outlook?.gives.some((amount) => amount.resource === 'stage')) return { member: member.id, outlook: result.outlook };
+  }
+  throw new Error(`nobody can do ${role} with a stage built`);
+}
+
+describe('a game with a hull to build: the lines of a season that builds into a stage', () => {
+  it('a joiner says what they build into which stage and what it takes, in both languages', async () => {
+    await useFixture('early');
+    const { member, outlook } = whoCanDo('joiner');
+    expect(outlook.tasks).toEqual(['join']);
+    await openPanel(member);
+    await controller.dispatch({ type: 'set_role', member: member as MemberId, role: 'joiner', zone: null });
     await settle();
-    expect(SEASONS.length).toBe(4);
-    await openPanel('shem');
-    // Without the skill the role is refused, in words, and no line stands.
-    expect(rowBrings('joiner').hidden).toBe(true);
-    expect(rowBrings('pitch_worker').hidden).toBe(true);
+    const stage = outlook.gives.find((amount) => amount.resource === 'stage')?.stage;
+    expect(stage).toBe('frame');
+    const now = words(q('.rt-side .rt-brings-now'));
+    expect(now.none).toEqual([]);
+    expect(now.tasks).toEqual([]);
+    expect(now.gives).toHaveLength(1);
+    expect(now.gives[0]).toMatch(/^Hull frame: about \d+(\.\d)? built in$/);
+    expect(now.takes).toHaveLength(1);
+    expect(now.takes[0]).toMatch(/^Beams: about \d+(\.\d)?$/);
+    // The row of the role says the same, and the German has the German names.
+    expect(words(rowBrings('joiner'))).toEqual(now);
+    setLanguage('de');
+    dispose();
+    mount();
+    await ready();
+    await openPanel(member);
+    const german = words(q('.rt-side .rt-brings-now'));
+    expect(german.gives).toHaveLength(1);
+    expect(german.gives[0]).toMatch(/^Rumpfrahmen: etwa \d+(,\d)? verbaut$/);
+    expect(german.takes[0]).toMatch(/^Balken: etwa \d+(,\d)?$/);
+  });
+
+  it('a pitch worker who coats says the same of the coating, and one who boils says the prepared tar', async () => {
+    await useFixture('late');
+    const { member, outlook } = whoCanDo('pitch_worker');
+    expect(outlook.tasks).toEqual(['coat']);
+    await openPanel(member);
+    await controller.dispatch({ type: 'set_role', member: member as MemberId, role: 'pitch_worker', zone: null });
+    await settle();
+    expect(outlook.gives.find((amount) => amount.resource === 'stage')?.stage).toBe('coating');
+    const now = words(q('.rt-side .rt-brings-now'));
+    expect(now.tasks).toEqual([]);
+    expect(now.gives[0]).toMatch(/^Tar coating: about \d+(\.\d)? built in$/);
+    expect(now.takes[0]).toMatch(/^Prepared tar: about \d+(\.\d)?$/);
+    setLanguage('de');
+    dispose();
+    mount();
+    await ready();
+    await openPanel(member);
+    const german = words(q('.rt-side .rt-brings-now'));
+    expect(german.gives[0]).toMatch(/^Teerschicht: etwa \d+(,\d)? verbaut$/);
+    expect(german.takes[0]).toMatch(/^Teer \(gekocht\): etwa \d+(,\d)?$/);
+  });
+
+  it('a button of the list of work reads as separate lines, in its text and in its name: the role, the hint, what it gives, what it takes', async () => {
+    await useFixture('early');
+    const { member } = whoCanDo('joiner');
+    await openPanel(member);
+    // The row of the hewer holds two amounts (the beams it gives, the logs it takes) and no line for the work.
+    const row = roleRow('hewer');
+    const text = row.textContent.replace(/\s+/g, ' ').trim();
+    expect(text).toBe(`${t('ui.rt.role.hewer')} ${t('ui.rt.role_hint.hewer')} ${t('ui.outlook.gives_title')} ${rowGives('hewer')} ${t('ui.outlook.takes_title')} ${rowTakes('hewer')}`);
+    expect(rowGives('hewer')).toMatch(/^Beams: about \d+(\.\d)?$/);
+    expect(rowTakes('hewer')).toMatch(/^Logs: about \d+(\.\d)?$/);
+    // No separator is written by the code: the words of the lines come apart by the spaces between the parts alone.
+    expect(row.textContent).not.toContain(',');
+    expect(row.textContent).not.toMatch(/\S(Gives|Takes)/);
   });
 });
+
+const rowGives = (role: string): string => words(rowBrings(role)).gives.join(' ');
+const rowTakes = (role: string): string => words(rowBrings(role)).takes.join(' ');

@@ -17,12 +17,17 @@ import type { Said } from './keys.ts';
 
 /**
  * What the forecast says: one line where the food lasts, otherwise a line for the food and, where a crop is expected, a line with the crop.
- * Seasons are whole numbers as the simulation counts them; a zero has lines of its own.
+ * Seasons are whole numbers as the simulation counts them; a zero has lines of its own, and where the meal at this season's end is covered
+ * neither by the food nor by the food with the crop, the two lines do not say the same twice.
  */
 export function foodLines(food: RtFoodForecast): readonly Said[] {
   if (food.foodLastsToHarvest) return [said('ui.forecast.food_lasts')];
+  const crop = food.expectedCrop > 0;
+  // Not even this season's meal, with or without the crop: the crop's line already says that the meal is not covered, so the first line
+  // stops at the harvest (nothing is said twice, nothing true is left out: that food won't last, that a crop is expected, and that it does not help).
+  if (food.foodSeasons <= 0 && crop && food.foodSeasonsWithCrop <= 0) return [said('ui.rt.forecast.food_short_lead'), said('ui.rt.forecast.food_short_crop_none')];
   const lines = [food.foodSeasons > 0 ? said('ui.forecast.food_short', { seasons: food.foodSeasons }) : said('ui.rt.forecast.food_short_none')];
-  if (food.expectedCrop > 0) lines.push(food.foodSeasonsWithCrop > 0 ? said('ui.forecast.food_short_crop', { seasons: food.foodSeasonsWithCrop }) : said('ui.rt.forecast.food_short_crop_none'));
+  if (crop) lines.push(food.foodSeasonsWithCrop > 0 ? said('ui.forecast.food_short_crop', { seasons: food.foodSeasonsWithCrop }) : said('ui.rt.forecast.food_short_crop_none'));
   return lines;
 }
 

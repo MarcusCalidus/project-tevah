@@ -30,42 +30,42 @@ describe('what a role brings, as words', () => {
     const m = model(outlook('hewer', ['hew'], [amount('beams', 15)], [amount('logs', 15)]));
     expect(m.line).toBeNull();
     expect(m.tasks).toEqual([]);
-    expect(said(m.gives)).toEqual(['15 beams']);
-    expect(said(m.takes)).toEqual(['15 logs']);
+    expect(said(m.gives)).toEqual(['Beams: about 15']);
+    expect(said(m.takes)).toEqual(['Logs: about 15']);
     setLanguage('de');
-    expect(said(model(outlook('hewer', ['hew'], [amount('beams', 15)], [amount('logs', 15)])).gives)).toEqual(['15 Balken']);
+    expect(said(model(outlook('hewer', ['hew'], [amount('beams', 15)], [amount('logs', 15)])).gives)).toEqual(['Balken: etwa 15']);
   });
 
   it('a feller: logs on a pile for the standing timber it takes, with the fraction kept to a tenth', () => {
     const m = model(outlook('feller', ['fell'], [amount('pile_logs', 5.24, { hex: 7 })], [amount('timber', 5.24, { hex: 7 })]));
-    expect(said(m.gives)).toEqual(['5.2 logs on a pile']);
-    expect(said(m.takes)).toEqual(['5.2 standing timber']);
+    expect(said(m.gives)).toEqual(['Logs on a pile: about 5.2']);
+    expect(said(m.takes)).toEqual(['Standing timber: about 5.2']);
   });
 
   it('a hauler: loads come in whole, so the line gives the range, not the mean alone', () => {
     const m = model(outlook('hauler', ['haul'], [amount('logs', 12, { low: 8, high: 16 })], [amount('pile_logs', 12, { low: 8, high: 16, hex: 3 })]));
-    expect(said(m.gives)).toEqual(['8 to 16 logs']);
-    expect(said(m.takes)).toEqual(['8 to 16 logs on a pile']);
+    expect(said(m.gives)).toEqual(['Logs: about 8 to 16']);
+    expect(said(m.takes)).toEqual(['Logs on a pile: about 8 to 16']);
     setLanguage('de');
-    expect(said(model(outlook('hauler', ['haul'], [amount('logs', 12, { low: 8, high: 16 })], [])).gives)).toEqual(['8 bis 16 Stämme']);
+    expect(said(model(outlook('hauler', ['haul'], [amount('logs', 12, { low: 8, high: 16 })], [])).gives)).toEqual(['Stämme: etwa 8 bis 16']);
   });
 
   it('a range that the rounding makes one number is one number; a range from nothing says "0 to ..."', () => {
-    expect(said(model(outlook('hauler', ['haul'], [amount('logs', 6, { low: 6, high: 6.04 })], [])).gives)).toEqual(['6 logs']);
-    expect(said(model(outlook('hauler', ['haul'], [amount('logs', 2, { low: 0, high: 4 })], [])).gives)).toEqual(['0 to 4 logs']);
+    expect(said(model(outlook('hauler', ['haul'], [amount('logs', 6, { low: 6, high: 6.04 })], [])).gives)).toEqual(['Logs: about 6']);
+    expect(said(model(outlook('hauler', ['haul'], [amount('logs', 2, { low: 0, high: 4 })], [])).gives)).toEqual(['Logs: about 0 to 4']);
   });
 
   it('a small amount is never made into more than it is: 0.4 is 0.4, and what would show as 0 says "under 0.1"', () => {
-    expect(said(model(outlook('hewer', ['hew'], [amount('beams', 0.4)], [amount('logs', 0.04)])).gives)).toEqual(['0.4 beams']);
+    expect(said(model(outlook('hewer', ['hew'], [amount('beams', 0.4)], [amount('logs', 0.04)])).gives)).toEqual(['Beams: about 0.4']);
     const small = model(outlook('hewer', ['hew'], [amount('beams', 0.4)], [amount('logs', 0.04)]));
-    expect(said(small.takes)).toEqual(['under 0.1 logs']);
+    expect(said(small.takes)).toEqual(['Logs: under 0.1']);
     setLanguage('de');
-    expect(said(model(outlook('hewer', ['hew'], [amount('beams', 0.4)], [amount('logs', 0.04)])).takes)).toEqual(['unter 0,1 Stämme']);
+    expect(said(model(outlook('hewer', ['hew'], [amount('beams', 0.4)], [amount('logs', 0.04)])).takes)).toEqual(['Stämme: weniger als 0,1']);
   });
 
   it('an amount that is exactly nothing is left out; a season that gives and takes nothing says so in one line', () => {
     const half = model(outlook('farmer', ['farm', 'hew'], [amount('sown', 0), amount('crop', 0), amount('beams', 4)], [amount('logs', 4)]));
-    expect(said(half.gives)).toEqual(['4 beams']);
+    expect(said(half.gives)).toEqual(['Beams: about 4']);
     const none = model(outlook('farmer', ['farm'], [amount('sown', 0), amount('crop', 0)], []));
     expect(none.line?.key).toBe('ui.rt.brings.nothing');
     expect(none.gives).toEqual([]);
@@ -93,28 +93,28 @@ describe('what a role brings, as words', () => {
     expect(model(outlook('pitch_worker', ['boil_tar'], [amount('pitch', 5)], [amount('raw_tar', 5)])).tasks).toEqual([]);
     const coating = model(outlook('pitch_worker', ['coat'], [amount('stage', 5, { stage: 'frame' })], [amount('pitch', 5)]));
     expect(coating.tasks).toEqual([]);
-    expect(said(coating.gives)).toEqual(['5 built into Hull frame']);
+    expect(said(coating.gives)).toEqual(['Hull frame: about 5 built in']);
     setLanguage('de');
-    expect(said(model(outlook('pitch_worker', ['coat'], [amount('stage', 5, { stage: 'frame' })], [amount('pitch', 5)])).gives)).toEqual(['Rumpfrahmen: 5 verbaut']);
+    expect(said(model(outlook('pitch_worker', ['coat'], [amount('stage', 5, { stage: 'frame' })], [amount('pitch', 5)])).gives)).toEqual(['Rumpfrahmen: etwa 5 verbaut']);
   });
 
   it('the crop a season gives is "expected" (sowing and tending add to what the fields will bring); the crop a harvest takes is the crop', () => {
     const sowing = model(outlook('farmer', ['farm'], [amount('sown', 10), amount('crop', 9.9)], []));
-    expect(said(sowing.gives)).toEqual(['10 sown', '9.9 crop expected']);
+    expect(said(sowing.gives)).toEqual(['Sown: about 10', 'Expected crop: about 9.9']);
     const harvest = model(outlook('farmer', ['farm'], [amount('larder', 12)], [amount('crop', 12)]));
-    expect(said(harvest.gives)).toEqual(['12 food']);
-    expect(said(harvest.takes)).toEqual(['12 crop']);
+    expect(said(harvest.gives)).toEqual(['Food: about 12']);
+    expect(said(harvest.takes)).toEqual(['Crop: about 12']);
   });
 
   it('a storekeeper: food from the larder into the ark\'s stores', () => {
     const m = model(outlook('storekeeper', ['store'], [amount('stores', 6)], [amount('larder', 6)]));
-    expect(said(m.gives)).toEqual(['6 food in the ark\'s stores']);
-    expect(said(m.takes)).toEqual(['6 food']);
+    expect(said(m.gives)).toEqual(["Food in the ark's stores: about 6"]);
+    expect(said(m.takes)).toEqual(['Food: about 6']);
   });
 
   it('a tar gatherer: raw tar on a pile, nothing taken', () => {
     const m = model(outlook('tar_gatherer', ['gather_tar'], [amount('pile_raw_tar', 8, { hex: 5 })], []));
-    expect(said(m.gives)).toEqual(['8 raw tar on a pile']);
+    expect(said(m.gives)).toEqual(['Raw tar on a pile: about 8']);
     expect(m.takes).toEqual([]);
   });
 
@@ -140,8 +140,55 @@ describe('what a role brings, as words', () => {
       expect(rtBringsGivenKey(resource), resource).toMatch(/^ui\.rt\.brings\.res\./);
       expect(rtBringsTakenKey(resource), resource).toMatch(/^ui\.rt\.brings\.res\./);
     }
-    const keys = [...keysOf(model(outlook('farmer', ['farm', 'hew'], [amount('sown', 3), amount('crop', 3)], [amount('logs', 1, { low: 0, high: 2 })])).gives[0]!), 'ui.rt.brings.range', 'ui.rt.brings.under', 'ui.rt.brings.title', 'ui.rt.brings.pace_note', 'ui.rt.brings.tasks_label', 'ui.rt.brings.no_work', 'ui.rt.brings.nothing', 'ui.outlook.gives_title', 'ui.outlook.takes_title'];
+    const keys = [...keysOf(model(outlook('farmer', ['farm', 'hew'], [amount('sown', 3), amount('crop', 3)], [amount('logs', 1, { low: 0, high: 2 })])).gives[0]!), 'ui.rt.brings.range', 'ui.rt.brings.about', 'ui.rt.brings.under', 'ui.rt.brings.title', 'ui.rt.brings.pace_note', 'ui.rt.brings.tasks_label', 'ui.rt.brings.no_work', 'ui.rt.brings.nothing', 'ui.outlook.gives_title', 'ui.outlook.takes_title'];
     expect(keys.filter((key) => !(key in english))).toEqual([]);
+  });
+
+  it('an amount of exactly 1 reads right for every resource in both languages: the name comes first, so no noun is counted ("1 logs")', () => {
+    // [resource, English given, English taken, German given, German taken]
+    const table: readonly (readonly [RtOutlookAmount['resource'], string, string, string, string])[] = [
+      ['logs', 'Logs', 'Logs', 'Stämme', 'Stämme'],
+      ['beams', 'Beams', 'Beams', 'Balken', 'Balken'],
+      ['raw_tar', 'Raw tar', 'Raw tar', 'Teer (roh)', 'Teer (roh)'],
+      ['pitch', 'Prepared tar', 'Prepared tar', 'Teer (gekocht)', 'Teer (gekocht)'],
+      ['larder', 'Food', 'Food', 'Nahrung', 'Nahrung'],
+      ['stores', "Food in the ark's stores", "Food in the ark's stores", 'Nahrung im Archenvorrat', 'Nahrung im Archenvorrat'],
+      ['pile_logs', 'Logs on a pile', 'Logs on a pile', 'Stämme auf einem Haufen', 'Stämme auf einem Haufen'],
+      ['pile_raw_tar', 'Raw tar on a pile', 'Raw tar on a pile', 'Teer (roh) auf einem Haufen', 'Teer (roh) auf einem Haufen'],
+      ['timber', 'Standing timber', 'Standing timber', 'Stehende Stämme', 'Stehende Stämme'],
+      ['sown', 'Sown', 'Sown', 'Ausgesät', 'Ausgesät'],
+      ['tended', 'Tended', 'Tended', 'Gepflegt', 'Gepflegt'],
+      ['crop', 'Expected crop', 'Crop', 'Erwartete Ernte', 'Ernte'],
+    ];
+    expect(table.length + 1).toBe(OUTLOOK_RESOURCES.filter((resource) => rtBringsGivenKey(resource) !== null).length);
+    const one = (resource: RtOutlookAmount['resource']): BringsModel => model(outlook('farmer', ['farm'], [amount(resource, 1)], [amount(resource, 1)]));
+    for (const [resource, enGiven, enTaken, deGiven, deTaken] of table) {
+      setLanguage('en');
+      expect([said(one(resource).gives), said(one(resource).takes)], resource).toEqual([[`${enGiven}: about 1`], [`${enTaken}: about 1`]]);
+      setLanguage('de');
+      expect([said(one(resource).gives), said(one(resource).takes)], resource).toEqual([[`${deGiven}: etwa 1`], [`${deTaken}: etwa 1`]]);
+    }
+    const stage = model(outlook('joiner', ['join'], [amount('stage', 1, { stage: 'frame' })], [amount('beams', 1)]));
+    setLanguage('en');
+    expect(said(stage.gives)).toEqual(['Hull frame: about 1 built in']);
+    setLanguage('de');
+    expect(said(stage.gives)).toEqual(['Rumpfrahmen: etwa 1 verbaut']);
+  });
+
+  it('every amount is worded as "about" (a range inside it), and what is small but not nothing as "under 0.1", in both languages', () => {
+    for (const lang of ['en', 'de'] as const) {
+      setLanguage(lang);
+      const about = lang === 'en' ? 'about' : 'etwa';
+      const under = lang === 'en' ? 'under 0.1' : 'weniger als 0,1';
+      const m = model(outlook('farmer', ['farm', 'store'], [amount('sown', 10), amount('crop', 2, { low: 1, high: 3 }), amount('tended', 0.01), amount('stage', 7.25, { stage: 'frame' })], [amount('larder', 6)]));
+      const all = [...m.gives, ...m.takes].map((line) => say(line));
+      expect(all.length).toBe(5);
+      for (const line of all) expect(line, line).toMatch(new RegExp(`: (${about} |${under})`));
+      expect(all[1]).toContain(lang === 'en' ? 'about 1 to 3' : 'etwa 1 bis 3');
+      expect(all[2]).toContain(under);
+      // Never a bare number after the name.
+      for (const line of all) expect(line).not.toMatch(/: \d/);
+    }
   });
 
   it('every role has its own tasks named, and each is a task', () => {
@@ -175,9 +222,18 @@ describe('the food forecast, as words', () => {
     const zero = lines({ foodLastsToHarvest: false, foodSeasons: 0, seasonsToHarvest: 1 });
     expect(zero).toEqual(["The food won't last until the next harvest. It doesn't cover the meal at the end of this season."]);
     const withCrop = lines({ foodLastsToHarvest: false, foodSeasons: 0, seasonsToHarvest: 1, expectedCrop: 4, foodSeasonsWithCrop: 0 });
-    expect(withCrop[1]).toBe("Even with the crop the fields are expected to give, the meal at the end of this season isn't covered.");
+    // Not even this season's meal, with or without the crop: the two lines do not say the same twice. The first stops at the harvest, the
+    // second says that a crop is expected and that the meal is not covered even with it: nothing true is left out.
+    expect(withCrop).toEqual(["The food won't last until the next harvest.", "Even with the crop the fields are expected to give, the meal at the end of this season isn't covered."]);
+    expect(withCrop.join(' ').split('meal at the end of this season').length - 1).toBe(1);
+    // The crop would cover this season's meal: both lines say something of their own, the first with its note of the meal.
+    expect(lines({ foodLastsToHarvest: false, foodSeasons: 0, seasonsToHarvest: 3, expectedCrop: 4, foodSeasonsWithCrop: 2 })).toEqual([
+      "The food won't last until the next harvest. It doesn't cover the meal at the end of this season.",
+      'With the crop the fields are expected to give, seasons the food lasts: 2.',
+    ]);
     for (const line of [...zero, ...withCrop]) expect(line).not.toMatch(/: 0|\b0\b/);
     setLanguage('de');
+    expect(lines({ foodLastsToHarvest: false, foodSeasons: 0, seasonsToHarvest: 1, expectedCrop: 4, foodSeasonsWithCrop: 0 })[0]).toBe('Die Nahrung reicht nicht bis zur nächsten Ernte.');
     expect(lines({ foodLastsToHarvest: false, foodSeasons: 0, seasonsToHarvest: 1 })[0]).toBe('Die Nahrung reicht nicht bis zur nächsten Ernte. Sie deckt die Mahlzeit am Ende dieser Jahreszeit nicht.');
   });
 
