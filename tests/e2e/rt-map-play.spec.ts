@@ -87,28 +87,33 @@ async function spot(page: Page, want: { readonly member: string; readonly role: 
 const aimNow = (page: Page): Promise<RtPoint | null> => page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow().aim ?? null);
 
 /**
- * Walks the keyboard's aim towards `target` (the view not turned: right is east, up is north): the first arrow shows the aim, one step
- * each way measures the step, then the arrows go the whole way; the point reached and its neighbours are tried until `fits` says yes.
+ * Walks the keyboard's aim towards `target` (the view not turned: right is east, up is north): the first arrow shows the aim; then each
+ * arrow goes the way that is furthest off (a step follows the zoom where the aim is, so it is read again after each); near the target,
+ * the point reached and its neighbours are tried until `fits` says yes.
  */
 async function walkAimTo(page: Page, target: RtPoint, fits: (at: RtPoint) => Promise<boolean>): Promise<void> {
   await page.keyboard.press('ArrowUp');
-  const start = await aimNow(page);
-  await page.keyboard.press('ArrowRight');
-  const right = await aimNow(page);
-  await page.keyboard.press('ArrowLeft');
-  if (!start || !right) throw new Error('no aim');
-  const step = right.x - start.x;
-  expect(step).toBeGreaterThan(0);
-  const across = Math.round((target.x - start.x) / step);
-  const down = Math.round((target.y - start.y) / step);
-  for (let k = 0; k < Math.abs(across); k++) await page.keyboard.press(across > 0 ? 'ArrowRight' : 'ArrowLeft');
-  for (let k = 0; k < Math.abs(down); k++) await page.keyboard.press(down > 0 ? 'ArrowDown' : 'ArrowUp');
+  let at = await aimNow(page);
+  if (!at) throw new Error('no aim');
+  const start = at;
+  let step = 0;
+  for (let k = 0; k < 80; k++) {
+    const dx = target.x - at.x;
+    const dy = target.y - at.y;
+    if (step > 0 && Math.max(Math.abs(dx), Math.abs(dy)) <= step / 2) break;
+    await page.keyboard.press(Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : dy > 0 ? 'ArrowDown' : 'ArrowUp');
+    const next = await aimNow(page);
+    if (!next) throw new Error('the aim went');
+    step = Math.hypot(next.x - at.x, next.y - at.y);
+    expect(step, 'an arrow moves the aim').toBeGreaterThan(0);
+    at = next;
+  }
   for (const key of ['', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowRight', 'ArrowRight']) {
     if (key) await page.keyboard.press(key);
-    const at = await aimNow(page);
-    if (at && (await fits(at))) return;
+    const now = await aimNow(page);
+    if (now && (await fits(now))) return;
   }
-  throw new Error('the aim found no place that fits near the target');
+  throw new Error(`the aim found no place that fits near the target: from ${JSON.stringify(start)} to ${JSON.stringify(target)}, reached ${JSON.stringify(await aimNow(page))}`);
 }
 
 const memberOf = (page: Page, id: string) => page.evaluate((m) => (window as unknown as Window).__tevahRt?.view()?.members.find((x) => x.id === m) ?? null, id);
@@ -163,7 +168,7 @@ for (const lang of languages) {
     });
 
     test('a zone is chosen on the map by a tap: the engine’s zone is that point; a point the check refuses says why and gives nothing', async ({ page }) => {
-      await start(page, lang, `&hex=${HOME_WOOD}&zoom=0.3`);
+      await start(page, lang, `&hex=${HOME_WOOD}&zoom=0.62`);
       await tile(page, 'shem').click();
       await side(page).locator('[data-focus="role:feller"]').click();
       // Choosing on the map: the line says how, and a refused point gives no role.
