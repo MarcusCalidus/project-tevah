@@ -22,7 +22,10 @@ import type { StayCase } from './stay-cases.ts';
  * season (both years 1 and 2): with the evening arranged; without it (the arrangement taken back); and,
  * at some of them, with a coming home under way (the evening called again, rest still off: switching
  * rest on then only adds the rest to that stay and calls nobody home) and with a member's errand under
- * way (the rest alone then waits for the errand: a call at once).
+ * way (the rest alone then waits for the errand: a call at once). Step 22i, the review (kind b): at
+ * every one of those ticks, a coming home called (the calendar's date made due), the same at its
+ * evening, a call at once waiting for an errand (the evening arranged while a coming home was due), and
+ * an evening put off to the next fallow; switching rest on adds the rest to each.
  */
 
 /**
@@ -79,6 +82,31 @@ export function restCases(): StayCase[] {
       }
     });
   }
+  // Step 22i, the review: a coming home under way or waiting, to which switching the rest days on adds
+  // its rest (kind b), at every tick of AT on both seeds.
+  for (const seed of [1, 12]) {
+    const base = neglected(seed) as RtState;
+    AT.forEach((at, k) => {
+      const s = at > base.tick ? ticks(base, at - base.tick) : null;
+      if (!s || s.routine.stay !== 'none') return;
+      const dueNow = patchRt(s, { routine: { ...s.routine, dueSeason: seasonIndexOf(s.tick) } });
+      const called = ticks(dueNow, 1);
+      if (k % 2 === 1) add(`rest ${seed} coming home`, called && called.routine.stay !== 'none' ? called : null);
+      // At the evening: the same coming home, once all eight are home and the evening has begun.
+      let held = called;
+      for (let i = 0; i < 600 && held && held.routine.stay !== 'evening'; i++) held = ticks(held, 1);
+      add(`rest ${seed} at the evening`, held && held.routine.stay === 'evening' ? held : null);
+      // A call at once waiting: the evening arranged while a coming home was due with none arranged and Shem's errand is under way.
+      const sent = act(patchRt(s, { routine: { ...s.routine, rotation: [], worshipKept: false } }), { type: 'order', member: 'shem', order: { kind: 'warn', settlement: getMap().settlements[0] as number } });
+      let going = sent.ok ? sent.state : null;
+      for (let i = 0; i < 300 && going && !going.members.some((m) => m.order !== null && m.order.stage !== 'waiting'); i++) going = ticks(going, 1);
+      const arranged = going ? act(going, { type: 'set_worship', rotation: [ACCOUNT] }) : null;
+      add(`rest ${seed} call waiting`, arranged?.ok && arranged.state.routine.atOnce ? arranged.state : null);
+      // An evening put off to the next fallow (as a member cut off from home leaves it; the routine set so).
+      const fallow = Math.ceil((seasonIndexOf(s.tick) + 1 - 3) / 4) * 4 + 3;
+      add(`rest ${seed} evening put off`, patchRt(s, { routine: { ...s.routine, evening: ACCOUNT, dueSeason: fallow, offCalendar: true } }));
+    });
+  }
   return cases;
 }
 
@@ -103,19 +131,72 @@ function stayUnderWay(s: RtState): boolean {
 
 const everyoneHome = (s: RtState): boolean => s.members.every((m) => m.where.kind === 'place' && m.where.hex === getMap().home);
 
+type Kind = 'harvest' | 'sowing' | 'growing';
+type Found = Record<Kind, Map<number, RtStayLoss>>;
+
+/** Plays `from` tick by tick to the tick `until`, keeping the fields at every season's end. */
+function plainPlay(from: RtState, until: number): Map<number, Snapshot> {
+  const ends = new Map<number, Snapshot>();
+  let b = from;
+  while (b.tick < until && !b.complete) {
+    b = quietTick(b);
+    if (b.tick % SEASON_TICKS === 0) ends.set(b.tick / SEASON_TICKS - 1, snapshot(b));
+  }
+  return ends;
+}
+
+/** Every season from `first` before the tick `until` in which `withEnds` lost a harvest, a sowing or tending against `withoutEnds`. */
+function plainLosses(first: number, until: number, withEnds: Map<number, Snapshot>, withoutEnds: Map<number, Snapshot>): Found {
+  const found: Found = { harvest: new Map(), sowing: new Map(), growing: new Map() };
+  for (let k = first; k * SEASON_TICKS < until; k++) {
+    const season = seasonOfTick(k * SEASON_TICKS);
+    if (season === 'fallow') continue;
+    const w = withEnds.get(k);
+    const wo = withoutEnds.get(k);
+    if (!w || !wo) continue;
+    let fields = 0;
+    let amount = 0;
+    for (const [hex, f] of wo) {
+      const g = w.get(hex);
+      if (!g) continue;
+      const lost = lossOn(season, g, f);
+      if (lossCounts(lost)) {
+        fields++;
+        amount += lost;
+      }
+    }
+    if (fields > 0) found[season].set(k, { when: k === first ? 'this' : 'next', season, year: yearOfTick(k * SEASON_TICKS), fields, amount });
+  }
+  return found;
+}
+
+/** The known state with no coming home at all (staycost.ts `bareState`, written again here): nothing arranged or called, rest off, no date. */
+function noComingHome(known: RtState): RtState {
+  return { ...known, routine: { ...known.routine, rotation: [], rest: false, dueSeason: Number.MAX_SAFE_INTEGER, stay: 'none', callDue: -1, offCalendar: false, ends: -1, evening: null, withRest: false, restAlone: false, atOnce: false } };
+}
+
 /**
- * The plain reference (decision 234, the method of decision 204 without step 22h's shortcuts): the
- * switch taken on the state as the player knows it; null where the rest days are on already or the
- * switch calls no rest alone; otherwise the play with the stay, tick by tick, until everybody is back at
- * work and on to the end of that season (no early stop), and the play without it from the same known
- * state over exactly the same ticks (nothing kept between calls), judged season by season as
- * staycost.ts judges.
+ * The plain reference (decision 234, the method of decision 204 without step 22h's shortcuts, and the
+ * lead's reading of the review for a coming home under way): the switch taken on the state as the player
+ * knows it. Null where the rest days are on already. Where it calls a rest alone: the play with the stay,
+ * tick by tick, until everybody is back at work and on to the end of that season (no early stop), against
+ * the play without it from the same known state over exactly the same ticks. Where a coming home is
+ * under way or waiting (called, gathered, put off, at the evening; an evening put off; a call at once
+ * waiting) and the switch adds its rest: the stay with the rest and the stay without it, each against
+ * the play with no coming home, over the same ticks, and a kind of work told only in a season in which
+ * the stay without the rest does not already cost it. Nothing is kept between calls; each kind's first
+ * season told.
  */
 export function referenceRestCost(state: RtState): RtStayCost | null {
   if (state.routine.rest) return null;
   const known = knownState(JSON.parse(JSON.stringify(state)) as RtState);
   const chosen = act(known, { type: 'set_rest', on: true });
-  if (!chosen.ok || !chosen.state.routine.restAlone) return null;
+  if (!chosen.ok) return null;
+  const r = known.routine;
+  const alone = chosen.state.routine.restAlone;
+  const under = r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off' || r.stay === 'evening';
+  const waiting = r.stay === 'none' && (r.evening !== null || r.atOnce);
+  if (!alone && !(under && chosen.state.routine.withRest !== r.withRest) && !waiting) return null;
   const first = seasonIndexOf(state.tick);
   const horizon = (first + 1 + STAY_HORIZON_SEASONS) * SEASON_TICKS;
   const withEnds = new Map<number, Snapshot>();
@@ -137,33 +218,19 @@ export function referenceRestCost(state: RtState): RtStayCost | null {
     held = held || stayUnderWay(a);
   }
   if (back < 0) back = a.tick;
-  let b = known;
-  const withoutEnds = new Map<number, Snapshot>();
-  while (b.tick < a.tick && !b.complete) {
-    b = quietTick(b);
-    if (b.tick % SEASON_TICKS === 0) withoutEnds.set(b.tick / SEASON_TICKS - 1, snapshot(b));
+  const withoutEnds = plainPlay(known, a.tick);
+  let found: Found;
+  let leftOut: Found = { harvest: new Map(), sowing: new Map(), growing: new Map() };
+  if (alone) found = plainLosses(first, a.tick, withEnds, withoutEnds);
+  else {
+    const bare = plainPlay(noComingHome(known), a.tick);
+    found = plainLosses(first, a.tick, withEnds, bare);
+    leftOut = plainLosses(first, a.tick, withoutEnds, bare);
   }
-  const found: { harvest: RtStayLoss | null; sowing: RtStayLoss | null; growing: RtStayLoss | null } = { harvest: null, sowing: null, growing: null };
-  for (let k = first; k * SEASON_TICKS < a.tick; k++) {
-    const season = seasonOfTick(k * SEASON_TICKS);
-    if (season === 'fallow' || found[season]) continue;
-    const w = withEnds.get(k);
-    const wo = withoutEnds.get(k);
-    if (!w || !wo) continue;
-    let fields = 0;
-    let amount = 0;
-    for (const [hex, f] of wo) {
-      const g = w.get(hex);
-      if (!g) continue;
-      const lost = lossOn(season, g, f);
-      if (lossCounts(lost)) {
-        fields++;
-        amount += lost;
-      }
-    }
-    if (fields > 0) found[season] = { when: k === first ? 'this' : 'next', season, year: yearOfTick(k * SEASON_TICKS), fields, amount };
-  }
-  const { harvest, sowing, growing: tending } = found;
+  const firstOf = (kind: Kind): RtStayLoss | null => [...found[kind]].sort((x, y) => x[0] - y[0]).find(([k]) => !leftOut[kind].has(k))?.[1] ?? null;
+  const harvest = firstOf('harvest');
+  const sowing = firstOf('sowing');
+  const tending = firstOf('growing');
   if (!harvest && !sowing && !tending) return null;
   return { harvest, sowing, tending, home, back };
 }
