@@ -558,8 +558,9 @@ describe('the line in the four places, on the real controller', () => {
     const line = stayLine(controller.eveningCost(EVENING_ASKED));
     return line ? say(line) : null;
   };
-  const one = (item: string): string => t('ui.rt.stay_fields.one', { first: t(`ui.rt.stay_fields.${item}`) });
-  const two = (a: string, b: string): string => t('ui.rt.stay_fields.two', { first: t(`ui.rt.stay_fields.${a}`), second: t(`ui.rt.stay_fields.${b}`) });
+  type Item = 'harvest_this' | 'harvest_next' | 'sowing_this' | 'sowing_next' | 'tending_this' | 'tending_next';
+  const one = (item: Item): string => t('ui.rt.stay_fields.one', { first: t(`ui.rt.stay_fields.${item}`) });
+  const two = (a: Item, b: Item): string => t('ui.rt.stay_fields.two', { first: t(`ui.rt.stay_fields.${a}`), second: t(`ui.rt.stay_fields.${b}`) });
 
   it('a paused game shows the answer of the moment it stands on, over the season the review measured (seed 12, four farmers)', { timeout: 120_000 }, async () => {
     await open(prepared(600));
