@@ -170,8 +170,8 @@ export const rt = Object.freeze({
  *   22c: with the food forecast (`food`) and each member's `brings`.
  * - eveningCost(state, rotation), comfortCost(state): pure; decision 204: what the stay that arranging
  *   the worship evening with that rotation (the action `set_worship`), or taking comfort (`comfort`),
- *   would bring about now costs of a harvest and a sowing (RtStayCost, RtStayLoss), or null where it
- *   costs neither or the action is refused. Played from what the view shows; some tenths of a second
+ *   would bring about now costs of a harvest, a sowing and tending (RtStayCost, RtStayLoss), or null
+ *   where it costs none of them or the action is refused. Played from what the view shows; some tenths of a second
  *   at most: the controller asks once when the choice is shown and keeps the answer for that tick.
  * Step 21, the campaign with its restore points (rules section 13) and its saves (section 18):
  * - newRtCampaign(seed): a campaign at tick 0 (RtCampaign); the controller holds it.

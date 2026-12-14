@@ -33,13 +33,16 @@ import type { RtAction, RtState, RtWorship } from './types.ts';
  *
  * What counts (the lead's reading, put to the maintainer): the seasons judged are the season under way
  * when the choice is made and every season that begins before everybody is back at work; each of them
- * that is `harvest` or `sowing` is judged at its end. A household field counts as kept from the harvest
- * when more of its crop is left standing at the end of that harvest with the stay than without it (the
- * crop that stood and that nobody was there to reap; a stay in `growing` that costs tending makes the
- * crop smaller and is not counted: the line is about the harvest and the sowing only), and as kept from
- * the sowing when less has been sown on it at the end of that sowing with the stay than without it.
- * Fields worked by the household as it is set up now: the members' roles and zones as they stand,
- * unchanged in both plays.
+ * that is `harvest`, `sowing` or `growing` is judged at its end. A household field counts as kept from
+ * the harvest when more of its crop is left standing at the end of that harvest with the stay than
+ * without it (the crop that stood and that nobody was there to reap), and as kept from the sowing when
+ * less has been sown on it at the end of that sowing with the stay than without it. The review of step
+ * 22g (the lead, on decision 220's word, for the maintainer's eye): a field counts as kept from tending
+ * when less crop stands on it at the end of that growing season with the stay than without it (beyond
+ * rounding, PRODUCED_MIN, as for the other two). The crop counted is the tending's share only (the
+ * field as sown with the stay, tended as far as without it, against as it was tended with the stay), so
+ * that a sowing the stay cut short before is told once, as the sowing. Fields worked by the household as it is set up now: the
+ * members' roles and zones as they stand, unchanged in both plays.
  *
  * What the answer cannot know: a region's course (a member cut off puts a stay off; a region under
  * threat closes a zone), a disagreement or a named event to come, unity's changes at a season's end
@@ -52,27 +55,34 @@ import type { RtAction, RtState, RtWorship } from './types.ts';
  * touch no field.
  */
 
-/** What a stay costs of one kind of work: the first season of that kind the stay keeps the family from. */
+/** What a stay costs of one kind of work: the first season of that kind the stay keeps the family from (the harvest, the sowing, tending in `growing`). */
 export interface RtStayLoss {
   /** `this`: the season under way when the choice is made; `next`: a season that begins later, before everybody is back at work. */
   readonly when: 'this' | 'next';
-  /** That season (`harvest` or `sowing`) and its year. */
+  /** That season (`harvest`, `sowing` or `growing`) and its year. */
   readonly season: SeasonId;
   readonly year: number;
   /** How many of the household's fields are kept from it. */
   readonly fields: number;
-  /** What is lost on those fields: for a harvest the crop left unreaped (food), for a sowing the sowing not done (tier 1's `sown`). */
+  /**
+   * What is lost on those fields: for a harvest the crop left unreaped (food), for a sowing the sowing not
+   * done (tier 1's `sown`), for tending the crop that will stand less at that growing season's end
+   * (food, approximate: the harvest that follows may not reap all of it).
+   */
   readonly amount: number;
 }
 
 /**
- * What a stay at home will cost (decision 204): for each of the harvest and the sowing, the first season
- * of it that the stay keeps the family from, or null; and the stay as played: the tick the last member
- * is home (−1 when nobody is called within the seasons played) and the tick everybody is back at work.
+ * What a stay at home will cost (decision 204): for each of the harvest, the sowing and tending (the
+ * review of step 22g), the first season of it that the stay keeps the family from, or null; and the stay
+ * as played: the tick the last member is home (−1 when nobody is called within the seasons played) and
+ * the tick everybody is back at work.
  */
 export interface RtStayCost {
   readonly harvest: RtStayLoss | null;
   readonly sowing: RtStayLoss | null;
+  /** Tending in a `growing` season: the fields on which less crop will stand at its end. */
+  readonly tending: RtStayLoss | null;
   readonly home: number;
   readonly back: number;
 }
@@ -144,13 +154,35 @@ function quietTick(state: RtState): RtState {
   return deepFreeze({ ...next, tick: state.tick + 1, lastEvents: [] });
 }
 
-/** The household's fields at a season's end, by hex: what is sown on each, and the crop left standing on it (`cropLeft`). */
-type Snapshot = ReadonlyMap<number, { readonly sown: number; readonly left: number }>;
+/**
+ * The household's fields at a season's end, by hex: what is sown and tended on each, the crop left
+ * standing on it (`cropLeft`), and the crop one unit of `sown` or `tended` makes on it (its fertility,
+ * with field_care's factor: tier 1 section 9).
+ */
+type Snapshot = ReadonlyMap<number, { readonly sown: number; readonly tended: number; readonly left: number; readonly per: number }>;
 
 function fieldsOf(s: RtState): Snapshot {
   const map = getMap();
   const household = s.fields.filter((f) => s.explored[f.hex] === 1 && map.householdFields.includes(f.hex));
-  return new Map(household.map((f) => [f.hex, { sown: f.sown, left: cropLeft({ base: s }, f) }]));
+  return new Map(household.map((f) => [f.hex, { sown: f.sown, tended: f.tended, left: cropLeft({ base: s }, f), per: cropLeft({ base: s }, { ...f, sown: 1, tended: 0, reaped: 0 }) }]));
+}
+
+/**
+ * What a stay costs on one field at the end of a season of `season` (`with` the stay against `without`):
+ * the crop left standing beyond what is left without it (harvest), the sowing not done (sowing), the
+ * crop less for the tending not done (growing: the field as sown with the stay, tended as far as without
+ * it and no further than it is sown, against as it was tended with the stay).
+ */
+export function lossOn(season: SeasonId, withStay: { readonly sown: number; readonly tended: number; readonly left: number; readonly per: number }, without: { readonly sown: number; readonly tended: number; readonly left: number }): number {
+  if (season === 'harvest') return withStay.left - without.left;
+  if (season === 'sowing') return without.sown - withStay.sown;
+  if (season === 'growing') return withStay.per * (Math.min(without.tended, withStay.sown) - withStay.tended);
+  return 0;
+}
+
+/** Whether a loss counts a field (decision 204 and the review of step 22g): beyond rounding (PRODUCED_MIN), for each of the three. */
+export function lossCounts(lost: number): boolean {
+  return lost > PRODUCED_MIN;
 }
 
 /** Whether the stay of a play is under way: the family called, gathered, at the evening or resting, or comforting. */
@@ -163,8 +195,8 @@ const allHome = (s: RtState): boolean => s.members.every((m) => m.where.kind ===
 
 /**
  * Plays the stay that `action` brings about, and the same ticks without it, and compares what was
- * reaped and sown (see the head of this file). Null where the action is refused, or where the stay
- * costs neither a harvest nor a sowing.
+ * reaped, sown and tended (see the head of this file). Null where the action is refused, or where the
+ * stay costs none of the harvest, the sowing and tending.
  */
 function stayCost(input: RtState, action: RtAction): RtStayCost | null {
   const state = owned(input);
@@ -201,12 +233,10 @@ function stayCost(input: RtState, action: RtAction): RtStayCost | null {
     b = quietTick(b);
     if (b.tick % SEASON_TICKS === 0) without.set(b.tick / SEASON_TICKS - 1, fieldsOf(b));
   }
-  let harvest: RtStayLoss | null = null;
-  let sowing: RtStayLoss | null = null;
+  const found: { harvest: RtStayLoss | null; sowing: RtStayLoss | null; growing: RtStayLoss | null } = { harvest: null, sowing: null, growing: null };
   for (let k = first; k * SEASON_TICKS < a.tick; k++) {
     const season = seasonOfTick(k * SEASON_TICKS);
-    if (season !== 'harvest' && season !== 'sowing') continue;
-    if ((season === 'harvest' && harvest) || (season === 'sowing' && sowing)) continue;
+    if (season === 'fallow' || found[season]) continue;
     const withStay = ends.get(k);
     const withoutStay = without.get(k);
     if (!withStay || !withoutStay) continue;
@@ -215,27 +245,24 @@ function stayCost(input: RtState, action: RtAction): RtStayCost | null {
     for (const [hex, f] of withoutStay) {
       const g = withStay.get(hex);
       if (!g) continue;
-      // The harvest: the crop left standing at its end, beyond what is left without the stay; the sowing: what is not sown.
-      const lost = season === 'harvest' ? g.left - f.left : f.sown - g.sown;
-      if (lost > PRODUCED_MIN) {
+      const lost = lossOn(season, g, f);
+      if (lossCounts(lost)) {
         fields++;
         amount += lost;
       }
     }
-    if (fields === 0) continue;
-    const loss: RtStayLoss = { when: k === first ? 'this' : 'next', season, year: yearOfTick(k * SEASON_TICKS), fields, amount };
-    if (season === 'harvest') harvest = loss;
-    else sowing = loss;
+    if (fields > 0) found[season] = { when: k === first ? 'this' : 'next', season, year: yearOfTick(k * SEASON_TICKS), fields, amount };
   }
-  if (!harvest && !sowing) return null;
-  return deepFreeze({ harvest, sowing, home, back });
+  const { harvest, sowing, growing: tending } = found;
+  if (!harvest && !sowing && !tending) return null;
+  return deepFreeze({ harvest, sowing, tending, home, back });
 }
 
 /**
  * Decision 204: what arranging the worship evening with `rotation` would cost now (the action
  * `set_worship`): where a coming home was due with none arranged, it calls the family home at once, and
  * the evening is held with its rest when all eight are there (routine.ts `setWorship`). Pure; null where
- * the stay costs neither a harvest nor a sowing, or the rotation is refused.
+ * the stay costs none of a harvest, a sowing and tending, or the rotation is refused.
  */
 export function eveningCost(state: RtState, rotation: readonly RtWorship[]): RtStayCost | null {
   return stayCost(state, { type: 'set_worship', rotation });
@@ -244,7 +271,7 @@ export function eveningCost(state: RtState, rotation: readonly RtWorship[]): RtS
 /**
  * Decision 204: what comforting one another after Lamech's death would cost now (the action `comfort`):
  * everybody comes home and stays for two seasons, counted from when the last one is home. Pure; null
- * where the stay costs neither a harvest nor a sowing, or comfort cannot be taken now.
+ * where the stay costs none of a harvest, a sowing and tending, or comfort cannot be taken now.
  */
 export function comfortCost(state: RtState): RtStayCost | null {
   return stayCost(state, { type: 'comfort' });
