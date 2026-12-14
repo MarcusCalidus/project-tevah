@@ -30,12 +30,13 @@
 
 import { timberShown } from '../art/rt-family.ts';
 import type { TimberProp, TimberShown } from '../art/rt-family.ts';
-import { LOG_LENGTH, SLEDGE, TOW } from '../art/rt-timber.ts';
+import { LOG_LENGTH, LOG_RADIUS, PULL_SIDE, SLEDGE, TOW } from '../art/rt-timber.ts';
 import type { RtView } from '../sim/index.ts';
 import { sceneOfMm } from './coords.ts';
 import type { DrawnMember, MotionMove } from './rt-motion.ts';
 import { FADE_S } from './rt-motion.ts';
 import { WALLED } from './rt-paths.ts';
+import type { Trunks } from './rt-trunks.ts';
 
 /** Scene units per metre (a hex, 20 m, is one unit). */
 const M = 1 / 20;
@@ -56,6 +57,9 @@ export const CATCH = 6;
 export const CATCH_LEAST = 0.005 * M;
 /** How far a figure goes from where it took a thing up before the thing is shown behind it, scene units (60 cm). */
 export const SET_OFF = 0.6 * M;
+/** Half the width of each prop as it lies, and how far round another member's middle its place reaches (for the tests' count), scene units. */
+export const HALF_WIDTH: Readonly<Record<TimberProp, number>> = { log: LOG_RADIUS * M, sledge: (SLEDGE.half + SLEDGE.runnerWidth / 2) * M };
+export const MEMBER_REACH = 0.25 * M;
 
 /** What one member pulls, where it lies and how far it is faded in, for the drawing (rt-loads-draw.ts) and the tests. */
 export interface TowShown {
@@ -163,7 +167,8 @@ export class TimberLoads {
   private readonly tows = new Map<string, Tow>();
   private readonly ground: LoadsGround;
   /** For the tests and the numbers: trails started afresh, takings up and layings down done, the trail points walked in searches, and straight pulls round a turn back. */
-  readonly counts = { reseeds: 0, takes: 0, lays: 0, steps: 0, straight: 0 };
+  readonly counts = { reseeds: 0, takes: 0, lays: 0, steps: 0, straight: 0, stopped: 0 };
+  private trunks: Pick<Trunks, 'nearSegment'> | null = null;
 
   constructor(ground: LoadsGround) {
     this.ground = ground;
@@ -212,6 +217,23 @@ export class TimberLoads {
       t.pending = { kind: more ? 'take' : 'lay', x: at.x, y: at.z, least: Infinity };
     }
     for (const key of [...this.tows.keys()]) if (!seen.has(key)) this.tows.delete(key);
+  }
+
+  /** The trunks the map draws (rt-trunks.ts): a body swinging round stops at one. */
+  useTrunks(trunks: Pick<Trunks, 'nearSegment'> | null): void {
+    this.trunks = trunks;
+  }
+
+  /** Whether a body lying from (fx, fy) to (bx, by), drawn `PULL_SIDE` to the right of that line, would lie on a tree's trunk or walled ground. */
+  private blocked(fx: number, fy: number, bx: number, by: number, prop: TimberProp): boolean {
+    const ax = fx - bx;
+    const ay = fy - by;
+    const al = Math.hypot(ax, ay) || 1;
+    const sx = (-ay / al) * PULL_SIDE * M;
+    const sy = (ax / al) * PULL_SIDE * M;
+    if (this.trunks?.nearSegment(fx + sx, fy + sy, bx + sx, by + sy, HALF_WIDTH[prop])) return true;
+    for (let k = 1; k <= 8; k++) if (this.ground.cost(fx + sx + ((bx - fx) * k) / 8, fy + sy + ((by - fy) * k) / 8) >= WALLED) return true;
+    return false;
   }
 
   /** Everything forgotten (a return to an earlier tick, a loaded game): the next view shows what it tells at once. */
@@ -395,7 +417,10 @@ export class TimberLoads {
       ux = Math.sin(d.rotation);
       uy = Math.cos(d.rotation);
     }
-    const body = BODY_UNITS[prop];
+    // Without a place it was taken up at (placed at once, a change of prop under way), its front end lies
+    // a step behind the figure (SET_OFF), not under its feet.
+    const back = from ? 0 : SET_OFF;
+    const body = BODY_UNITS[prop] + back;
     let best = { x: -ux, y: -uy };
     for (const turn of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.2, -2.2]) {
       const c = Math.cos(turn);
@@ -411,9 +436,9 @@ export class TimberLoads {
     }
     t.trail.clear();
     t.trail.push(at.x + best.x * (body + TRAIL_STEP), at.y + best.y * (body + TRAIL_STEP));
-    t.trail.push(at.x, at.y);
+    t.trail.push(at.x + best.x * back, at.y + best.y * back);
     t.front = t.trail.s(1);
-    if (from) t.trail.push(d.x, d.y);
+    t.trail.push(d.x, d.y);
     t.back = Number.NaN;
     t.lastX = Number.NaN;
   }
@@ -424,7 +449,10 @@ export class TimberLoads {
    * point of the trail a body's length behind the front. Where the way turns back on itself (a figure that
    * turns round, or a sharp corner) that point would leap: there the end goes straight towards it, no
    * faster than CATCH times the figure (the front) moves, the body keeping its length, so that it swings
-   * round rather than leaps. The rope is then a little longer than its length for a moment.
+   * round rather than leaps; and never further from the figure than a rope's length (the rope does not
+   * stretch: the front end is then pulled straight towards the figure). A body swinging round stops
+   * where it would swing into a tree's trunk the map draws or walled ground, keeping its way from the
+   * front end until it can swing on.
    */
   private follow(t: Tow, d: DrawnMember): void {
     const tr = t.trail;
@@ -476,6 +504,13 @@ export class TimberLoads {
         fx = ox + ((c.x - ox) * most) / l;
         fy = oy + ((c.y - oy) * most) / l;
       }
+      // The rope never stretches: an end left further than a rope's length from its figure is pulled
+      // straight towards it, to a rope's length (no further than the figure itself moved since).
+      const r = Math.hypot(fx - d.x, fy - d.y);
+      if (r > TOW_UNITS) {
+        fx = d.x + ((fx - d.x) * TOW_UNITS) / r;
+        fy = d.y + ((fy - d.y) * TOW_UNITS) / r;
+      }
     }
     // The back end.
     const body = BODY_UNITS[prop];
@@ -509,6 +544,15 @@ export class TimberLoads {
         const tl = Math.hypot(tx, ty);
         bx = fx + (tx * body) / tl;
         by = fy + (ty * body) / tl;
+        if (this.blocked(fx, fy, bx, by, prop)) {
+          // It would swing into a trunk or a wall: it keeps the way it lay from the front end.
+          this.counts.stopped++;
+          const kx = sh.bx - sh.fx;
+          const ky = sh.by - sh.fy;
+          const kl = Math.hypot(kx, ky) || 1;
+          bx = fx + (kx * body) / kl;
+          by = fy + (ky * body) / kl;
+        }
       } else {
         t.back = goal;
         t.backOff = false;

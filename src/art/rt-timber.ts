@@ -8,8 +8,8 @@
  * Shapes kept here (CONTRIBUTING section 3, from every direction the camera reaches):
  * - The rope runs from the hand at the right shoulder over that shoulder and back along the line of
  *   travel to the log's front end: never across the shoulders, never from the middle of the back (from
- *   above, the shoulders' bar and the rope would make a T); it is tied round the log in one slanted turn
- *   at its very front end, never as a band across the log's middle.
+ *   above, the shoulders' bar and the rope would make a T); it is fastened into the log's front end's
+ *   cut face (`TIE_UP`), with no turn or band round the log.
  * - The log trails at a rope's length (`TOW`): seen from in front at every tilt the camera has where
  *   people are drawn (art/rounds.ts `PEOPLE_TILTS`), its round front end lies well above the head of
  *   the one who pulls it, never just behind it (`TOW` is the least that holds: tests/unit/art/rt-timber.test.ts).
@@ -63,9 +63,13 @@ export const ROPE_RADIUS = 0.014;
 export const ROPE_MIN_PX = 1;
 /** How far the slack rope sags at most below the straight line, metres. */
 export const ROPE_SAG = 0.18;
-/** The one turn round the log's front end: how far behind the end, and how much it slants off square (degrees). */
-export const TIE_BACK = 0.17;
-export const TIE_SLANT = 35;
+/**
+ * Where the rope is fastened to the log: into its front end's cut face, this far above the middle
+ * (metres), with no turn round the log. A turn round it showed from in front as a band across an upright
+ * log, wider than the log (CONTRIBUTING section 3), and a turn slanted enough to read as a stroke from
+ * every side would have to wind along a metre and more of the log.
+ */
+export const TIE_UP = 0.08;
 
 /**
  * The sledge, in its own frame: the bridle's point where the rope is fastened at the origin, the sledge

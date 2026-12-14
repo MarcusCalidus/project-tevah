@@ -14,7 +14,7 @@
  *   flickers), at its real thickness close up and never thinner than about half a screen pixel far out.
  *   Its upper end is the right hand's grip as the skeleton is posed in this frame (figures.ts
  *   `ropeHold`), it runs over the right shoulder and off its back, and down with a little sag to the
- *   one turn round the log's front end (or to the sledge's bridle).
+ *   log's front end, fastened into its cut face with no turn round it (or to the sledge's bridle).
  * - A thing fades in and away with its own materials while it fades (CONTRIBUTING section 4: over
  *   `FADE_S`), and casts a shadow as the figure does (the one sun: all shadows fall one way).
  */
@@ -22,7 +22,7 @@
 import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import type { Material } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { LOG_LENGTH, LOG_LIFT, LOG_RADIUS, PULL_SIDE, ROPE_MIN_PX, ROPE_RADIUS, ROPE_SAG, SLEDGE, sledgeGeometry, TOW, sledgeLogHeight, TIE_BACK, TIE_SLANT, timberColour } from '../art/rt-timber.ts';
+import { LOG_LENGTH, LOG_LIFT, LOG_RADIUS, PULL_SIDE, ROPE_MIN_PX, ROPE_RADIUS, ROPE_SAG, SLEDGE, sledgeGeometry, TOW, sledgeLogHeight, TIE_UP, timberColour } from '../art/rt-timber.ts';
 import type { Figures } from './figures.ts';
 import type { HeightGrid } from './heights.ts';
 import type { ModelLibrary } from './models.ts';
@@ -143,7 +143,6 @@ interface Kit {
   readonly sledge: BufferGeometry;
   readonly sledgeMaterial: MeshStandardMaterial;
   readonly ropeMaterial: MeshStandardMaterial;
-  readonly tie: BufferGeometry;
   /** The three logs on a sledge, merged by part. */
   readonly load: readonly { readonly geometry: BufferGeometry; readonly material: Material }[];
 }
@@ -159,6 +158,7 @@ export class RtLoadsLayer {
   private readonly hold = { hand: new Vector3(), over: new Vector3(), off: new Vector3() };
   private readonly a = new Vector3();
   private readonly b = new Vector3();
+  private readonly lie = new Vector3();
 
   constructor(heights: HeightGrid, quality: Quality) {
     this.heights = heights;
@@ -182,8 +182,8 @@ export class RtLoadsLayer {
       for (const c of copies) c.dispose();
       return { geometry: merged, material: p.material };
     });
-    this.kit = { log, sledge: sledgeGeometry(), sledgeMaterial, ropeMaterial, tie: tieGeometry(), load };
-    this.counts.builds += 4 + load.length + log.parts.length;
+    this.kit = { log, sledge: sledgeGeometry(), sledgeMaterial, ropeMaterial, load };
+    this.counts.builds += 3 + load.length + log.parts.length;
     for (const key of members) this.place(key);
   }
 
@@ -203,7 +203,6 @@ export class RtLoadsLayer {
     };
     const log = new Group();
     for (const part of kit.log.parts) log.add(mesh(part.geometry, part.material));
-    log.add(mesh(kit.tie, kit.ropeMaterial));
     log.scale.setScalar(M);
     const sledge = new Group();
     sledge.add(mesh(kit.sledge, kit.sledgeMaterial));
@@ -236,7 +235,7 @@ export class RtLoadsLayer {
    * One frame: each member's things where rt-loads.ts says, the rope from the hand as the figure is
    * posed now (`figures.ropeHold`), at least `ROPE_MIN_PX` wide at `pxPerUnit` (CSS pixels per scene unit).
    */
-  frame(tows: readonly TowShown[], figures: Pick<Figures, 'ropeHold' | 'drivenNear'>, pxPerUnit: number): void {
+  frame(tows: readonly TowShown[], figures: Pick<Figures, 'ropeHold' | 'drivenNear' | 'dragWeight'>, pxPerUnit: number): void {
     this.counts.frames++;
     for (const t of tows) {
       const p = this.places.get(t.key);
@@ -276,7 +275,8 @@ export class RtLoadsLayer {
         p.log.position.set(fx, yf, fy);
         p.log.lookAt(bx, yb, by);
         p.log.updateMatrixWorld(true);
-        tie.set(0, LOG_RADIUS * 0.85, TIE_BACK).applyMatrix4(p.log.matrixWorld);
+        // Into the front end's cut face, a little above its middle (a hair inside, so that the rope's end does not show).
+        tie.set(0, TIE_UP, 0.01).applyMatrix4(p.log.matrixWorld);
       } else {
         // The runners lie on the land from where they are level to their end; the bridle's point is in the air ahead.
         const level = SLEDGE.level / SLEDGE.end;
@@ -293,7 +293,10 @@ export class RtLoadsLayer {
         p.sledge.updateMatrixWorld(true);
         tie.set(0, SLEDGE.tipHeight * 0.8, 0).applyMatrix4(p.sledge.matrixWorld);
       }
-      if (held) this.rope(p, tie, pxPerUnit);
+      // The rope is at the hand only as far as the figure is in the pulling movement over a half: a hand
+      // that has let go (laid down) or not yet taken hold (taken up) holds none, and the rope lies on the
+      // ground from the thing towards the figure, its upper end coming down from the hand or going up to it.
+      if (held) this.rope(p, tie, pxPerUnit, Math.min(1, Math.max(0, (figures.dragWeight(t.key) - 0.5) / 0.5)));
     }
   }
 
@@ -312,21 +315,39 @@ export class RtLoadsLayer {
     return most;
   }
 
-  /** The rope: the hand, over the shoulder, off its back, then down with a little sag to the tie, never below the land. */
-  private rope(p: Place, tie: Vector3, pxPerUnit: number): void {
+  /**
+   * The rope: the hand, over the shoulder, off its back, then down with a little sag to the tie, never
+   * below the land; with `grip` under 1 its upper end comes down towards where it lies on the ground
+   * (`lying`), all of it there at 0.
+   */
+  private rope(p: Place, tie: Vector3, pxPerUnit: number, grip: number): void {
     const { hand, over, off } = this.hold;
     const radius = Math.max(ROPE_RADIUS * M, (ROPE_MIN_PX / Math.max(1e-6, pxPerUnit)) / 2);
     const pts = p.ropePts;
-    (pts[0] as Vector3).copy(hand);
-    (pts[1] as Vector3).copy(over);
-    (pts[2] as Vector3).copy(off);
-    const span = off.distanceTo(tie);
+    if (grip < 1) {
+      // Where the rope's upper end lies on the ground: from the tie towards the figure, short of its feet.
+      const lie = this.lie;
+      lie.set(hand.x - tie.x, 0, hand.z - tie.z);
+      const reach = lie.length();
+      const l = Math.min(TOW * M, Math.max(0.2 * M, reach - 0.4 * M));
+      if (reach > 1e-9) lie.multiplyScalar(l / reach);
+      else lie.set(0, 0, l);
+      lie.add(tie);
+      lie.y = this.heights.at(lie.x, lie.z) + radius;
+      for (const [i, from] of [hand, over, off].entries()) (pts[i] as Vector3).lerpVectors(lie, from, grip);
+    } else {
+      (pts[0] as Vector3).copy(hand);
+      (pts[1] as Vector3).copy(over);
+      (pts[2] as Vector3).copy(off);
+    }
+    const top = pts[2] as Vector3;
+    const span = top.distanceTo(tie);
     // Taut at a rope's length, sagging more as it slackens (the thing lies still while the figure comes back towards it).
     const slack = Math.min(1, Math.max(0, 1 - span / ((TOW + 0.3) * M)));
     const sag = (0.03 + (ROPE_SAG - 0.03) * slack) * M;
     for (let i = 1; i <= ROPE_RUN; i++) {
       const s = i / ROPE_RUN;
-      const q = (pts[2 + i] as Vector3).lerpVectors(off, tie, s);
+      const q = (pts[2 + i] as Vector3).lerpVectors(top, tie, s);
       q.y -= sag * Math.sin(Math.PI * s);
       const ground = this.heights.at(q.x, q.z) + radius;
       if (q.y < ground) q.y = ground;
@@ -369,7 +390,6 @@ export class RtLoadsLayer {
     for (const part of k.log.parts) part.geometry.dispose();
     for (const part of k.load) part.geometry.dispose();
     k.sledge.dispose();
-    k.tie.dispose();
     k.sledgeMaterial.dispose();
     k.ropeMaterial.dispose();
     this.kit = null;
@@ -427,39 +447,4 @@ function writeTube(pos: Float32Array, pts: readonly Vector3[], radius: number, s
       pos[o + 2] = p.z + side.z * c + u.z * s;
     }
   }
-}
-
-/**
- * The one turn of rope round the log's front end (art/rt-timber.ts `TIE_BACK`, `TIE_SLANT`), in the
- * log's frame (metres, the log along +z): a ring just outside the bark, slanted off square so that it
- * never reads as a band across the log.
- */
-function tieGeometry(): BufferGeometry {
-  const n = 14;
-  const pts: Vector3[] = [];
-  const slant = Math.tan((TIE_SLANT * Math.PI) / 180);
-  const r = LOG_RADIUS + ROPE_RADIUS * 0.6;
-  for (let i = 0; i <= n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    pts.push(new Vector3(x, y, TIE_BACK + x * slant));
-  }
-  const pos = new Float32Array(pts.length * ROPE_SIDES * 3);
-  writeTube(pos, pts, ROPE_RADIUS, new Vector3());
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(pos, 3));
-  const index: number[] = [];
-  for (let i = 0; i + 1 < pts.length; i++) {
-    for (let k = 0; k < ROPE_SIDES; k++) {
-      const a = i * ROPE_SIDES + k;
-      const b = i * ROPE_SIDES + ((k + 1) % ROPE_SIDES);
-      const c = (i + 1) * ROPE_SIDES + k;
-      const d = (i + 1) * ROPE_SIDES + ((k + 1) % ROPE_SIDES);
-      index.push(a, c, d, a, d, b);
-    }
-  }
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return g;
 }

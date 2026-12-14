@@ -165,6 +165,18 @@ interface Body {
 const BLENDS: ReadonlySet<string> = new Set(['walk>drag', 'drag>walk']);
 export const BLEND_S = 0.35;
 
+/**
+ * How far a body is in the pulling movement now (step 25c, round 2): 1 in it, 0 out of it, and between
+ * while it blends into it or out of it. The rope is at the hand only as far as this is over a half
+ * (rt-loads-draw.ts), so that no hand that has let go, or not yet taken hold, holds a rope.
+ */
+export function dragWeight(b: Pick<Body, 'action' | 'leaving' | 'blend'>): number {
+  const into = b.action?.getClip().name === 'drag';
+  const from = b.leaving?.getClip().name === 'drag';
+  if (!b.leaving) return into ? 1 : 0;
+  return (into ? b.blend : 0) + (from ? 1 - b.blend : 0);
+}
+
 /** The joints that hold the rope (the right hand's grip), the shoulder it runs over, and the chest whose frame the rope's way over the shoulder is in. */
 const ROPE_JOINTS = ['grip_r', 'shoulder_r', 'upper_arm_r', 'chest'] as const;
 
@@ -366,7 +378,9 @@ export class Figures {
     // The pull, made from the walk (step 25c): the same stride, so the same walking speed.
     const walkClip = clips.get('walk');
     if (walkClip) {
+      const t0 = performance.now();
       clips.set('drag', dragFromWalk(walkClip));
+      this.dragMs = performance.now() - t0;
       walkSpeed['drag'] = walkSpeed['walk'] ?? WALK_SPEED['walk'] ?? 0.63;
     }
     const props = new Map<string, Object3D>();
@@ -448,6 +462,8 @@ export class Figures {
   /** The ground the village people were last placed for (the game in real time), and how often they were placed. */
   private villagerGround: GroundView | null = null;
   villagerBuilds = 0;
+  /** How long making the pulling movement from the walk took when the movements loaded, milliseconds (step 25c). */
+  dragMs = 0;
 
   private applyPlaces(places: readonly PersonPlace[]): void {
     const loaded = this.loaded as Loaded;
@@ -718,6 +734,13 @@ export class Figures {
     if (!f || !f.group.visible) return false;
     const b = f.showing === 'near' || !f.far ? f.near : f.far;
     return ropeOnBody(b.root, out);
+  }
+
+  /** How far figure `key`, as it is drawn now, is in the pulling movement (`dragWeight`; 0 where it is not drawn). */
+  dragWeight(key: string): number {
+    const f = this.driven.get(key);
+    if (!f || !f.group.visible) return 0;
+    return dragWeight(f.showing === 'near' || !f.far ? f.near : f.far);
   }
 
   /** Whether figure `key` is drawn in full detail (its props then cast a shadow as it does). */
