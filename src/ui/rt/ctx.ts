@@ -110,6 +110,8 @@ export interface RtUiState {
   readonly closed: Set<string>;
   /** The notices the player dismissed, by their id. */
   readonly dismissed: Set<string>;
+  /** The season in which the player dismissed the notice for food that will not last (`seasonId` in `food.ts`), or null (`foodNotice` forgets it when it no longer holds). */
+  foodDismissed: string | null;
   /** The events that a notice tells, in order, until each is dismissed (or the oldest plain ones give way, `notices.ts`). */
   events: TickedEvent[];
   /** How far the start's texts have been read: the commission's intro, then the instruction panels. */

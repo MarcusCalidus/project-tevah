@@ -20,6 +20,7 @@ import type { RtCtx, RtMapPort, RtUiState } from './ctx.ts';
 import { buildDrawer, drawerKey } from './drawer.ts';
 import { rtControllerRefusalKey, said, say } from './keys.ts';
 import type { Said } from './keys.ts';
+import { foodLines, foodNotice, seasonId } from './food.ts';
 import { eventLine, pauseLine } from './logic.ts';
 import { buildMemberPanel, memberPanelKey } from './member.ts';
 import { buildNotices, eventNoticeId, eventNotices, EVENT_NOTICES } from './notices.ts';
@@ -139,6 +140,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     failureSeen: null,
     closed: new Set(),
     dismissed: new Set(),
+    foodDismissed: null,
     events: controller.seasonEvents().running.filter((e) => EVENT_NOTICES.has(e.event.id)),
     commissionStep: 0,
     reading: null,
@@ -255,6 +257,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         return;
       case 'dismiss':
         if (notice.kind === 'carried') void ctx.act({ type: 'dismiss', notice: 'carried_over' });
+        else if (notice.kind === 'food') {
+          const now = controller.view();
+          if (now) ui.foodDismissed = seasonId(now);
+        }
         else ui.dismissed.add(notice.id);
         update(true);
         focusOn('time-toggle');
@@ -369,8 +375,15 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     return active.closest<HTMLElement>('[data-notice]')?.dataset['notice'] ?? null;
   }
 
+  /** Whether the notice for food that will not last stood at the last update: a screen reader hears it once when it comes, not on every refresh. */
+  let foodStood = false;
   function noticeInputs(view: RtView) {
     if (view.focus !== null) ui.dismissed.delete('focus');
+    // The notice for food that will not last: the dismissal is forgotten as `foodNotice` says, and the notice is said when it comes.
+    const food = foodNotice(view, ui.foodDismissed);
+    ui.foodDismissed = food.dismissed;
+    if (food.stands && !foodStood) for (const line of foodLines(view.food)) announce(say(line), 'event');
+    foodStood = food.stands;
     const held = controller.failure();
     const inputs = {
       view,
@@ -378,6 +391,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       carriedPause: controller.options().pause_at_season_end,
       events: ui.events,
       dismissed: ui.dismissed,
+      foodDismissed: ui.foodDismissed,
       failureSeen: held && ui.failureSeen === failureId(held, controller.clock()) ? held : null,
       focused: focusedNotice(),
       opened: ui.opened,
@@ -419,6 +433,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       ui.opened.clear();
       ui.closed.clear();
       ui.dismissed.clear();
+      ui.foodDismissed = null;
+      foodStood = false;
       ui.failureSeen = null;
       ui.commissionStep = 0;
       ui.reading = null;

@@ -342,6 +342,70 @@
   font-weight: 700;
 }
 
+/*
+ * What a season of a role brings (step 29d): the work, what it gives, what it takes. Plain text in lines, the same in every row and under
+ * what the member does now: no border, fill, colour or weight that sets one row above another. A group's items follow its label on the
+ * line and wrap onto the next; a comma follows each but the last (punctuation only, so that every language keeps its own words).
+ */
+.rt-brings {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.rt-brings[hidden] {
+  display: none;
+}
+
+.rt-brings-now {
+  font-size: 0.8125rem;
+}
+
+.rt-brings-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 5px;
+  max-width: 100%;
+}
+
+.rt-brings-label {
+  font-weight: 700;
+}
+
+.rt-brings-group[hidden],
+.rt-brings-item[hidden],
+.rt-brings-none[hidden] {
+  display: none;
+}
+
+/* A comma follows each item that another visible item follows. */
+.rt-brings-item:has(~ .rt-brings-item:not([hidden]))::after {
+  content: ',';
+}
+
+.rt-now-brings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rt-brings-title {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.rt-brings-note {
+  font-size: 0.75rem;
+}
+
 /* The sets of tools for the smith: one column, as every list of choices. */
 .rt-sets {
   display: flex;
