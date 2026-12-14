@@ -13,7 +13,7 @@ import { lineHexes } from './line.ts';
 import { entryCost, wayBetween, wayTicks } from './network.ts';
 import { seasonOfTick, ticksIntoSeason } from './time.ts';
 import type { RtClaim, RtField, RtMember, RtState } from './types.ts';
-import { closedFor, lineWalk, networkFor, openFor, targetOf, ticksAlong } from './walk.ts';
+import { closedFor, lineWalk, networkFor, openFor, targetOf, ticksAlong, ticksTo } from './walk.ts';
 import { currentOf, factsOf, isFinished } from './stages.ts';
 import { fittingLand, hexOfMember, tarGroups, withinReach, workPlaceOf, zoneKindOf, zoneLand } from './zones.ts';
 
@@ -461,16 +461,40 @@ export function storeStep(w: Working, m: WorkingMember, here: number, limit: { r
 
 /**
  * Decision 203: the step of a member who carries food from the larder: to the ark, and there the work
- * of storing lays it into the stores, while their loop stores (a storekeeper, or a farmer, who took it
- * in time) and the stores have room; otherwise it goes back home into the larder (a new role, the
- * stores filled up, storing not allowed). A load is never lost (rules section 6).
+ * of storing lays it into the stores, while their loop stores and the stores have room; otherwise it
+ * goes back home into the larder (a new role, the stores filled up, storing not allowed). A load is
+ * never lost (rules section 6). A storekeeper's loop stores. A farmer's stores only as a load the
+ * farmer takes himself is taken (`farmerKeeps`): while the fields need nothing, and only as much as can
+ * be laid in before they need him; otherwise the load goes home first, and then the farmer farms.
  */
 function storeLoadStep(w: Working, m: WorkingMember, here: number): Step {
   const map = getMap();
-  const storing = (m.role === 'storekeeper' || m.role === 'farmer') && storeAllowed(w) && w.stock.stores < STORES_TARGET - PRODUCED_MIN;
+  const loop = m.role === 'storekeeper' || (m.role === 'farmer' && farmerKeeps(w, m, here));
+  const storing = loop && storeAllowed(w) && w.stock.stores < STORES_TARGET - PRODUCED_MIN;
   if (!storing) return go(map.home, 'carry');
   const why = m.role === 'farmer' ? 'fields_need_nothing' : null;
   return m.where.kind === 'place' && here === map.ark ? work('store', why) : go(map.ark, 'carry', why);
+}
+
+/**
+ * Rules section 5, the farmer's row (the review of step 22g): whether a farmer keeps the storing load
+ * in hand. The fields need nothing now (`fieldWork`), and the load can still be laid in by the
+ * farmer's deadline (`farmerStoreLimit`) by the sizing rule of `storeStep`: from where the farmer is,
+ * the loaded walk to the ark, the work of storing alone, STORE_SLACK_TICKS (at the ark less the tick
+ * of arriving, which is past), and the walk to the fields after it. A load the farmer took himself is
+ * sized so that it passes at every tick until it is laid in; one taken as a storekeeper, before the
+ * role was changed, may not.
+ */
+function farmerKeeps(w: Working, m: WorkingMember, here: number): boolean {
+  const fields = farmFields(w, m);
+  if (!isFields(fields) || fieldWork(w, m, here, fields) !== null) return false;
+  const toArk = ticksTo(w, m, getMap().ark, true);
+  if (toArk === null) return false;
+  const limit = farmerStoreLimit(w, m, fields);
+  // At the ark the tick of arriving, one of the slack's two, is past: the farmer stores from this tick.
+  const slack = toArk === 0 ? STORE_SLACK_TICKS - 1 : STORE_SLACK_TICKS;
+  const can = storeAlone(w, m) * (limit.by - w.base.tick - toArk - limit.back - slack);
+  return (m.load?.amount ?? 0) <= can + PRODUCED_MIN;
 }
 
 /**
@@ -543,37 +567,12 @@ export function cropLeft(w: { readonly base: Pick<RtState, 'learned'> }, f: RtFi
  */
 function farmer(w: Working, m: WorkingMember, here: number): Step {
   const map = getMap();
-  const point = m.zone;
-  if (!point) return idle('fields_need_nothing');
-  const zone = zoneLand(zoneState(w), 'fields', point, openFor(w, m));
-  if (zone.shortfall) return shortfallStep(zone.shortfall, 'fields_need_nothing');
-  const fields = zone.land.map((h) => fieldAt(w, h)).filter((f): f is RtField => f !== undefined);
-  const nearestOf = (list: readonly RtField[]) => nearestByWay(w, m, here, list.map((f) => f.hex));
-  const fetchCrop = (list: readonly RtField[]): Step | null => {
-    if (list.some((f) => f.hex === here)) return go(here, 'walk_to_pile', 'fields_need_nothing');
-    const target = nearestOf(list);
-    return target === null ? null : go(target, 'walk_to_pile');
-  };
-  const workAt = (list: readonly RtField[], doing: 'sow' | 'tend' | 'reap'): Step | null => {
-    if (list.some((f) => f.hex === here)) return work(doing);
-    const left = SEASON_TICKS - ticksIntoSeason(w.base.tick);
-    const inTime = list.filter((f) => (ticksBetween(w, m, here, f.hex) ?? Infinity) < left);
-    const target = nearestOf(inTime);
-    return target === null ? null : go(target, 'walk_to_work');
-  };
+  const fields = farmFields(w, m);
+  if (!isFields(fields)) return fields;
+  const field = fieldWork(w, m, here, fields);
+  if (field) return field;
   const season = seasonOfTick(w.base.tick);
-  if (season === 'sowing') {
-    const step = workAt(fields.filter((f) => f.sown < SOWN_MAX - PRODUCED_MIN), 'sow');
-    if (step) return step;
-  } else if (season === 'growing') {
-    const step = workAt(fields.filter((f) => f.tended < f.sown - PRODUCED_MIN), 'tend');
-    if (step) return step;
-  } else if (season === 'harvest') {
-    const full = fetchCrop(fields.filter((f) => f.bundled >= CROP_LOAD - PRODUCED_MIN));
-    if (full) return withWhy(full, null);
-    const step = workAt(fields.filter((f) => cropLeft(w, f) > PRODUCED_MIN), 'reap');
-    if (step) return step;
-  }
+  const fetchCrop = (list: readonly RtField[]): Step | null => cropFetch(w, m, here, list);
   // Fallow, or the fields need nothing.
   const bundledFields = fields.filter((f) => f.bundled > PRODUCED_MIN);
   if (season === 'harvest') {
@@ -581,7 +580,7 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
     const bundled = fetchCrop(bundledFields);
     if (bundled) return withWhy(bundled, 'fields_need_nothing');
     // Decision 203: a load the farmer can lay into the stores before the harvest ends.
-    const store = storeAllowed(w) ? storeStep(w, m, here, { by: w.base.tick + SEASON_TICKS - ticksIntoSeason(w.base.tick), back: 0 }, 'fields_need_nothing') : null;
+    const store = storeAllowed(w) ? storeStep(w, m, here, farmerStoreLimit(w, m, fields), 'fields_need_nothing') : null;
     if (store) return store;
     if (w.stock.logs > PRODUCED_MIN) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
     return idle('fields_need_nothing', true);
@@ -604,12 +603,79 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
   const crop = fetchCrop(bundledFields.filter((f) => (ticksBetween(w, m, here, f.hex) ?? Infinity) + loadedHome(f.hex) + backTo(map.home) < left));
   if (crop) return withWhy(crop, 'fields_need_nothing');
   // Decision 203: a load the farmer can lay into the stores and still be back at the fields in time.
-  const store = storeAllowed(w) ? storeStep(w, m, here, { by: w.base.tick + left, back: backTo(map.ark) }, 'fields_need_nothing') : null;
+  const store = storeAllowed(w) ? storeStep(w, m, here, farmerStoreLimit(w, m, fields), 'fields_need_nothing') : null;
   if (store) return store;
   if (w.stock.logs > PRODUCED_MIN && fits(map.ark)) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
   // In fallow the farmer waits at home while the walk there and back fits; in sowing and growing at the fields.
   if (season === 'fallow' && fits(map.home)) return idle('fields_need_nothing', true);
   return toTheFields();
+}
+
+/** The fields of a farmer's zone (rules section 8), or the step of a farmer who has none to work: no zone given, or its land closed. */
+function farmFields(w: Working, m: WorkingMember): readonly RtField[] | Step {
+  const point = m.zone;
+  if (!point) return idle('fields_need_nothing');
+  const zone = zoneLand(zoneState(w), 'fields', point, openFor(w, m));
+  if (zone.shortfall) return shortfallStep(zone.shortfall, 'fields_need_nothing');
+  return zone.land.map((h) => fieldAt(w, h)).filter((f): f is RtField => f !== undefined);
+}
+
+function isFields(x: readonly RtField[] | Step): x is readonly RtField[] {
+  return Array.isArray(x);
+}
+
+/** The walk for a crop load that lies bundled at one of `list`: at the field where the farmer stands, or the nearest. */
+function cropFetch(w: Working, m: WorkingMember, here: number, list: readonly RtField[]): Step | null {
+  if (list.some((f) => f.hex === here)) return go(here, 'walk_to_pile', 'fields_need_nothing');
+  const target = nearestByWay(w, m, here, list.map((f) => f.hex));
+  return target === null ? null : go(target, 'walk_to_pile');
+}
+
+/**
+ * The first lines of the farmer's loop (rules sections 5 and 8): the step the season's work at the
+ * fields asks for, or null when the fields need nothing. `sowing` sow, `growing` tend, `harvest` fetch a
+ * full crop load that lies bundled, then reap; at the field where the farmer stands, or a walk to the
+ * nearest that can be reached before the season ends (step 21).
+ */
+function fieldWork(w: Working, m: WorkingMember, here: number, fields: readonly RtField[]): Step | null {
+  const workAt = (list: readonly RtField[], doing: 'sow' | 'tend' | 'reap'): Step | null => {
+    if (list.some((f) => f.hex === here)) return work(doing);
+    const left = SEASON_TICKS - ticksIntoSeason(w.base.tick);
+    const inTime = list.filter((f) => (ticksBetween(w, m, here, f.hex) ?? Infinity) < left);
+    const target = nearestByWay(w, m, here, inTime.map((f) => f.hex));
+    return target === null ? null : go(target, 'walk_to_work');
+  };
+  const season = seasonOfTick(w.base.tick);
+  if (season === 'sowing') return workAt(fields.filter((f) => f.sown < SOWN_MAX - PRODUCED_MIN), 'sow');
+  if (season === 'growing') return workAt(fields.filter((f) => f.tended < f.sown - PRODUCED_MIN), 'tend');
+  if (season === 'harvest') {
+    const full = cropFetch(w, m, here, fields.filter((f) => f.bundled >= CROP_LOAD - PRODUCED_MIN));
+    if (full) return withWhy(full, null);
+    return workAt(fields.filter((f) => cropLeft(w, f) > PRODUCED_MIN), 'reap');
+  }
+  return null;
+}
+
+/**
+ * Rules section 5, the farmer's row: whether the farmer's own loop would have them at the fields now
+ * (sow, tend, reap, or fetch a full crop load in harvest), from `here`. A farmer whose fields are closed
+ * or who has no zone is not needed there. The test of a storing load a farmer holds (`storeLoadStep`).
+ */
+export function fieldsNeed(w: Working, m: WorkingMember, here: number): boolean {
+  if (m.role !== 'farmer') return false;
+  const fields = farmFields(w, m);
+  return isFields(fields) && fieldWork(w, m, here, fields) !== null;
+}
+
+/**
+ * Decision 203: the moment by which a farmer's storing must be done (`storeStep`'s limit): the end of
+ * the season, with the walk from the ark to the nearest field after it outside `harvest` (step 22:
+ * back at the fields when the next season begins).
+ */
+function farmerStoreLimit(w: Working, m: WorkingMember, fields: readonly RtField[]): { readonly by: number; readonly back: number } {
+  const by = w.base.tick + SEASON_TICKS - ticksIntoSeason(w.base.tick);
+  if (seasonOfTick(w.base.tick) === 'harvest') return { by, back: 0 };
+  return { by, back: nearestWithTicks(w, m, getMap().ark, fields.map((f) => f.hex))?.ticks ?? Infinity };
 }
 
 function withWhy(step: Step, why: WhyId | null): Step {

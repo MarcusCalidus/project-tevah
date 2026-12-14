@@ -2,7 +2,9 @@ import { FOOD_PER_SEASON, LARDER_SPOILAGE, LARDER_SPOILAGE_KEPT, STORES_SPOILAGE
 import { membersStep } from '../../../../src/sim/rt/members.ts';
 import { routineStep } from '../../../../src/sim/rt/routine.ts';
 import { endsSeason, seasonOfTick } from '../../../../src/sim/rt/time.ts';
-import { storesLoad } from '../../../../src/sim/rt/loops.ts';
+import { fieldsNeed, storesLoad } from '../../../../src/sim/rt/loops.ts';
+import { working } from '../../../../src/sim/rt/draft.ts';
+import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
 import type { RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
 
 /*
@@ -68,4 +70,17 @@ export function checkTick(before: RtState, after: RtState): LedgerFault | null {
   // The fields are cleared after fallow: what nobody reaped is lost, what lies bundled stays.
   if (seasonOfTick(before.tick) === 'fallow' && reapedOf(after) !== 0) return { tick: before.tick, what: 'fields cleared', expected: 0, got: reapedOf(after) };
   return null;
+}
+
+/**
+ * The review of step 22g (rules section 5, the farmer's row): the reason a state tells is true. No
+ * farmer shows `fields_need_nothing` after a tick while the farmer's own loop would have them at the
+ * fields (sow, tend, reap, or fetch a full crop load in harvest), from where they are and with the
+ * fields as they are, in the tick in which the reason was given (`decided`, the tick before `s`). At a
+ * season's first tick a farmer who waited for it still tells the last season's reason until their
+ * step in that tick, so the rule is read at the tick of the step. The members who break it.
+ */
+export function whyFaults(s: RtState, decided = s.tick - 1): string[] {
+  const w = working({ ...s, tick: decided });
+  return w.members.filter((m) => m.role === 'farmer' && m.why === 'fields_need_nothing' && fieldsNeed(w, m, hexOfMember(m))).map((m) => `${m.id} at ${decided}: ${m.doing}`);
 }

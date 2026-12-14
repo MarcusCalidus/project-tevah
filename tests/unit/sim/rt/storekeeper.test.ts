@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CAREFUL } from '../../../../tools/campaign/rt-policy.ts';
 import { tickRunDriver } from '../../../../tools/campaign/tick-driver.ts';
-import { STORES_SPOILAGE, STORES_TARGET } from '../../../../src/sim/data/food.ts';
+import { SOWN_MAX, STORES_SPOILAGE, STORES_TARGET } from '../../../../src/sim/data/food.ts';
+import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
 import { REGION_DEFS } from '../../../../src/sim/data/map.ts';
 import { CROP_LOAD, SEASON_TICKS, STORE_RESERVE } from '../../../../src/sim/data/rt.ts';
@@ -12,7 +13,7 @@ import { tick } from '../../../../src/sim/rt/tick.ts';
 import { invalidRtStateField } from '../../../../src/sim/rt/validate.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import { atStage } from '../helpers.ts';
-import { checkTick, ledger } from './food-ledger.ts';
+import { checkTick, ledger, whyFaults } from './food-ledger.ts';
 import type { LedgerFault } from './food-ledger.ts';
 import { ACCOUNT, acting, allExplored, asInPlay, at, fedGame, LONG_PLAY_MS, member, patchRt, play, run, runUntil, withRegions } from './helpers.ts';
 
@@ -46,6 +47,8 @@ describe('decision 203: the food adds up at every tick', () => {
       tick(before, after) {
         const fault = checkTick(before, after);
         if (fault && faults.length < 5) faults.push(fault);
+        // The review of step 22g: the reason told is true.
+        for (const f of whyFaults(after)) if (faults.length < 5) faults.push({ tick: before.tick, what: f });
         // A food claim is taken up in the step that makes it: never one between ticks.
         if (after.members.some((m) => m.job.claim?.cargo === 'food') && faults.length < 5) faults.push({ tick: before.tick, what: 'food claim left' });
         if (ledger(after).toStores > 0) carried++;
@@ -77,12 +80,18 @@ describe('decision 203: the food adds up at every tick', () => {
       300: [{ type: 'recall', members: ['japheth'] }],
       700: [{ type: 'set_role', member: 'shem', role: 'storekeeper' }],
       900: [{ type: 'order', member: 'japheth', order: { kind: 'warn', settlement: map.settlements[0] as number } }],
+      // The review of step 22g: a storekeeper who carries made a farmer in growing, in harvest, early and late in fallow.
+      1000: [{ type: 'set_role', member: 'shem', role: 'farmer' }],
+      1500: [{ type: 'set_role', member: 'shem', role: 'storekeeper' }],
+      1850: [{ type: 'set_role', member: 'shem', role: 'farmer' }],
+      2200: [{ type: 'set_role', member: 'japheth', role: 'farmer' }],
     };
     const faults: LedgerFault[] = [];
     let carried = 0;
     s = play(s, 4 * SEASON_TICKS, actions, (before, after) => {
       const fault = checkTick(before, after);
       if (fault) faults.push(fault);
+      for (const f of whyFaults(after)) faults.push({ tick: before.tick, what: f, expected: 0, got: 1 });
       if (ledger(after).toStores > 0) carried++;
     }).state;
     expect(faults).toEqual([]);
@@ -167,6 +176,112 @@ describe('decision 203: the storekeeper’s loop', () => {
     expect(JSON.parse(text)).toEqual(carrying);
     expect(invalidRtStateField(JSON.parse(JSON.stringify(asInPlay(carrying))))).toBeNull();
     expect(JSON.stringify(run(JSON.parse(text) as RtState, 300))).toBe(JSON.stringify(run(carrying, 300)));
+  });
+});
+
+describe('the review of step 22g: a farmer who holds food from the larder (rules section 5, the farmer’s row)', () => {
+  const SOWING = 4 * SEASON_TICKS;
+  const GROWING = 5 * SEASON_TICKS;
+  const HARVEST = 6 * SEASON_TICKS;
+  const FALLOW = 7 * SEASON_TICKS;
+  const FARMING = ['sow', 'tend', 'reap'];
+  /** The fields sown and tended in full: a crop to reap in harvest. */
+  const grown = (s: RtState) => patchRt(s, { fields: s.fields.map((f) => ({ ...f, sown: SOWN_MAX, tended: SOWN_MAX })) });
+  /** Japheth made the storekeeper `pre` ticks before `t0`, and those ticks played. */
+  function keeper(t0: number, pre: number, prepare: (s: RtState) => RtState = (s) => s): RtState {
+    return run(acting(prepare(patchRt(storing(400), { tick: t0 - pre })), { type: 'set_role', member: 'japheth', role: 'storekeeper' }), pre);
+  }
+  const farmer = (s: RtState) => acting(s, { type: 'set_role', member: 'japheth', role: 'farmer' });
+  /** The ticks until `until` holds (−1 when it does not within `limit`). */
+  function ticksUntil(s: RtState, until: (x: RtState) => boolean, limit = SEASON_TICKS): number {
+    let x = s;
+    for (let i = 0; i <= limit; i++) {
+      if (until(x)) return i;
+      x = run(x, 1);
+    }
+    return -1;
+  }
+  const farming = (x: RtState) => FARMING.includes(member(x, 'japheth').doing);
+  const empty = (x: RtState) => member(x, 'japheth').load === null;
+
+  for (const [season, t0, prepare] of [
+    ['sowing', SOWING, (s: RtState) => s],
+    ['harvest', HARVEST, grown],
+  ] as const) {
+    it(`made a farmer at home with a load just taken at the start of ${season}, he gives it back to the larder and farms from the same tick as a farmer given the role at home`, () => {
+      const taken = keeper(t0, 0, prepare);
+      expect(member(taken, 'japheth').load?.amount).toBe(CROP_LOAD);
+      expect(taken.stock.larder).toBe(400 - CROP_LOAD);
+      const turned = farmer(taken);
+      expect(member(turned, 'japheth').load).toBeNull();
+      expect(turned.stock.larder).toBe(400);
+      // Nothing is left of the storekeeper: the state is the one of a farmer given the role at home.
+      const twin = farmer(prepare(patchRt(storing(400), { tick: t0 })));
+      expect(turned).toEqual(twin);
+      expect(ticksUntil(turned, farming)).toBe(ticksUntil(twin, farming));
+      expect(ticksUntil(turned, farming)).toBeGreaterThan(0);
+    });
+
+    it(`made a farmer on the way to the ark in ${season}, he carries the load home first and then farms; he never stores`, () => {
+      for (const pre of [5, 60]) {
+        const carrying = keeper(t0, pre, prepare);
+        const load = member(carrying, 'japheth').load?.amount ?? 0;
+        expect(load, `${pre}`).toBeGreaterThan(CROP_LOAD - 1);
+        const turned = farmer(carrying);
+        expect(member(turned, 'japheth'), `${pre}`).toMatchObject({ doing: 'carry', why: null });
+        const home = ticksUntil(turned, empty);
+        const back = run(turned, home);
+        expect(hexOfMember(member(back, 'japheth')), `${pre}`).toBe(map.home);
+        expect(back.stock.larder, `${pre}`).toBeCloseTo(carrying.stock.larder + load, 9);
+        expect(back.stock.stores, `${pre}`).toBeLessThanOrEqual(carrying.stock.stores + 1e-9);
+        // From home, as a farmer given the role there at that tick.
+        const twin = farmer(patchRt(prepare(patchRt(storing(400), { tick: back.tick })), { stock: back.stock }));
+        expect(ticksUntil(turned, farming), `${pre}`).toBe(home + ticksUntil(twin, farming));
+        let x = turned;
+        for (let i = 0; i < SEASON_TICKS / 2; i++, x = run(x, 1)) expect(member(x, 'japheth').doing, `${pre}, tick ${x.tick}`).not.toBe('store');
+      }
+    });
+  }
+
+  it('in fallow or growing, with the fields needing nothing, he lays in a load that fits before the season ends, and is at the fields when sowing begins', () => {
+    for (const t0 of [FALLOW, GROWING]) {
+      const carrying = keeper(t0, 520);
+      const load = member(carrying, 'japheth').load?.amount ?? 0;
+      expect(load).toBeGreaterThan(10);
+      const turned = farmer(carrying);
+      expect(member(turned, 'japheth')).toMatchObject({ doing: 'store', why: 'fields_need_nothing' });
+      const done = ticksUntil(turned, empty);
+      expect(done).toBeGreaterThan(0);
+      let x = turned;
+      for (let i = 0; i < done; i++, x = run(x, 1)) expect(member(x, 'japheth'), `${t0}, tick ${x.tick}`).toMatchObject({ doing: 'store', why: 'fields_need_nothing' });
+      expect(x.stock.stores).toBeCloseTo(carrying.stock.stores + load, 9);
+      expect(x.stock.larder).toBe(carrying.stock.larder);
+      if (t0 === FALLOW) {
+        const sowing = run(x, t0 + SEASON_TICKS - x.tick);
+        expect(member(sowing, 'japheth')).toMatchObject({ load: null, where: { kind: 'place' } });
+        expect(ticksUntil(sowing, farming)).toBeLessThanOrEqual(1);
+      }
+      // The reverse: a farmer who stores, made the storekeeper, goes on with the load.
+      const keeping = acting(run(turned, 10), { type: 'set_role', member: 'japheth', role: 'storekeeper' });
+      expect(member(keeping, 'japheth')).toMatchObject({ doing: 'store', why: null, load: member(run(turned, 10), 'japheth').load });
+    }
+  });
+
+  it('in fallow, a load more than he can lay in before sowing goes home into the larder, and he takes only what fits', () => {
+    const carrying = keeper(FALLOW, 20);
+    const turned = farmer(carrying);
+    expect(member(turned, 'japheth')).toMatchObject({ doing: 'carry', why: null, load: { amount: CROP_LOAD } });
+    // At home the load goes into the larder, and he takes again what he can lay in by the sizing rule.
+    const home = ticksUntil(turned, (x) => x.stock.larder > carrying.stock.larder);
+    const back = run(turned, home);
+    const again = member(back, 'japheth').load?.amount ?? 0;
+    expect(hexOfMember(member(back, 'japheth'))).toBe(map.home);
+    expect(back.stock.larder).toBeCloseTo(carrying.stock.larder + CROP_LOAD - again, 9);
+    expect(again).toBeGreaterThan(0);
+    expect(again).toBeLessThan(CROP_LOAD - 5);
+    const sowing = run(back, FALLOW + SEASON_TICKS - back.tick);
+    expect(member(sowing, 'japheth')).toMatchObject({ load: null, where: { kind: 'place' } });
+    expect(ticksUntil(sowing, farming)).toBeLessThanOrEqual(1);
   });
 });
 

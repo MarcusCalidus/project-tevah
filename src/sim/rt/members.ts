@@ -52,8 +52,10 @@ export function membersStep(base: RtState): { readonly state: RtState; readonly 
         continue;
       }
       // Step 21 (rules section 8): a farmer's work belongs to its season. A farmer on the way to work
-      // decides anew at a season's first tick, as the new season's work and the fields stand.
-      if (seasonBegins && m.role === 'farmer' && m.doing === 'walk_to_work' && m.order === null && m.recall === null) {
+      // decides anew at a season's first tick, as the new season's work and the fields stand; so does a
+      // farmer who carries food from the larder to the ark (the review of step 22g: loops.ts `farmerKeeps`).
+      const farmerWalks = m.doing === 'walk_to_work' || (m.doing === 'carry' && storesLoad(m));
+      if (seasonBegins && m.role === 'farmer' && farmerWalks && m.order === null && m.recall === null) {
         decideAgain(w, m, true, moved);
         continue;
       }
