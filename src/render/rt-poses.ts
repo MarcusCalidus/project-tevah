@@ -17,7 +17,8 @@
  *   walls, the ring only for the family come together, the storer to and fro along the store.
  * - The places at a hex are worked out once per key of what they read (the land and the mist there and
  *   beside it, the pile, the standing timber, the building ground's layout), not per view (`tables`).
- * - What a figure keeps off (`cost`): the houses at home (their own footprints), the hull, the rounds of
+ * - What a figure keeps off (`cost`): the houses at home (their own footprints), the bays of the hull
+ *   the ark draws a piece in (`standingHull`), the rounds of
  *   the settlements' and the building ground's things (art/family.ts `figureBlocks`), tar, and a field's
  *   rows (a person walks on a field's bound or headland: `onRows`). A walk is the engine's own line, its
  *   ends cut back to open land (the ways run from hex centre to hex centre, and the centres at home and
