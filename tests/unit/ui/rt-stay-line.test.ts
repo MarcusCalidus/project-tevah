@@ -484,7 +484,7 @@ describe('the lines ask once when the choice comes into view', () => {
     due(1);
     run();
     expect(host.evening).toBe(1);
-    (window as unknown as { dispatchEvent(e: FakeEvent): void }).dispatchEvent(new FakeEvent('blur'));
+    ((globalThis as unknown as { window: unknown }).window as unknown as { dispatchEvent(e: FakeEvent): void }).dispatchEvent(new FakeEvent('blur'));
     run();
     expect(host.evening).toBe(2);
     // The page hidden and shown again.
@@ -514,7 +514,7 @@ describe('the lines ask once when the choice comes into view', () => {
 
   it('when the screen is thrown away, takes its listeners away, and a question that waited is never asked nor written', () => {
     const count = (map: Map<string, unknown[]>): number => [...map.values()].reduce((n, list) => n + list.length, 0);
-    const windowListeners = (window as unknown as { listeners: Map<string, unknown[]> }).listeners;
+    const windowListeners = ((globalThis as unknown as { window: unknown }).window as unknown as { listeners: Map<string, unknown[]> }).listeners;
     const before = [count(fakeDocument.listeners), count(windowListeners)];
     const host = countingHost(() => cost({ harvest: 'this' }));
     const waiting: (() => void)[] = [];
@@ -770,7 +770,7 @@ describe('the line in the four places, on the real controller', () => {
   it('a play screen thrown away with a question waiting never asks it, writes nothing and leaves no listener of the lines', { timeout: 60_000 }, async () => {
     await open(prepared(1200));
     const pointerListeners = (): number => ['pointerdown', 'pointerup', 'pointercancel', 'visibilitychange'].reduce((n, type) => n + (fakeDocument.listeners.get(type)?.length ?? 0), 0);
-    const blurListeners = (): number => (window as unknown as { listeners: Map<string, unknown[]> }).listeners.get('blur')?.length ?? 0;
+    const blurListeners = (): number => ((globalThis as unknown as { window: unknown }).window as unknown as { listeners: Map<string, unknown[]> }).listeners.get('blur')?.length ?? 0;
     expect(pointerListeners()).toBeGreaterThan(0);
     // A pointer down on the page, then the overview: its question waits behind the press.
     fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerdown'), { pointerId: 1 }));
