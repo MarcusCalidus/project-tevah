@@ -207,12 +207,14 @@ export const albumMeasures = {
     let game: Audio | undefined;
     let now = 0;
     const files = asFiles();
+    /** Who waits for bytes that arrive late, told at the step at which they arrive. */
+    const waiting: { readonly id: string; readonly resolve: () => void }[] = [];
     const delayed: MusicFiles = {
       pieces: files.pieces,
       has: (id) => files.has(id) && now >= (late[id] ?? 0),
       arrived: async (id) => {
         await files.arrived(id);
-        while (now < (late[id] ?? 0)) await new Promise<void>((resolve) => queueMicrotask(resolve));
+        if (now < (late[id] ?? 0)) await new Promise<void>((resolve) => waiting.push({ id, resolve }));
       },
       read: files.read,
     };
@@ -239,6 +241,10 @@ export const albumMeasures = {
       },
       (at) => {
         now = at;
+        for (const one of waiting.splice(0)) {
+          if (now >= (late[one.id] ?? 0)) one.resolve();
+          else waiting.push(one);
+        }
         while (pending.length > 0 && (pending[0] as GameStep).at <= at + 1e-9) {
           const { call, args = [] } = pending.shift() as GameStep;
           const sound = game as Audio;

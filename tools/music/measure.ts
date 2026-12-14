@@ -5,6 +5,7 @@
  * `npm run music:import` wrote, and a browser.
  *
  *   npm run music:measure -- [--music local/music] [--out tools/out/step33] [--port 4187] [--only music.seasons,...]
+ *                            [--sections scores,pieces,joins,game]
  *
  * It starts the development server on its port (stopped again by its process id at the end), opens the audition page in
  * Chromium, hands it the files by its file input (the page asks for nothing by itself), and writes each render as a WAV
@@ -12,7 +13,7 @@
  * ffmpeg's ebur128.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -27,7 +28,8 @@ const MUSIC = resolve(option('music') ?? 'local/music');
 const OUT = resolve(option('out') ?? 'tools/out/step33');
 const PORT = Number(option('port') ?? 4187);
 const ONLY = option('only')?.split(',');
-const SKIP_GAME = args.includes('--no-game');
+/** Which parts to measure: all of them without `--sections` (scores, pieces, joins, game). */
+const SECTIONS = new Set(option('sections')?.split(',') ?? ['scores', 'pieces', 'joins', 'game']);
 /** The pieces the synthesized building music is: what the recordings' level is set against. */
 const BUILDING = ['music.seasons', 'music.clearing', 'music.frame', 'music.decks', 'music.compartments', 'music.coating', 'music.window', 'music.stores'];
 /** The breath between two playings of a looped recording without a loop cut (`REST` in src/audio/engine/tape.ts). */
@@ -144,7 +146,10 @@ const around = (curve: readonly [number, number][], at: number, reach = 6): [num
 
 async function main(): Promise<void> {
   const server = spawn(join('node_modules', '.bin', 'vite'), ['--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { stdio: ['ignore', 'pipe', 'pipe'] });
-  const report: Record<string, unknown> = {};
+  // What was measured before stays, part by part, and each part is written as soon as it is done.
+  const reportFile = join(OUT, 'measure.json');
+  const report: Record<string, unknown> = existsSync(reportFile) ? (JSON.parse(readFileSync(reportFile, 'utf8')) as Record<string, unknown>) : {};
+  const save = (): void => writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
   try {
     const address = `http://127.0.0.1:${PORT}/src/audio/audition/index.html`;
     for (let tries = 0; ; tries++) {
@@ -163,28 +168,30 @@ async function main(): Promise<void> {
 
     // The synthesized building music: the level the recordings are set against.
     const scores: Record<string, unknown> = {};
-    for (const id of BUILDING) {
+    for (const id of SECTIONS.has('scores') ? BUILDING : []) {
       if (ONLY && !ONLY.includes(id)) continue;
       const measured = await render(page, `score-${id.slice(6)}`, `audition.renderScore(${JSON.stringify(id)})`);
       scores[id] = { lufs: measured.lufs, peak: measured.peak, reduction: round(measured.reduction, 2) };
       console.log(`score ${id}: ${measured.lufs} LUFS, ${measured.peak} dBTP, limiter ${measured.reduction.toFixed(2)} dB`);
     }
-    report['scores'] = scores;
+    if (SECTIONS.has('scores')) report['scores'] = scores;
+    save();
 
     // Every recording alone, as the game plays it.
     const pieces: Record<string, unknown> = {};
-    for (const [id, piece] of Object.entries(index.pieces)) {
+    for (const [id, piece] of SECTIONS.has('pieces') ? Object.entries(index.pieces) : []) {
       if (ONLY && !ONLY.includes(id)) continue;
       const unpack = await page.evaluate((one) => (globalThis as unknown as { tevahAudition: { unpack(id: string): Promise<{ ms: number; megabytes: number }> } }).tevahAudition.unpack(one), id);
       const measured = await render(page, `recording-${id.slice(6)}`, `audition.renderRecorded(${JSON.stringify(id)})`);
       pieces[id] = { seconds: piece.seconds, bytes: piece.bytes, masterLufs: piece.lufs, masterPeak: piece.peak, gain: piece.gain, lufs: measured.lufs, peak: measured.peak, reduction: round(measured.reduction, 2), unpackMs: Math.round(unpack.ms), megabytes: round(unpack.megabytes, 1) };
       console.log(`recording ${id}: ${measured.lufs} LUFS, ${measured.peak} dBTP, limiter ${measured.reduction.toFixed(2)} dB, unpacked in ${Math.round(unpack.ms)} ms`);
     }
-    report['pieces'] = pieces;
+    if (SECTIONS.has('pieces')) report['pieces'] = pieces;
+    save();
 
     // The joins of looped pieces: the loudness from six seconds before the next playing to six after.
     const joins: Record<string, unknown> = {};
-    for (const id of ['music.title_theme', 'music.seasons', 'music.market']) {
+    for (const id of SECTIONS.has('joins') ? ['music.title_theme', 'music.seasons', 'music.market'] : []) {
       const piece = index.pieces[id];
       if (!piece || (ONLY && !ONLY.includes(id))) continue;
       const join = LEAD + piece.music + REST;
@@ -203,9 +210,10 @@ async function main(): Promise<void> {
       };
       console.log(`loop ${id}: join at ${join.toFixed(2)} s; short-term across it ${JSON.stringify(joins[id])}`);
     }
-    report['joins'] = joins;
+    if (SECTIONS.has('joins')) report['joins'] = joins;
+    save();
 
-    if (!SKIP_GAME) {
+    if (SECTIONS.has('game')) {
       const game: Record<string, unknown> = {};
       const scenario = async (name: string, seconds: number, steps: unknown[], late: Record<string, number> = {}): Promise<void> => {
         const measured = await render(page, `game-${name}`, `audition.renderGame(${seconds}, ${JSON.stringify(steps)}, ${JSON.stringify(late)})`);
@@ -224,8 +232,8 @@ async function main(): Promise<void> {
       // Danger in between, over the building music: no louder than the rest.
       await scenario('danger', 60, [{ at: 0, call: 'useRecorded' }, { at: 0.1, call: 'playMusic', args: ['music.seasons', { loop: true }] }, { at: 15, call: 'playInterlude', args: ['music.danger', { loop: true }] }, { at: 45, call: 'endInterlude' }]);
       report['game'] = game;
+      save();
     }
-    writeFileSync(join(OUT, 'measure.json'), `${JSON.stringify(report, null, 2)}\n`);
     await browser.close();
   } finally {
     if (server.pid !== undefined) process.kill(server.pid);
