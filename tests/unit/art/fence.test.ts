@@ -149,6 +149,7 @@ describe('the fences as laid at the settlements (objects.ts `fence`)', () => {
   it('make no plus or x with one another on the screen, from eight directions at the people’s tilts', async () => {
     const { getMap } = await import('../../../src/sim/index.ts');
     const { settlementLayout } = await import('../../../src/art/placement.ts');
+    const { fenceMeetsStall } = await import('../../../src/art/rounds.ts');
     const { heightAt } = await import('../../../src/art/ground.ts');
     const { onScreen, PEOPLE_TILTS, PEOPLE_YAWS } = await import('../../../src/art/rounds.ts');
     const { HEIGHT_SCALE } = await import('../../../src/render/heights.ts');
@@ -158,6 +159,7 @@ describe('the fences as laid at the settlements (objects.ts `fence`)', () => {
     type Seg = { a: V3; b: V3; who: string };
     let fenced = 0;
     let steep = 0;
+    let throughStall = 0;
     const problems: string[] = [];
     for (const s of map.settlements) {
       const segs: Seg[] = [];
@@ -179,6 +181,13 @@ describe('the fences as laid at the settlements (objects.ts `fence`)', () => {
               const y = a.y + (b.y - a.y) * t;
               return [x * W, heightAt(map, x, y) * HEIGHT_SCALE * W + 0.9 * 0.9, y * W];
             };
+            // objects.ts leaves out a piece that would run through a market stall.
+            const pa = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n };
+            const pb = { x: a.x + ((b.x - a.x) * (k + 1)) / n, y: a.y + ((b.y - a.y) * (k + 1)) / n };
+            if (fenceMeetsStall(pa, pb, settlementLayout(map, s).stalls)) {
+              throughStall++;
+              continue;
+            }
             segs.push({ a: p(k / n), b: p((k + 1) / n), who: `${s} fence ${fi} stretch ${i} piece ${k}` });
           }
         }
@@ -206,8 +215,44 @@ describe('the fences as laid at the settlements (objects.ts `fence`)', () => {
       }
     }
     expect(fenced).toBeGreaterThan(0);
-    // (The steep end stretches are left out, objects.ts says why.)
+    // (The steep end stretches are left out, objects.ts says why; and the piece through a stall.)
     expect(steep).toBeGreaterThan(0);
+    expect(throughStall).toBeGreaterThan(0);
     expect(problems).toEqual([]);
+  });
+
+  it('no piece runs through a market stall: no corner post stands across the band (settlement 187)', async () => {
+    const { settlementLayout } = await import('../../../src/art/placement.ts');
+    const { fenceMeetsStall, stallPosts } = await import('../../../src/art/rounds.ts');
+    const { getMap } = await import('../../../src/sim/index.ts');
+    const map = getMap();
+    let met = 0;
+    for (const s of map.settlements) {
+      const l = settlementLayout(map, s);
+      for (const f of l.fences) {
+        for (let i = 0; i + 1 < f.points.length; i++) {
+          const a = f.points[i] as { x: number; y: number };
+          const b = f.points[i + 1] as { x: number; y: number };
+          if (fenceMeetsStall(a, b, l.stalls)) met++;
+          // Every stall's corner posts lie clear of every piece left in (more than the band's half thickness and a post's).
+          const n = Math.max(1, Math.round((Math.hypot(b.x - a.x, b.y - a.y) * 20) / 4));
+          for (let k = 0; k < n; k++) {
+            const pa = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n };
+            const pb = { x: a.x + ((b.x - a.x) * (k + 1)) / n, y: a.y + ((b.y - a.y) * (k + 1)) / n };
+            if (fenceMeetsStall(pa, pb, l.stalls)) continue;
+            for (const post of l.stalls.flatMap((t) => stallPosts(map, t))) {
+              const dx = (pb.x - pa.x) * 20;
+              const dy = (pb.y - pa.y) * 20;
+              const ox = post.x - pa.x * 20;
+              const oy = post.z - pa.y * 20;
+              const u = Math.max(0, Math.min(1, (ox * dx + oy * dy) / (dx * dx + dy * dy)));
+              expect(Math.hypot(ox - dx * u, oy - dy * u)).toBeGreaterThan(0.1);
+            }
+          }
+        }
+      }
+    }
+    // The fence of settlement 187 meets a stall (that is what this keeps from showing).
+    expect(met).toBeGreaterThan(0);
   });
 });

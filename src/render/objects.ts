@@ -27,6 +27,7 @@ import { BERM_SECTION, BermCache, bermStones, clearPieces } from './berms.ts';
 import { patchObject } from './shaders.ts';
 import { arkOutline, BERM_HEIGHT, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, CoverPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
+import { fenceMeetsStall } from '../art/rounds.ts';
 import type { FieldLook } from '../art/ground.ts';
 import { siteWork } from '../art/ark.ts';
 import type { GameMap } from '../sim/index.ts';
@@ -393,8 +394,8 @@ export class ObjectLayer {
   private readonly tools = new Map<ToolKind, Model | null>();
   private readonly toolGeometries: BufferGeometry[] = [];
 
-  /** A wattle fence along a layout's points: straight pieces end to end, each fitted to its stretch. */
-  private fence(owner: string, f: FencePlace): void {
+  /** A wattle fence along a layout's points: straight pieces end to end, each fitted to its stretch; none through a market stall (`stalls`). */
+  private fence(owner: string, f: FencePlace, stalls: readonly ThingPlace[] = []): void {
     const model = this.library.get('fence', 0);
     if (!model) return;
     let piece = 0;
@@ -417,6 +418,8 @@ export class ObjectLayer {
         const t = (k + 0.5) / n;
         const x = a.x + (b.x - a.x) * t;
         const z = a.y + (b.y - a.y) * t;
+        // Never through a market stall: the stall stands in the gap (rounds.ts `fenceMeetsStall`).
+        if (fenceMeetsStall({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }, { x: a.x + ((b.x - a.x) * (k + 1)) / n, y: a.y + ((b.y - a.y) * (k + 1)) / n }, stalls)) continue;
         // Never across a path: a piece where a way runs is left out.
         sampleGround(groundModel(this.map), x, z, 64, this.sample);
         if (this.sample.wear > 0.02) continue;
@@ -641,7 +644,7 @@ export class ObjectLayer {
     }
     for (const c of s.clusters) this.thing(owner, this.library.fromFile('cluster') ? 'cluster' : 'house', Math.floor(c.variation * 97), c, 0.006);
     for (const d of s.dwellings) this.thing(owner, 'house', Math.floor(d.variation * 89), d, 0.006);
-    if (s.fences.length > 0 && this.library.fromFile('fence')) for (const f of s.fences) this.fence(owner, f);
+    if (s.fences.length > 0 && this.library.fromFile('fence')) for (const f of s.fences) this.fence(owner, f, s.stalls);
     else for (const w of s.walls) this.wall(owner, w);
     if (s.smithy && this.library.fromFile('smithy')) this.thing(owner, 'smithy', 0, s.smithy, 0.004);
     if (s.wares && this.library.fromFile('wares')) this.thing(owner, 'wares', 0, s.wares);

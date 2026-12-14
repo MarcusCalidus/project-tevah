@@ -276,3 +276,44 @@ export function uprightBehindHead(map: GameMap, wx: number, wy: number, head: nu
   }
   return false;
 }
+
+/**
+ * Whether a fence piece from p to q (world units) would run through a market stall: through the
+ * ground between its corner posts or its goods in front (step 26e: at settlement 187 the front fence
+ * ran under a stall's table and behind its corner posts, and seen from the side a post stood across
+ * the band). The renderer leaves such a piece out: the stall stands in the gap.
+ */
+export function fenceMeetsStall(p: { x: number; y: number }, q: { x: number; y: number }, stalls: readonly ThingPlace[]): boolean {
+  return stalls.some((t) => {
+    const [hw, hd] = STALL_POSTS[Math.floor(t.variation * 37) % STALL_POSTS.length] as readonly [number, number, number];
+    // Into the stall's own frame (metres; x across, z front to back), as stallPosts places it.
+    const yaw = -t.rotation;
+    const frame = (w: { x: number; y: number }): [number, number] => {
+      const x = ((w.x - t.x) * W) / t.scale;
+      const z = ((w.y - t.y) * W) / t.scale;
+      return [x * Math.cos(yaw) - z * Math.sin(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)];
+    };
+    const a = frame(p);
+    const b = frame(q);
+    // The posts and the band's half thickness; the goods on the ground reach 1.1 m out in front.
+    const lo = [-hw - 0.1, -hd - 0.1];
+    const hi = [hw + 0.1, Math.max(hd, 1.1) + 0.1];
+    // The segment against the box (Liang and Barsky's clipping).
+    let t0 = 0;
+    let t1 = 1;
+    for (let k = 0; k < 2; k++) {
+      const d = (b[k] as number) - (a[k] as number);
+      if (Math.abs(d) < 1e-12) {
+        if ((a[k] as number) < (lo[k] as number) || (a[k] as number) > (hi[k] as number)) return false;
+        continue;
+      }
+      let u0 = ((lo[k] as number) - (a[k] as number)) / d;
+      let u1 = ((hi[k] as number) - (a[k] as number)) / d;
+      if (u0 > u1) [u0, u1] = [u1, u0];
+      t0 = Math.max(t0, u0);
+      t1 = Math.min(t1, u1);
+      if (t0 > t1) return false;
+    }
+    return true;
+  });
+}
