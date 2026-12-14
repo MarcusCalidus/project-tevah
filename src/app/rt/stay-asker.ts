@@ -36,7 +36,18 @@ export interface StayAskerDeps {
   readonly warn?: (reason: string) => void;
   /** Told when the mode changes (the page writes it onto its root, for the browser tests). */
   readonly onMode?: (mode: StayMode) => void;
+  /** Runs `run` after `ms` real milliseconds and returns a way to cancel it: the limit on a worker's answer. Default: a timer. */
+  readonly after?: (ms: number, run: () => void) => () => void;
 }
+
+/**
+ * How long the worker may take over one answer before it counts as failed, and the main thread works the answers out (real
+ * milliseconds). The same as the interface's REASK_MS (src/ui/rt/stay.ts; a unit test keeps them equal): while time runs the interface
+ * holds an answer that long, and an answer awaited that long can no longer be vouched for and is taken off the screen. The longest answer
+ * measured in step 22k, at sixfold CPU throttling, took 0.7 s; a worker that has not answered after 6 s (loading its file included) is
+ * taken to be stuck.
+ */
+export const STAY_ANSWER_LIMIT_MS = 6000;
 
 export interface StayAsker {
   ask(state: RtState, question: StayQuestion): Promise<RtStayAnswer>;
@@ -68,8 +79,20 @@ const timer = (run: () => void): void => {
   setTimeout(run, 0);
 };
 
+const limitTimer = (ms: number, run: () => void): (() => void) => {
+  const id = setTimeout(run, ms);
+  return () => clearTimeout(id);
+};
+
 export function createStayAsker(deps: StayAskerDeps = {}): StayAsker {
   const later = deps.later ?? timer;
+  const after = deps.after ?? limitTimer;
+  /** Cancels the limit on the answer the worker is working out now. */
+  let stopLimit: (() => void) | null = null;
+  const unlimit = (): void => {
+    stopLimit?.();
+    stopLimit = null;
+  };
   let worker: StayWorkerPort | null = deps.worker ?? null;
   let mode: StayMode = worker ? 'starting' : 'main';
   /** The asks not yet worked out, one per question (the newest), in the order asked. */
@@ -89,6 +112,7 @@ export function createStayAsker(deps: StayAskerDeps = {}): StayAsker {
   };
 
   const settle = (job: Job, answer: RtStayCost | null): void => {
+    unlimit();
     if (current === job) current = null;
     job.resolve(job.superseded ? 'dropped' : answer);
     pump();
@@ -119,6 +143,7 @@ export function createStayAsker(deps: StayAskerDeps = {}): StayAsker {
   const fail = (reason: string): void => {
     const gone = worker;
     if (!gone) return;
+    unlimit();
     worker = null;
     held = null;
     try {
@@ -152,6 +177,10 @@ export function createStayAsker(deps: StayAskerDeps = {}): StayAsker {
     try {
       worker.post(ask);
       held = key;
+      stopLimit = after(STAY_ANSWER_LIMIT_MS, () => {
+        stopLimit = null;
+        if (!disposed && current === job) fail('timeout');
+      });
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
     }
@@ -200,6 +229,7 @@ export function createStayAsker(deps: StayAskerDeps = {}): StayAsker {
       const open = [...(current ? [current] : []), ...waiting.values()];
       current = null;
       waiting.clear();
+      unlimit();
       try {
         worker?.stop();
       } catch {

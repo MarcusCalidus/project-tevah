@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { consoleWarning, createStayAsker } from '../../../../src/app/rt/stay-asker.ts';
+import { STAY_ANSWER_LIMIT_MS, consoleWarning, createStayAsker } from '../../../../src/app/rt/stay-asker.ts';
 import type { StayAsker, StayMode, StayWorkerPort } from '../../../../src/app/rt/stay-asker.ts';
 import { stayHandler } from '../../../../src/app/rt/stay-work.ts';
 import type { StayAsk, StayQuestion, StayReply } from '../../../../src/app/rt/stay-work.ts';
@@ -34,7 +34,7 @@ function restState(): RtState {
 const nextTask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** A worker that runs the worker's handler: what it was sent, and whether each ask carried a state. `throws` makes `post` throw. */
-function standIn(options: { ready?: boolean; fails?: 'post' | 'reply' | 'error' } = {}): StayWorkerPort & { asks: StayAsk[]; stopped: number } {
+function standIn(options: { ready?: boolean; fails?: 'post' | 'reply' | 'error' | 'silent' } = {}): StayWorkerPort & { asks: StayAsk[]; stopped: number } {
   const handle = stayHandler();
   let reply: ((r: StayReply) => void) | null = null;
   let error: ((reason: string) => void) | null = null;
@@ -45,6 +45,7 @@ function standIn(options: { ready?: boolean; fails?: 'post' | 'reply' | 'error' 
       if (options.fails === 'post') throw new Error('DataCloneError');
       port.asks.push(ask);
       const copy = structuredClone(ask);
+      if (options.fails === 'silent') return; // a worker that never answers
       setTimeout(() => {
         if (options.fails === 'error') error?.('the worker died');
         else if (options.fails === 'reply') reply?.({ kind: 'failed', id: copy.id, reason: 'thrown' });
@@ -167,6 +168,63 @@ describe('without a worker, or when it fails, on the main thread', () => {
       asker.dispose();
     });
   }
+});
+
+/** The page's timer, run by hand: what was asked to run after how long, and whether it was cancelled. */
+function handTimer(): { after: (ms: number, run: () => void) => () => void; due: { ms: number; run: () => void; cancelled: boolean }[]; fire: () => void } {
+  const due: { ms: number; run: () => void; cancelled: boolean }[] = [];
+  return {
+    due,
+    after(ms, run) {
+      const timer = { ms, run, cancelled: false };
+      due.push(timer);
+      return () => {
+        timer.cancelled = true;
+      };
+    },
+    fire() {
+      for (const timer of due.splice(0)) if (!timer.cancelled) timer.run();
+    },
+  };
+}
+
+describe('a worker that never answers', () => {
+  it('after the limit the answer is worked out on the main thread, and every later one; it is said once; an answer in time stops the limit', async () => {
+    const state = restState();
+    // In time: the limit is set with the ask and cancelled by the answer.
+    const quick = handTimer();
+    const answering = createStayAsker({ worker: standIn(), after: quick.after });
+    expect(await answering.ask(state, REST)).toEqual(rtEngine.restCost(state));
+    expect(quick.due.map((t) => [t.ms, t.cancelled])).toEqual([[STAY_ANSWER_LIMIT_MS, true]]);
+    answering.dispose();
+    // Never answered: nothing comes until the limit, then the main thread answers.
+    const clock = handTimer();
+    const tasks: (() => void)[] = [];
+    const warned: string[] = [];
+    const worker = standIn({ fails: 'silent' });
+    const asker = createStayAsker({ worker, after: clock.after, later: (run) => tasks.push(run), warn: (reason) => warned.push(reason) });
+    let given: RtStayAnswer | 'none' = 'none';
+    const rest = asker.ask(state, REST).then((answer) => (given = answer));
+    const comfort = asker.ask(state, COMFORT);
+    await nextTask();
+    await nextTask();
+    expect(given).toBe('none');
+    expect(tasks).toHaveLength(0);
+    expect(clock.due.map((t) => t.ms)).toEqual([STAY_ANSWER_LIMIT_MS]);
+    clock.fire();
+    expect(asker.mode()).toBe('main');
+    expect(warned).toEqual(['timeout']);
+    expect(worker.stopped).toBe(1);
+    tasks.shift()?.();
+    await rest;
+    expect(given).toEqual(rtEngine.restCost(state));
+    tasks.shift()?.();
+    expect(await comfort).toEqual(rtEngine.comfortCost(state));
+    // Only the one ask reached the worker; no further limit is set on the main thread.
+    expect(worker.asks).toHaveLength(1);
+    expect(clock.due).toHaveLength(0);
+    asker.dispose();
+  });
 });
 
 describe('what the page says when the worker fails', () => {
