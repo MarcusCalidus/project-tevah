@@ -1,6 +1,6 @@
 import { SOWN_MAX, STORES_TARGET } from '../data/food.ts';
 import { PRODUCED_MIN } from '../data/household.ts';
-import { CROP_LOAD, FELL_MIN_LOGS, LOADED_PACE, SEASON_TICKS, STORE_RESERVE, TAR_ZONE_REACH_MM, WOOD_ZONE_REACH_MM } from '../data/rt.ts';
+import { CROP_LOAD, FELL_MIN_LOGS, LOADED_PACE, SEASON_TICKS, STORE_RESERVE, STORE_SLACK_TICKS, TAR_ZONE_REACH_MM, WOOD_ZONE_REACH_MM } from '../data/rt.ts';
 import { FIELD_CARE_FACTOR } from '../data/skills.ts';
 import { STAGE_DEFS } from '../data/stages.ts';
 import type { Cargo, DoingId, MaterialId, StageId, WhyId } from '../ids.ts';
@@ -427,12 +427,6 @@ export function carryTicks(w: Working, m: WorkingMember): number | null {
   const way = wayBetween(networkFor(w, m), map.home, map.ark);
   return way ? ticksAlong(way, 0, true) : null;
 }
-
-/**
- * Decision 203: a few ticks on top of a load's walks and its storing, for the tick in which the member
- * arrives (they set off and work from the next) and the tick in which the last of it goes in.
- */
-const STORE_SLACK_TICKS = 2;
 
 /**
  * Decision 203 (rules section 5, the storekeeper; the farmer's second line): the step of a member with

@@ -1,6 +1,6 @@
 import { FOOD_PER_SEASON, LARDER_SPOILAGE, LARDER_SPOILAGE_KEPT, STORES_SPOILAGE, STORES_SPOILAGE_KEPT } from '../data/food.ts';
 import { PRODUCED_MIN } from '../data/household.ts';
-import { SEASON_TICKS } from '../data/rt.ts';
+import { SEASON_TICKS, STAY_HORIZON_SEASONS } from '../data/rt.ts';
 import type { SeasonId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { deepFreeze, owned } from '../world.ts';
@@ -76,9 +76,6 @@ export interface RtStayCost {
   readonly home: number;
   readonly back: number;
 }
-
-/** The longest a stay is played: this many seasons after the one under way (comfort's two seasons, the walk home and a margin). */
-const HORIZON_SEASONS = 6;
 
 /**
  * The state as the player knows it (rules section 17), to play on: `seenState`'s values for everything
@@ -175,7 +172,7 @@ function stayCost(input: RtState, action: RtAction): RtStayCost | null {
   const chosen = act(known, action);
   if (!chosen.ok) return null;
   const first = seasonIndexOf(state.tick);
-  const horizon = (first + 1 + HORIZON_SEASONS) * SEASON_TICKS;
+  const horizon = (first + 1 + STAY_HORIZON_SEASONS) * SEASON_TICKS;
   // With the choice: until everybody is back at work after the stay, and on to the end of the season that holds that moment.
   const ends = new Map<number, Snapshot>();
   let a = chosen.state;
