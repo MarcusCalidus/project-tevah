@@ -721,7 +721,7 @@ The rows stay as they were written; this table says what a later row changes, so
 
 ## 2026-12-14: the refactor to real time picked up again
 
-On 2026-12-09 the lead's session stopped with the budget spent and left a hand-over. On 2026-12-14 Marco opened a new session and wrote decision 221, first hand. Decisions 222 to 225 were then asked with the question tool in one round, from the hand-over's list of what waited for his answer; each answer is the first option, which the question marked as the lead's recommendation.
+On 2026-12-09 the lead's session stopped with the budget spent and left a hand-over. On 2026-12-14 Marco opened a new session and wrote decision 221, first hand. Decisions 222 to 225 were then asked with the question tool in one round, from the hand-over's list of what waited for his answer; each answer is the first option, which the question marked as the lead's recommendation. In rows 222 to 225 the words in bold are the label he chose; what follows them is that option's description as the question put it to him, in the lead's wording.
 
 | # | Question | Marco's answer | Not chosen |
 | --- | --- | --- | --- |
@@ -736,6 +736,7 @@ On 2026-12-09 the lead's session stopped with the budget spent and left a hand-o
 - **221.** The lead reads this as his word for every step the hand-over held "until Marco's word": step 22g (decisions 203 and 204 in the simulation), step 29d (the play screen's lines), the cure round of step 25b (people and animals posed from the view), step 29b (the map joined to the play screen), step 25c (timber moved by hand), the planning view's step (decision 211), and steps 26, 27 and 32 of `docs/rtwp-plan.md`. It also names how the work is done: by the subagents, each with a model and an effort chosen for its task. It is not a yes to anything the rules keep for him (decision 220's note lists it), and it does not move the merge into `main` (decision 222).
 - **222.** With this the merge of 2026-12-09 is explained, and his word of 2026-12-07 holds again from here: pull requests into `refactor/rtwp`, nothing into `main` by the lead. `main` therefore stays at what was published on 2026-12-09 (the turn-based game with the new figures, the title on its picture and the map without hexes; the game in real time behind `?rt=1`) until his playtest.
 - **223.** The limit is the `timeout` of the test's first case. Nothing else in the file changes.
+- **224.** That the sentence of section 5 speaks of what the game does by itself was the lead's reading in `docs/progress.md`, U64; the option he chose says so, and with it the reading is decided. How the question before the deletion is worded (it says that the game being played ends and cannot be brought back) is as step 29c built it and is not part of his answer.
 - **225.** Step 32 removes the turn-based engine (`docs/rtwp-plan.md`, section 8), after which a kept game could not be played in any case.
 
 ### What decisions 221 to 225 do to earlier decisions
@@ -743,7 +744,7 @@ On 2026-12-09 the lead's session stopped with the budget spent and left a hand-o
 | Earlier | What it said | Changed by |
 | --- | --- | --- |
 | 165, his standing word on `main` | Nothing is merged into `main` until the full refactor passes the gate and his playtest | 222: he set it aside himself once, on 2026-12-09, for the refactor as it stood; it holds again for everything after |
-| CONTRIBUTING section 5 | "The game deletes a yearly restore point only when the player returns to an earlier point" (before step 17: "a restore point", "an earlier year") | 224: this is about what the game does by itself. A player may delete their own saved game, and its restore points go with it |
+| CONTRIBUTING section 5 | "The game deletes a yearly restore point only when the player returns to an earlier point" (before step 17: "a restore point", "an earlier year") | 224: the option he chose reads the sentence as about what the game does by itself. A player may delete their own saved game, and its restore points go with it |
 | 175 | A saved game of the turn-based version keeps loading, and its text is kept untouched | 225: unchanged; a player may delete a kept text, behind a question, and can do nothing else with it |
 
 ## 2026-12-05: painting into a canvas
