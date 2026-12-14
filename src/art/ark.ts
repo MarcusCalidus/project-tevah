@@ -423,15 +423,22 @@ function shownNodes(view: ArkView, shape: ArkShape): { stage: StageId; node: str
     const done = unitsDone(info, units);
     s.steps.forEach((nodes, step) => {
       s.bays.forEach((bay, i) => {
-        // A deck's bay at the front (its first step laid, its second not): with the first step, the
-        // half of the second that lies toward the bays behind (its planks run on from the bay before
-        // and rest on this bay's first beam), so the floor runs on unbroken from the laid bays and ends
-        // at the first step's own edge, on a beam (`HALF_LO`). In a mirrored bay that half is HALF_HI.
+        // A deck's bay at the front (its first unit done, its second not) shows the floor from the
+        // laid bays (west) on, so that it runs on unbroken and the one edge is at the front, and so
+        // that it shows about half the bay, as half its units are done. In a bay as it is: the first
+        // step (5.56 m, ending on a beam with its end face) and the half of the second toward the laid
+        // bays (`HALF_LO`, 0.93 m): 6.49 m, 0.08 bay ahead of the number. In a mirrored bay the first
+        // step lies east of the bay's middle, so the bay shows only the half of the second toward the
+        // laid bays (`HALF_HI`, 4.63 m, on its two beams): 0.08 bay behind. Its edge is the second
+        // step's open edge, as at every bay border while a deck is laid (round 2 of step 26d).
         let half = '';
-        if (unitOf(s, step, i) >= done) {
-          const front = s.order === 'bays' && step === s.steps.length - 1 && unitOf(s, 0, i) < done;
+        const front = s.order === 'bays' && unitOf(s, 0, i) < done && unitOf(s, s.steps.length - 1, i) >= done;
+        if (front && mirrored(shape, bay)) {
+          if (step !== s.steps.length - 1) return;
+          half = HALF_HI;
+        } else if (unitOf(s, step, i) >= done) {
           if (!front) return;
-          half = mirrored(shape, bay) ? HALF_HI : HALF_LO;
+          half = HALF_LO;
         }
         for (const node of nodes) {
           if (!entrance && node !== 'frame_1') continue;

@@ -15,8 +15,9 @@
  * (art/ark.ts `coatEnds`, `trimCoat`): each course of planking ends its coat at one of its own joints,
  * at every level of detail and from every zoom, as a few small meshes of their own beside the batches.
  *
- * A deck is laid bay by bay (step 26d): the bay at its front shows its first step and one half of the
- * second (art/ark.ts `HALF_LO`, `HALF_HI`). Each deck's second step of the four bay files is also cut
+ * A deck is laid bay by bay (step 26d): the bay at its front shows the floor toward the laid bays, its
+ * first step and the west half of the second, or in a mirrored bay that half of the second alone
+ * (art/ark.ts `HALF_LO`, `HALF_HI`, `shownNodes`). Each deck's second step of the four bay files is also cut
  * into its two halves once, when the kit loads (`halfGeometry`); they are kit geometry like any node.
  *
  * The ark grows by what changed (`grow`, step 25a): it takes a plain input (the design and the
