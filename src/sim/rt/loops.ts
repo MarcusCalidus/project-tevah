@@ -472,7 +472,8 @@ function storeLoadStep(w: Working, m: WorkingMember, here: number): Step {
   const loop = m.role === 'storekeeper' || (m.role === 'farmer' && farmerKeeps(w, m, here));
   const storing = loop && storeAllowed(w) && w.stock.stores < STORES_TARGET - PRODUCED_MIN;
   if (!storing) return go(map.home, 'carry');
-  const why = m.role === 'farmer' ? 'fields_need_nothing' : null;
+  const fields = m.role === 'farmer' ? farmFields(w, m) : null;
+  const why = fields === null ? null : isFields(fields) ? farmerWhy(w, fields) : 'fields_need_nothing';
   return m.where.kind === 'place' && here === map.ark ? work('store', why) : go(map.ark, 'carry', why);
 }
 
@@ -573,16 +574,20 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
   if (field) return field;
   const season = seasonOfTick(w.base.tick);
   const fetchCrop = (list: readonly RtField[]): Step | null => cropFetch(w, m, here, list);
-  // Fallow, or the fields need nothing.
+  // Fallow, or the fields need nothing that can be reached before the season ends. Step 22h (the review
+  // of step 22g): where the season's work is still left on them, out of reach, what the farmer does
+  // meanwhile (a walk to the fields, fetching crop, storing, hewing) tells no reason, since the fields
+  // do need work; a farmer who waits keeps `fields_need_nothing` (no other reason fits yet).
+  const why = farmerWhy(w, fields);
   const bundledFields = fields.filter((f) => f.bundled > PRODUCED_MIN);
   if (season === 'harvest') {
     // Harvest is followed by fallow, which has no work at the fields: nothing to be back for.
     const bundled = fetchCrop(bundledFields);
-    if (bundled) return withWhy(bundled, 'fields_need_nothing');
+    if (bundled) return withWhy(bundled, why);
     // Decision 203: a load the farmer can lay into the stores before the harvest ends.
-    const store = storeAllowed(w) ? storeStep(w, m, here, farmerStoreLimit(w, m, fields), 'fields_need_nothing') : null;
+    const store = storeAllowed(w) ? storeStep(w, m, here, farmerStoreLimit(w, m, fields), why) : null;
     if (store) return store;
-    if (w.stock.logs > PRODUCED_MIN) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
+    if (w.stock.logs > PRODUCED_MIN) return here === map.ark ? work('hew', why) : go(map.ark, 'walk_to_work', why);
     return idle('fields_need_nothing', true);
   }
   // Step 22, in every season but harvest: back at the fields when the next season begins. The walk
@@ -592,10 +597,7 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
   const toFields = nearestWithTicks(w, m, here, fieldHexes);
   const backTo = (place: number): number => nearestWithTicks(w, m, place, fieldHexes)?.ticks ?? Infinity;
   const fits = (place: number) => (ticksBetween(w, m, here, place) ?? Infinity) + backTo(place) < left;
-  // Step 22h (the review of step 22g): a farmer who walks to the fields for the next season while this
-  // season's work is left on them, out of reach before it ends, tells no reason: the fields do need work.
-  const walkWhy = seasonWorkLeft(w, fields).length > 0 ? null : 'fields_need_nothing';
-  const toTheFields = (): Step => (toFields === null ? idle('fields_need_nothing', true) : toFields.hex === here ? idle('fields_need_nothing') : go(toFields.hex, 'walk_to_work', walkWhy));
+  const toTheFields = (): Step => (toFields === null ? idle('fields_need_nothing', true) : toFields.hex === here ? idle('fields_need_nothing') : go(toFields.hex, 'walk_to_work', why));
   if (toFields && toFields.ticks + 1 >= left) return toTheFields();
   // Step 22: a crop that lies bundled is safe, so it is fetched only when the walk to it, home with it
   // at the loaded pace, and back to the fields fits in what is left of the season.
@@ -604,11 +606,11 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
     return way ? wayTicks(way, LOADED_PACE) : Infinity;
   };
   const crop = fetchCrop(bundledFields.filter((f) => (ticksBetween(w, m, here, f.hex) ?? Infinity) + loadedHome(f.hex) + backTo(map.home) < left));
-  if (crop) return withWhy(crop, 'fields_need_nothing');
+  if (crop) return withWhy(crop, why);
   // Decision 203: a load the farmer can lay into the stores and still be back at the fields in time.
-  const store = storeAllowed(w) ? storeStep(w, m, here, farmerStoreLimit(w, m, fields), 'fields_need_nothing') : null;
+  const store = storeAllowed(w) ? storeStep(w, m, here, farmerStoreLimit(w, m, fields), why) : null;
   if (store) return store;
-  if (w.stock.logs > PRODUCED_MIN && fits(map.ark)) return here === map.ark ? work('hew', 'fields_need_nothing') : go(map.ark, 'walk_to_work', 'fields_need_nothing');
+  if (w.stock.logs > PRODUCED_MIN && fits(map.ark)) return here === map.ark ? work('hew', why) : go(map.ark, 'walk_to_work', why);
   // In fallow the farmer waits at home while the walk there and back fits; in sowing and growing at the fields.
   if (season === 'fallow' && fits(map.home)) return idle('fields_need_nothing', true);
   return toTheFields();
@@ -659,12 +661,26 @@ function fieldWork(w: Working, m: WorkingMember, here: number, fields: readonly 
   return null;
 }
 
-/** The fields of `fields` that still need the sowing (`sowing`) or the tending (`growing`) of the season under way, wherever the farmer is; none in another season. */
+/**
+ * The fields of `fields` that still need the season's work, wherever the farmer is: the sowing in
+ * `sowing`, the tending in `growing`, in `harvest` the reaping or a full crop load to fetch (as
+ * `fieldWork` asks); none in `fallow`.
+ */
 function seasonWorkLeft(w: Working, fields: readonly RtField[]): readonly RtField[] {
   const season = seasonOfTick(w.base.tick);
   if (season === 'sowing') return fields.filter((f) => f.sown < SOWN_MAX - PRODUCED_MIN);
   if (season === 'growing') return fields.filter((f) => f.tended < f.sown - PRODUCED_MIN);
+  if (season === 'harvest') return fields.filter((f) => f.bundled >= CROP_LOAD - PRODUCED_MIN || cropLeft(w, f) > PRODUCED_MIN);
   return [];
+}
+
+/**
+ * Step 22h (the review of step 22g): the reason a farmer whose fields need nothing that can be reached
+ * in this season tells while at other work: `fields_need_nothing` only where the season's work is done
+ * on every field of the zone; none where some is left, out of reach before the season ends.
+ */
+function farmerWhy(w: Working, fields: readonly RtField[]): WhyId | null {
+  return seasonWorkLeft(w, fields).length > 0 ? null : 'fields_need_nothing';
 }
 
 /**
