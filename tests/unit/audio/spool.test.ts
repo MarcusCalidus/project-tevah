@@ -333,3 +333,91 @@ describe('the album, a segment at a time', () => {
     expect(album.unpacked()).toEqual(['music.small whole 2']);
   });
 });
+
+describe('a loop cut lost under a playing', () => {
+  /** An audio clock that the test moves, letting the album's unpacking run between the looks. */
+  function asyncClock() {
+    const at = { currentTime: 0, state: 'running' as 'running' | 'suspended' | 'closed' };
+    const pass = async (seconds: number): Promise<void> => {
+      for (let step = 0; step < Math.round(seconds / 0.05); step++) {
+        at.currentTime += 0.05;
+        await vi.advanceTimersByTimeAsync(50);
+      }
+    };
+    return { at, pass };
+  }
+
+  /**
+   * A piece with a loop cut of four segments (10, 10, 10 and 6 s), on the real album, and the segment `failing` of the cut
+   * failing to unpack at its `time`-th unpacking (from 1): a sound is `W1` (whole, segment 1) or `L2` (loop, segment 2).
+   */
+  async function looping(failing: number, time: number) {
+    const looped: TapePiece = { ...small, loop: { seconds: 36, segments: [seg(10, 0), seg(10, 1), seg(10, 2), seg(6, 3)] } };
+    const tries = new Map<number, number>();
+    const of: MusicFiles = {
+      pieces: [looped],
+      has: () => true,
+      arrived: () => Promise.resolve(),
+      read: (_id, cut, from) => Promise.resolve(new TextEncoder().encode(`${cut} ${from}`).buffer as ArrayBuffer),
+    };
+    const album = createAlbum(of, (bytes, _segment, k) => {
+      const [cut] = new TextDecoder().decode(bytes).split(' ');
+      if (cut === 'loop' && k === failing) {
+        const count = (tries.get(k) ?? 0) + 1;
+        tries.set(k, count);
+        if (count === time) return Promise.resolve(undefined);
+      }
+      return Promise.resolve(`${cut === 'loop' ? 'L' : 'W'}${k}`);
+    });
+    const { at, pass } = asyncClock();
+    album.prepare({ piece: { ...piece, id: 'music.small' }, events: [], barTimes: [0], length: 20, parts: [] }, true);
+    await pass(0.05);
+    const log: string[] = [];
+    const joins: Joins = { late: 0 };
+    const tape = album.bank('music.small') as Tape<string>;
+    const playback = runTape(at, segmentReel(at, tape, hand(log), joins), piece, tape.piece, { loop: true });
+    const played = (): string[] => log.filter((one) => / at /.test(one));
+    return { album, at, pass, log, joins, playback, played };
+  }
+
+  const afterwards = (album: ReturnType<typeof createAlbum<string>>, joins: Joins): void => {
+    expect(joins.late).toBe(0);
+    expect(album.state('music.small')).toBe('ready');
+    expect(album.unpacked().filter((one) => one.includes(' loop '))).toEqual([]);
+  };
+
+  it('(a) before any playing: the piece plays whole from the start and loops by beginning again', async () => {
+    const { album, pass, joins, played } = await looping(0, 1);
+    expect(played()[0]).toBe('g1 W0 at 0.170 from 0.000');
+    await pass(25);
+    // Its next playing a breath after its music: 0.17 + 20 + 2.5.
+    expect(played()).toContain('g2 W0 at 22.670 from 0.000');
+    afterwards(album, joins);
+  });
+
+  it('(b) while its first pass plays: what was planned of the cut plays to its end, and the whole piece follows at once', async () => {
+    const { album, pass, joins, played, playback } = await looping(1, 1);
+    expect(played()[0]).toBe('g1 L0 at 0.170 from 0.000');
+    await pass(12);
+    const end = 10.17 + J;
+    // The cut's first segment plays out; where it ends the whole piece begins, from its top.
+    expect(played()).toEqual(['g1 L0 at 0.170 from 0.000', `g2 W0 at ${end.toFixed(3)} from 0.000`]);
+    expect(playback.position()).toBeCloseTo(12.05 - end, 1);
+    await pass(30);
+    expect(played()).toContain(`g3 W0 at ${(end + 22.5).toFixed(3)} from 0.000`);
+    afterwards(album, joins);
+  });
+
+  it('(c) in a later pass: the pass plays what it had, and the whole piece follows within one restart', async () => {
+    // The cut's third segment unpacks for the first pass, is let go, and fails when it is asked for again in the second.
+    const { album, pass, joins, played } = await looping(2, 2);
+    await pass(36);
+    expect(played().filter((one) => one.startsWith('g1 '))).toHaveLength(5);
+    await pass(14);
+    const sounds = played();
+    // The second pass's first segment was planned before the loss and plays to its end; the whole piece begins there.
+    expect(sounds.at(-2)).toBe('g1 L0 at 36.170 from 0.000');
+    expect(sounds.at(-1)).toBe(`g2 W0 at ${(46.17 + J).toFixed(3)} from 0.000`);
+    afterwards(album, joins);
+  });
+});

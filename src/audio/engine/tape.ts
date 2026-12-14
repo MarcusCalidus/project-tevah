@@ -55,6 +55,11 @@ export interface Spin {
   keep(at: number): void;
   /** Ends this playing at `at`; one that has not begun by then is never heard. */
   stop(at: number): void;
+  /**
+   * Where its cut was lost while it played (a loop cut that could not be unpacked, `album.ts`): the moment its sound
+   * ends, for the whole piece to go on from there. Nothing while its cut is there.
+   */
+  lostAt?(): number | undefined;
 }
 
 /** What sounds: the recording on the mixer, behind the fades of the whole piece. */
@@ -114,16 +119,17 @@ export function runTape(clock: Clock, reel: Reel, piece: Piece, tape: TapePiece,
   const asked = Math.max(0, finite(options.from, 0));
   // It begins exactly where it is asked to (a bar line, or where it was set aside), and at its top if that is past its music.
   const from = asked < tape.music ? asked : 0;
-  const cut: 'whole' | 'loop' = (options.loop ?? false) && tape.loop !== undefined && from === 0 ? 'loop' : 'whole';
-  const timeline = tapeTimeline(piece, tape, cut);
-  const period = cut === 'loop' ? (tape.loop as { seconds: number }).seconds : tape.music + REST;
+  // A playing on the loop cut goes on with the whole piece if the cut is lost under it (`switchToWhole`).
+  let cut: 'whole' | 'loop' = (options.loop ?? false) && tape.loop !== undefined && from === 0 ? 'loop' : 'whole';
+  let timeline = tapeTimeline(piece, tape, cut);
+  let period = cut === 'loop' ? (tape.loop as { seconds: number }).seconds : tape.music + REST;
   const sounds = clock.currentTime + LEAD + Math.max(0, finite(options.delay, 0));
   /** The moment of the audio clock at which the first playing's top lies, or would lie: it begins `from` seconds in. */
-  const start = sounds - from;
+  let start = sounds - from;
   const rise = Math.max(0, finite(options.rise, 0));
   let loop = options.loop ?? false;
   /** The playings, one for each round; the first at `sounds`, every other at its top. */
-  const spins: Spin[] = [reel.spin(sounds, from, cut)];
+  let spins: Spin[] = [reel.spin(sounds, from, cut)];
   if (rise > 0) reel.rise(sounds, rise);
   /** The round that is heard now, counted from 0. */
   let round = 0;
@@ -143,6 +149,25 @@ export function runTape(clock: Clock, reel: Reel, piece: Piece, tape: TapePiece,
     if (cut === 'whole' && !loop && round + 1 === spins.length && now >= topOf(round) + tape.music) ending = true;
   };
 
+  /**
+   * The loop cut was lost under this playing: where its sound ends, the whole piece begins from its top, as a piece
+   * without a loop cut, and loops by beginning again; a playing that was to end with its round ends there.
+   */
+  const switchToWhole = (lost: number): void => {
+    const now = clock.currentTime;
+    if (lastRoundEnds !== undefined) {
+      lastRoundEnds = Math.min(lastRoundEnds, Math.max(now, lost));
+      return;
+    }
+    const at = Math.max(now + LEAD, lost);
+    cut = 'whole';
+    timeline = tapeTimeline(piece, tape, 'whole');
+    period = tape.music + REST;
+    start = at;
+    round = 0;
+    spins = [reel.spin(at, 0, 'whole')];
+  };
+
   const pump = (): void => {
     if (stopped) return;
     if (clock.state === 'closed') {
@@ -154,6 +179,11 @@ export function runTape(clock: Clock, reel: Reel, piece: Piece, tape: TapePiece,
     observe();
     const now = clock.currentTime;
     reel.tend?.(now);
+    const lost = cut === 'loop' ? spins[0]?.lostAt?.() : undefined;
+    if (lost !== undefined) {
+      switchToWhole(lost);
+      reel.tend?.(now);
+    }
     if (cut === 'whole') {
       // The next round is planned a few seconds ahead, while it is to loop, and only once.
       if (loop && !ending && round + 1 === spins.length && now >= topOf(round + 1) - AHEAD) {
@@ -194,7 +224,9 @@ export function runTape(clock: Clock, reel: Reel, piece: Piece, tape: TapePiece,
   };
 
   return {
-    timeline,
+    get timeline() {
+      return timeline;
+    },
     position,
     length: () => (cut === 'loop' ? period : tape.seconds),
     goesOnAt() {

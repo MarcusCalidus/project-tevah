@@ -63,6 +63,8 @@ interface Held<Sound> {
   /** Who needs which segments, the most urgent first: a playing, by its token. */
   readonly owners: Map<object, readonly number[]>;
   readonly strip: Strip<Sound>;
+  /** Set when the cut is lost (`loseLoop`): it is asked for no more, and holds nothing. */
+  readonly gone: { value: boolean };
 }
 
 export function createAlbum<Sound>(files: MusicFiles, unpack: Unpack<Sound>): Album<Sound> {
@@ -81,12 +83,16 @@ export function createAlbum<Sound>(files: MusicFiles, unpack: Unpack<Sound>): Al
 
   /**
    * A loop cut whose bytes cannot be had or one of whose segments cannot be unpacked is let go: the piece is whole from
-   * then on and loops by beginning again (`tape.ts`), and nothing of it counts against the recordings. A playing that
-   * runs on the cut already passes over what is missing (`spool.ts`).
+   * then on and loops by beginning again (`tape.ts`), and nothing of it counts against the recordings. What was unpacked
+   * of the cut is let go, and a playing that runs on it is told so by its strip (`lost`): it plays what it had planned
+   * and goes on with the whole piece from there (`spool.ts`, `tape.ts`).
    */
   const loseLoop = (id: string): void => {
     const there = held.get(id);
     if (!there?.loop) return;
+    there.loop.gone.value = true;
+    there.loop.ready.clear();
+    there.loop.owners.clear();
     const whole = Object.fromEntries(Object.entries(there.tape.piece).filter(([key]) => key !== 'loop')) as unknown as TapePiece;
     held.set(id, { whole: there.whole, tape: { piece: whole, whole: there.whole.strip, cue: there.tape.cue } });
   };
@@ -96,11 +102,14 @@ export function createAlbum<Sound>(files: MusicFiles, unpack: Unpack<Sound>): Al
     const ready = new Map<number, Sound>();
     const failed = new Set<number>();
     const owners = new Map<object, readonly number[]>();
+    const gone = { value: false };
     const times = segmentTimes(segments);
     const strip: Strip<Sound> = {
       ...times,
       get: (k) => ready.get(k) ?? (failed.has(k) ? 'failed' : undefined),
+      lost: () => gone.value,
       want(owner, ks) {
+        if (gone.value) return;
         const before = owners.get(owner);
         if (before && before.length === ks.length && before.every((k, i) => ks[i] === k)) return;
         owners.set(owner, ks);
@@ -110,7 +119,7 @@ export function createAlbum<Sound>(files: MusicFiles, unpack: Unpack<Sound>): Al
         if (owners.delete(owner)) settle();
       },
     };
-    return { id: piece.id, cut, segments, ready, failed, owners, strip };
+    return { id: piece.id, cut, segments, ready, failed, owners, strip, gone };
   };
   const heldOf = (id: string): { whole: Held<Sound>; loop?: Held<Sound>; tape: Tape<Sound> } => {
     const there = held.get(id);

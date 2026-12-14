@@ -33,6 +33,8 @@ export interface Strip<Sound> {
   want(owner: object, segments: readonly number[]): void;
   /** `owner` needs none any more. */
   release(owner: object): void;
+  /** Whether the cut was lost (a loop cut that could not be unpacked): nothing more of it is unpacked. */
+  lost?(): boolean;
 }
 
 /** One segment that sounds. */
@@ -134,6 +136,8 @@ function spool<Sound>(clock: Clock, strip: Strip<Sound>, group: Group<Sound>, at
   let first = true;
   /** Every segment of the playing has been planned or passed over: nothing is left to plan. */
   let planned = false;
+  /** Where the cut was lost under this playing: the moment the sound that was planned of it ends. */
+  let lostAt: number | undefined;
   let disposed = false;
   const voices: Voice[] = [];
 
@@ -194,8 +198,26 @@ function spool<Sound>(clock: Clock, strip: Strip<Sound>, group: Group<Sound>, at
     heardBy = Math.max(heardBy, ends);
   };
 
+  /**
+   * The cut was lost: nothing more is planned or asked for, and no join counts as late, since none will come; what was
+   * planned plays to its end, the last of it fading out over its last moment so that it does not click. The tape goes on
+   * with the whole piece from there (`tape.ts`).
+   */
+  const abandon = (now: number): void => {
+    planned = true;
+    strip.release(owner);
+    if (last && last.fading === undefined && last.ends > now) {
+      last.fading = Math.max(now, last.ends - LATE_FADE);
+      last.voice.rampOut(last.fading, last.ends);
+    }
+    lostAt = Math.max(now, heardBy);
+    stopAt = Math.min(stopAt ?? lostAt, lostAt);
+  };
+
   const tend = (now: number): void => {
     if (disposed) return;
+    if (lostAt === undefined && strip.lost?.()) abandon(now);
+    if (lostAt !== undefined) return;
     ask(now);
     while (!planned) {
       const starts = first ? at : startOf(next) - (strip.before[next] as number);
@@ -258,6 +280,7 @@ function spool<Sound>(clock: Clock, strip: Strip<Sound>, group: Group<Sound>, at
       heardBy = Math.min(heardBy, when);
     },
     done: (now) => disposed || (stopAt !== undefined && now >= Math.min(stopAt, heardBy)),
+    lostAt: () => lostAt,
     dispose() {
       if (disposed) return;
       disposed = true;
