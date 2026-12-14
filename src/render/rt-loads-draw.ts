@@ -35,6 +35,9 @@ const M = 1 / 20;
 /** Points of the rope from the shoulder's back down to what it pulls, and the sides of its section. */
 const ROPE_RUN = 12;
 export const ROPE_SIDES = 6;
+/** Where between its ends a log or a sledge's runners are kept clear of the land: at a quarter of the land's grid step (the land is drawn straight between its points), and at most this many spans. */
+const RISE_SAMPLES = 64;
+
 /** The rope's points: the hand, over the shoulder, off its back, then the run. */
 const ROPE_POINTS = 3 + ROPE_RUN;
 
@@ -265,8 +268,11 @@ export class RtLoadsLayer {
       // The tie: where the rope reaches the thing, world units.
       const tie = this.a;
       if (t.prop === 'log') {
-        const yf = hf + (LOG_RADIUS + LOG_LIFT) * M;
-        const yb = hb + LOG_RADIUS * M;
+        // Lifted at the front, lying at the back, and over any rise of the land between, which would
+        // otherwise show through it as a pale band across the log.
+        const rise = this.rise(fx, fy, hf + (LOG_RADIUS + LOG_LIFT) * M, bx, by, hb + LOG_RADIUS * M, LOG_RADIUS * M);
+        const yf = hf + (LOG_RADIUS + LOG_LIFT) * M + rise;
+        const yb = hb + LOG_RADIUS * M + rise;
         p.log.position.set(fx, yf, fy);
         p.log.lookAt(bx, yb, by);
         p.log.updateMatrixWorld(true);
@@ -279,7 +285,9 @@ export class RtLoadsLayer {
         const hl = this.heights.at(lx, ly);
         const run = (SLEDGE.end - SLEDGE.level) * M;
         const slope = (hl - hb) / run;
-        const y0 = hl + slope * SLEDGE.level * M;
+        // The runners stay over any rise of the land between where they are level and their end.
+        const rise = this.rise(lx, ly, hl, bx, by, hb, 0);
+        const y0 = hl + slope * SLEDGE.level * M + rise;
         p.sledge.position.set(fx, y0, fy);
         p.sledge.lookAt(bx, y0 - slope * SLEDGE.end * M, by);
         p.sledge.updateMatrixWorld(true);
@@ -287,6 +295,21 @@ export class RtLoadsLayer {
       }
       if (held) this.rope(p, tie, pxPerUnit);
     }
+  }
+
+  /**
+   * How far a straight thing from (x0, z0) at height y0 to (x1, z1) at y1 must rise so that its
+   * underside, `under` below its line, clears the land everywhere between (world units, at least 0).
+   */
+  private rise(x0: number, z0: number, y0: number, x1: number, z1: number, y1: number, under: number): number {
+    let most = 0;
+    const n = Math.min(RISE_SAMPLES, Math.max(4, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / (this.heights.step / 4))));
+    for (let i = 1; i < n; i++) {
+      const s = i / n;
+      const ground = this.heights.at(x0 + (x1 - x0) * s, z0 + (z1 - z0) * s);
+      most = Math.max(most, ground - (y0 + (y1 - y0) * s - under));
+    }
+    return most;
   }
 
   /** The rope: the hand, over the shoulder, off its back, then down with a little sag to the tie, never below the land. */

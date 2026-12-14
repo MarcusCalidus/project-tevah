@@ -5,7 +5,7 @@ import type { AnimationClip, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { siteWork } from '../../../src/art/ark.ts';
-import { LOG_LENGTH, SLEDGE, TOW } from '../../../src/art/rt-timber.ts';
+import { LOG_LENGTH, LOG_RADIUS, SLEDGE, TOW } from '../../../src/art/rt-timber.ts';
 import { getMap, MEMBERS } from '../../../src/sim/index.ts';
 import type { GameMap, RtView } from '../../../src/sim/index.ts';
 import { mmOfScene } from '../../../src/render/coords.ts';
@@ -545,6 +545,35 @@ describe('what is pulled tells nothing of hidden land (rt-loads.ts)', () => {
   }, 300_000);
 });
 
+// ----- Over the land -----
+
+describe('the log and the sledge lie over the land (rt-loads-draw.ts)', () => {
+  // A ridge across the way, halfway along the thing: 0.3 m high, 1 m wide, the ends on level ground.
+  // Each lies a body's length behind its front end (rt-loads.ts BODY_UNITS); the ridge is under its middle.
+  const MID = -(TOW + LOG_LENGTH / 2) * M;
+  const ridge = (_x: number, z: number): number => 0.3 * M * Math.max(0, 1 - Math.abs(z - MID) / (0.5 * M));
+  for (const prop of ['log', 'sledge'] as const) {
+    it(`no rise of the land shows through a ${prop} (a pale band across it)`, () => {
+      const layer = new RtLoadsLayer(new HeightGrid({ x0: -1, z0: -1, x1: 1, z1: 1 }, 0.005, undefined, ridge), QUALITIES.high);
+      layer.useLog(standInLibrary(), ['ham']);
+      const tow: TowShown = { key: 'ham', prop, alpha: 1, laden: 1, fx: 0, fy: -TOW * M, bx: 0, by: -TOW * M - BODY_UNITS[prop], pulling: false, seen: 1, swinging: false };
+      layer.frame([tow], { ropeHold: () => false, drivenNear: () => true }, 4000);
+      // A place's things are its log, its sledge and its rope, in that order.
+      const shown = layer.group.children[prop === 'log' ? 0 : 1];
+      expect(shown?.visible).toBe(true);
+      expect(shown).toBeDefined();
+      layer.group.updateMatrixWorld(true);
+      // The underside at the ridge's top (the log's bottom under its axis; the runners' soles, which are
+      // the sledge's own level 0), in the world: no lower than the land there.
+      const under = new Vector3(0, prop === 'log' ? -LOG_RADIUS : 0, LOG_LENGTH / 2).applyMatrix4((shown as Object3D).matrixWorld);
+      expect(Math.abs(under.z - MID)).toBeLessThan(0.05 * M);
+      // Within 2 cm on this sharp crest (the land is read at a quarter of its grid step).
+      expect(under.y).toBeGreaterThanOrEqual(ridge(0, MID) - 0.02 * M);
+      layer.dispose();
+    });
+  }
+});
+
 // ----- The log is the piles' log -----
 
 describe('the dragged log (rt-loads-draw.ts logFrom)', () => {
@@ -585,6 +614,26 @@ describe('the dragged log (rt-loads-draw.ts logFrom)', () => {
       const pos = p.geometry.getAttribute('position');
       for (let i = 0; i < pos.count; i++) expect(Math.hypot(pos.getX(i) - (all.min.x + all.max.x) / 2, pos.getY(i) - (all.min.y + all.max.y) / 2)).toBeLessThan(0.2 + 0.04);
     }
+    // No hole in the bark (a gap across a log reads as a band round it): every edge of the bark is
+    // shared by two of its triangles, but at the log's two ends, where the cut ends meet it.
+    const bark = log.parts.reduce((x, y) => (x.geometry.getAttribute('position').count >= y.geometry.getAttribute('position').count ? x : y));
+    const bp = bark.geometry.getAttribute('position');
+    const key = (i: number): string => `${Math.round(bp.getX(i) * 1e4)},${Math.round(bp.getY(i) * 1e4)},${Math.round(bp.getZ(i) * 1e4)}`;
+    const edges = new Map<string, number>();
+    for (let t = 0; t < bp.count; t += 3) {
+      for (const [a, b] of [[t, t + 1], [t + 1, t + 2], [t + 2, t]] as const) {
+        const e = [key(a), key(b)].sort().join('|');
+        edges.set(e, (edges.get(e) ?? 0) + 1);
+      }
+    }
+    let open = 0;
+    for (const [e, n] of edges) {
+      if (n !== 1) continue;
+      const zs = e.split('|').map((k) => Number(k.split(',')[2]) / 1e4);
+      if (zs.every((z) => z < all.min.z + 0.05 || z > all.max.z - 0.05)) continue;
+      open++;
+    }
+    expect(open).toBe(0);
     // Both parts are there: the bark and the cut ends.
     for (const p of log.parts) expect(p.geometry.getAttribute('position').count).toBeGreaterThan(30);
     void SLEDGE;
