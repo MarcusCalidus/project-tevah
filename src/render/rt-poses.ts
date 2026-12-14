@@ -8,7 +8,7 @@
  *   any two hexes of it), or the walk off a line after a recall (step 22e: `heading` names the land
  *   under the point twice; the walk runs from where the member stood to that land's middle). Each is
  *   straight, and the figure is drawn on it (`wayFor`), walking with the load's carrying
- *   (art/rt-family.ts `loadMove`). A member held on the way (cut off) stands. A member whose point is
+ *   (art/rt-family.ts `walkMoveOf`: pulling a log or a sledge on a rope, step 25c). A member held on the way (cut off) stands. A member whose point is
  *   still the stretch's first hex (a walk that has not begun) is at that place.
  * - **At a place** (`place` a hex): the layout's own spot of that member for that kind of work there
  *   (art/family.ts `placesAt`: the turn-based layout's rules and spots, one member's change never
@@ -37,7 +37,7 @@ import { groundModel, MAT, newSample, sampleGround } from '../art/ground.ts';
 import type { GroundView } from '../art/ground-view.ts';
 import { HEADLAND, onFieldEdge, pileLayout, timberLevel } from '../art/placement.ts';
 import { newPlotPoint, pieceVersion, pieceWeight, plotAt } from '../art/plots.ts';
-import { DOING_PICTURES, loadMove, ringOf, rtKindsAt } from '../art/rt-family.ts';
+import { DOING_PICTURES, ringOf, rtKindsAt, walkMoveOf } from '../art/rt-family.ts';
 import type { PlacePicture } from '../art/rt-family.ts';
 import { sceneOfMm } from './coords.ts';
 import { arkStore, arkStoreRoute, hewSpot, rampLift, tarSpot, trestleBlocks } from './rt-spots.ts';
@@ -164,7 +164,7 @@ export class RtPoses {
   /** Each member's last point on a way, for a direction where the view gives none. */
   private readonly lastPoint = new Map<string, { x: number; y: number; dx: number; dy: number }>();
   /** For the tests and the numbers: how often the places of a hex were worked out. */
-  readonly counts = { tables: 0, ways: 0, waysNow: 0, waysAhead: 0, trims: 0, costs: 0, routes: 0, routesRound: 0, routeCosts: 0 };
+  readonly counts = { tables: 0, ways: 0, waysNow: 0, waysAhead: 0, trims: 0, siteClears: 0, costs: 0, routes: 0, routesRound: 0, routeCosts: 0 };
 
   private readonly map: GameMap;
 
@@ -365,7 +365,10 @@ export class RtPoses {
         this.counts.costs++;
         v = this.costAt(gx, gy, SEARCH_PAD);
         // Bounded: past SITE_KEEP the costs near the building ground are asked anew (each is the same afresh).
-        if (this.knownSite.size >= SITE_KEEP) this.knownSite.clear();
+        if (this.knownSite.size >= SITE_KEEP) {
+          this.knownSite.clear();
+          this.counts.siteClears++;
+        }
         this.knownSite.set(key, v);
       }
       return v;
@@ -503,7 +506,8 @@ export class RtPoses {
   private targetOf(view: RtView, m: RtViewMember, mi: number): MemberTarget {
     const at = this.placeOf(m);
     const picture = DOING_PICTURES[m.doing];
-    const walkMove = loadMove(m.load);
+    // Walking with the load's carrying, or pulling a log or a sledge on a rope (art/rt-family.ts `walkMoveOf`, step 25c).
+    const walkMove = walkMoveOf(m, view);
     if (at === null) {
       const p = sceneOfMm(m.point);
       let dx = 0;

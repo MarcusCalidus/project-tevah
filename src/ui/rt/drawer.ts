@@ -2,7 +2,7 @@
  * The drawer: everybody's work at a glance (role and place, each with its member), and the standing routine (rules section 7): which
  * ways of holding the worship evening take turns, whether rest days are kept, which evening comes next, when the family next comes home,
  * where the coming home stands, and the word when rest is not kept. Talking a disagreement through and comforting one another stand here
- * too, where the view offers them. Under the evening's switches and above comforting, the line of decision 204 (`stay.ts`). A card that scrolls inside itself; built when the routine changed, its lines kept current in place.
+ * too, where the view offers them. Under the evening's switches, above comforting and above the rest switch, the line of decision 204 (`stay.ts`). A card that scrolls inside itself; built when the routine changed, its lines kept current in place.
  */
 import { t } from '../../i18n/index.ts';
 import { memberKey, prepareTopicKeys, seasonKey, worshipFormatKey } from '../../i18n/keys.ts';
@@ -107,7 +107,10 @@ export function buildDrawer(ctx: RtCtx, view: RtView): SideContent {
   const restToggle = button('', () => void ctx.act({ type: 'set_rest', on: !restOn }), { className: 'btn rt-choice rt-toggle', focus: 'rest', pressed: restOn });
   restToggle.append(h('b', 'rt-choice-word', t('ui.rt.drawer.rest')), h('small', 'rt-choice-note', t(restOn ? 'ui.plan.on' : 'ui.plan.off')));
   const neglected = h('p', 'rt-warning', t('ui.rt.drawer.rest_neglected'));
-  rest.append(restToggle, neglected);
+  // Decision 234: while switching the rest days on would call the family home, what the stay would keep them from, directly above the
+  // switch (stay.ts); switched on, it goes.
+  const restStay = ctx.stay?.line('rest', [restToggle]);
+  rest.append(...(restStay ? [restStay] : []), restToggle, neglected);
   live.push((v) => {
     neglected.hidden = !v.routine.restNeglected;
   });

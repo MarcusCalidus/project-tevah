@@ -302,7 +302,7 @@ def door_frame(b, x_left, x_right, y_front, t, door_h, seed):
                   deform=lambda q: q + Vector((0, 0, 0.012 * n3(q, 3.0, seed + 1))))
 
 
-def house(b, rng, x0, y0, w, d, h, seed, white=False, finish=None, stone_foot=False, door_x=None, door_w=0.9, door_h=1.8, beam_side="front", windows=1, grass=False, lean=0.025, roof_fall="back", roof_things=True, cell=0.95, foot_faces=("front", "left", "right"), stone_len=(0.5, 0.92)):
+def house(b, rng, x0, y0, w, d, h, seed, white=False, finish=None, stone_foot=False, door_x=None, door_w=0.9, door_h=1.8, beam_side="front", windows=1, grass=False, lean=0.025, roof_fall="back", roof_things=True, cell=0.95, foot_faces=("front", "left", "right", "back"), stone_len=(0.5, 0.92)):
     """One flat-roofed room by hand: uneven walls with a soft top edge and rounded corners, a framed
     doorway with a threshold and a plank door standing open, small high windows with lintels, stones
     of the footing showing in places, a flat roof of trodden earth with a low lip of earth round it
@@ -343,9 +343,9 @@ def house(b, rng, x0, y0, w, d, h, seed, white=False, finish=None, stone_foot=Fa
     if stone_foot:
         block(b, (x0 + t, y0 - 0.04, -0.05), (a, y0 + t, foot), sc, mat="rock", radius=0.06, amp=0.02, seed=seed + 5, cell=1.2)
         block(b, (bb, y0 - 0.04, -0.05), (x1 - t, y0 + t, foot), sc, mat="rock", radius=0.06, amp=0.02, seed=seed + 6, cell=1.2)
-        # two courses of rough stones on the faces of the foot that the game's camera sees (it looks
-        # from the south with north up and never turns, and houses turn only a little); the doorway
-        # leaves its gap; the back shows the foot's own stone-and-earth core
+        # two courses of rough stones on every face of the foot that stands free (step 26e: the camera
+        # turns, so the back is seen too; a face against another room is left out); the doorway
+        # leaves its gap
         srng = rng_for(f"stones{seed}")
         e = 0.045
         runs = [("front", (x0 - e, y0 - e), (a - 0.02, y0 - e), (0, -1, 0)), ("front", (bb + 0.02, y0 - e), (x1 + e, y0 - e), (0, -1, 0)),
@@ -546,7 +546,7 @@ def dwelling_b():
     b = Builder()
     w, d, h = 5.4, 4.6, 2.8
     house(b, rng, -w / 2 + 1.2, -d / 2, w, d, h, 5.0, white=True, stone_foot=True, door_x=1.6, windows=1, cell=1.05, foot_faces=("front", "right", "back"))
-    house(b, rng, -w / 2 - 2.0, -d / 2 + 0.5, 3.3, 3.4, 2.1, 6.0, finish="lime", stone_foot=True, foot_faces=("front", "left"), stone_len=(0.6, 1.05), door_x=-w / 2 - 0.4, door_h=1.75, windows=0, beam_side="back", grass=True, roof_things=False, cell=1.5)
+    house(b, rng, -w / 2 - 2.0, -d / 2 + 0.5, 3.3, 3.4, 2.1, 6.0, finish="lime", stone_foot=True, foot_faces=("front", "left", "back"), stone_len=(0.6, 1.05), door_x=-w / 2 - 0.4, door_h=1.75, windows=0, beam_side="back", grass=True, roof_things=False, cell=1.5)
     return b
 
 
@@ -618,8 +618,8 @@ def reed_shade(b, rng, cx, cy, w, d, h, seed):
 def home_courtyard():
     """The household's home: a small courtyard house of the poorer kind. Two rooms along the back,
     a walled yard in front with one opening; in the yard an oven, a grinding stone, storage jars, a
-    water jar on a stand, a mud-brick bench, a reed mat, a reed shade on four poles, firewood, and
-    the household's tools leaning on the yard wall; steps from the yard to the roof."""
+    water jar on a stand, a mud-brick bench, a reed mat, a reed shade on four poles and firewood;
+    steps from the yard to the roof."""
     rng = rng_for("home_courtyard")
     b = Builder()
     top = house(b, rng, -4.2, 0.6, 5.0, 4.2, 2.6, 21.0, finish="ochre", door_x=-1.4, windows=1, roof_things="fine", cell=0.8)
@@ -648,9 +648,8 @@ def home_courtyard():
     reed_shade(b, rng, -2.9, -2.6, 1.8, 1.6, 2.05, 36.0)
     # firewood against the right yard wall, near the oven
     firewood(b, rng, 3.0, -2.6, 0.0, 0.9, 37.0)
-    # the household's tools lean at a slant against the front wall of the left room
-    lean_tool(b, "axe", (-0.6, 0.3, 0.0), 1, 0.8, 38)
-    lean_tool(b, "adze", (0.25, 0.36, 0.0), 1, 0.62, 39)
+    # No tool leans by itself (step 26f): a head stands square to its handle, and once the camera turns,
+    # some side sees a hafted tool by itself as a T (CONTRIBUTING section 3; tools-lying.test.ts).
     return b
 
 
@@ -690,37 +689,148 @@ def wall_piece():
     return b
 
 
-def fence_piece():
-    """A low wattle fence (rods woven close round stakes), a straight piece of 4 m (the renderer
-    sets a run of these along the fence's line; there is no end or gap piece).
+FENCE_LEN = 4.0
+FENCE_END_TOP = 0.94  # the weave's top at both ends of a piece, so that pieces laid end to end meet
 
-    The rods lie tight on each other so the weave reads as one closed band; the stakes stop level
-    with the top rod and show only as short dashes where a rod passes behind them, so no post rises
-    above a rail and no grid of crosses shows. The rods end at the last stake.
+
+def fence_piece():
+    """A low wattle fence, a straight piece of 4 m (the renderer sets a run of these end to end along
+    the fence's line; there is no end or gap piece).
+
+    One closed band of rods woven between stakes (step 26e: the camera turns, so the fence must hold
+    from every side). The stakes stand inside the weave and end under its top, each at its own height;
+    they show only as the weave's rhythm: the rods bulge out on one face where they pass in front of a
+    stake and on the other face at the next, row by row, and the top rises a little over each stake.
+    No stake, post or rail stands proud of the weave, so nothing upright crosses a level band from any
+    side (CONTRIBUTING section 3, "a vertical line over a horizontal band"). The band is one surface,
+    so the rods make no lattice when it is seen at a slant. The plan line and the top line are a little
+    wavy (rods bent by hand); both are back to the straight line and to FENCE_END_TOP at the ends, so
+    that pieces meet. Rows are drawn by the band's relief (a groove between rods) and by their tones,
+    each rod's tone changing at its own place, staggered from row to row, never in one upright line.
     """
     rng = rng_for("fence_straight")
     b = Builder()
-    h = 1.0
-    spans = [(-2.0, 2.0)]
-    r_rod = 0.026
-    rods = int((h - 0.06) / (2 * r_rod * 0.95))
-    for si, (a, e) in enumerate(spans):
-        L = e - a
-        n_st = max(2, int(L / 0.5) + 1)
-        stakes = [a + L * k / (n_st - 1) for k in range(n_st)]
-        for k, sx in enumerate(stakes):
-            pts = path_line((sx, 0.0, -0.1), (sx + rng.uniform(-0.01, 0.01), 0.0, h - 0.03), 2)
-            b.sweep(pts, ring_profile(lambda i, s: 0.03, 5, k), "wood_hewn", linear("wood_dark"), cap0=False, cap1=True, cap_col=linear("wood_end"))
-        for r in range(rods):
-            z = 0.05 + 2 * r_rod * 0.95 * r
-            pts = []
-            steps_n = (n_st - 1) * 2
-            for q in range(steps_n + 1):
-                x = a + L * q / steps_n
-                y = 0.05 * math.cos((q / 2.0 + r) * math.pi) if q % 2 == 0 else 0.0
-                pts.append(Vector((x, y, z + 0.006 * n3(Vector((x, r, 0)), 2.0, si))))
-            sh = 0.8 + 0.2 * rng.random()
-            b.sweep(pts, ring_profile(lambda i, s: r_rod, 4, r), "wood_hewn", col_scale(col_mix(linear("wood"), linear("wood_weathered"), 0.5), sh), cap0=True, cap1=True, cap_col=linear("wood_end"))
+    L = FENCE_LEN
+    a = -L / 2
+    # stakes at uneven spacing (0.42 to 0.6 m), the first and last at the ends
+    stakes = [a]
+    while stakes[-1] < a + L - 0.7:
+        stakes.append(stakes[-1] + rng.uniform(0.42, 0.6))
+    stakes.append(a + L)
+    # how high each stake reaches under the top (uneven); the top rises over it by this much
+    lift = [0.0] + [rng.uniform(0.008, 0.03) for _ in stakes[1:-1]] + [0.0]
+    r_rod = 0.025
+    half = 0.045  # the band's half thickness at a groove (hides the stakes, 0.025 m round)
+    bulge = 0.012  # how far a rod stands out where it passes in front of a stake
+
+    def u_of(x):
+        return (x - a) / L
+
+    def plan(x):
+        """The plan line's offset across (y): back to 0 at the ends."""
+        u = u_of(x)
+        return 0.055 * math.sin(math.pi * u) - 0.028 * math.sin(2 * math.pi * u + 0.4) * math.sin(math.pi * u)
+
+    def stake_phase(x):
+        """Where x lies between stakes: (index of the stake before it, fraction to the next)."""
+        for k in range(len(stakes) - 1):
+            if x <= stakes[k + 1] + 1e-9:
+                return k, (x - stakes[k]) / (stakes[k + 1] - stakes[k])
+        return len(stakes) - 2, 1.0
+
+    def top(x):
+        """The weave's top: wavy, rising a little over each stake; FENCE_END_TOP at the ends."""
+        u = u_of(x)
+        k, f = stake_phase(x)
+        over = lift[k] * (1 - f) ** 2 + lift[k + 1] * f ** 2
+        wave = 0.035 * math.sin(math.pi * u) * (0.6 + 0.4 * n3(Vector((x * 0.7, 3.0, 0)), 1.0, 7.0)) - 0.02 * math.sin(2 * math.pi * u)
+        return FENCE_END_TOP + wave + over
+
+    # rows of rods: the vertical grid has two lines per rod (its groove below and its crest)
+    z0 = -0.06
+    rows = int((FENCE_END_TOP - z0) / (2 * r_rod))
+    # along: each stake gap in two steps (over the stake, and between), so the weave's swell reads
+    xs = []
+    for k in range(len(stakes) - 1):
+        for s in range(2):
+            xs.append(stakes[k] + (stakes[k + 1] - stakes[k]) * s / 2)
+    xs.append(stakes[-1])
+    # each rod's tone, changing at its own places along the row (staggered from row to row)
+    wood = col_mix(linear("wood"), linear("wood_weathered"), 0.55)
+    dark = col_mix(linear("wood_weathered"), linear("wood_dark"), 0.45)
+    breaks = []
+    for r in range(rows + 1):
+        cuts, x = [], a + rng.uniform(0.2, 1.4)
+        while x < a + L:
+            cuts.append(x)
+            x += rng.uniform(1.1, 2.2)
+        breaks.append((cuts, [rng.uniform(0.82, 1.0) for _ in range(len(cuts) + 1)]))
+
+    def tone(r, x, groove):
+        cuts, shades = breaks[min(r, rows)]
+        seg = sum(1 for c in cuts if x > c)
+        c = col_scale(wood, shades[seg] * (1.0 + 0.05 * n3(Vector((x * 2.0, r * 0.37, 0)), 1.0, 13.0)))
+        return col_mix(c, dark, 0.55) if groove else c
+
+    def level(r, x):
+        """The height of row line r at x: the rows share out the band up to its top there."""
+        t = r / rows
+        return z0 + (top(x) - z0) * t
+
+    def offset(r, x, side, groove):
+        """How far a face stands out from the plan line on `side` (+1 the back, -1 the front)."""
+        if groove:
+            return half
+        k, f = stake_phase(x)
+        # a rod is in front of stake k on one face and behind it on the other, row by row and stake
+        # by stake: on this face it swells over the stakes it passes in front of
+        w = math.cos(math.pi * f) * (1 if (r + k) % 2 == 0 else -1) * side
+        return half + r_rod * 0.4 + bulge * max(0.0, w)
+
+    faces = {}
+    for side in (-1, 1):
+        grid = []
+        for line in range(2 * rows + 1):
+            r, groove = line // 2, line % 2 == 0
+            row = []
+            for x in xs:
+                z = level(line / 2.0, x)
+                y = plan(x) + side * offset(r, x, side, groove)
+                row.append(b.v(Vector((x, y, z)), tone(r, x, groove)))
+            grid.append(row)
+        faces[side] = grid
+        for j in range(len(grid) - 1):
+            # the wood's grain runs along the rods (the texture's v), each rod's grain from its own
+            # place (so the texture's knots do not line up from row to row)
+            r = j // 2
+            du, dv = (r * 0.37) % 0.8, (r * 0.53) % 0.8
+            for i in range(len(xs) - 1):
+                q = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]
+                uv = [(b.verts[c].z + du, b.verts[c].x + dv) for c in q]
+                # outward on each face (front faces -y)
+                if side < 0:
+                    b.face(q, "wood_hewn", uv)
+                else:
+                    b.face(list(reversed(q)), "wood_hewn", list(reversed(uv)))
+    # the top: the last rod's round back, joining the two faces
+    front, back = faces[-1][-1], faces[1][-1]
+    crest = [b.v(Vector((x, plan(x), top(x) + r_rod * 0.6)), tone(rows, x, False)) for x in xs]
+    for i in range(len(xs) - 1):
+        for q in ([front[i], front[i + 1], crest[i + 1], crest[i]], [crest[i], crest[i + 1], back[i + 1], back[i]]):
+            b.face(q, "wood_hewn", [(b.verts[c].y * 2.0, b.verts[c].x) for c in q])
+    # the two ends: the rods' cut ends against the last stake, closing the band
+    for i, sgn in ((0, -1), (len(xs) - 1, 1)):
+        # (wound to face -x at the start and +x at the end)
+        for j in range(len(faces[-1]) - 1):
+            q = [faces[-1][j][i], faces[-1][j + 1][i], faces[1][j + 1][i], faces[1][j][i]]
+            b.face(q if sgn < 0 else list(reversed(q)), "wood_hewn")
+        tri = [faces[-1][-1][i], crest[i], faces[1][-1][i]]
+        b.face(tri if sgn < 0 else list(reversed(tri)), "wood_hewn")
+    # the stakes, driven in and woven round: inside the band, each ending 3 to 8 cm under its top
+    for k, sx in enumerate(stakes):
+        x = min(max(sx, a + 0.03), a + L - 0.03)
+        zt = top(x) - rng.uniform(0.03, 0.08)
+        b.sweep(path_line((x, plan(x), -0.3), (x, plan(x), zt), 1), ring_profile(lambda i, s: 0.022, 5, k), "wood_hewn", linear("wood_dark"), cap0=False, cap1=True, cap_col=linear("wood_dark"))
     return b
 
 
@@ -805,25 +915,10 @@ def pegs_line():
 # ----- smithy -----------------------------------------------------------------------------------------
 
 
-def lean_tool(b, kind, foot, lean_to_y, length, seed):
-    """A finished tool leaning at a slant, its head and handle in the plane of the game's view
-    (so no T or cross shows from the camera): an axe or an adze."""
-    from models_props import axe, adze
-
-    fn = axe if kind == "axe" else adze
-    tool = fn(length)
-    # a clear slant seen from every side: leaning 22 degrees back onto the wall and 40 degrees
-    # along it, so the handle never stands upright with its head across the top
-    side = math.radians(40)  # both the same way: two tools never cross
-    m = Matrix.Translation(Vector(foot)) @ Matrix.Rotation(side, 4, "Y") @ Matrix.Rotation(-math.radians(22), 4, "X")
-    b.merge(tool, m)
-
-
 def smithy():
     """A smith's open-fronted mud shelter: hearth of stone and clay with steady coals near the open
     front, bellows of hide beside it, an anvil stone on a block and a heap of charcoal in front, a
-    bench with tool heads inside on the left, finished tools leaning on a low wall at the front right
-    (head and handle in the plane of the game's view)."""
+    bench with tool heads inside on the left, finished heads lying on a low wall at the front right."""
     rng = rng_for("smithy")
     b = Builder()
     w, d, h = 5.0, 3.0, 2.4
@@ -869,11 +964,12 @@ def smithy():
     for k, (fn, yy) in enumerate(((axe_head, 0.55), (adze_head, 0.95), (axe_head, 1.35), (adze_head, 1.75))):
         hb = fn()
         b.merge(hb, Matrix.Translation(Vector((bx + rng.uniform(-0.06, 0.06), y0 + yy, 0.62))) @ Matrix.Rotation(rng.uniform(0.5, 0.9), 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "Y"))
-    # a low wall at the front right; finished tools lean on its face, below its top
+    # a low wall at the front right, bare (step 26f: two tools leant on it, and a hafted tool by itself
+    # shows its head across its handle from some side the camera turns to, a T, CONTRIBUTING section 3;
+    # in round 2 two loose heads lay on its top, which at the map's zoom read as dark wedges rather than
+    # as an axe's and an adze's heads, so the wares stay on the bench inside)
     wy = y0 - 1.3
     block(b, (1.2, wy, -0.05), (2.7, wy + 0.4, 1.0), wall_col(67.0), radius=0.12, amp=0.03, seed=67.0, cell=0.5)
-    lean_tool(b, "axe", (1.45, wy - 0.3, 0.0), 1, 0.85, 65)
-    lean_tool(b, "adze", (2.45, wy - 0.26, 0.0), 1, 0.7, 66)
     return b
 
 
@@ -910,8 +1006,8 @@ def spear(length=2.0):
 def smith_wares_weapons():
     """The smith's wares that the household does not choose: three spears lying along a long low
     bench, side by side and never crossing (a shaft lies along the bench's edges, never across a
-    level line), and spearheads and blades without handles or guards lying at a slant on a small
-    bench of their own. Placed beside the smithy; can be left out."""
+    level line), and spearheads and blades without handles or guards lying along a small bench of
+    their own, end to end. Placed beside the smithy; can be left out."""
     rng = rng_for("smith_wares_weapons")
     b = Builder()
     for x in (-0.95, 0.95):
@@ -919,21 +1015,24 @@ def smith_wares_weapons():
     beam(b, (-1.2, 0.0, 0.42), (1.2, 0.0, 0.42), 0.5, 0.07, linear("wood"), 71.5, segs=2)
     for k, (y, ang) in enumerate(((-0.14, 0.02), (0.0, -0.015), (0.14, 0.01))):
         L = 2.0 - 0.1 * k
-        # a spear is built along +z; lay it down along x on the bench top, head toward +x
-        m = Matrix.Translation(Vector((-L / 2 + 0.05 * k, y, 0.475))) @ Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "Y")
+        # a spear is built along +z; lay it down along x on the bench top, head toward +x, the head
+        # inside the bench's end (step 26f: it reached 2 cm past it)
+        m = Matrix.Translation(Vector((-L / 2 - 0.12 + 0.05 * k, y, 0.475))) @ Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "Y")
         b.merge(spear(L), m)
-    # their own small bench beside it
+    # their own small bench beside it; the blades lie along it, end to end with gaps, never across
+    # (step 26f: a blade across the board, seen along the bench, made a bar across its edges)
     by, bxo = -0.1, 2.4
     for x in (-0.65, 0.65):
         block(b, (bxo + x - 0.15, by - 0.2, 0.0), (bxo + x + 0.15, by + 0.2, 0.45), stone_col(72.0 + x), mat="rock", radius=0.05, amp=0.02, seed=72.0 + x, cell=0.3)
     beam(b, (bxo - 0.85, by, 0.5), (bxo + 0.85, by, 0.5), 0.45, 0.07, linear("wood"), 73.0, segs=2)
-    for k, x in enumerate((bxo - 0.55, bxo - 0.15, bxo + 0.25, bxo + 0.6)):
+    for k, (x, y) in enumerate(((bxo - 0.62, by - 0.09), (bxo - 0.2, by + 0.08), (bxo + 0.22, by - 0.07), (bxo + 0.62, by + 0.09))):
         blade = Builder()
         if k % 2 == 0:
             leaf_blade(blade, (0, -0.12, 0), 0.24, 0.035, k, socket=0.08)
         else:
             leaf_blade(blade, (0, -0.15, 0), 0.32, 0.03, k, tang=0.08)
-        b.merge(blade, Matrix.Translation(Vector((x, by, 0.545))) @ Matrix.Rotation(rng.uniform(0.45, 0.8) * (1 if k % 2 else -1), 4, "Z"))
+        # built along +y; turned to lie along the bench (x), a few degrees off it either way
+        b.merge(blade, Matrix.Translation(Vector((x, y, 0.545))) @ Matrix.Rotation(-math.pi / 2 + rng.uniform(0.04, 0.1) * (1 if k % 2 else -1), 4, "Z"))
     return b
 
 
@@ -948,8 +1047,8 @@ MODELS = [
     ("settlement_cluster_b", "Houses standing close together with an upper room (settlement)", lambda: settlement_cluster("settlement_cluster_b", [(dwelling_c, (0, 0, 0.0)), (dwelling_d, (6.3, 0.6, -0.06)), (dwelling_a, (-1.0, 6.0, 0.03))])),
     ("wall_straight", "Low settlement wall of mud on a stone foot, 4 m", wall_piece),
     ("fence_straight", "Low wattle fence, 4 m", fence_piece),
-    ("smithy", "Smith's open-fronted mud shelter with hearth, bellows, anvil stone, charcoal, bench and tools", smithy),
-    ("smith_wares_weapons", "Smith's wares: spearheads and blades without guards on a bench, spears leaning on a wall stub (optional, set beside the smithy)", smith_wares_weapons),
+    ("smithy", "Smith's open-fronted mud shelter with hearth, bellows, anvil stone, charcoal, a bench and a low wall with tool heads", smithy),
+    ("smith_wares_weapons", "Smith's wares: spears lying along a long bench, spearheads and blades without guards along a small one (optional, set beside the smithy)", smith_wares_weapons),
     ("trestle", "Building ground: a trestle with splayed legs at its ends", trestle),
     ("beam_stack", "Building ground: hewn beams stacked on bearers", beam_stack),
     ("plank_stack", "Building ground: planks stacked flat on bearers", plank_stack),

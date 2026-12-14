@@ -34,6 +34,14 @@
  *   view.screenOfPoint(point)   as screenOf, for a ground point in millimetres.
  *   view.onGroundTapped(fn)     fn({ point, hex }) after a short tap or click on the map's land, beside
  *                               onHexTapped (which still gets the hex, and the nearest hex just off the rim).
+ *   view.onTap(fn)              fn({ x, y, touch, ground }) after every short tap or click on the map (step
+ *                               29b): where in the container, whether a finger or a pen made it, and the
+ *                               ground under it (null off the land).
+ *   view.figureAt(x, y, touch)  the figure of the game in real time whose body lies under a point of the
+ *                               container, or nearest it within 22 CSS px for a finger (rt-tap.ts): a
+ *                               member's id, `neph:...` for one of the Nephilim, or null.
+ *   view.followMemberMark(key)  the selected member's diamond follows the figure of that member as it is
+ *                               drawn, eased between ticks, frame by frame; null takes it away.
  *   view.moveTo(hex, opts?)     moves the camera to a hex (eased unless reduced motion), optionally to
  *                               a zoom from 0 (closest) to 1 (farthest, the planning view). The view
  *                               keeps facing the way the player turned it.
@@ -95,7 +103,7 @@ import { HIDDEN_GROUND } from '../art/painter.ts';
 import { plainOf } from './fields.ts';
 import type { GroundFields } from './fields.ts';
 import { THREAT_WASH, UNSAFE_WASH } from '../art/washes.ts';
-import { getMap } from '../sim/index.ts';
+import { getMap, MEMBERS } from '../sim/index.ts';
 import type { GameMap, PlayerView, RtView } from '../sim/index.ts';
 import type { GroundView } from '../art/ground-view.ts';
 import { RtSync } from './rt-view.ts';
@@ -104,6 +112,10 @@ import { RtPoses } from './rt-poses.ts';
 import { FamilyMotion } from './rt-motion.ts';
 import type { MotionTime } from './rt-motion.ts';
 import { NephilimMotion } from './rt-nephilim.ts';
+import { TimberLoads } from './rt-loads.ts';
+import type { TowShown } from './rt-loads.ts';
+import { RtLoadsLayer } from './rt-loads-draw.ts';
+import { Trunks } from './rt-trunks.ts';
 import { arkInputOf } from './ark.ts';
 import { mmOfScene } from './coords.ts';
 import type { Driven } from './figures.ts';
@@ -147,7 +159,10 @@ import { riverCourse } from '../art/placement.ts';
 import { plannedOrders } from '../art/family.ts';
 import type { Phase, PlannedOrders } from '../art/family.ts';
 import { riverGeometry, riverMesh, skyEnvironment } from './water.ts';
-import { sceneReport, sightsOf } from './inview.ts';
+import { rtSightsOf, sceneReport, sightsOf } from './inview.ts';
+import { figureNearest, MOUSE_SLOP_PX, TOUCH_SLOP_PX } from './rt-tap.ts';
+import type { ScreenFigure } from './rt-tap.ts';
+import { DOING_PICTURES } from '../art/rt-family.ts';
 import type { SceneReport, Sights } from './inview.ts';
 
 export type { QualityName } from './quality.ts';
@@ -158,6 +173,7 @@ export type { SceneReport, WorkKind } from './inview.ts';
 export type { MmPoint } from './coords.ts';
 export type { GroundPick } from './pick.ts';
 export type { MarksDemo } from './marks-demo.ts';
+export { MOUSE_SLOP_PX, TOUCH_SLOP_PX } from './rt-tap.ts';
 export { MARKS_DEMOS, isMarksDemo } from './marks-demo.ts';
 export type { ArkInput } from './ark.ts';
 export { arkInputOf } from './ark.ts';
@@ -243,6 +259,17 @@ export interface RtFigure {
   readonly alpha: number;
 }
 
+/** What one of the eight pulls (MapView.rtLoads, step 25c). */
+export interface RtLoad {
+  readonly key: string;
+  readonly prop: 'log' | 'sledge' | null;
+  readonly alpha: number;
+  readonly laden: number;
+  readonly front: MmPoint;
+  readonly back: MmPoint;
+  readonly pulling: boolean;
+}
+
 /** The counters of the game in real time (MapView.rtStats). */
 export interface RtStats extends RtCounts {
   /** How often the places of a hex were worked out (rt-poses.ts). */
@@ -286,6 +313,17 @@ export interface RtSlow {
 /** A `setRtView` call longer than this is kept in RtStats.slow, milliseconds (the aim of step 25b). */
 export const RT_SLOW_MS = 8;
 
+/** A short tap or click on the map (MapView.onTap). */
+export interface MapTap {
+  /** Where, CSS pixels of the map's container. */
+  readonly x: number;
+  readonly y: number;
+  /** Whether a finger or a pen made it (not a mouse). */
+  readonly touch: boolean;
+  /** The ground under it, or null off the map's land. */
+  readonly ground: GroundPick | null;
+}
+
 /** A work zone's outline as the map takes it: the zone's point and its reach, in millimetres. */
 export interface ZoneMark {
   readonly centre: MmPoint;
@@ -310,6 +348,8 @@ export interface MapView {
   setRtView(view: RtView, time: RtTime): void;
   /** For tests: where each figure of the game in real time is drawn (millimetres) and what it plays: the eight, then the Nephilim. */
   rtFigures(): readonly RtFigure[];
+  /** For tests: what each of the eight pulls (step 25c: a log or a sledge, how far faded in, its front and back ends in millimetres). */
+  rtLoads(): readonly RtLoad[];
   /** For tests and the numbers: how often each layer was due, what the last `setRtView` cost, and the Nephilim's giving way. With `restart` the most any call and each part took start again from 0 after they are read. */
   rtStats(restart?: boolean): RtStats;
   /**
@@ -363,6 +403,19 @@ export interface MapView {
   onHexTapped(fn: (hex: number) => void): () => void;
   /** fn({ point, hex }) after a short tap or click on the map's land (never after a drag). */
   onGroundTapped(fn: (pick: GroundPick) => void): () => void;
+  /** fn after every short tap or click on the map (never after a drag), on the land or off it: where, by what, and the ground under it. */
+  onTap(fn: (tap: MapTap) => void): () => void;
+  /**
+   * The game in real time: the figure (one of the eight, or of the Nephilim as `neph:...`) whose body, as drawn now, lies under a point
+   * of the container (CSS pixels), or with a finger or a pen (`touch`) nearest it within TOUCH_SLOP_PX (22, CONTRIBUTING section 4), with
+   * a mouse within MOUSE_SLOP_PX (rt-tap.ts); where two do, the nearer to the point. Null where none does, and in the planning view, where
+   * no figure is drawn.
+   */
+  figureAt(x: number, y: number, touch: boolean): string | null;
+  /** The selected member's diamond at the feet of that member's figure as it is drawn, following it frame by frame; null: none. */
+  followMemberMark(key: string | null): void;
+  /** For tests: where the marks of the game in real time stand now, millimetres (the member's where its figure was last drawn), and the figure the member's follows. */
+  marksNow(): { readonly member: MmPoint | null; readonly follows: string | null; readonly zone: ZoneMark | null; readonly aim: MmPoint | null };
   onCameraChanged(fn: (info: CameraInfo) => void): () => void;
   stats(): RenderStats;
   dispose(): void;
@@ -418,6 +471,12 @@ const FIGURE_FPS_LOW = 20;
 const PAINT_FRAME_MS = 300;
 /** Interval of the water's shimmer frames, milliseconds. */
 const SHIMMER_MS = 90;
+/** Metres to scene units, and the figures' height and half breadth in metres as a tap reads them (rt-tap.ts): the eight, and the Nephilim, drawn a head taller and much broader. */
+const FIGURE_M = 1 / 20;
+const MEMBER_TALL_M = 1.75;
+const MEMBER_HALF_M = 0.3;
+const NEPHILIM_TALL_M = 2.05;
+const NEPHILIM_HALF_M = 0.45;
 /** Interval of the frames that only move the mist's slow drift (where the level draws them), milliseconds. */
 const MIST_MS = 200;
 
@@ -582,6 +641,18 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const herds = new Herds(map, heights, quality);
   herds.setStill(still);
   ground.add(herds.group);
+  // Timber moved by hand in the game in real time (step 25c): the logs and sledges pulled, and their
+  // ropes. Made at the first view of the game in real time (`loadsNow`), never on a map without one.
+  let loadsLayer: RtLoadsLayer | null = null;
+  const loadsNow = (): RtLoadsLayer => {
+    if (loadsLayer) return loadsLayer;
+    const made = new RtLoadsLayer(heights, quality);
+    made.useLog(library, MEMBERS);
+    ground.add(made.group);
+    container.dataset['loadsBuilt'] = String(made.counts.builds);
+    loadsLayer = made;
+    return made;
+  };
   scene.add(ground);
   // The planning picture reaches a little beyond the map's rim, where the rim's mist closes over it (planning.ts PLANNING_RIM).
   const planning = new Planning(map, { x0: rect.x0 - PLANNING_RIM, z0: rect.z0 - PLANNING_RIM, x1: rect.x1 + PLANNING_RIM, z1: rect.z1 + PLANNING_RIM }, quality.name === 'low' ? 40 : 56, queue, invalidate);
@@ -659,6 +730,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
 
   const tapped = new Set<(hex: number) => void>();
   const groundTapped = new Set<(pick: GroundPick) => void>();
+  const tappedAt = new Set<(tap: MapTap) => void>();
   const groundAt = (px: number, py: number): GroundPick | null => pickGround(map, rig.ray(driver.state, px, py), heightAtPoint, planningAmount() > 0.5 ? 0 : null);
   const moved = new Set<(info: CameraInfo) => void>();
   const input = new MapInput(glCanvas, {
@@ -683,12 +755,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     },
     // The land under the pointer, so the very point grabbed stays under it (the level picture in the planning view).
     anchor: (px, py) => (planningAmount() > 0.5 ? rig.onPlane(driver.state, px, py, 0) : (groundHit(rig.ray(driver.state, px, py), heightAtPoint) ?? rig.onPlane(driver.state, px, py, 0))),
-    tap: (px, py) => {
-      const ground = groundTapped.size > 0 || marksHook ? groundAt(px, py) : null;
+    tap: (px, py, type) => {
+      const ground = groundTapped.size > 0 || tappedAt.size > 0 || marksHook ? groundAt(px, py) : null;
       if (ground) {
         if (marksHook) container.dataset['groundTap'] = mmText(ground.point);
         for (const fn of groundTapped) fn(ground);
       }
+      for (const fn of tappedAt) fn({ x: px, y: py, touch: type !== undefined && type !== 'mouse', ground });
       const hex = pickAt(px, py);
       if (hex < 0) return;
       for (const fn of tapped) fn(hex);
@@ -911,11 +984,16 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       motion.setReduced(reduced() || !figuresMove);
       nephilim.setReduced(reduced() || !figuresMove);
       if (motion.advance(dt)) moving = true;
+      followMark();
       const fam = motion.drawn();
       if (nephilim.advance(dt, fam)) moving = true;
-      const list: Driven[] = fam.map((d) => ({ key: d.key, body: `figure_${d.key}`, x: d.x, y: d.y, rotation: d.rotation, move: d.move, rate: d.rate, calm: d.calm, alpha: d.alpha, phase: d.phase }));
+      // What each pulls follows the figure as drawn, and a figure pulls only while it holds a rope (step 25c).
+      timber.advance(dt, fam, (key, length, step) => motion.behind(key, length, step), reduced() || !figuresMove);
+      if (timber.busy) moving = true;
+      const list: Driven[] = fam.map((d) => ({ key: d.key, body: `figure_${d.key}`, x: d.x, y: d.y, rotation: d.rotation, move: timber.moveOf(d), rate: d.rate, calm: d.calm, alpha: d.alpha, phase: d.phase }));
       for (const d of nephilim.drawn()) list.push({ key: d.key, body: d.body, x: d.x, y: d.y, rotation: d.rotation, move: d.move, rate: d.rate, calm: false, alpha: d.alpha, phase: d.phase });
       drivenMoving = figures.setDriven(list, dt, rig.camera, allowMotion);
+      loadsNow().frame(timber.shown(), figures, rig.pxPerUnit(cam.dist));
     }
     herds.setStill(reduced() || !figuresMove);
     herds.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
@@ -1011,6 +1089,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         nephilim.setClipSpeed(speeds['walk_heavy'] ?? 0);
       }
       container.dataset['figures'] = String(rtMode ? motion.count : figures.count);
+      container.dataset['dragMs'] = figures.dragMs.toFixed(2);
       invalidate();
     });
     const arkDone = ark.load(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, 0, mean)).then(() => {
@@ -1038,6 +1117,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (skyEnv) useSky(skyEnv);
     if (models.loaded.length > 0) {
       library.useFiles(models.loaded, models.materials);
+      // The dragged log is the piles' log of the model set (rt-loads-draw.ts `logFrom`), once there is a layer for it.
+      if (loadsLayer) {
+        loadsLayer.useLog(library, MEMBERS);
+        container.dataset['loadsBuilt'] = String(loadsLayer.counts.builds);
+      }
       objectsRef.current.dispose();
       ground.remove(objectsRef.current.group);
       const fresh = new ObjectLayer(map, library, heights, quality);
@@ -1068,9 +1152,25 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const poses = new RtPoses(map);
   const motion = new FamilyMotion(poses.motionGround);
   figures.setLift(poses.lift);
+  const timber = new TimberLoads(poses.motionGround);
+  // The trunks the map draws at the quality level in use, which what is pulled keeps off (rt-trunks.ts),
+  // read with the trees; made at the first view of the game in real time, never on a map without one.
+  let trunks: Trunks | null = null;
   const nephilim = new NephilimMotion(map);
   /** Whether the map is fed by the engine in ticks (setRtView): the eight and the Nephilim are then placed every frame. */
   let rtMode = false;
+  /** The member whose figure the selected member's diamond follows (followMemberMark), and where it was put last (scene units). */
+  let markFollows: string | null = null;
+  let markFollowAt: { x: number; z: number } | null = null;
+  /** Puts the followed member's diamond at the feet of the figure as it is drawn now (nothing where it did not move). */
+  const followMark = (): void => {
+    if (!markFollows) return;
+    const d = motion.drawn().find((m) => m.key === markFollows);
+    const at = d ? { x: d.x, z: d.y } : null;
+    if (at === null ? markFollowAt === null : markFollowAt !== null && at.x === markFollowAt.x && at.z === markFollowAt.z) return;
+    markFollowAt = at;
+    groundMarks.setMember(at);
+  };
   let rtTime: MotionTime = { running: false, speed: 1 };
   let rtLastTick = -1;
   let rtStandNext = false;
@@ -1195,6 +1295,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       // A view that arrives after the map is gone (the play screen left) touches nothing and starts no timer.
       if (disposed) return;
       const started = performance.now();
+      if (!trunks) {
+        trunks = new Trunks(map, quality.treeShare);
+        timber.useTrunks(trunks);
+      }
       // A return to an earlier tick, more ticks than one frame runs while the game runs (a loaded game),
       // the first view and `arkStandsNext` place everyone at once.
       const reset = rtStandNext || rtLastTick < 0 || view.tick < rtLastTick || (time.running && view.tick - rtLastTick > MAX_TICKS_AT_ONCE);
@@ -1202,6 +1306,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         sync.forget();
         // What the figures kept of the last world (where a walk off a line began, each member's last point) goes with it.
         poses.forget();
+        timber.forget();
       }
       rtLastTick = view.tick;
       rtStandNext = false;
@@ -1228,7 +1333,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       part('ground');
       if (due.fields) fieldsFrom(ground);
       part('fields');
-      if (due.cover) objectsRef.current.update(ground, prevLooks);
+      if (due.cover) {
+        objectsRef.current.update(ground, prevLooks);
+        trunks.setView(ground);
+        container.dataset['trunkStands'] = String(trunks.counts.stands);
+      }
       part('cover');
       if (due.mist) {
         herds.update(ground);
@@ -1254,8 +1363,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (!warmTimer && !disposed) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
       // The eight.
       rtMode = true;
+      loadsNow();
       motion.setReduced(reduced() || !figuresMove);
       motion.setTargets(poses.targets(view), rtTime, reset);
+      timber.setView(view, reset);
       nephilim.setTime(rtTime);
       nephilim.setReduced(reduced() || !figuresMove);
       container.dataset['figures'] = String(motion.count);
@@ -1285,6 +1396,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         out.push({ key: d.key, body: d.body, x: p.x, y: p.y, rotation: d.rotation, move: d.move, calm: !rtTime.running, alpha: d.alpha });
       }
       return out;
+    },
+    rtLoads(): readonly RtLoad[] {
+      if (disposed) return [];
+      return timber.shown().map((t: TowShown) => {
+        const f = mmOfScene(t.fx, t.fy);
+        const b = mmOfScene(t.bx, t.by);
+        return { key: t.key, prop: t.prop, alpha: t.alpha, laden: t.laden, front: f, back: b, pulling: t.pulling };
+      });
     },
     rtStats(restart = false): RtStats {
       const stats: RtStats = { ...sync.counts, places: poses.counts.tables, gear: ark.gearBuilds, arkChanged: rtArkChanged, villagerBuilds: figures.villagerBuilds, mistBuilds, parts: { ...rtParts }, slow: [...rtSlow], painter: JSON.parse(JSON.stringify(queue.counts)) as RtStats['painter'], placedAtOnce: { ...motion.placed }, nephilim: { ...nephilim.counts }, lastMs: rtLastMs, mostMs: rtMostMs, timers: [soonTimer, shimmerTimer, mistTimer, warmTimer, figureTimer].filter((t) => t !== 0).length };
@@ -1332,6 +1451,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     },
     setMemberMark(point: MmPoint | null): void {
       if (disposed) return;
+      markFollows = null;
+      markFollowAt = null;
       const p = validMm(point);
       marksGiven.member = p;
       groundMarks.setMember(p ? sceneOfMm(p) : null);
@@ -1357,6 +1478,36 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (reduced()) groundMarks.step(1, true);
       reportMarks();
       invalidate();
+    },
+    followMemberMark(key: string | null): void {
+      if (disposed || key === markFollows) return;
+      markFollows = key;
+      markFollowAt = null;
+      if (key === null) groundMarks.setMember(null);
+      else followMark();
+      if (reduced()) groundMarks.step(1, true);
+      invalidate();
+    },
+    marksNow() {
+      const member = markFollows ? (markFollowAt ? mmOfScene(markFollowAt.x, markFollowAt.z) : null) : marksGiven.member;
+      return { member, follows: markFollows, zone: marksGiven.zone, aim: marksGiven.aim };
+    },
+    figureAt(x: number, y: number, touch: boolean): string | null {
+      if (disposed || !rtMode || planningAmount() >= 1) return null;
+      rig.place(driver.state);
+      const eye = rig.camera.position;
+      const seen: ScreenFigure[] = [];
+      const add = (key: string, sx: number, sz: number, tall: number, half: number): void => {
+        const feet = new Vector3(sx, heights.at(sx, sz), sz);
+        const a = rig.project(feet);
+        const b = rig.project(new Vector3(sx, feet.y + tall * FIGURE_M, sz));
+        if (!a.inFront || !b.inFront) return;
+        const length = Math.hypot(b.x - a.x, b.y - a.y);
+        seen.push({ key, feet: a, head: b, halfWidth: (length * half) / tall, depth: eye.distanceTo(feet) });
+      };
+      for (const d of motion.drawn()) if (d.alpha > 0.5) add(d.key, d.x, d.y, MEMBER_TALL_M, MEMBER_HALF_M);
+      for (const d of nephilim.drawn()) if (d.alpha > 0.5) add(d.key, d.x, d.y, NEPHILIM_TALL_M, NEPHILIM_HALF_M);
+      return figureNearest(seen, x, y, touch ? TOUCH_SLOP_PX : MOUSE_SLOP_PX);
     },
     pickPoint(clientX: number, clientY: number): GroundPick | null {
       if (disposed) return null;
@@ -1405,6 +1556,23 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       return { x: p.x, y: p.y, visible: p.inFront && p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height };
     },
     sceneInView(): SceneReport {
+      // The game in real time: the ground of its last view, and the work of the eight where they are drawn at a place.
+      if (rtMode && lastGround && rtViewNow) {
+        const doing = new Map(rtViewNow.members.map((m) => [m.id as string, m.doing]));
+        const work = motion.drawn().flatMap((d) => {
+          const picture = DOING_PICTURES[doing.get(d.key) ?? 'idle'];
+          return picture.way || picture.place.kind !== 'work' || d.calm ? [] : [{ x: d.x, z: d.y, show: picture.place.show }];
+        });
+        return sceneReport({
+          map,
+          view: lastGround,
+          rig,
+          cam: driver.state,
+          heightAt: heightAtPoint,
+          sights: rtSightsOf(map, lastGround, work),
+          drawn: { figures: motion.count > 0, herds: herds.count > 0, smithy: library.fromFile('smithy'), stalls: library.fromFile('stall') },
+        });
+      }
       if (!sights || sights.view !== lastView || sights.plan !== lastPlan || sights.phase !== phase) sights = { view: lastView, plan: lastPlan, phase, sights: sightsOf(map, lastView, phase, lastPlan) };
       return sceneReport({
         map,
@@ -1426,6 +1594,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       renderer.setSize(width, height, false);
         terrain.setQuality(quality);
       figures.setQuality(quality);
+      loadsLayer?.setQuality(quality);
+      trunks?.setShare(quality.treeShare);
       herds.setQuality(quality);
       ark.setQuality(quality);
       objectsRef.current.setQuality(quality, lastGround);
@@ -1462,6 +1632,16 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     onHexTapped(fn: (hex: number) => void): () => void {
       tapped.add(fn);
       return () => tapped.delete(fn);
+    },
+    onTap(fn: (tap: MapTap) => void): () => void {
+      if (disposed) return () => undefined;
+      tappedAt.add(fn);
+      // Where the page reads the map's taps itself, a finger's tap makes no click after it (input.ts); the turn-based page has none.
+      input.cancelTouchClicks(true);
+      return () => {
+        tappedAt.delete(fn);
+        input.cancelTouchClicks(tappedAt.size > 0);
+      };
     },
     onGroundTapped(fn: (pick: GroundPick) => void): () => void {
       if (disposed) return () => undefined;
@@ -1506,6 +1686,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       warmTimer = 0;
       figureTimer = 0;
       figures.dispose();
+      loadsLayer?.dispose();
       herds.dispose();
       ark.dispose();
       if (soonTimer) window.clearTimeout(soonTimer);

@@ -24,8 +24,11 @@ export interface RtMapPort {
   markAim(point: RtPoint | null): void;
   /** Whether the player can pick a point on the ground. Without it, places are chosen from the lists only. */
   readonly canPick: boolean;
-  /** Lets the player pick a point on the ground; resolves with the point, or with null when the picking was cancelled. */
-  pickPoint(): Promise<RtPoint | null>;
+  /**
+   * Lets the player pick a point on the ground; resolves with the point, or with null when the picking was cancelled. `aimed` is told
+   * every point the keyboard's aim moves to while the picking lasts, so that the screen can say what the simulation's check answers there.
+   */
+  pickPoint(options?: { readonly aimed?: (point: RtPoint) => void }): Promise<RtPoint | null>;
   /** Ends a picking that is under way (it resolves with null). */
   cancelPick(): void;
   /** Moves the camera to a point, when the player asks for it (the camera never moves by itself). */
@@ -38,6 +41,13 @@ export interface RtMapPort {
   turnNorth(options?: { readonly instant?: boolean }): void;
   /** Told in the frame that draws a change of the view; returns the way to stop. */
   onCameraChanged(fn: (info: { readonly yaw: number; readonly north: boolean }) => void): () => void;
+  /** Told when the player taps one of the eight on the map (step 29b); returns the way to stop. A map that shows nobody has none. */
+  onMemberTapped?(fn: (member: MemberId) => void): () => void;
+  /** Hands the map the screen's test for something over it (a panel, the closing, another screen): under it the map takes no key (step 29b). */
+  coveredBy?(test: () => boolean): () => void;
+  /** Puts the map into the play screen's stage, under the interface (step 29b); the screen calls it once, as it is built. */
+  mount?(stage: HTMLElement): void;
+  /** The screen lets the port go: its picking ends and its marks go. */
   dispose(): void;
 }
 

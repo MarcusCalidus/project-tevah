@@ -1,5 +1,6 @@
 import { mountMap } from '../render/index.ts';
 import type { MapView } from '../render/index.ts';
+import { yawRadians } from './map-page.ts';
 import type { Hooks } from './hooks.ts';
 import type { MapHooks } from './map-hooks.ts';
 import { startRt } from './rt/page.ts';
@@ -12,7 +13,7 @@ import type { RtHooks } from './rt/page.ts';
  * every tick it reports is handed to the map through `MapView.setRtView`. `window.__tevahRt` is the
  * same as on `?rt=1` (step, tick, places, clock, view, dispatch, flush, the controller), and
  * `window.__tevahMap` is the map, whose `rtFigures()` says where each figure is drawn and what it
- * plays. The map's hooks apply: `still=1`, `quality=`, `hex=`, `zoom=`, `turn=1`; `seed=` starts the
+ * plays. The map's hooks apply: `still=1`, `quality=`, `hex=`, `zoom=`, `turn=1` with `yaw=` (step 25c); `seed=` starts the
  * campaign from a seed, `fixture=` a fixture of the season engine carried over, and a saved game set as
  * `window.__tevahRtSaved` before the page loads is played as a loaded one (pictures of a given moment).
  */
@@ -20,7 +21,8 @@ export async function startRtMap(app: HTMLElement, hooks: Hooks, mapHooks: MapHo
   // For pictures of a given moment: a saved game handed in before the page loads (`window.__tevahRtSaved`,
   // a campaign played in node), or a fixture of the season engine carried over (`fixture=`), as the controller loads either.
   const stored = (window as unknown as { __tevahRtSaved?: string }).__tevahRtSaved ?? null;
-  await startRt(app, { ...hooks, nosave: true }, () => undefined, stored);
+  // Without the play screen's map: this page mounts its own, below.
+  await startRt(app, { ...hooks, nosave: true }, () => undefined, stored, { map: false });
   const rt = (window as unknown as { __tevahRt?: RtHooks }).__tevahRt;
   if (!rt) throw new Error('the game in real time did not start');
   // The bare screen of `?rt=1` stays in the page for its data attributes, out of sight.
@@ -34,7 +36,7 @@ export async function startRtMap(app: HTMLElement, hooks: Hooks, mapHooks: MapHo
     quality: mapHooks.quality ?? 'auto',
     still: mapHooks.still,
     turn: mapHooks.turn,
-    start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}) },
+    start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}), ...(mapHooks.yaw !== undefined ? { yaw: yawRadians(mapHooks.yaw) } : {}) },
   });
   map.onHexTapped((hex) => map.setSelection(hex));
   const controller = rt.controller;

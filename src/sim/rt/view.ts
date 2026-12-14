@@ -36,7 +36,7 @@ import { centreOf } from './geometry.ts';
 import type { Point } from './geometry.ts';
 import { setsAway } from './errands.ts';
 import { foodForecast } from './food.ts';
-import { fieldsNeed } from './loops.ts';
+import { fieldsNeed, waitingFarmerWhy } from './loops.ts';
 import type { RtFoodForecast } from './food.ts';
 import { householdOutlook } from './outlook.ts';
 import type { RtRoleOutlook } from './outlook.ts';
@@ -255,13 +255,19 @@ function headingOf(w: RtMember['where']): { readonly from: number; readonly to: 
  * Rules section 5: why a member waits or walks, as the view tells it: the state's own reason, except one
  * that a new season has made untrue. At a season's first tick a farmer holds the reason of the last
  * season's step until their own step in this tick; where it was `fields_need_nothing` and the fields need
- * them now (`fieldsNeed`, from where they stand), it is not told (step 22h, the review of step 22g). What
- * the member does is not changed.
+ * them now (`fieldsNeed`, from where they stand), it is not told (step 22h, the review of step 22g).
+ * Step 22i (decision 235): where it was `fields_need_nothing` or `fields_out_of_reach` and the fields do
+ * not need them now, the one of the two that this season's fields make true. What the member does is
+ * not changed.
  */
 function whyNow(state: RtState, w: Working, k: number): WhyId | null {
   const m = w.members[k] as WorkingMember;
-  if (m.why !== 'fields_need_nothing' || ticksIntoSeason(state.tick) !== 0) return m.why;
-  return fieldsNeed(w, m, hexOfMember(m)) ? null : m.why;
+  if ((m.why !== 'fields_need_nothing' && m.why !== 'fields_out_of_reach') || ticksIntoSeason(state.tick) !== 0) return m.why;
+  if (fieldsNeed(w, m, hexOfMember(m))) return null;
+  // Step 22i (decision 235): the reason as this season's fields give it. Work left out of reach is told
+  // by a farmer who waits; one who works or walks tells no reason then (step 22h).
+  const now = waitingFarmerWhy(w, m) ?? m.why;
+  return now === 'fields_out_of_reach' && m.doing !== 'idle' ? null : now;
 }
 
 /** Rules section 17: the player's view of a state in real time. Frozen. */

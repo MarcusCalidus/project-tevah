@@ -103,6 +103,7 @@ const WHY_KEYS: Readonly<Record<RtWhyId, TextKey>> = {
   not_timber_stage: 'ui.rt.why.not_timber_stage',
   not_coating_stage: 'ui.rt.why.not_coating_stage',
   fields_need_nothing: 'ui.rt.why.fields_need_nothing',
+  fields_out_of_reach: 'ui.rt.why.fields_out_of_reach',
   stores_full: 'ui.rt.why.stores_full',
   larder_low: 'ui.rt.why.larder_low',
   called_home: 'ui.rt.why.called_home',

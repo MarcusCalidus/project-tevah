@@ -106,6 +106,12 @@ export { pathTo } from './api.ts';
 /** seasonOf / yearOf: the season and year of a turn. */
 export { seasonOf, yearOf } from './world.ts';
 /**
+ * owned(value): plain data as the core keeps it: the value itself if the core sealed it, otherwise a sealed copy (the
+ * caller's value is never frozen or changed). Step 22k: the worker of the stay's answers (src/app/rt/stay-work.ts) seals
+ * the state it was sent with it, so that the answers asked on that state share what staycost.ts keeps beside a sealed one.
+ */
+export { owned } from './world.ts';
+/**
  * forecast(source, plan): expected outputs (with the tools as they are), refused orders, the food
  * (seasons it lasts, the expected crop, whether it lasts to the next harvest), worn or blunt tools,
  * the current stage's need, years left, and whether several members warn while the household is not
@@ -138,7 +144,8 @@ export { skillStatus, stageStatus } from './api.ts';
  * checkRole(state, member, role, zone), view(state); step 22c: outlook(state, member, role, zone),
  * what a role would bring in a season (RtRoleOutlook, RtOutlookAmount, RtOutlookResult), and in the
  * view the food forecast (RtFoodForecast) and each member's `brings`; decision 204: eveningCost(state,
- * rotation) and comfortCost(state), what a stay at home would cost of a harvest, a sowing or tending
+ * rotation), comfortCost(state) and (decision 234) restCost(state), what a stay at home would cost of
+ * a harvest, a sowing or tending
  * (RtStayCost, RtStayLoss: ids and numbers, no hidden value); step 21: newRtCampaign(seed),
  * tickCampaign(campaign), actCampaign(campaign, action), returnTo(campaign, point),
  * returnYears(campaign). RtView, the view, holds no hidden value and may be read by every layer; it

@@ -16,13 +16,14 @@
 
 import { Vector3 } from 'three';
 import type { Phase, PlannedOrders } from '../art/family.ts';
+import type { GroundView } from '../art/ground-view.ts';
 import { villagersOf } from '../art/people.ts';
 import { settlementLayout, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import { PLAN_FULL, ZOOM_CLOSE } from './camera.ts';
 import type { CameraRig, CameraState } from './camera.ts';
 import { hexAtPoint } from './coords.ts';
-import { shownAt } from './explored.ts';
+import { shownAt, shownAtFor } from './explored.ts';
 import { familyOf, personShown } from './figures.ts';
 import { shownHerds } from './herds.ts';
 
@@ -95,6 +96,25 @@ const isWork = (doing: string): doing is WorkKind => (WORK_KINDS as readonly str
  * member who is drawn standing by, with no place to work at, does no work that is heard.
  */
 export function sightsOf(map: GameMap, view: PlayerView | null, phase: Phase, plan: PlannedOrders | null = null): Sights {
+  if (!view) return { ...groundSights(map, null), work: [] };
+  const work = familyOf(map, view, phase, plan)
+    .filter((p) => isWork(p.doing) && p.move !== 'stand' && personShown(map, view, p))
+    .map((p) => ({ x: p.x, z: p.y, kind: p.doing as WorkKind }));
+  return { ...groundSights(map, view), work };
+}
+
+/**
+ * The game in real time (step 29b): the things of a ground view that the report looks for, with the
+ * family's work as the map draws the eight (`work`: where each figure stands, scene x and z, and the
+ * work its doing shows at a place). Only work that is drawn where the land is shown counts.
+ */
+export function rtSightsOf(map: GameMap, ground: GroundView, work: readonly { readonly x: number; readonly z: number; readonly show: string }[]): Sights {
+  const shown = shownAtFor(map, ground);
+  return { ...groundSights(map, ground), work: work.filter((w) => isWork(w.show) && shown(w.x, w.z)).map((w) => ({ x: w.x, z: w.z, kind: w.show as WorkKind })) };
+}
+
+/** What a view shows of the ground's things: the trees that stand, the smith at work, the herds and the stalls (none without a view). */
+function groundSights(map: GameMap, view: GroundView | null): Omit<Sights, 'work'> {
   const standing = new Map<number, number>();
   const timber = new Map((view?.timber ?? []).map((t) => [t.hex, t.logs]));
   for (const h of map.hexes) {
@@ -102,10 +122,7 @@ export function sightsOf(map: GameMap, view: PlayerView | null, phase: Phase, pl
     // The trees drawn on the hex, as objects.ts draws them: the level of the timber that is left.
     standing.set(h.index, timberLevel((timber.get(h.index) ?? h.fullTimber) / (h.fullTimber || 1)) / (TIMBER_LEVELS - 1));
   }
-  if (!view) return { work: [], smiths: [], herd: [], stalls: [], standing };
-  const work = familyOf(map, view, phase, plan)
-    .filter((p) => isWork(p.doing) && p.move !== 'stand' && personShown(map, view, p))
-    .map((p) => ({ x: p.x, z: p.y, kind: p.doing as WorkKind }));
+  if (!view) return { smiths: [], herd: [], stalls: [], standing };
   // The smith works at his smithy: both must be drawn.
   const smiths = villagersOf(map)
     .filter((p) => p.move === 'smith' && personShown(map, view, p))
@@ -116,7 +133,7 @@ export function sightsOf(map: GameMap, view: PlayerView | null, phase: Phase, pl
     .map((p) => ({ x: p.x, z: p.y }));
   const herd = shownHerds(map, view).map((a) => ({ x: (a.spots[0] ?? { x: 0 }).x, z: (a.spots[0] ?? { y: 0 }).y }));
   const stalls = map.settlements.flatMap((s) => settlementLayout(map, s).stalls.filter((t) => shownAt(map, view, t.x, t.y)).map((t) => ({ x: t.x, z: t.y })));
-  return { work, smiths, herd, stalls, standing };
+  return { smiths, herd, stalls, standing };
 }
 
 /** The grid of rays cast at the ground: columns and rows across the view. */
@@ -145,7 +162,7 @@ export function nearnessOf(zoom: number): number {
 
 export interface ReportInput {
   readonly map: GameMap;
-  readonly view: PlayerView | null;
+  readonly view: GroundView | null;
   /** The camera rig, sized to the view; its camera is placed at `cam` here (as `screenOf` does). */
   readonly rig: CameraRig;
   readonly cam: CameraState;

@@ -964,10 +964,16 @@ for (const lang of ['en', 'de'] as const) {
 }
 
 test("the play screen loads its two typefaces from the game's own address and no request leaves it", async ({ page }) => {
+  // Step 22k: the worker of decision 204's answers belongs to the game in real time. This page starts none and fetches no file of it.
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
   await expectFontsFromOwnOrigin(page, 'lang=en&fixture=midgame&quality=low', ['Source Sans 3'], async () => {
     await expect(page.locator('.play-screen')).toBeVisible();
     await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
   });
+  expect(requests.filter((url) => /stay-worker/.test(url)), 'a request for the stay worker').toEqual([]);
+  expect(page.workers(), 'a worker started').toHaveLength(0);
+  await expect(page.locator('[data-rt-stay]')).toHaveCount(0);
 });
 
 test('a join order that waits for the design says which parts to set, in the tracker, the plan and the order, and offers the design', async ({ page }) => {
