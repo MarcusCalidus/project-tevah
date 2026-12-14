@@ -492,9 +492,16 @@ CATTLE_HORNS = {
     -1: [(0.0, 0.0, 0.0), (-0.14, 0.05, 0.22), (-0.4, 0.09, 0.4), (-0.75, 0.11, 0.5), (-1.08, 0.12, 0.46)],
 }
 CATTLE_HORN_ROOT = (3.93, 0.27, 4.27)  # on the poll, just inside the head's skin (pack units)
-# the ears' root (pack units) and how far each is turned back and hangs down (degrees), by side
+# the ears' root (pack units) and how far each is turned back and hangs down (degrees), by side.
+# Step 26e, round 2: turned back and hanging at about half way, the ears still lay level beside the
+# face seen from in front at a steep tilt (the turn back lifts an ear's line on the screen as its
+# hanging lowers it). Now they hang almost straight down, flat against the cheeks, with a short bend
+# at the root (CATTLE_EAR_BEND), and each is turned a little back, one more than the other: seen from
+# in front little of an ear reaches out to the side, and seen from above the two make a narrow V
+# back from the head, never one line across it (tests/unit/art/horns.test.ts).
 CATTLE_EAR_ROOT = (3.84, 0.56, 4.1)
-CATTLE_EAR_TURN = {1: (64.0, 48.0), -1: (55.0, 38.0)}
+CATTLE_EAR_BEND = 0.07  # how far out from the root the turn grows to its whole (pack units)
+CATTLE_EAR_TURN = {1: (8.0, 88.0), -1: (24.0, 86.0)}
 
 
 def cattle(name):
@@ -514,14 +521,14 @@ def cattle(name):
         if m != "Horns":
             out.tris.append((new[i], new[j], new[k], m))
     # the pack's ears stand straight out to the sides, a level bar across the head from the front, from
-    # behind and from above: they are turned back along the head and hang down, each its own way (the
+    # behind and from above: they hang down beside the cheeks, each turned a little back, its own way (the
     # root stays where it is, the turn grows out along the ear)
     for i, p in enumerate(out.verts):
         ay = abs(p[1])
         if ay <= CATTLE_EAR_ROOT[1] or not 3.6 < p[0] < 4.25 or p[2] < 3.85:
             continue
         s = 1.0 if p[1] > 0 else -1.0
-        w = min(1.0, (ay - CATTLE_EAR_ROOT[1]) / 0.14)
+        w = min(1.0, (ay - CATTLE_EAR_ROOT[1]) / CATTLE_EAR_BEND)
         w = w * w * (3 - 2 * w)
         back, droop = CATTLE_EAR_TURN[int(s)]
         pivot = np.array([CATTLE_EAR_ROOT[0], s * CATTLE_EAR_ROOT[1], CATTLE_EAR_ROOT[2]])
