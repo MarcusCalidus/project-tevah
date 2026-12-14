@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -8,7 +7,8 @@ import { buildingGround } from '../../../src/art/site.ts';
 import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView, StageId, StageInfo } from '../../../src/sim/index.ts';
 import stageEndsBefore from './ark-stage-ends.json';
-import { DESIGNS as VIEW_DESIGNS, stageAt, stageEnds } from './ark-views.ts';
+import { deckSpans } from './ark-floors.ts';
+import { DESIGNS as VIEW_DESIGNS, stageAt, stageEndHashes } from './ark-views.ts';
 
 const map = getMap();
 const base = playerView(fixtureState('complete'));
@@ -497,14 +497,16 @@ describe('the gear and the people at the work', () => {
 
 describe('a deck is laid bay by bay from the west (step 26d)', () => {
   it('places at the start and the end of every stage of every design what 57f792a0 placed (the plan, hashed)', () => {
-    // ark-stage-ends.json: the hashes of `arkPlan` at those points, made with the code of 57f792a0
-    // (tools/out/step26d/ends.ts, run there). Only which nodes stand in the middle of a deck changed.
-    const now = Object.fromEntries(stageEnds().map(({ name, view }) => [name, createHash('sha256').update(JSON.stringify(arkPlan(map, view))).digest('hex').slice(0, 16)]));
+    // ark-stage-ends.json: the hashes of `arkPlan` at those points (ark-views.ts `stageEndHashes`),
+    // recorded on the code of 57f792a0 with `node tests/unit/art/record-ark-stage-ends.ts`. Only which
+    // nodes stand in the middle of a deck changed.
+    const now = stageEndHashes();
     expect(Object.keys(now).length).toBe(60);
     expect(now).toEqual(stageEndsBefore);
   });
 
-  it('behind the front every bay whole, ahead every bay bare, the front bay with its first step and the half of the second toward the laid bays; the work in the front bay', () => {
+  it('behind the front every bay whole, ahead every bay bare, the front bay with the floor toward the laid bays; the work in the front bay; the drawn share true to the number', () => {
+    let worst = 0;
     for (const design of VIEW_DESIGNS) {
       const n = (design.hull_length as number) / 25;
       for (let k = 1; k <= (design.deck_count as number); k++) {
@@ -516,8 +518,10 @@ describe('a deck is laid bay by bay from the west (step 26d)', () => {
           const front = Math.floor(done / 2);
           for (let b = 0; b < n; b++) {
             const here = plan.pieces.filter((p) => p.bay === b && p.node.startsWith(`deck${k}_`)).map((p) => p.node);
-            const half = b > plan.shape.doorBay ? HALF_HI : HALF_LO;
-            const want = b < front ? [`deck${k}_1`, `deck${k}_2`] : b === front && done % 2 === 1 ? [`deck${k}_1`, `deck${k}_2${half}`] : [];
+            // At the front: in a bay as it is, the first step and the west half of the second; in a
+            // mirrored bay (its first step east of its middle), the half of the second toward the laid bays alone.
+            const atFront = b > plan.shape.doorBay ? [`deck${k}_2${HALF_HI}`] : [`deck${k}_1`, `deck${k}_2${HALF_LO}`];
+            const want = b < front ? [`deck${k}_1`, `deck${k}_2`] : b === front && done % 2 === 1 ? atFront : [];
             // Under the deck above (none yet) nothing is hidden: the pieces are exactly these.
             expect(here.sort(), `${at}, bay ${b}`).toEqual(want.sort());
             expect(plan.pieces.some((p) => p.bay === b && p.mirror !== b > plan.shape.doorBay), `${at}, bay ${b} mirrored`).toBe(false);
@@ -526,8 +530,19 @@ describe('a deck is laid bay by bay from the west (step 26d)', () => {
           // Far out the same bays show the same nodes (low detail): a deck half laid does not jump with the zoom.
           const deckOf = (l: readonly ArkPiece[]): string[] => l.filter((p) => p.node.startsWith(`deck${k}_`)).map((p) => `${p.node}@${p.bay}`).sort();
           expect(deckOf(plan.far), at).toEqual(deckOf(plan.pieces));
+          // The picture of progress shows no more and no less than is built: the laid floor, read from
+          // the kit, runs from the west end to within a tenth of a bay of (units done ÷ 2) bays, near and far.
+          for (const [set, list, low] of [['near', plan.pieces, false], ['far', plan.far, true]] as const) {
+            const spans = deckSpans(list, k, low);
+            const drawn = done === 0 ? 0 : (spans[spans.length - 1]?.[1] ?? 0) / BAY_M;
+            if (done > 0) expect(spans.length, `${at}, ${set}: one stretch of floor`).toBe(1);
+            const off = Math.abs(drawn - done / 2);
+            worst = Math.max(worst, off);
+            expect(off, `${at}, ${set}: drawn ${drawn.toFixed(3)} bays for ${done / 2}`).toBeLessThanOrEqual(0.1);
+          }
         }
       }
     }
+    expect(worst).toBeGreaterThan(0.05);
   });
 });

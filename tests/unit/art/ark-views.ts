@@ -3,7 +3,9 @@
  * share, the designs the tests use, and the ark's progress at the start and the end of every stage.
  * As `ark.test.ts` builds its views (`viewOf` there), but in the simulation's order for the design.
  */
-import { fixtureState, playerView, stageList } from '../../../src/sim/index.ts';
+import { createHash } from 'node:crypto';
+import { arkPlan } from '../../../src/art/ark.ts';
+import { fixtureState, getMap, playerView, stageList } from '../../../src/sim/index.ts';
 import type { PlayerView, StageId, StageInfo } from '../../../src/sim/index.ts';
 
 export type Design = PlayerView['design'];
@@ -69,4 +71,13 @@ export function stageEnds(): { name: string; view: PlayerView }[] {
     }
   });
   return out;
+}
+
+/**
+ * The plan at the start and the end of every stage of every design, each hashed (sha256 of
+ * `JSON.stringify(arkPlan(...))`, the first 16 hex digits): what `ark-stage-ends.json` pins.
+ */
+export function stageEndHashes(): Record<string, string> {
+  const map = getMap();
+  return Object.fromEntries(stageEnds().map(({ name, view }) => [name, createHash('sha256').update(JSON.stringify(arkPlan(map, view))).digest('hex').slice(0, 16)]));
 }
