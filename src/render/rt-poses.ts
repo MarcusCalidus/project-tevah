@@ -164,7 +164,7 @@ export class RtPoses {
   /** Each member's last point on a way, for a direction where the view gives none. */
   private readonly lastPoint = new Map<string, { x: number; y: number; dx: number; dy: number }>();
   /** For the tests and the numbers: how often the places of a hex were worked out. */
-  readonly counts = { tables: 0, ways: 0, waysNow: 0, waysAhead: 0, trims: 0, costs: 0, routes: 0, routesRound: 0, routeCosts: 0 };
+  readonly counts = { tables: 0, ways: 0, waysNow: 0, waysAhead: 0, trims: 0, siteClears: 0, costs: 0, routes: 0, routesRound: 0, routeCosts: 0 };
 
   private readonly map: GameMap;
 
@@ -365,7 +365,10 @@ export class RtPoses {
         this.counts.costs++;
         v = this.costAt(gx, gy, SEARCH_PAD);
         // Bounded: past SITE_KEEP the costs near the building ground are asked anew (each is the same afresh).
-        if (this.knownSite.size >= SITE_KEEP) this.knownSite.clear();
+        if (this.knownSite.size >= SITE_KEEP) {
+          this.knownSite.clear();
+          this.counts.siteClears++;
+        }
         this.knownSite.set(key, v);
       }
       return v;

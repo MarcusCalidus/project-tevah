@@ -23,11 +23,38 @@
   --tile: 52px;
 }
 
-/* The ground until the map stands behind the interface (step 29b). */
+/* The ground under the map, and the map itself (step 29b): it fills the screen under the interface. */
 .rt-stage {
   position: absolute;
   inset: 0;
   background: var(--tevah-meadow);
+}
+
+/* While a place is being chosen on the map the pointer says that a tap chooses: the same over every kind of land, shown or not. */
+.rt-stage .map-view.is-picking {
+  cursor: pointer;
+}
+
+/* How to choose on the map, while it is being chosen (src/ui/rt/member.ts). */
+.rt-pick-hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+/* Where the open list leaves too little of the map free to choose on (src/ui/rt/map-free.ts), the list is the only way. */
+.rt-play[data-map-free='0'] .rt-side .rt-pick,
+.rt-play[data-map-free='0'] .rt-side .rt-pick-hint {
+  display: none;
+}
+
+/* The compass, only where the view may turn (`?turn=1`): at the bottom edge, in the middle, clear of the family and the time bar. */
+.rt-play > .hud-compass {
+  position: absolute;
+  left: 50%;
+  bottom: var(--rt-bottom);
+  z-index: 3;
+  margin: 0;
+  transform: translateX(-50%);
 }
 
 .rt-head {
@@ -525,7 +552,8 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  pointer-events: auto;
+  /* The gaps between the notices are the map's (step 29b): a tap there reaches the map; a notice takes its own, and scrolls the list. */
+  pointer-events: none;
 }
 
 /*

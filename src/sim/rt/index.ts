@@ -40,7 +40,7 @@ import { comfortCost, eveningCost, restCost } from './staycost.ts';
 import { tick } from './tick.ts';
 import { endsSeason, seasonIndexOf, seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
 import { view } from './view.ts';
-import { workPlaceOf, zoneKindOf, zoneRuleOf } from './zones.ts';
+import { workPlaceOf, zoneKindOf, zoneReachOf, zoneRuleOf } from './zones.ts';
 
 /** The state, its members and regions, the routine, the events, the player's actions and the results. */
 export type {
@@ -113,6 +113,8 @@ export type {
  *   `needed`, `optional`, `fields` or `none`), zoneKindOf(role) (the land its zone takes in: `wood`,
  *   `tar`, `fields`, `piles`, or null), workPlaceOf(role) (the hex a role without a zone works at: the
  *   `ark` hex, or `home` for the storekeeper; null for a role with a zone).
+ * - Step 29b, read only: zoneReachOf(role) (the reach of the role's zone in millimetres, or null), for
+ *   the map's outline of a zone.
  */
 export const rt = Object.freeze({
   TICKS_PER_SECOND,
@@ -149,6 +151,7 @@ export const rt = Object.freeze({
   zoneRuleOf,
   zoneKindOf,
   workPlaceOf,
+  zoneReachOf,
 });
 
 /**
