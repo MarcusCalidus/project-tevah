@@ -1,12 +1,14 @@
 /**
  * Where the map draws tree trunks (step 25c, round 2): for what is dragged on a rope to keep clear of
- * (rt-loads.ts). The trunks are those render/objects.ts draws for a view: each shown forest hex's stand
- * at its timber level (art/placement.ts `standAt`, with only shown hexes known, as objects.ts asks), and
- * the lone conifers of the shown open land (`scatterAt`). A stand is read again only for a hex whose
- * timber level or shown neighbours changed. Nothing of a hidden hex is read but whether it is shown.
+ * (rt-loads.ts). The trunks are those render/objects.ts draws for a view at the quality level in use:
+ * each shown forest hex's stand at its timber level (art/placement.ts `standAt`, with only shown hexes
+ * known, as objects.ts asks), thinned as the map thins it (`keptTree` by the level's `treeShare`, round
+ * 3), and the lone conifers of the shown open land (`scatterAt`). A stand is read again only for a hex
+ * whose timber level or shown neighbours changed, and every stand when the quality level changes.
+ * Nothing of a hidden hex is read but whether it is shown.
  */
 
-import { scatterAt, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
+import { keptTree, scatterAt, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { GroundView } from '../art/ground-view.ts';
 import { neighbourAt } from '../art/features.ts';
 import type { GameMap } from '../sim/index.ts';
@@ -23,15 +25,28 @@ export class Trunks {
   private readonly cells = new Map<number, number[]>();
   private readonly byHex = new Map<number, { key: string; pts: readonly number[] }>();
   private readonly map: GameMap;
+  /** The share of a stand's trees the quality level draws (quality.ts `treeShare`). */
+  private share: number;
+  private view: GroundView | null = null;
   /** For the tests and the numbers: stands read. */
   readonly counts = { stands: 0 };
 
-  constructor(map: GameMap) {
+  constructor(map: GameMap, share = 1) {
     this.map = map;
+    this.share = share;
+  }
+
+  /** Another quality level: its share of the trees (`treeShare`); every stand is read again. */
+  setShare(share: number): void {
+    if (share === this.share) return;
+    this.share = share;
+    this.byHex.clear();
+    if (this.view) this.setView(this.view);
   }
 
   /** The trunks the map draws for `view` (read again only where a hex's stand changed). */
   setView(view: GroundView): void {
+    this.view = view;
     const map = this.map;
     const timber = new Map(view.timber.map((t) => [t.hex, t.logs]));
     const shown = (h: number): boolean => shownHex(map, view, h);
@@ -49,7 +64,8 @@ export class Trunks {
       const pts: number[] = [];
       if (forest) {
         this.counts.stands++;
-        for (const t of standAt(map, hex.index, level, shown).trees) pts.push(t.x, t.y);
+        const { trees } = standAt(map, hex.index, level, shown);
+        for (const t of trees) if (keptTree(trees, t, level, this.share)) pts.push(t.x, t.y);
       }
       for (const p of scatterAt(map, hex.index)) if (p.kind === 'conifer') pts.push(p.x, p.y);
       this.byHex.set(hex.index, { key, pts });

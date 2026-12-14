@@ -150,6 +150,8 @@ test('the family stands on the map, and a still picture holds still', async ({ p
   await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 30_000 });
   // The turn-based map builds nothing of the game in real time's timber moved by hand (step 25c).
   await expect(map(page)).not.toHaveAttribute('data-loads-built', /.*/);
+  // Nor the trunks what is pulled keeps off (step 25c, round 3).
+  await expect(map(page)).not.toHaveAttribute('data-trunk-stands', /.*/);
   await page.waitForTimeout(300);
   const frames = Number(await data(page, 'frames'));
   await page.waitForTimeout(1500);

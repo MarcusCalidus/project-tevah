@@ -1153,9 +1153,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const motion = new FamilyMotion(poses.motionGround);
   figures.setLift(poses.lift);
   const timber = new TimberLoads(poses.motionGround);
-  // The trunks the map draws, which what is pulled keeps off (rt-trunks.ts), read with the trees.
-  const trunks = new Trunks(map);
-  timber.useTrunks(trunks);
+  // The trunks the map draws at the quality level in use, which what is pulled keeps off (rt-trunks.ts),
+  // read with the trees; made at the first view of the game in real time, never on a map without one.
+  let trunks: Trunks | null = null;
   const nephilim = new NephilimMotion(map);
   /** Whether the map is fed by the engine in ticks (setRtView): the eight and the Nephilim are then placed every frame. */
   let rtMode = false;
@@ -1295,6 +1295,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       // A view that arrives after the map is gone (the play screen left) touches nothing and starts no timer.
       if (disposed) return;
       const started = performance.now();
+      if (!trunks) {
+        trunks = new Trunks(map, quality.treeShare);
+        timber.useTrunks(trunks);
+      }
       // A return to an earlier tick, more ticks than one frame runs while the game runs (a loaded game),
       // the first view and `arkStandsNext` place everyone at once.
       const reset = rtStandNext || rtLastTick < 0 || view.tick < rtLastTick || (time.running && view.tick - rtLastTick > MAX_TICKS_AT_ONCE);
@@ -1332,6 +1336,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (due.cover) {
         objectsRef.current.update(ground, prevLooks);
         trunks.setView(ground);
+        container.dataset['trunkStands'] = String(trunks.counts.stands);
       }
       part('cover');
       if (due.mist) {
@@ -1590,6 +1595,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         terrain.setQuality(quality);
       figures.setQuality(quality);
       loadsLayer?.setQuality(quality);
+      trunks?.setShare(quality.treeShare);
       herds.setQuality(quality);
       ark.setQuality(quality);
       objectsRef.current.setQuality(quality, lastGround);
