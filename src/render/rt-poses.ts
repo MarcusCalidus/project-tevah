@@ -52,9 +52,9 @@ const STAND: PlacePicture = { kind: 'work', show: 'stay', move: 'stand' };
 /** The grid the line round something is sought on, and how far beyond the box of its ends, scene units (30 cm and 8 m). */
 const PATH_CELL = 0.01;
 const PATH_MARGIN = 0.3;
-/** How far a walk is stepped aside at most, and in what steps the open land beside it is looked for, scene units (30 m and 10 cm). */
+/** How far a walk is stepped aside at most, and in what steps the open land beside it is looked for, scene units (30 m and 20 cm: the kept costs' grid). */
 const SIDE_MOST = 1.5;
-const SIDE_PROBE = 0.005;
+const SIDE_PROBE = PATH_CELL;
 /** How often a sidestep is raised where, grown towards an obstacle, it meets another. */
 const SIDE_ROUNDS = 8;
 /** What a step costs where a person keeps off (rt-paths.ts `Cost`): so high that the line goes round where it can. */
@@ -65,6 +65,15 @@ const COST_BANK = 6;
 const HULL_KEEP = 0.02;
 /** How much wider than that a house, the hull and a thing that stands are when a line round them is sought, scene units (25 cm), so that a line between two points of the search grid never clips a corner. */
 const SEARCH_PAD = 0.0125;
+
+/** The rounds a figure keeps clear of on a hex and its neighbours, and the same sorted into a grid (`nearOf`). */
+interface Near {
+  readonly site: SiteWork | null;
+  readonly list: readonly { x: number; y: number; r: number }[];
+  readonly cells: ReadonlyMap<number, readonly { x: number; y: number; r: number }[]>;
+}
+/** The grid the rounds are sorted into, scene units (2 m). */
+const BLOCK_CELL = 0.1;
 
 interface Table {
   key: string;
@@ -501,16 +510,33 @@ export class RtPoses {
     return parts.join('|');
   }
 
-  /** The rounds a figure keeps clear of on a hex (none at home: the houses there are kept clear of by their own footprints). */
-  /** The rounds a figure keeps clear of on a hex and its neighbours, together. */
-  private blocksNear(hex: number): readonly { x: number; y: number; r: number }[] {
+  /**
+   * The rounds a figure keeps clear of on a hex and its neighbours, together (none at home: the houses
+   * there are kept clear of by their own footprints), sorted into a grid of BLOCK_CELL so that a point
+   * asks only those that may reach it.
+   */
+  private nearOf(hex: number): Near {
     const hit = this.nearBlocks.get(hex);
-    if (hit && hit.site === this.site) return hit.list;
+    if (hit && hit.site === this.site) return hit;
     const list = [hex, ...neighbours(hex)].flatMap((n) => this.blocksAt(n));
-    this.nearBlocks.set(hex, { site: this.site, list });
-    return list;
+    const cells = new Map<number, { x: number; y: number; r: number }[]>();
+    for (const b of list) {
+      // Each round in every cell it reaches, widened by the most a search pads it.
+      const r = b.r + SEARCH_PAD;
+      for (let i = Math.floor((b.x - r) / BLOCK_CELL); i <= Math.floor((b.x + r) / BLOCK_CELL); i++) {
+        for (let j = Math.floor((b.y - r) / BLOCK_CELL); j <= Math.floor((b.y + r) / BLOCK_CELL); j++) {
+          const key = (i + 4096) * 16384 + (j + 4096);
+          let at = cells.get(key);
+          if (!at) cells.set(key, (at = []));
+          at.push(b);
+        }
+      }
+    }
+    const near: Near = { site: this.site, list, cells };
+    this.nearBlocks.set(hex, near);
+    return near;
   }
-  private readonly nearBlocks = new Map<number, { site: SiteWork | null; list: readonly { x: number; y: number; r: number }[] }>();
+  private readonly nearBlocks = new Map<number, Near>();
 
   /** Whether tar or a field's soil can lie on a hex: a tar pit, a field, or a hex beside a field. */
   private soilNear(hex: number): boolean {
@@ -781,9 +807,20 @@ export class RtPoses {
       else runs.push({ a: k, b: k });
     }
     // Each run's least sidestep to either side, the larger of its points: what decides the side and the groups.
+    // The least sidestep from the line itself, each side, worked out once per point.
+    const fromLine = [new Float32Array(n + 1).fill(-1), new Float32Array(n + 1).fill(-1)] as const;
+    const leastFromLine = (k: number, sign: number): number => {
+      const kept = fromLine[sign > 0 ? 0 : 1];
+      let v = kept[k] as number;
+      if (v < 0) {
+        v = least(k, sign, SIDE_PROBE);
+        kept[k] = v;
+      }
+      return v;
+    };
     const need = (run: { a: number; b: number }, sign: number): number => {
       let most = 0;
-      for (let k = run.a; k <= run.b; k++) most = Math.max(most, least(k, sign, SIDE_PROBE));
+      for (let k = run.a; k <= run.b; k++) most = Math.max(most, leastFromLine(k, sign));
       return most;
     };
     const sized = runs.map((r) => ({ ...r, right: need(r, 1), left: need(r, -1) }));
@@ -805,7 +842,7 @@ export class RtPoses {
       // The least sidestep wanted at each point of the group's runs, then raised until every point it
       // reaches stands on open land (a sidestep that grows towards a run may meet something else).
       const want = new Float32Array(n + 1);
-      for (const r of g) for (let k = r.a; k <= r.b; k++) want[k] = Math.min(SIDE_MOST, least(k, sign, SIDE_PROBE));
+      for (const r of g) for (let k = r.a; k <= r.b; k++) want[k] = Math.min(SIDE_MOST, leastFromLine(k, sign));
       for (let round = 0; round < SIDE_ROUNDS; round++) {
         slopeUp(want, profile, k0, k1);
         let raised = false;
@@ -906,7 +943,8 @@ export class RtPoses {
     if (hex < 0) return COST_BUILT;
     // Hidden land is open land to a walking figure: nothing on it is read.
     if (!this.isShown(hex)) return 1;
-    for (const b of this.blocksNear(hex)) if (Math.hypot(x - b.x, y - b.y) < b.r + pad) return COST_BUILT;
+    const cell = this.nearOf(hex).cells.get((Math.floor(x / BLOCK_CELL) + 4096) * 16384 + (Math.floor(y / BLOCK_CELL) + 4096));
+    if (cell) for (const b of cell) if (Math.hypot(x - b.x, y - b.y) < b.r + pad) return COST_BUILT;
     // Tar lies on a tar pit; a field's pieces on a field and the land beside it (they reach over).
     const terrain = this.map.hexes[hex]?.terrain;
     if (terrain === 'tarpit') {
