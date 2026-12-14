@@ -14,6 +14,7 @@
  * as the art's layout asks (a tree's height, a house's footprint, a wall's length).
  */
 
+import type { GroundView } from '../art/ground-view.ts';
 import { BatchedMesh, Color, Euler, Group, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { keepInBounds } from './bounds.ts';
 import type { BufferGeometry, Material } from 'three';
@@ -28,12 +29,13 @@ import { arkOutline, BERM_HEIGHT, coverAt, fieldEdgeLayout, homeLayout, pileLayo
 import type { BuildingPlace, CoverPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
 import type { FieldLook } from '../art/ground.ts';
 import { siteWork } from '../art/ark.ts';
-import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { GameMap } from '../sim/index.ts';
 import { hexAtPoint, neighbourOf } from './coords.ts';
 import { shownAt, shownHex, shownKey } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import type { Model, ModelKind, ModelLibrary } from './models.ts';
 import type { Quality } from './quality.ts';
+import { fittedScale } from './rt-home.ts';
 import { doorVariant } from './standins.ts';
 import { posedTool } from './tools.ts';
 import type { ToolKind } from './tools.ts';
@@ -163,7 +165,7 @@ const CROWN_FILL = 1.3;
  * and round it (their banks, and the scatter that keeps off them); for a field its neighbours' mist
  * too, because its piece, its berm and its rows reach over them; and a pile's size.
  */
-export function hexBuildKey(map: GameMap, view: PlayerView, index: number, level: number, look: FieldLook | undefined, pile: { readonly logs: number; readonly rawTar: number } | undefined): string {
+export function hexBuildKey(map: GameMap, view: GroundView, index: number, level: number, look: FieldLook | undefined, pile: { readonly logs: number; readonly rawTar: number } | undefined): string {
   const terrain = map.hexes[index]?.terrain;
   let key = shownKey(map, view, index);
   if (terrain === 'forest') key += `:t${level}`;
@@ -269,7 +271,7 @@ export class ObjectLayer {
   }
 
   /** The view the layer was last brought in line with (exploration). */
-  private view: PlayerView | null = null;
+  private view: GroundView | null = null;
 
   /**
    * Adds an instance of every part of a model with one transform; returns what was placed. The one
@@ -429,9 +431,8 @@ export class ObjectLayer {
     const base = this.heights.lowest(b.x, b.y, Math.max(b.width, b.depth) * 0.55) - 0.012;
     if (model.metric) {
       // Uniform scale: the house keeps its shape; it fits the layout's footprint, within reason.
-      const fit = Math.min(b.width / (model.size.x * M), b.depth / (model.size.z * M));
-      const k = kind === 'house' ? clamp(fit, 0.5, 1.15) : clamp(fit, 0.85, 1.15);
-      const s = M * k;
+      // (rt-home.ts keeps the eight off the house as this draws it.)
+      const s = M * fittedScale(b, model.size.x, model.size.z, kind === 'house' ? 'house' : 'dwelling');
       this.add(owner, model, this.compose(b.x, base + 0.012 * 0.6, b.y, -b.rotation, s, s, s), null);
       return;
     }
@@ -493,7 +494,7 @@ export class ObjectLayer {
    * brought to the site, in steps that follow the stocks (art/ark.ts), and the tools laid by. The gear at the work (trestles, stacks, staging, the tar pot) is
    * the ark layer's (ark.ts), as the work moves along the hull.
    */
-  private site(view: PlayerView): void {
+  private site(view: GroundView): void {
     const s = siteWork(this.map, view);
     const key = JSON.stringify([s.logs, s.tar, s.tools]);
     if (key === this.siteKey) return;
@@ -513,7 +514,7 @@ export class ObjectLayer {
   }
 
   /** The ark's outline on the building ground, as the view's design sets it, until the frame's first timbers lie (rebuilt when the design's size changes). */
-  private outline(view: PlayerView): void {
+  private outline(view: GroundView): void {
     const begun = view.stages.some((s) => s.stage === 'frame' && (s.built > 0 || s.finished));
     const length = typeof view.design.hull_length === 'number' && !begun ? view.design.hull_length : null;
     const width = typeof view.design.hull_width === 'number' ? view.design.hull_width : null;
@@ -597,7 +598,7 @@ export class ObjectLayer {
   // ----- What the state changes -----
 
   /** Brings trees, stumps, settlements and piles in line with a view; only hexes whose look changed are rebuilt. */
-  update(view: PlayerView, looks: ReadonlyMap<number, FieldLook> = new Map()): void {
+  update(view: GroundView, looks: ReadonlyMap<number, FieldLook> = new Map()): void {
     this.view = view;
     this.outline(view);
     this.site(view);
@@ -1027,7 +1028,7 @@ export class ObjectLayer {
 
   private fullShadows = true;
 
-  setQuality(quality: Quality, view: PlayerView | null): void {
+  setQuality(quality: Quality, view: GroundView | null): void {
     const rebuild = quality.treeShare !== this.quality.treeShare || quality.treeDetail !== this.quality.treeDetail || quality.groundCover !== this.quality.groundCover;
     this.quality = quality;
     for (const [material, b] of this.allBatches()) b.castShadow = this.casts(material);

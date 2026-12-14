@@ -65,8 +65,13 @@ export function stripJob(painter: Painter, base: Omit<PaintRequest, 'x' | 'y' | 
 }
 
 /** Runs paint jobs in slices of `budget` milliseconds between frames. */
+/** What asked for a picture to be painted (PaintQueue.counts): a tile's sharp picture, the close picture round the camera, a hex painted again, the planning view. */
+export type PaintTag = 'tile' | 'detail' | 'hex' | 'planning';
+
 export class PaintQueue {
-  private readonly jobs: PaintJob[] = [];
+  private readonly jobs: (PaintJob & { tag?: PaintTag })[] = [];
+  /** Jobs queued and milliseconds spent painting, by what asked (for the measurements of step 25b). */
+  readonly counts: Record<PaintTag, { jobs: number; ms: number }> = { tile: { jobs: 0, ms: 0 }, detail: { jobs: 0, ms: 0 }, hex: { jobs: 0, ms: 0 }, planning: { jobs: 0, ms: 0 } };
   private timer = 0;
   private stopped = false;
   private readonly budget: number;
@@ -81,8 +86,9 @@ export class PaintQueue {
     return this.jobs.length > 0;
   }
 
-  add(job: PaintJob): void {
-    this.jobs.push(job);
+  add(job: PaintJob, tag: PaintTag = 'tile'): void {
+    this.counts[tag].jobs++;
+    this.jobs.push(tag === 'tile' ? job : { priority: () => job.priority(), step: () => job.step(), tag });
     this.schedule();
   }
 
@@ -108,7 +114,11 @@ export class PaintQueue {
       }
     });
     const job = this.jobs[best];
-    if (job && job.step()) this.jobs.splice(this.jobs.indexOf(job), 1);
+    if (!job) return;
+    const t0 = performance.now();
+    const done = job.step();
+    this.counts[job.tag ?? 'tile'].ms += performance.now() - t0;
+    if (done) this.jobs.splice(this.jobs.indexOf(job), 1);
   }
 
   private slice(): void {

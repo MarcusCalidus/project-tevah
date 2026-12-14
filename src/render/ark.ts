@@ -39,11 +39,12 @@
 import { BatchedMesh, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, MeshDepthMaterial, Quaternion, Vector3, Vector4 } from 'three';
 import type { Camera, Material, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, stepNode, trimCoat } from '../art/ark.ts';
+import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, siteWork, stepNode, trimCoat } from '../art/ark.ts';
 import { siteFor } from '../art/family.ts';
 import { rebound } from './bounds.ts';
 import type { PlannedOrders } from '../art/family.ts';
-import type { ArkPiece, ArkPlan, ArkView, CoatCuts, CoatFront, CourseJoints, GearKind, SiteWork } from '../art/ark.ts';
+import type { ArkPiece, ArkPlan, ArkView, CoatCuts, CoatFront, CourseJoints, GearKind, SiteBusy, SiteWork } from '../art/ark.ts';
+import type { GroundView } from '../art/ground-view.ts';
 import { mix, PALETTE, srgbToLinear } from '../art/palette.ts';
 import type { GameMap, PlayerView, RtView } from '../sim/index.ts';
 import type { Catalog, TextureStore } from './assets.ts';
@@ -477,6 +478,7 @@ export class ArkLayer {
     // The newest ark input, whoever gave it (`setView`'s view or a later `setArk`), and the gear of the last view.
     if (this.input) this.grow(this.input);
     if (this.view) this.updateGear(this.view, this.orders);
+    else if (this.busyGround) this.setGear(this.busyGround.ground, this.busyGround.busy);
   }
 
   /** The tar of the hull: a touch warmer than raw tar; its gloss is set plank by plank (tarcoat.ts). */
@@ -596,8 +598,30 @@ export class ArkLayer {
   updateGear(view: PlayerView, orders: PlannedOrders | null = null): void {
     this.view = view;
     this.orders = orders;
+    this.busyGround = null;
     // The gear follows the work and the stocks, and a station stands while someone is ordered to it.
-    const site = siteFor(this.map, view, orders);
+    this.placeGear(siteFor(this.map, view, orders));
+  }
+
+  /**
+   * The game in real time (step 25b): the gear for a ground and the stations someone works at in the
+   * view (render/rt-poses.ts `busy`). The layout is found by its key (art/ark.ts `siteWork`), so a
+   * call in which neither changed places nothing. Returns whether the gear was laid again.
+   */
+  setGear(ground: GroundView, busy: SiteBusy): boolean {
+    this.view = null;
+    this.busyGround = { ground, busy: { hew: [...busy.hew], boil: [...busy.boil] } };
+    const before = this.gearBuilds;
+    this.placeGear(siteWork(this.map, ground, busy));
+    return this.gearBuilds !== before;
+  }
+
+  /** The ground and the stations of the last `setGear`, so that the kit's arrival lays the gear again. */
+  private busyGround: { ground: GroundView; busy: SiteBusy } | null = null;
+  /** How often the gear was laid again (for the tests and the numbers). */
+  gearBuilds = 0;
+
+  private placeGear(site: SiteWork): void {
     // The layout is the same object as long as nothing it reads changed (art/ark.ts siteKey).
     if (site === this.site && this.kit && this.gearKey !== '') return;
     this.site = site;
@@ -605,6 +629,7 @@ export class ArkLayer {
     const gearKey = JSON.stringify(site.gear);
     if (gearKey === this.gearKey) return;
     this.gearKey = gearKey;
+    this.gearBuilds++;
     for (const p of this.gearPlaced) p.mesh.deleteInstance(p.id);
     this.gearPlaced = [];
     this.buildGear(site);

@@ -23,6 +23,7 @@ import { withDesignMismatch, withRefusals } from './forced-failure.ts';
 import { settleFonts } from './fonts.ts';
 import { createController, indexedDbSaveStores, memorySaveStores, randomSeed } from './controller/index.ts';
 import { startRt } from './rt/page.ts';
+import { startRtMap } from './rt-map-page.ts';
 import './style.css';
 
 /**
@@ -55,6 +56,12 @@ async function start(app: HTMLElement): Promise<void> {
   // Imported statically: a chunk of its own would make the published and the test build differ in two scripts (two-builds.test.ts).
   if (hooks.rt) {
     await startRt(app, hooks, optionsStorage);
+    return;
+  }
+  // `?rtmap=1` (step 25b, a test hook): the map alone, fed by the game in real time (src/app/rt-map-page.ts).
+  const rtMapHooks = parseMapHooks(window.location.search);
+  if (rtMapHooks.rtmap) {
+    await startRtMap(app, hooks, rtMapHooks);
     return;
   }
   // The typefaces are asked for at once and settled before anything is drawn (src/app/fonts.ts), so that no text changes face in view.
