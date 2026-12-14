@@ -21,9 +21,9 @@
  * the map draws frames only then (index.ts), at a capped rate.
  */
 
-import { AnimationMixer, BufferAttribute, DoubleSide, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, SkinnedMesh, Sphere, Vector3 } from 'three';
+import { AnimationClip, AnimationMixer, BufferAttribute, DoubleSide, Euler, Frustum, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, Quaternion, QuaternionKeyframeTrack, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { AnimationAction, AnimationClip, BufferGeometry, Camera, Material, Object3D } from 'three';
+import type { AnimationAction, BufferGeometry, Camera, Material, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { familyLayout, hexIndexAt, MOVES } from '../art/family.ts';
@@ -33,6 +33,7 @@ import type { PersonPlace } from '../art/people.ts';
 import type { Point } from '../art/hex.ts';
 import type { GameMap, PlayerView } from '../sim/index.ts';
 import type { GroundView } from '../art/ground-view.ts';
+import { DRAG_POSE } from '../art/rt-timber.ts';
 import type { Catalog } from './catalog.ts';
 import { BROAD_SPOT, ContactShadows, PERSON_SPOT } from './contact.ts';
 import type { ContactSpot } from './contact.ts';
@@ -53,10 +54,12 @@ export const ROUND_PROPS: ReadonlySet<string> = new Set(['prop_pot', 'prop_jar',
  * (the fellers and hewers stand side-on to the view), the walking legs apart and not crossed, the
  * seated figures at rest.
  */
-export const CALM_AT: Readonly<Record<Move | VillageMove, number>> = {
+export const CALM_AT: Readonly<Record<Move | VillageMove | 'drag', number>> = {
   stand: 0.25,
   walk: 0.25,
   carry: 0.25,
+  // The pull keeps the walk's legs (`dragFromWalk`): the same calm frame.
+  drag: 0.25,
   fell: 0,
   hew: 0.06,
   stoop: 0.3,
@@ -149,6 +152,87 @@ interface Body {
   readonly mixer: AnimationMixer;
   action: AnimationAction | null;
   prop: Object3D | null;
+  /** The movement it leaves while it blends into `action` (between the walk and the pull only: `BLENDS`), and how far the blend has come (0 to 1). */
+  leaving: AnimationAction | null;
+  blend: number;
+}
+
+/**
+ * Movements a figure blends between instead of starting the new one afresh: the walk and the pull
+ * (step 25c), whose legs are the same tracks, so the stride goes on and only the arms and the trunk
+ * move into the other pose, over `BLEND_S`.
+ */
+const BLENDS: ReadonlySet<string> = new Set(['walk>drag', 'drag>walk']);
+export const BLEND_S = 0.35;
+
+/** The joints that hold the rope (the right hand's grip), the shoulder it runs over, and the chest whose frame the rope's way over the shoulder is in. */
+const ROPE_JOINTS = ['grip_r', 'shoulder_r', 'upper_arm_r', 'chest'] as const;
+
+/**
+ * Where the rope lies on the body, in the chest's own frame from the shoulder ball (metres: x to the
+ * figure's left, y up, z forward): over the top of the right shoulder, and off its back on the outer
+ * side, so that it runs back beside the body (art/rt-timber.ts `PULL_SIDE`) and never across its back.
+ */
+export const ROPE_OVER = [0.0, 0.1, -0.01] as const;
+export const ROPE_OFF = [-0.09, 0.03, -0.11] as const;
+
+/**
+ * The pulling movement (`drag`, step 25c), made from the walk (`walk` of figure_moves.glb) as
+ * art/rt-timber.ts `DRAG_POSE` says: the legs, hips and root keep the walk's tracks, the trunk leans
+ * into the rope, the right arm holds the rope at the shoulder through the whole stride and the left
+ * swings a little less. One clip for every figure (the clips bind to the joints by name, and every
+ * figure's joints rest with no rotation), built once when the movements are loaded.
+ */
+export function dragFromWalk(walk: AnimationClip): AnimationClip {
+  const q = (e: readonly [number, number, number]): Quaternion => new Quaternion().setFromEuler(new Euler(e[0] * MathUtils.DEG2RAD, e[1] * MathUtils.DEG2RAD, e[2] * MathUtils.DEG2RAD, 'XYZ'));
+  const lean = new Map(Object.entries(DRAG_POSE.lean).map(([k, v]) => [k, q(v)]));
+  const hold = new Map(Object.entries(DRAG_POSE.hold).map(([k, v]) => [k, q(v)]));
+  const a = new Quaternion();
+  const none = new Quaternion();
+  const tracks = walk.tracks.map((t) => {
+    const joint = t.name.slice(0, t.name.lastIndexOf('.'));
+    const out = t.clone();
+    if (!t.name.endsWith('.quaternion')) return out;
+    const v = Float32Array.from(t.values);
+    for (let i = 0; i < v.length; i += 4) {
+      a.fromArray(v, i);
+      const by = lean.get(joint);
+      const held = hold.get(joint);
+      if (held) a.copy(held);
+      else if (by) a.multiply(by);
+      else if (joint === 'upper_arm_l' || joint === 'forearm_l') a.copy(none.identity().slerp(a, DRAG_POSE.swing));
+      a.toArray(v, i);
+    }
+    out.values = v;
+    return out;
+  });
+  // A joint the walk leaves at rest but the pose holds (none today) is held by a track of its own.
+  for (const [joint, held] of hold) {
+    if (tracks.some((t) => t.name === `${joint}.quaternion`)) continue;
+    tracks.push(new QuaternionKeyframeTrack(`${joint}.quaternion`, [0, walk.duration], [...held.toArray(), ...held.toArray()]));
+  }
+  return new AnimationClip('drag', walk.duration, tracks);
+}
+
+/**
+ * Where the rope lies on a posed body (step 25c), world units: the right hand's grip (`hand`, the rope's
+ * upper end), the point over the shoulder and the point off its back (`ROPE_OVER`, `ROPE_OFF` in the
+ * chest's frame from the shoulder ball). Read from the skeleton as it is posed now. False where the body
+ * has no such joints.
+ */
+export function ropeOnBody(root: Object3D, out: { hand: Vector3; over: Vector3; off: Vector3 }): boolean {
+  const [grip, shoulder, arm, chest] = ROPE_JOINTS.map((n) => root.getObjectByName(n));
+  if (!grip || !shoulder || !arm || !chest) return false;
+  grip.updateWorldMatrix(true, false);
+  chest.updateWorldMatrix(true, false);
+  out.hand.setFromMatrixPosition(grip.matrixWorld);
+  // The shoulder ball in the chest's frame (the shoulder joint never turns in a movement).
+  const bx = shoulder.position.x + arm.position.x;
+  const by = shoulder.position.y + arm.position.y;
+  const bz = shoulder.position.z + arm.position.z;
+  out.over.set(bx + ROPE_OVER[0], by + ROPE_OVER[1], bz + ROPE_OVER[2]).applyMatrix4(chest.matrixWorld);
+  out.off.set(bx + ROPE_OFF[0], by + ROPE_OFF[1], bz + ROPE_OFF[2]).applyMatrix4(chest.matrixWorld);
+  return true;
 }
 
 interface Figure {
@@ -279,6 +363,12 @@ export class Figures {
       Object.assign(propOf, extras.props ?? {});
       Object.assign(walkSpeed, extras.walkSpeed ?? {});
     }
+    // The pull, made from the walk (step 25c): the same stride, so the same walking speed.
+    const walkClip = clips.get('walk');
+    if (walkClip) {
+      clips.set('drag', dragFromWalk(walkClip));
+      walkSpeed['drag'] = walkSpeed['walk'] ?? WALK_SPEED['walk'] ?? 0.63;
+    }
     const props = new Map<string, Object3D>();
     const propsUrl = url('figure_props');
     if (propsUrl) {
@@ -403,7 +493,7 @@ export class Figures {
   private body(source: Object3D, move: string): Body {
     const root = cloneSkinned(source);
     const mixer = new AnimationMixer(root);
-    const b: Body = { root, mixer, action: null, prop: null };
+    const b: Body = { root, mixer, action: null, prop: null, leaving: null, blend: 1 };
     this.setMove(b, move);
     return b;
   }
@@ -412,6 +502,9 @@ export class Figures {
   private setMove(b: Body, move: string): void {
     const loaded = this.loaded as Loaded;
     b.action?.stop();
+    b.leaving?.stop();
+    b.leaving = null;
+    b.blend = 1;
     if (b.prop) {
       b.prop.removeFromParent();
       b.prop = null;
@@ -430,6 +523,42 @@ export class Figures {
       const p = node.clone();
       at.add(p);
       b.prop = p;
+    }
+  }
+
+  /** Blends a body from its movement into `move` (`BLENDS`): the new clip starts where the old one is and takes over within `BLEND_S`. */
+  private blendTo(b: Body, move: string): void {
+    const loaded = this.loaded as Loaded;
+    const clip = loaded.clips.get(move);
+    const from = b.action;
+    if (!clip || !from) {
+      this.setMove(b, move);
+      return;
+    }
+    b.leaving?.stop();
+    b.leaving = from;
+    const to = b.mixer.clipAction(clip);
+    to.reset();
+    to.play();
+    to.time = (from.time / from.getClip().duration) * clip.duration;
+    to.setEffectiveWeight(0);
+    from.setEffectiveWeight(1);
+    b.action = to;
+    b.blend = 0;
+  }
+
+  /** Moves a blend on by `dt` seconds (both clips at the same share of their loop). */
+  private stepBlend(b: Body, dt: number): void {
+    const from = b.leaving;
+    const to = b.action;
+    if (!from || !to) return;
+    b.blend = Math.min(1, b.blend + dt / BLEND_S);
+    from.time = (to.time / to.getClip().duration) * from.getClip().duration;
+    from.setEffectiveWeight(1 - b.blend);
+    to.setEffectiveWeight(b.blend);
+    if (b.blend >= 1) {
+      from.stop();
+      b.leaving = null;
     }
   }
 
@@ -581,6 +710,22 @@ export class Figures {
   }
 
   /**
+   * Where the rope lies on the body of figure `key` as it is drawn now (the body shown, near or far:
+   * `ropeOnBody`), world units; false where that figure is not drawn or has no such joints (step 25c).
+   */
+  ropeHold(key: string, out: { hand: Vector3; over: Vector3; off: Vector3 }): boolean {
+    const f = this.driven.get(key);
+    if (!f || !f.group.visible) return false;
+    const b = f.showing === 'near' || !f.far ? f.near : f.far;
+    return ropeOnBody(b.root, out);
+  }
+
+  /** Whether figure `key` is drawn in full detail (its props then cast a shadow as it does). */
+  drivenNear(key: string): boolean {
+    return this.driven.get(key)?.showing === 'near';
+  }
+
+  /**
    * The game in real time: the figures the map places every frame (the eight from rt-motion.ts, the
    * Nephilim from rt-nephilim.ts), each where it is drawn, with its movement at its rate, or easing
    * into the calm frame of its movement (`calm`: the game is paused). A figure that fades in or away is
@@ -616,10 +761,17 @@ export class Figures {
         this.startAt(f, want.phase);
         changed = true;
       } else if (f.move !== want.move) {
-        f.move = want.move;
-        this.setMove(f.near, want.move);
-        if (f.far) this.setMove(f.far, want.move);
-        this.startAt(f, want.phase);
+        if (BLENDS.has(`${f.move}>${want.move}`) && !this.still) {
+          // Into and out of the pull: the stride goes on and the arms and trunk move over (step 25c).
+          this.blendTo(f.near, want.move);
+          if (f.far) this.blendTo(f.far, want.move);
+          f.move = want.move;
+        } else {
+          f.move = want.move;
+          this.setMove(f.near, want.move);
+          if (f.far) this.setMove(f.far, want.move);
+          this.startAt(f, want.phase);
+        }
       }
       f.group.position.set(want.x, this.heights.at(want.x, want.y) + this.lift(want.x, want.y), want.y);
       f.group.rotation.set(0, want.rotation, 0);
@@ -629,10 +781,10 @@ export class Figures {
       for (const b of [f.near, f.far]) {
         if (!b?.action) continue;
         const d = b.action.getClip().duration;
-        if (this.still) b.action.time = (CALM_AT[want.move as Move] ?? 0.25) * d;
+        if (this.still) b.action.time = (CALM_AT[want.move as Move | 'drag'] ?? 0.25) * d;
         else if (want.calm) {
           // Into the calm frame of the movement, the shorter way round its loop, within about half a second.
-          const calm = (CALM_AT[want.move as Move] ?? 0.25) * d;
+          const calm = (CALM_AT[want.move as Move | 'drag'] ?? 0.25) * d;
           const now = ((b.action.time % d) + d) % d;
           let delta = calm - now;
           if (delta > d / 2) delta -= d;
@@ -644,6 +796,10 @@ export class Figures {
           }
         } else if (animate && inView) {
           b.action.time += dt * want.rate;
+          moving = true;
+        }
+        if (b.leaving) {
+          this.stepBlend(b, this.still ? BLEND_S : dt);
           moving = true;
         }
         b.mixer.update(0);
@@ -677,7 +833,7 @@ export class Figures {
   private startAt(f: DrivenFigure, phase: number): void {
     for (const b of [f.near, f.far]) {
       if (!b?.action) continue;
-      b.action.time = (this.still ? (CALM_AT[f.move as Move] ?? 0.25) : phase) * b.action.getClip().duration;
+      b.action.time = (this.still ? (CALM_AT[f.move as Move | 'drag'] ?? 0.25) : phase) * b.action.getClip().duration;
       b.mixer.update(0);
     }
   }
