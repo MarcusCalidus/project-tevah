@@ -15,7 +15,8 @@ import type { RtAction, RtEvent, RtState, RtWorship } from './types.ts';
 
 /*
  * Decision 204 (rules section 7): what a stay at home will cost, before the player chooses. Two choices
- * bring the whole family home outside the calendar's dates: arranging the worship evening after a
+ * bring the whole family home outside the calendar's dates (and a third, decision 234, step 22i:
+ * switching the rest days on while rest is neglected, `restCost`, answered the same way): arranging the worship evening after a
  * coming home was due (it calls the family home at once, the evening is held when all eight are there,
  * with its rest), and comforting one another after Lamech's death (everybody home for two seasons,
  * counted from when the last one is home). Neither rule changes; this is the answer to "what would this
@@ -94,9 +95,9 @@ export interface RtStayCost {
  * what they carry and walk for, the errand under way, the recall, the routine, the gatherings, the
  * season of Lamech's death, and the window of each `threatened` region (its alert tells the season at
  * whose end it becomes `unsafe`, view.ts `unsafeAfter`), which decides whether a recalled member's way
- * home may cross it (escape.ts).
+ * home may cross it (escape.ts). Exported for the tests' plain reference of the play (step 22i).
  */
-function knownState(state: RtState): RtState {
+export function knownState(state: RtState): RtState {
   const seen = seenState(state);
   return deepFreeze({
     ...seen,
@@ -157,9 +158,9 @@ const NO_EVENTS: readonly RtEvent[] = deepFreeze([]);
  * up by identity are sealed (the explored land and the regions, for the ways: draft.ts `networkOf`; the
  * design, for its facts: stages.ts `factsOf`), so that what is worked out once is found again. Freezing
  * the rest (the timber and the piles are new arrays on most ticks) took about half of the time; what a
- * tick gives does not depend on it.
+ * tick gives does not depend on it. Exported for the tests' plain reference of the play (step 22i).
  */
-function quietTick(state: RtState): RtState {
+export function quietTick(state: RtState): RtState {
   const routed = routineStep(state);
   const worked = membersStep(routed.state);
   const closed = closeTick(state, worked.state);
@@ -259,8 +260,9 @@ function judgedEnd(first: number, until: number): number {
 
 /**
  * Plays the stay that `action` brings about, and the same ticks without it, and compares what was
- * reaped, sown and tended (see the head of this file). Null where the action is refused, or where the
- * stay costs none of the harvest, the sowing and tending.
+ * reaped, sown and tended (see the head of this file). Null where the action is refused, where `calls`
+ * says that the action as taken calls nobody home (step 22i), or where the stay costs none of the
+ * harvest, the sowing and tending.
  *
  * Step 22h: the same answer as before, with less played. The play with the stay stops as soon as
  * nothing it tells can change any more: everybody is back at work, the last one's coming home is known,
@@ -268,10 +270,10 @@ function judgedEnd(first: number, until: number): number {
  * season in which everybody was back at work, a `fallow` one too, which is not judged). The play
  * without it goes only as far as the fields it is compared on, and is kept (`keptFor`).
  */
-function stayCost(input: RtState, action: RtAction): RtStayCost | null {
+function stayCost(input: RtState, action: RtAction, calls: (chosen: RtState) => boolean = () => true): RtStayCost | null {
   const kept = keptFor(input);
   const chosen = act(kept.known, action);
-  if (!chosen.ok) return null;
+  if (!chosen.ok || !calls(chosen.state)) return null;
   const first = seasonIndexOf(input.tick);
   const horizon = (first + 1 + STAY_HORIZON_SEASONS) * SEASON_TICKS;
   // With the choice: until everybody is back at work after the stay, and on to the end of the season that holds that moment.
@@ -343,4 +345,19 @@ export function eveningCost(state: RtState, rotation: readonly RtWorship[]): RtS
  */
 export function comfortCost(state: RtState): RtStayCost | null {
   return stayCost(state, { type: 'comfort' });
+}
+
+/**
+ * Decision 234 (step 22i): what switching the rest days on would cost now (the action `set_rest` with
+ * `on`), in the same answer as the evening's. Rules section 7: turning rest days on while rest counts as
+ * neglected calls the family home at once for a rest alone (routine.ts `setRest`: with no stay under
+ * way, no evening put off and no call at once waiting; while a member's errand is under way the call
+ * waits until it is over). Pure; null where the switch calls nobody home now (the rest days on already,
+ * rest not neglected, a coming home or a call at once already under way, whose stay the switch only
+ * lengthens by its rest), or where the stay costs none of a harvest, a sowing and tending. The play
+ * without the stay is the one the evening and comfort share (`keptFor`).
+ */
+export function restCost(state: RtState): RtStayCost | null {
+  if (state.routine.rest) return null;
+  return stayCost(state, { type: 'set_rest', on: true }, (chosen) => chosen.routine.restAlone);
 }
