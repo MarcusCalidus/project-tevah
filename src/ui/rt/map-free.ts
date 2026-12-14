@@ -1,13 +1,13 @@
 /**
  * Whether the map lies free beside an open list of places, so that a place can be chosen on it (step 29b): measured on the screen as
- * it is, with the list open, on a grid of points where the map itself takes a tap (no part of the interface over it). Only where at
- * least three eighths of the map are free, and a free square of at least 240 CSS pixels a side, does the list offer "Choose on the map";
- * elsewhere the list is the only way. (Three eighths, not a third: an iPad's Slide Over and a 1000 by 700 window leave about a third free,
- * and a German list a little less than an English one; the line between them is not drawn where a language would move a window across it.) The measuring itself is the screen's (it needs the DOM); what it means is worked out here, without one.
+ * it is, with the list open, on a grid of points where the map itself takes a tap (no part of the interface over it). The list offers
+ * "Choose on the map" where the largest free square is at least 240 CSS pixels a side; elsewhere the list is the only way. Only the
+ * square counts (the lead's decision, round 4): the player needs a place to tap, and the camera can be dragged to bring any land under
+ * it; how much of the stage is covered elsewhere says nothing about that. The share free is still worked out, for tests and reports.
+ * Measured in every layout in English and German, no layout comes within 48 px of the line (step 29b, round 4). The measuring itself is
+ * the screen's (it needs the DOM); what it means is worked out here, without one.
  */
 
-/** The share of the map that must be free beside the open list. */
-export const MAP_FREE_SHARE = 3 / 8;
 /** The side of the free square the map must keep beside the open list, CSS pixels. */
 export const MAP_FREE_SIDE_PX = 240;
 /** How far apart the points are that the screen tries, CSS pixels. */
@@ -45,4 +45,4 @@ export function mapFreeOf(free: readonly boolean[], cols: number, rows: number, 
 }
 
 /** Whether a list may offer choosing on the map, by what is free beside it. */
-export const mapFreeEnough = (free: MapFree): boolean => free.share >= MAP_FREE_SHARE && free.side >= MAP_FREE_SIDE_PX;
+export const mapFreeEnough = (free: MapFree): boolean => free.side >= MAP_FREE_SIDE_PX;
