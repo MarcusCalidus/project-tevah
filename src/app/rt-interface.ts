@@ -40,6 +40,8 @@ export type {
  * `outlook`) and of the food forecast in the view, for the interface (re-exported from the simulation).
  */
 export type { RtFoodForecast, RtOutlookAmount, RtOutlookResult, RtRoleOutlook } from '../sim/index.ts';
+/** Decision 204: the shape of what a stay at home would cost (the controller's `eveningCost` and `comfortCost`), for the interface's line. */
+export type { RtStayCost, RtStayLoss } from '../sim/index.ts';
 /** Which events pause the game (rules section 15), for the interface to say why it stopped. */
 export { PAUSE_RULES } from './rt/pauses.ts';
 export type { PauseRule } from './rt/pauses.ts';
