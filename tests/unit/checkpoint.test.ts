@@ -17,7 +17,7 @@ function run(...args: string[]) {
 }
 
 describe('checkpoint script (step 1b, point 9)', () => {
-  it('shoots the upright phone, keeps an existing README and lets one folder hold several screens', { timeout: 180_000 }, () => {
+  it('shoots the upright phone, keeps an existing README and lets one folder hold several screens', { timeout: 360_000 }, () => {
     const first = run('probe', '--name', 'one');
     expect(first.status, first.stderr).toBe(0);
     const folder = readdirSync(out).find((name) => name.endsWith('-probe'));

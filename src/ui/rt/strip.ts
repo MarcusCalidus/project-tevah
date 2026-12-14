@@ -16,10 +16,14 @@ import { labelled, roundButton } from '../play/parts.ts';
 import { stockIcon } from '../play/stock-icons.ts';
 import { number } from '../text.ts';
 import type { RtCtx } from './ctx.ts';
-import { savingLineKey, savingWordKey } from './keys.ts';
+import { foodLines } from './food.ts';
+import { savingLineKey, savingWordKey, say } from './keys.ts';
 import { stripButtons } from './shell-logic.ts';
 import type { StripButton } from './shell-logic.ts';
 import type { TextKey } from '../../i18n/index.ts';
+
+/** The stocks that are food: the forecast of whether the food lasts is told on their cards (the larder and the ark's stores count together). */
+const FOOD_STOCKS: readonly ResourceId[] = ['larder', 'stores'];
 
 const STOCKS: readonly ResourceId[] = ['logs', 'beams', 'raw_tar', 'pitch', 'larder', 'stores'];
 
@@ -130,7 +134,7 @@ export function buildStrip(ctx: RtCtx): Strip {
       more.classList.toggle('is-open', name === 'more');
     }
     const saved = ctx.host.saving();
-    const key = name === null ? '' : `${name}|${name === 'unity' ? view.unity : name === 'saving' ? saved : name === 'more' ? moreRows.join(',') : ''}`;
+    const key = name === null ? '' : `${name}|${name === 'unity' ? view.unity : name === 'saving' ? saved : name === 'more' ? moreRows.join(',') : name !== null && FOOD_STOCKS.some((id) => name === `stock:${id}`) ? JSON.stringify(foodLines(view.food)) : ''}`;
     if (key === shown) {
       if (name?.startsWith('stock:')) {
         const figure = host.querySelector('.popover-word');
@@ -172,6 +176,8 @@ export function buildStrip(ctx: RtCtx): Strip {
         box.setAttribute('aria-label', t(resourceKey(id)));
         box.append(heading(t(resourceKey(id))), h('p', 'popover-word hud-num', number(shownAmount(amountOf(view.stock, id)))));
         if (id === 'stores') box.append(h('p', undefined, t(STORES_NOTE_KEY)));
+        // Whether the food lasts until the next harvest, as the simulation tells it: on the card of each food stock (a tap or a press opens it).
+        if (FOOD_STOCKS.includes(id)) for (const line of foodLines(view.food)) box.append(h('p', 'popover-forecast', say(line)));
       }
       return [box];
     });
