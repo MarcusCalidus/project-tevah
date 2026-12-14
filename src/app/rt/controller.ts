@@ -169,6 +169,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     // A copy that was made is listed: the player may delete it.
     if (outcome === 'copied') void readKept();
   });
+  let disposed = false;
   const slot = createSlot(
     stores,
     () => {
@@ -177,7 +178,9 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     },
     deps.storageTimeoutMs ?? STORAGE_TIMEOUT_MS,
     () => {
-      // A write answered after its time limit: the game held is saved again (the write reads first).
+      // A write answered or failed after its time limit: the game held is saved again (the write reads first); not once the
+      // controller is disposed (step 28b).
+      if (disposed) return;
       if (campaign) slot.schedule({ campaign: rtSaves.serializeRtCampaign(campaign) });
       else slot.settle();
     },
@@ -766,6 +769,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     dispatch,
     flush: () => slot.flush(),
     dispose() {
+      disposed = true;
       halt();
       stopVisibility();
       stay.dispose();
