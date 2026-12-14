@@ -16,10 +16,19 @@
  *   and its outer ring stands the gatherer on the grass several metres off the tar. Here a gatherer
  *   stands at the edge of the tar as the ground paints it, on its far side as the usual view sees it
  *   (so that the pool lies before the figure, below its head), facing it.
+ * - **Storing at the ark** (`arkStore`): a short to and fro with the sack between a spot on the ground
+ *   outside the entrance, past the foot of its ramp, and a spot up the ramp at the entrance; the ramp
+ *   lifts a figure on it (`rampLift`). Before an entrance stands at the ground (the hull not yet built
+ *   to it, or the entrance in the roof), the stores are laid down on the building ground beside the
+ *   hull, where the entrance is planned, and the figure goes to and fro there, never on the hull's
+ *   outline.
  */
 
 import type { GameMap } from '../sim/index.ts';
+import { arkPlan } from '../art/ark.ts';
 import type { GearPlace, SiteWork } from '../art/ark.ts';
+import type { GroundView } from '../art/ground-view.ts';
+import { buildingGround } from '../art/site.ts';
 import { groundModel, MAT, newSample, sampleGround, SEEP } from '../art/ground.ts';
 import { worldCentre } from '../art/hex.ts';
 
@@ -162,4 +171,78 @@ export function tarSpot(map: GameMap, hex: number, k: number): WorkPlace | null 
   const x = sx + dx * (r + TAR_OUT);
   const y = sy + dy * (r + TAR_OUT);
   return { x, y, rotation: Math.atan2(sx - x, sy - y) };
+}
+
+/** The entrance's ramp (models_ark.py `earth_ramp`): from 0.2 m to 4.8 m out from the wall, 4.2 m wide, 0.81 m high at the wall. */
+const RAMP = { from: 0.2, to: 4.8, half: 2.1, top: 0.81 } as const;
+/** Where a storer turns, metres out from the wall: past the ramp's foot, and up the ramp at the entrance. */
+const STORE_OUT = 6.3;
+const STORE_IN = 0.7;
+/** Before an entrance stands at the ground: where the stores are laid down, metres out from the hull's wall (beyond the row of gear), and where the storer turns. */
+const STORE_EDGE_OUT = 9;
+const STORE_EDGE_IN = 6;
+/** The lanes of storers side by side, metres across the way in. */
+const STORE_LANES = [0, 0.9, -0.9] as const;
+
+/**
+ * The way into the ark for the stores: where it meets the wall (scene units), the way out from the
+ * wall, and whether an entrance with its ramp stands there (null: the place beside the hull where the
+ * stores are laid down until then).
+ */
+export interface ArkStore {
+  /** The wall at the entrance's middle, and the unit vector out from it. */
+  readonly x: number;
+  readonly y: number;
+  readonly ox: number;
+  readonly oy: number;
+  /** Whether the entrance and its ramp stand. */
+  readonly ramp: boolean;
+}
+
+/**
+ * Where the stores go into the ark for a ground: at an entrance in the side (south wall, the entrance's
+ * bay) or in the end (west wall) once the ark draws it, with its ramp; otherwise (no entrance drawn yet,
+ * the entrance in the roof, or no design) beside the hull's south wall where the entrance is or will
+ * be, and without a design at the building ground's south side. Null without a building ground.
+ */
+export function arkStore(map: GameMap, ground: GroundView): ArkStore | null {
+  const g = buildingGround(map);
+  if (!g) return null;
+  const plan = arkPlan(map, ground);
+  if (!plan) return { x: (g.x0 + g.x1) / 2, y: g.rowY, ox: 0, oy: 1, ramp: false };
+  const shape = plan.shape;
+  const at = ground.design.door_position;
+  const doorX = shape.bayX[shape.doorBay] as number;
+  if (at === 'end') {
+    const drawn = plan.pieces.some((p) => p.node === 'door_end');
+    if (drawn) return { x: shape.west, y: shape.rowY, ox: -1, oy: 0, ramp: true };
+    return { x: shape.bayX[0] as number, y: shape.rowY + shape.halfWidth, ox: 0, oy: 1, ramp: false };
+  }
+  const drawn = at === 'side' && plan.pieces.some((p) => p.node === 'door_side');
+  return { x: doorX, y: shape.rowY + shape.halfWidth, ox: 0, oy: 1, ramp: drawn };
+}
+
+/** Storer `k`'s to and fro (scene units): from the turn outside to the turn at the entrance (or nearer the hull). */
+export function arkStoreRoute(store: ArkStore, k: number): { x: number; y: number }[] {
+  const lane = (STORE_LANES[k % STORE_LANES.length] as number) * M;
+  // Across the way in: (−oy, ox).
+  const cx = store.x - store.oy * lane;
+  const cy = store.y + store.ox * lane;
+  const out = (store.ramp ? STORE_OUT : STORE_EDGE_OUT) * M;
+  const inn = (store.ramp ? STORE_IN : STORE_EDGE_IN) * M;
+  return [
+    { x: cx + store.ox * out, y: cy + store.oy * out },
+    { x: cx + store.ox * inn, y: cy + store.oy * inn },
+  ];
+}
+
+/** How high the entrance's ramp lifts a figure standing at (x, y), scene units: 0 off the ramp. */
+export function rampLift(store: ArkStore | null, x: number, y: number): number {
+  if (!store?.ramp) return 0;
+  const dx = x - store.x;
+  const dy = y - store.y;
+  const out = (dx * store.ox + dy * store.oy) / M;
+  const across = Math.abs(-dx * store.oy + dy * store.ox) / M;
+  if (across > RAMP.half || out < 0 || out > RAMP.to) return 0;
+  return (RAMP.top * Math.min(1, (RAMP.to - out) / (RAMP.to - RAMP.from))) * M;
 }

@@ -40,7 +40,8 @@ import { newPlotPoint, pieceVersion, pieceWeight, plotAt } from '../art/plots.ts
 import { DOING_PICTURES, loadMove, ringOf, rtKindsAt } from '../art/rt-family.ts';
 import type { PlacePicture } from '../art/rt-family.ts';
 import { sceneOfMm } from './coords.ts';
-import { hewSpot, tarSpot, trestleBlocks } from './rt-spots.ts';
+import { arkStore, arkStoreRoute, hewSpot, rampLift, tarSpot, trestleBlocks } from './rt-spots.ts';
+import type { ArkStore } from './rt-spots.ts';
 import { homeFootprints, homeYard, inFootprint, ringSeat, storeRoute, WALL_KEEP } from './rt-home.ts';
 import type { Footprint } from './rt-home.ts';
 import { shownAtFor, shownHex, shownKey } from './explored.ts';
@@ -242,7 +243,50 @@ export class RtPoses {
     const sameHull = (hullBefore === null) === (this.hull === null) && (!hullBefore || !this.hull || (hullBefore.x0 === this.hull.x0 && hullBefore.x1 === this.hull.x1 && hullBefore.y0 === this.hull.y0 && hullBefore.y1 === this.hull.y1));
     this.siteMoved = before !== this.siteKeyNow || !sameHull;
     if (this.siteMoved) this.siteChanged();
+    this.store = arkStore(this.map, ground);
+    this.storeRoutes.clear();
     return this.siteMoved || this.touched.size > 0;
+  }
+
+  /** Where the stores go into the ark (rt-spots.ts `arkStore`), and the storers' routes there by lane, worked out once per ground. */
+  private store: ArkStore | null = null;
+  private readonly storeRoutes = new Map<number, readonly { x: number; y: number }[] | null>();
+
+  /** How high a figure at (x, y) stands above the ground (the entrance's ramp: rt-spots.ts `rampLift`), scene units. */
+  readonly lift = (x: number, y: number): number => rampLift(this.store, x, y);
+
+  /**
+   * Storer `k`'s to and fro at the ark (rt-spots.ts `arkStoreRoute`), moved along the wall by whole
+   * metres where its way out from the entrance (or its place beside the hull) meets something a figure
+   * keeps off (the ramp itself is the way in and is not asked); null where none is open within 12 m.
+   */
+  private storeRoute(k: number): readonly { x: number; y: number }[] | null {
+    const hit = this.storeRoutes.get(k);
+    if (hit !== undefined) return hit;
+    const store = this.store;
+    let out: readonly { x: number; y: number }[] | null = null;
+    if (store) {
+      const base = arkStoreRoute(store, k);
+      const [a, b] = base as [{ x: number; y: number }, { x: number; y: number }];
+      const open = (dx: number, dy: number): boolean => {
+        for (let i = 0; i <= 20; i++) {
+          const x = a.x + (b.x - a.x) * (i / 20) + dx;
+          const y = a.y + (b.y - a.y) * (i / 20) + dy;
+          if (rampLift(store, x, y) > 0) continue;
+          if (this.cost(x, y) >= WALLED) return false;
+        }
+        return true;
+      };
+      for (let step = 0; step <= 24 && !out; step++) {
+        const shift = ((step % 2 === 0 ? 1 : -1) * Math.ceil(step / 2)) / 20;
+        // Along the wall: (−oy, ox).
+        const dx = -store.oy * shift;
+        const dy = store.ox * shift;
+        if (open(dx, dy)) out = base.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+      }
+    }
+    this.storeRoutes.set(k, out);
+    return out;
   }
 
   /** The building ground's layout for the ground as it is now (the gear's stations are added by `busy`). */
@@ -424,6 +468,14 @@ export class RtPoses {
       if (home) return home;
     }
     let show: Doing = picture.kind === 'work' ? picture.show : 'stay';
+    // Storing at the ark: to and fro with the sack at the entrance (or where the stores are laid down until it stands).
+    if (picture.kind === 'work' && show === 'store' && this.onSite(at)) {
+      const storers = view.members.filter((o) => o.doing === 'store' && o.place !== null && this.onSite(o.place)).map((o) => o.id);
+      const route = this.storeRoute(Math.max(0, storers.indexOf(m.id)));
+      const a = route?.[0];
+      const b = route?.[1];
+      if (route && a && b) return { x: a.x, y: a.y, rotation: Math.atan2(b.x - a.x, b.y - a.y), move: 'carry', route, phase: (mi * 0.137) % 1 };
+    }
     // On a field a member who stands stands at its edge, where a farmer works, never on its rows.
     if (show === 'stay' && this.isShown(at) && this.map.hexes[at]?.terrain === 'field') show = 'farm';
     const own = this.placesAtHex(at)[mi];

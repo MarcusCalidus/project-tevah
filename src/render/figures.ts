@@ -556,6 +556,13 @@ export class Figures {
   // ----- The game in real time (step 25b): figures placed every frame -----
 
   private readonly driven = new Map<string, DrivenFigure>();
+  /** How high a placed figure stands above the land at a point (the ark's entrance ramp), scene units: only for those placed every frame. */
+  private lift: (x: number, y: number) => number = () => 0;
+
+  /** Sets what lifts a figure placed every frame above the land (rt-poses.ts `lift`: the entrance's ramp). */
+  setLift(fn: (x: number, y: number) => number): void {
+    this.lift = fn;
+  }
   private drivenKeys = '';
 
   /** The walk clips' own speeds, metres a second at rate 1 (from the moves files), once loaded. */
@@ -614,7 +621,7 @@ export class Figures {
         if (f.far) this.setMove(f.far, want.move);
         this.startAt(f, want.phase);
       }
-      f.group.position.set(want.x, this.heights.at(want.x, want.y), want.y);
+      f.group.position.set(want.x, this.heights.at(want.x, want.y) + this.lift(want.x, want.y), want.y);
       f.group.rotation.set(0, want.rotation, 0);
       this.chooseDriven(f);
       this.fade(f, want.alpha);

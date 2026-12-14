@@ -1064,6 +1064,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const sync = new RtSync(map);
   const poses = new RtPoses(map);
   const motion = new FamilyMotion(poses.motionGround);
+  figures.setLift(poses.lift);
   const nephilim = new NephilimMotion(map);
   /** Whether the map is fed by the engine in ticks (setRtView): the eight and the Nephilim are then placed every frame. */
   let rtMode = false;
