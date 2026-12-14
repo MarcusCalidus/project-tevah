@@ -115,6 +115,7 @@ import { NephilimMotion } from './rt-nephilim.ts';
 import { TimberLoads } from './rt-loads.ts';
 import type { TowShown } from './rt-loads.ts';
 import { RtLoadsLayer } from './rt-loads-draw.ts';
+import { Trunks } from './rt-trunks.ts';
 import { arkInputOf } from './ark.ts';
 import { mmOfScene } from './coords.ts';
 import type { Driven } from './figures.ts';
@@ -640,10 +641,18 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const herds = new Herds(map, heights, quality);
   herds.setStill(still);
   ground.add(herds.group);
-  // Timber moved by hand in the game in real time (step 25c): the logs and sledges pulled, and their ropes.
-  const loadsLayer = new RtLoadsLayer(heights, quality);
-  loadsLayer.useLog(library, MEMBERS);
-  ground.add(loadsLayer.group);
+  // Timber moved by hand in the game in real time (step 25c): the logs and sledges pulled, and their
+  // ropes. Made at the first view of the game in real time (`loadsNow`), never on a map without one.
+  let loadsLayer: RtLoadsLayer | null = null;
+  const loadsNow = (): RtLoadsLayer => {
+    if (loadsLayer) return loadsLayer;
+    const made = new RtLoadsLayer(heights, quality);
+    made.useLog(library, MEMBERS);
+    ground.add(made.group);
+    container.dataset['loadsBuilt'] = String(made.counts.builds);
+    loadsLayer = made;
+    return made;
+  };
   scene.add(ground);
   // The planning picture reaches a little beyond the map's rim, as the view has always shown it.
   const planning = new Planning(map, { x0: rect.x0 - 0.25, z0: rect.z0 - 0.25, x1: rect.x1 + 0.25, z1: rect.z1 + 0.25 }, quality.name === 'low' ? 40 : 56, queue, invalidate);
@@ -984,7 +993,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       const list: Driven[] = fam.map((d) => ({ key: d.key, body: `figure_${d.key}`, x: d.x, y: d.y, rotation: d.rotation, move: timber.moveOf(d), rate: d.rate, calm: d.calm, alpha: d.alpha, phase: d.phase }));
       for (const d of nephilim.drawn()) list.push({ key: d.key, body: d.body, x: d.x, y: d.y, rotation: d.rotation, move: d.move, rate: d.rate, calm: false, alpha: d.alpha, phase: d.phase });
       drivenMoving = figures.setDriven(list, dt, rig.camera, allowMotion);
-      loadsLayer.frame(timber.shown(), figures, rig.pxPerUnit(cam.dist));
+      loadsNow().frame(timber.shown(), figures, rig.pxPerUnit(cam.dist));
     }
     herds.setStill(reduced() || !figuresMove);
     herds.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
@@ -1080,6 +1089,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         nephilim.setClipSpeed(speeds['walk_heavy'] ?? 0);
       }
       container.dataset['figures'] = String(rtMode ? motion.count : figures.count);
+      container.dataset['dragMs'] = figures.dragMs.toFixed(2);
       invalidate();
     });
     const arkDone = ark.load(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, 0, mean)).then(() => {
@@ -1107,8 +1117,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (skyEnv) useSky(skyEnv);
     if (models.loaded.length > 0) {
       library.useFiles(models.loaded, models.materials);
-      // The dragged log is the piles' log of the model set (rt-loads-draw.ts `logFrom`).
-      loadsLayer.useLog(library, MEMBERS);
+      // The dragged log is the piles' log of the model set (rt-loads-draw.ts `logFrom`), once there is a layer for it.
+      if (loadsLayer) {
+        loadsLayer.useLog(library, MEMBERS);
+        container.dataset['loadsBuilt'] = String(loadsLayer.counts.builds);
+      }
       objectsRef.current.dispose();
       ground.remove(objectsRef.current.group);
       const fresh = new ObjectLayer(map, library, heights, quality);
@@ -1140,6 +1153,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const motion = new FamilyMotion(poses.motionGround);
   figures.setLift(poses.lift);
   const timber = new TimberLoads(poses.motionGround);
+  // The trunks the map draws, which what is pulled keeps off (rt-trunks.ts), read with the trees.
+  const trunks = new Trunks(map);
+  timber.useTrunks(trunks);
   const nephilim = new NephilimMotion(map);
   /** Whether the map is fed by the engine in ticks (setRtView): the eight and the Nephilim are then placed every frame. */
   let rtMode = false;
@@ -1313,7 +1329,10 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       part('ground');
       if (due.fields) fieldsFrom(ground);
       part('fields');
-      if (due.cover) objectsRef.current.update(ground, prevLooks);
+      if (due.cover) {
+        objectsRef.current.update(ground, prevLooks);
+        trunks.setView(ground);
+      }
       part('cover');
       if (due.mist) {
         herds.update(ground);
@@ -1339,6 +1358,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (!warmTimer && !disposed) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
       // The eight.
       rtMode = true;
+      loadsNow();
       motion.setReduced(reduced() || !figuresMove);
       motion.setTargets(poses.targets(view), rtTime, reset);
       timber.setView(view, reset);
@@ -1569,7 +1589,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       renderer.setSize(width, height, false);
         terrain.setQuality(quality);
       figures.setQuality(quality);
-      loadsLayer.setQuality(quality);
+      loadsLayer?.setQuality(quality);
       herds.setQuality(quality);
       ark.setQuality(quality);
       objectsRef.current.setQuality(quality, lastGround);
@@ -1655,7 +1675,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       warmTimer = 0;
       figureTimer = 0;
       figures.dispose();
-      loadsLayer.dispose();
+      loadsLayer?.dispose();
       herds.dispose();
       ark.dispose();
       if (soonTimer) window.clearTimeout(soonTimer);

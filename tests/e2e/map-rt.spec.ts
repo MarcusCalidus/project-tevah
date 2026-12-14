@@ -36,6 +36,8 @@ async function openRtMap(page: Page): Promise<void> {
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
   await expect(map(page)).toHaveAttribute('data-figures', '8');
+  // Timber moved by hand is made with the first view of the game in real time (step 25c).
+  expect(Number(await map(page).getAttribute('data-loads-built'))).toBeGreaterThan(0);
 }
 
 async function figures(page: Page): Promise<readonly RtFigure[]> {
