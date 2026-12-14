@@ -106,6 +106,24 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 
 **Checks.** On d5d476f (the builder's run): lint, type check and build clean; `tests/unit/render tests/unit/art tests/unit/app tests/unit/e2e-projects.test.ts` 103 files, 1,377 tests; ten map specs in the browser 111 of 113, the two being `map-turn.spec.ts` "holding E turns the view" on desktop and phone, out of time while the machine ran several builds, and 3 of 3 alone. After `refactor/rtwp` was merged in (one test's expectation joined by hand: both the `yaw` and the `rtmap` hooks): see the pull request's CI, which runs the whole gate.
 
+## 2026-12-14 · The music takes the album's recordings: what was decided, and what is not done yet (decisions 226 to 231)
+
+**What Marco decided.** On desktop and tablet the game's music becomes his own symphonic album, which orchestrates the game's scores: the finished recordings, compressed as the game needs them. The scores in code stay as what a phone plays, what plays until a recording has arrived, and the fallback. He first asked for the album's compositions played with free sampled instruments (decision 227) and chose the recordings the same day, after seeing both routes side by side (229). `docs/decisions.md` has his words; CONTRIBUTING section 4 and AGENTS.md carry the rule.
+
+**What this change holds.** The record only: `docs/decisions.md`, `CONTRIBUTING.md`, `AGENTS.md`, this entry. No code, no audio file, no limit changed.
+
+**What is found, and corrects earlier entries.** On `refactor/rtwp` the game plays no recorded instrument: the music is synthesized, and `assets/audio` holds only the five ambience recordings. Of the recorded instruments that he accepted by ear on 2026-12-06 (decisions 111 to 115), what is merged is the rule for which instruments play a piece (`src/audio/engine/recorded.ts`, `useRecorded` in `src/audio/index.ts`) and an empty seam in the controller (`src/app/sound/recorded.ts`, whose `start()` does nothing). The bank that would play the notes and the 458 files themselves were never merged. Decision 229 sets that set aside.
+
+**Not done yet, in this order.**
+
+1. **The terms of every instrument library in the album were read on 2026-12-14** (a condition in the option he chose), on each vendor's own terms. Every one that could be read allows its sound in finished, original music, in a game, free of charge and published as files; what they forbid is passing on the sounds themselves, so the game ships whole mixed pieces only, never a single instrument's layer, a stem or a loop of one library. Four recordings under CC BY 4.0 are inside the instruments and are owed a credit, which goes into `docs/assets.md` with the music. Three points that the read left open (the terms of use of three of the tools, which only he could confirm) he settled the same day, first hand; the full read with its sources goes on record with the music.
+2. **Step 33, in work:** a player for a recorded piece in `src/audio`, an import tool that takes the album's masters as arguments, and a local build with local files, for his playtest (decision 231). It commits no music.
+3. **The memory a piece needs is measured on a tablet** (decision 115 asked this before any recordings are merged; it carries over).
+4. **His word after the playtest.** Then the recordings are added in one import, with their manifest entries, their credits in `docs/assets.md`, and the audio limit raised to what they weigh (decision 228), the number recorded and told to him.
+
+**Open, for Marco, after his playtest.** The album's pieces are much longer than the game's (the opening 143 s against 16 s, danger 129 s against 51 s) and each ends with a close; where a piece loops or plays under a text today, what he hears changes. Step 33 changes no placement by design and lists each such place for him.
+
+
 ## 2026-12-14 · Step 26a, the map looked at from eight directions (U69)
 
 **What it is.** Step 26 makes every drawing right from every side so that the camera's turn (decision 162) can open. This first part is the tool to see with: a start hook `?yaw=<degrees>`, taken only where the view may turn (`?turn=1`), and a mode of the checkpoint script, `npm run checkpoint -- round`, that shoots twelve scenes of three fixtures from eight directions as labelled sheets. Branch `step/26a-rtwp-eight-directions`, built by the `test-harness` agent in two rounds. In `src/render` six lines change (the opening view and the camera's driver start at the asked yaw); with the hook off the camera's numbers are those of before (`camera-off.test.ts`, unchanged). Nothing changes in `src/sim` or `src/ui`, and no text.

@@ -747,6 +747,39 @@ On 2026-12-09 the lead's session stopped with the budget spent and left a hand-o
 | CONTRIBUTING section 5 | "The game deletes a yearly restore point only when the player returns to an earlier point" (before step 17: "a restore point", "an earlier year") | 224: the option he chose reads the sentence as about what the game does by itself. A player may delete their own saved game, and its restore points go with it |
 | 175 | A saved game of the turn-based version keeps loading, and its text is kept untouched | 225: unchanged; a player may delete a kept text, behind a question, and can do nothing else with it |
 
+## 2026-12-14: the music takes the album's recordings
+
+Said to the lead on 2026-12-14 in the session of the refactor, in this order. Rows 226 to 228 and 231 are his own messages, whole, except that in row 227 the lead has left out the path of a folder on his machine, marked […]; rows 229 and 230 were asked with the question tool after he raised the matter himself (his words are in the question's cell), and in them the words in bold are the label he chose and what follows is that option's description in the lead's wording.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 226 | How far the session goes. Said first hand, while the refactor's steps were in work | **"keep going until everything is merged into refactor/rtwp"** | (no options were put) |
+| 227 | The music. Said first hand | **"looking at the music, in parallel I created a symphonic album in @[…] I know this uses external instruments that will not work with WebAudio. However for WebAudio we can additionally work with CC By (attribution only) and CC0 use the learnings and compositions of this album. replace VST plugins with CC instruments"** | (no options were put) |
+| 228 | The lead had said that the audio limit of 40 MiB (decision 121) would be a question for him | **"raise the audio limit as far as needed -"** | (no options were put) |
+| 229 | The lead had laid out both routes with their download size, memory, sound and work, and he wrote: "using pre recorded music sounds tempting - especially since the VST instruments are so good. Will this be a problem in the game , for memory, game-play etc.?" Asked then: which way should the game's music go on desktop and tablet? | **"Album recordings (Recommended)"**: the album's rendered tracks ship as the music (about 45 to 55 MiB, about 60 MB in memory per piece). The synthesized scores stay as the fallback. The lead first reads each plugin's licence terms and reports; the rule change is recorded as his decision. The orchestra of CC instruments is dropped | "CC instruments, live" (as commissioned in 227: the album's compositions played in the browser from scores in code with CC0 / CC BY samples). "Recordings now, CC later". "Licence read first" (decide nothing yet) |
+| 230 | If recordings ship, the album's finished tracks sit in the public repository, where anyone can download them. Is that acceptable? | **"Yes, at game quality (Recommended)"**: the tracks ship compressed (AAC, 128 to 160 kbps), as the game needs them. The lossless masters stay in his studio | "Yes, any quality". "No" (which would rule recordings out) |
+| 231 | He asked: "the album mixing is not yet 100% finalized. Once I restructure, how will music end up in the game?" The lead answered: by one import command and an ordinary pull request, and, because every import adds about 50 MiB to the repository's history for good, with local files until the mix is final. Said then, first hand | **"build the player and import against local files. give me a local playtest. once I am happy we will add the music to the repo."** | (no options were put) |
+
+**The lead's notes on these answers** (not Marco's words):
+
+- **226.** This does not move the merge into `main` (decisions 165 and 222).
+- **227 and 229.** 229 replaces the route of 227 the same day: the game does not get an orchestra of free sampled instruments. What stays of 227 is its aim, that the game's music carries the album's compositions.
+- **228.** The number is set when the music is added to the repository, from what the files then weigh, and is told to him; until then the limit stays at 40 MiB and nothing audible is added.
+- **229.** "Desktop and tablet" was the question's wording; phones keep the synthesized music as before (decision 113), which he was not asked again. Two conditions stand in the option he chose and are not met yet on this day: the read of each instrument library's terms, and his word after the local playtest (231).
+- **230.** "Game quality" is the lead's wording for what the game needs to sound right, and the range was given to him as 128 to 160 kbps. CONTRIBUTING therefore names no rate: the rate is chosen by ear inside what he was told, and recorded with the files.
+- **231.** So the first step holds no music file: a player for a recorded piece, an import tool that takes the album's masters as arguments, and a local build that includes local files. No path of his studio or of his accounts is written into the repository.
+
+### What decisions 226 to 231 do to earlier decisions
+
+| Earlier | What it said | Changed by |
+| --- | --- | --- |
+| 30, as decision 110 had already changed it, and CONTRIBUTING section 4, "Music" | 30: "Web Audio synthesis only; no generated or recorded audio files"; since 110, recorded instruments and ambient recordings are allowed. CONTRIBUTING: music is written as scores in code and played with the Web Audio API | 229: on desktop and tablet the music may be his own recordings of the game's pieces. The scores in code stay, as what a phone plays, what plays until a recording has arrived, and the fallback |
+| 110, the lead's reading (never decided) | A sample is a single note or stroke recorded by others, "never a recording of a finished piece of music" | 229: decided otherwise for one case, his own album. The reading holds for everything else: no finished music by anyone else, none from a generator |
+| 111, 112, 115 | The recorded instruments of "version C" (458 files, 33 MiB), fetched in the background and unpacked piece by piece | 229: set aside. That set was never merged (on `refactor/rtwp` the music is synthesized and `assets/audio` holds only the ambience). What 112 and 115 say about loading carries over in meaning to whole recordings: fetched in the background from the start, only the piece that plays and the next one unpacked, the synthesized score where memory is scarce. 115 also asked that the memory a piece needs is measured on a tablet before the recordings are merged: that carries over too, and is owed before the music is added |
+| 115, option D (not chosen on 2026-12-06) | "Each piece rendered to a file at build time" | 229: chosen now in another form: rendered in his studio, not by the game's build |
+| 121 | The asset check's limit for audio is 40 MiB | 228: to be raised as far as the music needs, with the number recorded when the music is added |
+| 113 | Phones keep the synthesized music for now | Unchanged |
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
