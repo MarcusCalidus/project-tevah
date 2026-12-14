@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ANIMAL_BODY, ANIMAL_GAP, bodyRadius, besidePen, herdAt, herdPose, herdsOf, WALL_CLEAR } from '../../../src/art/herds.ts';
+import { STEP as CATTLE_STEP } from '../../../src/art/cattle.ts';
+import { ANIMAL_BODY, ANIMAL_GAP, bodyRadius, besidePen, HERD_WALK_SPEED, herdAt, herdPose, herdsOf, STEP as PEN_STEP, stride, WALK_CYCLE, WALL_CLEAR } from '../../../src/art/herds.ts';
 import type { HerdAnimal, HerdAnimalPlace } from '../../../src/art/herds.ts';
 import { villageLayout } from '../../../src/art/people.ts';
 import { settlementLayout } from '../../../src/art/placement.ts';
@@ -35,7 +36,7 @@ function vertices(file: string): [number, number, number][] {
   return out;
 }
 
-/** The pen's stones in a pen's own frame: their reach inward and outward as shares of PEN_RING's extents, from the file. */
+/** The pen's stones in a pen's own frame: their reach inward and outward as shares of PEN_RING's extents (the pen's footprint), from the file. */
 const penStones = vertices('pen_stone');
 const reach = penStones.map(([x, , z]) => Math.hypot((x - PEN_RING.cx) / PEN_RING.rx, (z - PEN_RING.cz) / PEN_RING.rz));
 
@@ -68,13 +69,18 @@ function rim(hex: number, pose: { x: number; y: number }, r: number): { x: numbe
 const herds = map.settlements.filter((s) => settlementLayout(map, s).pen !== null);
 
 describe('the pen and the animals as the files have them', () => {
-  it('PEN_RING says how far in and out the stones reach (pen_stone.glb)', () => {
-    expect(Math.min(...reach)).toBeCloseTo(PEN_RING.inner, 2);
-    expect(Math.max(...reach)).toBeCloseTo(PEN_RING.outer, 2);
+  it('the pen’s stones keep to PEN_RING, the footprint the herd and the herder are placed by (pen_stone.glb)', () => {
+    // Since step 26e the wall is straight runs (rounds.ts PEN_WALL), laid inside the band where the old
+    // ring of stones stood: no stone reaches into the animals' open middle, nor out onto the ground
+    // where the herder walks and the cattle graze. (Until then PEN_RING was the ring's own measure, and
+    // this test held each number equal to the file's.)
+    expect(Math.min(...reach)).toBeGreaterThanOrEqual(PEN_RING.inner);
+    expect(Math.max(...reach)).toBeLessThanOrEqual(PEN_RING.outer);
+    // And it fills that band: no smaller pen inside the footprint.
     const xs = penStones.map((v) => v[0]);
     const zs = penStones.map((v) => v[2]);
-    expect((Math.max(...xs) - Math.min(...xs)) / 2).toBeCloseTo(PEN_RING.rx, 2);
-    expect((Math.max(...zs) - Math.min(...zs)) / 2).toBeCloseTo(PEN_RING.rz, 2);
+    expect((Math.max(...xs) - Math.min(...xs)) / 2).toBeGreaterThan(PEN_RING.rx * 0.9);
+    expect((Math.max(...zs) - Math.min(...zs)) / 2).toBeGreaterThan(PEN_RING.rz * 0.9);
   });
 
   it('ANIMAL_BODY is each animal’s reach forward, back and to the side (herd_<animal>.glb, facing +X)', () => {
@@ -147,9 +153,10 @@ describe('the herds stand and walk inside their pens', () => {
     return 0;
   };
 
-  it('a sheep turns where it stands, with steps, before it walks; walks straight and calmly; goes to and fro, never round', async () => {
-    const { HORNED } = await import('../../../src/art/herds.ts');
-    for (const a of herdsOf(map).filter((x) => !HORNED.has(x.animal))) {
+  it('an animal turns where it stands, with steps, before it walks; walks straight and calmly; goes to and fro, never round', async () => {
+    // Every animal of the pens and the cattle since step 26e (the horned ones drifted one way before).
+    const { allHerdsOf } = await import('../../../src/art/cattle.ts');
+    for (const a of allHerdsOf(map)) {
       const ps = poses(a);
       let walks = 0;
       for (let i = 1; i < ps.length; i++) {
@@ -175,9 +182,48 @@ describe('the herds stand and walk inside their pens', () => {
       for (let k = 1; k < a.spots.length; k++) {
         const d = Math.hypot((a.spots[k] as { x: number }).x - (a.spots[k - 1] as { x: number }).x, (a.spots[k] as { y: number }).y - (a.spots[k - 1] as { y: number }).y) * W;
         expect(d).toBeGreaterThan(0.3);
-        expect(d).toBeLessThan(0.85);
+        // A few steps: a sheep's or a goat's in its pen (herds.ts STEP), a longer one for the cattle grazing outside (cattle.ts STEP);
+        // whole strides of its walk, so at most one stride beyond the range where no whole number of strides falls in it.
+        const most = (a.key.includes(':cattle') ? CATTLE_STEP : PEN_STEP)[1];
+        expect(d).toBeLessThanOrEqual(Math.max(most, stride(a.animal)) + 1e-6);
       }
     }
+  });
+
+  it('each walk goes as far as its clip strides: whole strides in whole cycles, for every walk of every animal (herd_moves.glb walkSpeed)', async () => {
+    const { allHerdsOf } = await import('../../../src/art/cattle.ts');
+    // The pace the renderer passes (render/herds.ts `speed`): the file's own, which HERD_WALK_SPEED holds.
+    const b = readFileSync(join('assets', 'models', 'herd_moves.glb'));
+    const n = b.readUInt32LE(12);
+    const json = JSON.parse(b.subarray(20, 20 + n).toString('utf8')) as { extras?: { walkSpeed?: Record<string, number> }; scenes?: { extras?: { walkSpeed?: Record<string, number> } }[] };
+    const fileSpeed = json.extras?.walkSpeed ?? json.scenes?.[0]?.extras?.walkSpeed ?? {};
+    expect(fileSpeed).toEqual(HERD_WALK_SPEED);
+    const off: string[] = [];
+    let walks = 0;
+    for (const a of allHerdsOf(map)) {
+      const pace = fileSpeed[a.animal] as number;
+      const dt = 1 / 60;
+      let start: { t: number; x: number; y: number } | null = null;
+      let last = herdPose(a, pace, 0);
+      for (let t = dt; t <= 400; t += dt) {
+        const p = herdPose(a, pace, t);
+        if (p.walking && !last.walking) start = { t: t - dt, x: last.x, y: last.y };
+        if (!p.walking && last.walking && start) {
+          walks++;
+          const seconds = t - dt - start.t;
+          const metres = Math.hypot(p.x - start.x, p.y - start.y) * W;
+          const cycles = seconds / WALK_CYCLE;
+          const whole = Math.max(1, Math.round(cycles));
+          // The clip's stride against the distance the walk covers in its cycles (within 3 %), and whole cycles (within two frames).
+          const ratio = metres / (whole * pace * WALK_CYCLE);
+          if (Math.abs(ratio - 1) > 0.03 || Math.abs(cycles - whole) * WALK_CYCLE > 2 * dt) off.push(`${a.key} (${a.animal}): ${metres.toFixed(2)} m in ${cycles.toFixed(2)} cycles of a ${(pace * WALK_CYCLE).toFixed(2)} m stride`);
+          start = null;
+        }
+        last = p;
+      }
+    }
+    expect(walks).toBeGreaterThan(20);
+    expect(off).toEqual([]);
   });
 
   it('keeps its own times: the animals of a herd never walk in step', () => {
@@ -310,42 +356,6 @@ describe('the cattle beside the pen', () => {
   });
 });
 
-describe('horns never make a cross', () => {
-  it('a horned animal never comes within HORNS_ASIDE of the camera’s north–south line, at any moment of its timetable', async () => {
-    const { allHerdsOf } = await import('../../../src/art/cattle.ts');
-    const { HORNED, HORNS_ASIDE } = await import('../../../src/art/herds.ts');
-    let checked = 0;
-    for (const a of allHerdsOf(map).filter((x) => HORNED.has(x.animal))) {
-      const ps = [herdPose(a, 0.6, null)];
-      for (let t = 0; t <= 900; t += 0.1) ps.push(herdPose(a, 0.6, t));
-      for (const p of ps) {
-        // Facing (sin r, cos r): its share across the view is |sin r|.
-        expect(Math.abs(Math.sin(p.rotation))).toBeGreaterThanOrEqual(Math.sin(HORNS_ASIDE));
-        checked++;
-      }
-    }
-    expect(checked).toBeGreaterThan(10_000);
-  });
-
-  it('a horned animal never turns round: it drifts one way, a few steps at a time, and stays', async () => {
-    const { allHerdsOf } = await import('../../../src/art/cattle.ts');
-    const { HORNED } = await import('../../../src/art/herds.ts');
-    for (const a of allHerdsOf(map).filter((x) => HORNED.has(x.animal))) {
-      const first = herdPose(a, 0.6, 0);
-      let along = -Infinity;
-      const d = { x: Math.sin(first.rotation), y: Math.cos(first.rotation) };
-      for (let t = 0; t <= 900; t += 0.25) {
-        const p = herdPose(a, 0.6, t);
-        expect(p.rotation).toBeCloseTo(first.rotation, 12);
-        // Never back along its way.
-        const s = p.x * d.x + p.y * d.y;
-        expect(s).toBeGreaterThanOrEqual(along - 1e-12);
-        along = s;
-      }
-    }
-  });
-});
-
 describe('nothing slides', () => {
   it('every walk and every turn lasts whole walk cycles, from planted pose to planted pose; standing, an animal stays put', async () => {
     const { allHerdsOf } = await import('../../../src/art/cattle.ts');
@@ -357,10 +367,12 @@ describe('nothing slides', () => {
     for (const a of allHerdsOf(map)) {
       let start: number | null = null;
       // From the very start of its timetable (its own offset puts it further along at time 0).
-      let prev = herdPose(a, 0.6, -a.offset);
+      // At the animal's own pace, as the renderer passes it (herd_moves.glb walkSpeed).
+      const pace = HERD_WALK_SPEED[a.animal];
+      let prev = herdPose(a, pace, -a.offset);
       let stepping = 0;
       for (let t = -a.offset + dt; t <= 400; t += dt) {
-        const p = herdPose(a, 0.6, t);
+        const p = herdPose(a, pace, t);
         if (p.moving && !prev.moving) start = t;
         if (!p.moving && prev.moving && start !== null) {
           const span = t - start;
@@ -381,8 +393,6 @@ describe('nothing slides', () => {
 describe('the cattle and the people', () => {
   it('keep clear of everyone’s whole way, the family’s too, in every fixture', async () => {
     const { allHerdsOf } = await import('../../../src/art/cattle.ts');
-    const { HORNED: _h } = await import('../../../src/art/herds.ts');
-    void _h;
     const { familyLayout } = await import('../../../src/art/family.ts');
     const { FIXTURES, fixtureState, playerView } = await import('../../../src/sim/index.ts');
     const cattle = allHerdsOf(map).filter((a) => a.key.includes(':cattle'));
