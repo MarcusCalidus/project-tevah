@@ -618,8 +618,8 @@ def reed_shade(b, rng, cx, cy, w, d, h, seed):
 def home_courtyard():
     """The household's home: a small courtyard house of the poorer kind. Two rooms along the back,
     a walled yard in front with one opening; in the yard an oven, a grinding stone, storage jars, a
-    water jar on a stand, a mud-brick bench, a reed mat, a reed shade on four poles, firewood, and
-    the household's tools leaning on the yard wall; steps from the yard to the roof."""
+    water jar on a stand, a mud-brick bench, a reed mat, a reed shade on four poles and firewood;
+    steps from the yard to the roof."""
     rng = rng_for("home_courtyard")
     b = Builder()
     top = house(b, rng, -4.2, 0.6, 5.0, 4.2, 2.6, 21.0, finish="ochre", door_x=-1.4, windows=1, roof_things="fine", cell=0.8)
@@ -648,9 +648,8 @@ def home_courtyard():
     reed_shade(b, rng, -2.9, -2.6, 1.8, 1.6, 2.05, 36.0)
     # firewood against the right yard wall, near the oven
     firewood(b, rng, 3.0, -2.6, 0.0, 0.9, 37.0)
-    # the household's tools lean at a slant against the front wall of the left room
-    lean_tool(b, "axe", (-0.6, 0.3, 0.0), 1, 0.8, 38)
-    lean_tool(b, "adze", (0.25, 0.36, 0.0), 1, 0.62, 39)
+    # No tool leans by itself (step 26f): a head stands square to its handle, and once the camera turns,
+    # some side sees a hafted tool by itself as a T (CONTRIBUTING section 3; tools-lying.test.ts).
     return b
 
 
@@ -914,20 +913,6 @@ def pegs_line():
 
 
 # ----- smithy -----------------------------------------------------------------------------------------
-
-
-def lean_tool(b, kind, foot, lean_to_y, length, seed):
-    """A finished tool leaning at a slant, its head and handle in the plane of the game's view
-    (so no T or cross shows from the camera): an axe or an adze."""
-    from models_props import axe, adze
-
-    fn = axe if kind == "axe" else adze
-    tool = fn(length)
-    # a clear slant seen from every side: leaning 22 degrees back onto the wall and 40 degrees
-    # along it, so the handle never stands upright with its head across the top
-    side = math.radians(40)  # both the same way: two tools never cross
-    m = Matrix.Translation(Vector(foot)) @ Matrix.Rotation(side, 4, "Y") @ Matrix.Rotation(-math.radians(22), 4, "X")
-    b.merge(tool, m)
 
 
 def smithy():

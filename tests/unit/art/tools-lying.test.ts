@@ -205,7 +205,7 @@ describe('no tool with a head across its handle lies by itself (CONTRIBUTING sec
     }
   });
 
-  for (const file of ['smithy', 'smith_wares_weapons']) {
+  for (const file of ['smithy', 'smith_wares_weapons', 'home_courtyard', 'home_courtyard_lod1']) {
     it(`${file}: no hafted piece shows its head across its shaft from any direction round`, () => {
       for (const t of hafted(file)) {
         const w = worstView(t.head, t.handle);
