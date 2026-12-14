@@ -79,6 +79,7 @@ describe('the pulling movement, made from the walk (figures.ts dragFromWalk)', a
         // The layer that draws the rope, on flat land, with a log pulled behind the figure.
         const layer = new RtLoadsLayer(new HeightGrid({ x0: -2, z0: -2, x1: 2, z1: 2 }, 0.05), QUALITIES.high);
         layer.useLog(standInLibrary(), [member]);
+        const built = layer.counts.builds;
         const tow: TowShown = { key: member, prop: 'log', alpha: 1, laden: 1, fx: 0, fy: -TOW, bx: 0, by: -TOW - LOG_LENGTH, pulling: true, seen: 1, swinging: false };
         const hold = { hand: new Vector3(), over: new Vector3(), off: new Vector3() };
         for (let k = 0; k < FRAMES; k++) {
@@ -121,6 +122,9 @@ describe('the pulling movement, made from the walk (figures.ts dragFromWalk)', a
           expect(world(root, 'foot_l').x, `frame ${k}`).toBeGreaterThan(world(root, 'foot_r').x);
           expect(world(root, 'shin_l').x, `frame ${k}`).toBeGreaterThan(world(root, 'shin_r').x);
         }
+        // Built once: the frames only place what was built.
+        expect(layer.counts.builds).toBe(built);
+        expect(layer.counts.frames).toBe(FRAMES);
         layer.dispose();
       });
     }
