@@ -40,8 +40,10 @@ const M = 1 / 20;
  * (tools/blender/figures_moves.py `hew`) brings the adze's edge down 0.62 m in front of the feet, the
  * spine stooped 38 degrees so that the head is about 0.45 m in front of them at 1.45 m: standing 0.5 m
  * past the end, the edge comes down 0.12 m inside the log's end, and the stooped head keeps clear of its
- * end face. (The clip strikes at knee height, 0.46 m; the trestle's log lies at 0.85 to 1.49 m: the
- * edge comes down under the log's end, never on its top. That is the art's to settle.)
+ * end face. The clip strikes at knee height, 0.46 m, and since step 26f the log lies low on the ground
+ * with its hewn top at that height (tools/blender/models_ark_gear.py `hewing`: axis 0.27 m up, the hewn
+ * half 0.38 m square, the round half 0.25 m across the half), so the edge comes down on its top; before,
+ * the log lay on trestles from 0.85 to 1.49 m up and the edge came down under it.
  */
 export const HEW_END = 0.5;
 /**
@@ -110,7 +112,7 @@ export function hewSpot(site: SiteWork, x: number, y: number): WorkPlace | null 
   return { x: px, y: py, rotation: Math.atan2(fx, fy) };
 }
 
-/** The round a figure keeps from a trestle's log, at every half metre along it, metres (the log is 0.64 m thick, the trestles' legs splay to 0.42 m). */
+/** The round a figure keeps from a trestle's log, at every half metre along it, metres (the log is 0.5 m thick and lies on the ground). */
 export const TRESTLE_KEEP = 0.5;
 
 /**

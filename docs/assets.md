@@ -67,8 +67,8 @@ Third-party data that the build scripts read. It does not ship with the game; th
 
 | Kind | From others: files | From others: size | Our own: files | Our own: size |
 | --- | --- | --- | --- | --- |
-| models | 47 | 3.69 MB | 119 | 8.45 MB |
+| models | 47 | 3.69 MB | 119 | 8.40 MB |
 | textures | 31 | 10.28 MB | 21 | 720.9 KB |
 | fonts | 2 | 553.1 KB | 0 | 0 B |
 | ambient recordings | 5 | 2.76 MB | 0 | 0 B |
-| all | 85 | 17.28 MB | 140 | 9.15 MB |
+| all | 85 | 17.28 MB | 140 | 9.11 MB |

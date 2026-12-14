@@ -144,12 +144,12 @@
     {
       "path": "assets/models/ark_chips.glb",
       "kind": "model",
-      "title": "A heap of chips from hewing",
+      "title": "Chips from hewing, scattered flat on the ground",
       "source": "tools/blender/models_ark_gear.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "889a164125c8581107cd40b5d3bf9357562a6c558953f5989b544ad5907e89b7"
+      "date": "2026-12-14",
+      "sha256": "018386ce31663e424260e08fe85ec412a5fa768f85da81af2fd4d4b33c371dc1"
     },
     {
       "path": "assets/models/ark_climb_pole.glb",
@@ -174,12 +174,12 @@
     {
       "path": "assets/models/ark_hewing.glb",
       "kind": "model",
-      "title": "A log on two trestles, half hewn square, chips beneath",
+      "title": "A log lying low on the ground, half hewn square, chips scattered beside it",
       "source": "tools/blender/models_ark_gear.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "baeed3b06f054104f8adf8cc033fa29d7dc69592a714d5e03ce220fb528f65a8"
+      "date": "2026-12-14",
+      "sha256": "24ab4765385aef5196b243ac112d14a4d299db81889c40a08db58a73f81dc27a"
     },
     {
       "path": "assets/models/ark_plank_stack.glb",
@@ -234,12 +234,12 @@
     {
       "path": "assets/models/ark_tar_pot.glb",
       "kind": "model",
-      "title": "A pot of tar over a fire pit with a stirring pole leaning in it",
+      "title": "A pot of tar over a fire pit",
       "source": "tools/blender/models_ark_gear.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "f6cb5cd12e674d2f37a57468de4cf84dbe208bfd87dfe6b8f4121e9f7d726c67"
+      "date": "2026-12-14",
+      "sha256": "af0478b75a8edcc7111a3ffb481f6179a8e2424f20aa090ec88f1968659c757c"
     },
     {
       "path": "assets/models/beam_stack.glb",
