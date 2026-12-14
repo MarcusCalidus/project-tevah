@@ -146,8 +146,11 @@ def plank_stack():
 def tar_pot():
     """The pot of tar over its fire pit. No stirring pole stands in it (step 26f: a pole leaning out of
     the round pot stood upright out of its middle from the side it leant towards, a post out of a ring;
-    the boilers tend the fire with their hands, and nobody holds a pole)."""
-    return models_props.tar_pot_pit()
+    the boilers tend the fire with their hands, and nobody holds a pole). The pot is a tenth narrower
+    than the pit's own (0.45 m across the half at its widest, 0.86 m high): with the boilers standing a
+    little to either side of the line through its middle (src/art/ark.ts), it never lies round a
+    boiler's head from any of the eight directions (tests/unit/art/tar-pot.test.ts)."""
+    return models_props.tar_pot_pit(pot_r=0.9)
 
 
 # The hewing log (step 26f): its hewn top lies where the hewing clip's adze comes down, 0.46 m up
@@ -156,7 +159,7 @@ def tar_pot():
 # the adze swung under it).
 HEW_TOP = 0.46
 HEW_HALF = 0.19  # half the hewn square
-LOG_R = 0.25  # the round half's radius
+LOG_R = 0.27  # the round half's radius: its foot on the ground (the axis LOG_Z up); the hewn square (0.38 m) fits inside its round (0.54 m across)
 LOG_Z = HEW_TOP - HEW_HALF  # the log's axis
 LOG_HALF = 3.6  # half its length
 
@@ -174,7 +177,11 @@ def scatter_chips(b, rng, n, inside, seed, lift=0.0):
         s = rng.uniform(0.05, 0.11)
         rot = Matrix.Rotation(rng.uniform(0, math.pi), 3, "Z")
         tilt = Matrix.Rotation(rng.uniform(-0.12, 0.12), 3, "X")
-        z = lift + 0.006 + 0.012 * rng.random()
+        # the map sets every piece of gear 0.04 m into the ground (render/ark.ts `buildGear`): a chip lies just
+        # above it; every eighth is trodden in, at the file's ground (and so the build sets nothing down)
+        z = lift + (0.0 if placed % 8 == 0 else 0.046 + 0.012 * rng.random())
+        if placed % 8 == 0:
+            tilt = Matrix.Identity(3)
         c = Vector((x, y, z))
         col = col_mix(linear("wood_end"), linear("wood_light"), rng.random())
         pts = [c + rot @ tilt @ Vector(q) for q in ((-s, -s * 0.6, 0), (s, -s * 0.6, 0), (s, s * 0.6, 0.008), (-s, s * 0.6, 0.008))]

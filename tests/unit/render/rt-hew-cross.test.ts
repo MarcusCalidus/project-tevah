@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { glbNodes } from '../art/ark-glb.ts';
 import { showPlots } from '../../../src/art/plots.ts';
 import { PEOPLE_TILTS, ROUND_CLEAR } from '../../../src/art/rounds.ts';
-import { getMap, rtEngine } from '../../../src/sim/index.ts';
+import { siteWork } from '../../../src/art/ark.ts';
+import { FIXTURES, fixtureState, getMap, playerView, rtEngine } from '../../../src/sim/index.ts';
 import { SEASON_TICKS } from '../../../src/sim/data/rt.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import { RtPoses } from '../../../src/render/rt-poses.ts';
+import { hewSpot } from '../../../src/render/rt-spots.ts';
 import { RtSync } from '../../../src/render/rt-view.ts';
 import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
 import { policyOf } from './rt-harness.ts';
@@ -17,7 +19,7 @@ import { policyOf } from './rt-harness.ts';
  * projected as the map's camera sees it, from eight directions (yaw 0, 45, …, 315 degrees) and at every
  * tilt where people show (art/rounds.ts `PEOPLE_TILTS`, 26 to 50 degrees).
  *
- * The bar: the logs (each its round half 0.25 m across the half, its hewn half 0.38 m square, axis 0.27 m
+ * The bar: the logs (each its round half 0.27 m across the half, its hewn half 0.38 m square, axis 0.27 m
  * up, 7.2 m long: models_ark_gear.py `hewing`, lying low on the ground since step 26f so that its hewn
  * top is where the adze comes down, 0.46 m up) against the body above the waist (1.0 to 1.55 m up, 0.22 m
  * to either side, stooped forward up to 0.35 m). Every trestle within reach counts, not only the
@@ -29,7 +31,7 @@ import { policyOf } from './rt-harness.ts';
  * lies below the waist from every view; the measure is kept, and is seen to catch the log as it lay
  * before step 26f.)
  *
- * The rounds: the round end of every log in reach (a disc 0.25 m across the half, upright, across the
+ * The rounds: the round end of every log in reach (a disc 0.27 m across the half, upright, across the
  * log) must not lie just behind the hewer's stooped head (0.45 m before the feet, 1.45 m up): seen from
  * where the camera is, the head stays `ROUND_CLEAR` (art/rounds.ts) clear of each outline that lies
  * deeper than it and shows round (its narrow extent on the screen at least a quarter of its wide one: a
@@ -53,7 +55,7 @@ interface LogShape {
   readonly round: number;
   readonly half: number;
 }
-const LOG: LogShape = { z: 0.27, round: 0.25, half: 0.19 };
+const LOG: LogShape = { z: 0.27, round: 0.27, half: 0.19 };
 const OLD_LOG: LogShape = { z: 1.17, round: 0.32, half: 0.27 };
 const LOG_HALF = 3.6;
 const BODY = { side: 0.22, back: -0.12, front: 0.35, low: 1.0, high: 1.55 };
@@ -63,8 +65,14 @@ const REACH = LOG_HALF + 8;
 const YAWS = [0, 45, 90, 135, 180, 225, 270, 315].map((d) => (d * Math.PI) / 180);
 /** The most a round may thin out and still count. */
 const ROUND_SHAPE = 0.25;
-/** The highest a chip may lie in the hewing's and the chips' files (metres): flat on the ground, no heap. */
-const CHIPS_FLAT = 0.05;
+/**
+ * The highest a chip may lie in the hewing's and the chips' files (metres): flat on the ground, no heap.
+ * The map sets every piece of gear 0.04 m into the ground (render/ark.ts `buildGear`), so a chip lies
+ * between 0.046 and 0.058 m in the file, a few centimetres above the ground as drawn (round 2 of step 26f:
+ * at 0.006 to 0.018 m, as round 1 had them under a limit of 0.05, they lay under the ground and did not
+ * show). The heap of step 26e reached 0.21 m (ark_hewing) and 0.30 m (ark_chips).
+ */
+const CHIPS_FLAT = 0.08;
 
 type P3 = [number, number, number];
 interface Trestle {
@@ -321,9 +329,10 @@ describe('a hewer, the logs and the rounds round them (rt-spots.ts `hewSpot`)', 
 
 describe('the chips at the hewing and on the building ground lie flat (models_ark_gear.py `hewing`, `chips`)', () => {
   for (const file of ['ark_hewing', 'ark_chips']) {
-    it(`${file}: no chip lies higher than ${CHIPS_FLAT} m, so no heap shows an outline round a head`, () => {
+    it(`${file}: no chip lies higher than ${CHIPS_FLAT} m, so no heap shows an outline round a head, and none under the map's ground`, () => {
       let chips = 0;
       let top = -Infinity;
+      let shown = 0;
       for (const t of glbNodes(file).values()) {
         for (let i = 0; i < t.material.length; i++) {
           if (t.material[i] !== 'wood_adzed') continue;
@@ -333,10 +342,14 @@ describe('the chips at the hewing and on the building ground lie flat (models_ar
           if (Math.max(...xs) - Math.min(...xs) > 0.3 || Math.max(...zs) - Math.min(...zs) > 0.3) continue;
           chips++;
           for (let k = 0; k < 3; k++) top = Math.max(top, t.pos[i * 9 + k * 3 + 1] as number);
+          if (Math.min(...[0, 1, 2].map((k) => t.pos[i * 9 + k * 3 + 1] as number)) > 0.035) shown++;
         }
       }
       expect(chips).toBeGreaterThan(50);
       expect(top).toBeLessThanOrEqual(CHIPS_FLAT);
+      // Above the ground as the map draws it (the gear set 0.04 m into it), so they show: all but the
+      // eighth part trodden in (which keeps the file's ground at 0, so the build sets nothing down).
+      expect(shown / chips).toBeGreaterThan(0.8);
     });
   }
 
@@ -356,5 +369,22 @@ describe('the chips at the hewing and on the building ground lie flat (models_ar
     expect(hewnTop).toBeCloseTo(LOG.z + LOG.half, 2);
     expect(hewnTop).toBeCloseTo(0.46, 2);
     expect(top).toBeLessThanOrEqual(LOG.z + LOG.round + 0.03);
+  });
+});
+
+describe('the turn-based hewers stand where the real-time ones do (art/ark.ts HEW_STAND, HEW_SIDE; rt-spots.ts `hewSpot`)', () => {
+  it('every hewer’s spot of the layout, over the fixtures, is its own real-time place: the adze comes down on the log', () => {
+    let spots = 0;
+    for (const f of FIXTURES) {
+      const site = siteWork(map, playerView(fixtureState(f)));
+      for (const p of site.spots.filter((q) => q.doing === 'hew')) {
+        const rt = hewSpot(site, p.x, p.y);
+        if (!rt) continue;
+        spots++;
+        expect(Math.hypot(rt.x - p.x, rt.y - p.y), `${f}: hewer at ${p.x.toFixed(4)},${p.y.toFixed(4)}`).toBeLessThan(1e-9);
+        expect(Math.abs(Math.atan2(Math.sin(rt.rotation - p.rotation), Math.cos(rt.rotation - p.rotation)))).toBeLessThan(1e-9);
+      }
+    }
+    expect(spots).toBeGreaterThan(0);
   });
 });

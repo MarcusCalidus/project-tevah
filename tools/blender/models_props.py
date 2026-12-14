@@ -203,9 +203,10 @@ def tar_heap():
     return b
 
 
-def tar_pot_pit():
+def tar_pot_pit(pot_r=1.0):
     """A pot for boiling tar on hearth stones over a shallow pit: stones in a horseshoe (open toward
-    the camera for feeding the fire), sticks laid parallel (none crossing), ash; tar in the pot."""
+    the camera for feeding the fire), sticks laid parallel (none crossing), ash; tar in the pot.
+    `pot_r` scales the pot's width (the building ground's pot is a little narrower: models_ark_gear.py)."""
     rng = rng_for("tar_pot_pit")
     b = Builder()
     # shallow pit with ash
@@ -224,8 +225,9 @@ def tar_pot_pit():
         b.sweep(pts, ring_profile(lambda i, s: 0.035, 5, k, rough=0.1), "bark_conifer", col_mix(linear("bark"), linear("charcoal"), 0.3 + 0.5 * (k == 1)), cap0=True, cap1=False, cap_mat="wood_end", cap_col=linear("wood_end"))
     # the pot: round-bellied clay pot with a wide mouth and a thick lip, tar inside
     prof = [(0.0, 0.18), (0.22, 0.2), (0.42, 0.32), (0.5, 0.5), (0.48, 0.66), (0.4, 0.78), (0.42, 0.82), (0.45, 0.85), (0.4, 0.86), (0.36, 0.78), (0.34, 0.72)]
+    prof = [(r * pot_r, z) for r, z in prof]
     b.lathe(prof, 16, "pottery", lambda j, k, p: col_mix(linear("clay_pot"), linear("charcoal"), max(0.0, 0.6 - (p.z - 0.2) * 1.2)), center=(0, 0, 0), wobble=0.025, seed=3.0)
-    b.patch((0, 0, 0.72), lambda a: 0.345, 2, 16, lambda x, y, rel, a: 0.0, lambda c, rel: "tar", lambda p, rel: linear("tar_sheen"))
+    b.patch((0, 0, 0.72), lambda a: 0.345 * pot_r, 2, 16, lambda x, y, rel, a: 0.0, lambda c, rel: "tar", lambda p, rel: linear("tar_sheen"))
     return b
 
 

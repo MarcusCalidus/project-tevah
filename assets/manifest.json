@@ -149,7 +149,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "018386ce31663e424260e08fe85ec412a5fa768f85da81af2fd4d4b33c371dc1"
+      "sha256": "640430bc9a1c41e511a18aa1c112a9b9053ca3b111b62404c0ccaa2096b8c36b"
     },
     {
       "path": "assets/models/ark_climb_pole.glb",
@@ -179,7 +179,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "24ab4765385aef5196b243ac112d14a4d299db81889c40a08db58a73f81dc27a"
+      "sha256": "c15a3574dda33b0426dad4e16874112b1dbbf9e892f00bf64da3565b3d0c42fb"
     },
     {
       "path": "assets/models/ark_plank_stack.glb",
@@ -239,7 +239,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "af0478b75a8edcc7111a3ffb481f6179a8e2424f20aa090ec88f1968659c757c"
+      "sha256": "13657ca355dfe8bae357c7f6a515830f67d4a2fdaaee758f8494655244feb986"
     },
     {
       "path": "assets/models/beam_stack.glb",

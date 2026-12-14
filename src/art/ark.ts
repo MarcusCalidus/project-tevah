@@ -817,9 +817,19 @@ const EXTRA_LOGS_SIZE = { x: 1.6, y: 1.1 };
 export const NEAR_WORK = 1.5;
 /** Room left between two rooms beside the row, metres (a station's room holds its workers already). */
 const EXTRA_GAP = 0.45;
-/** How far a worker stands off the end of a trestle's log, and off a wall, metres. */
+/** The room a worker takes off the end of a trestle's log (for the stations' rooms), and how far one stands off a wall, metres. */
 const AT_END = 0.9;
 const OFF_WALL = 0.8;
+/**
+ * Where a hewer stands at the end of a log (step 26f, round 2): HEW_STAND past its end along its axis
+ * and HEW_SIDE off the axis, the axis on the right, looking along it, so that the hewing clip's adze
+ * (0.62 m in front of the feet, 0.08 m right of the middle: tools/blender/figures_moves.py `hew`) comes
+ * down on the log's hewn top, 0.12 m inside its end. The same place as the real-time one
+ * (render/rt-spots.ts `HEW_END`, `HEW_ASIDE`; tests/unit/render/rt-hew-cross.test.ts holds them equal).
+ * Until then a hewer stood AT_END past the end on the axis, and the adze came down 0.28 m short of it.
+ */
+export const HEW_STAND = 0.5;
+export const HEW_SIDE = 0.2;
 
 /** A pile of logs from the forest, waiting to be hewn (drawn by the map's objects, as every log pile). */
 export interface LogsPlace {
@@ -1274,11 +1284,11 @@ function layOutSite(map: GameMap, view: GroundView): SiteWork {
   // Without a plan, at the work's own trestle, as before plans reached the map; with one, at the stations.
   if (coreHewing) {
     const t = coreHewing as GearPlace;
-    for (const side of [1, -1]) spots.push({ doing: 'hew', x: t.x + side * (t.halfX + AT_END * M), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: -1, legacy: true });
+    for (const side of [1, -1]) spots.push({ doing: 'hew', x: t.x + side * (t.halfX + HEW_STAND * M), y: t.y + side * HEW_SIDE * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: -1, legacy: true });
   }
   for (const t of stations.filter((q) => q.kind === 'hewing')) {
     [1, -1].forEach((side, k) => {
-      spots.push({ doing: 'hew', x: t.x + side * (t.halfX + AT_END * M), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: t.index * 2 + k, legacy: false });
+      spots.push({ doing: 'hew', x: t.x + side * (t.halfX + HEW_STAND * M), y: t.y + side * HEW_SIDE * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: t.index * 2 + k, legacy: false });
     });
   }
   // At the entrance in the end wall, while it is built: off the west end, facing the wall (east).
@@ -1320,14 +1330,30 @@ function layOutSite(map: GameMap, view: GroundView): SiteWork {
   }
   if (corePot) {
     const p = corePot as GearPlace;
-    for (const side of [1, -1]) spots.push({ doing: 'boil_tar', x: p.x + side * (p.halfX + 0.7 * M), y: p.y + 0.2 * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: -1, legacy: true });
+    for (const side of [1, -1]) spots.push({ ...boilerAt(p, side), slot: -1, legacy: true });
   }
   for (const p of stations.filter((q) => q.kind === 'tarPot')) {
-    [1, -1].forEach((side, k) => spots.push({ doing: 'boil_tar', x: p.x + side * (p.halfX + 0.7 * M), y: p.y + 0.2 * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: p.index * 2 + k, legacy: false }));
+    [1, -1].forEach((side, k) => spots.push({ ...boilerAt(p, side), slot: p.index * 2 + k, legacy: false }));
   }
   const hull = shape ? { x0: shape.west, x1: shape.east, y0: shape.rowY - shape.halfWidth, y1: shape.rowY + shape.halfWidth } : null;
   return { gear, stations, logs, tar, tools, spots, hull };
 }
+
+/**
+ * A tar boiler's place at a pot, on its east (`side` 1) or west (−1) side (step 26f, round 2): 0.7 m
+ * past the hearth's half width, POT_ASIDE off the line through the pot's middle (the east one north of
+ * it, the west one south: two people at a fire do not stand exactly opposite each other), facing the
+ * pot. Until then both stood 0.2 m south of that line, facing along it, and from yaw 90 and 270 the
+ * round pot lay round a boiler's stooped head (tests/unit/art/tar-pot.test.ts).
+ */
+function boilerAt(p: GearPlace | StationPlace, side: number): { doing: 'boil_tar'; x: number; y: number; rotation: number } {
+  const dx = side * (p.halfX + 0.7 * M);
+  const dy = -side * POT_ASIDE * M;
+  return { doing: 'boil_tar', x: p.x + dx, y: p.y + dy, rotation: Math.atan2(-dx, -dy) };
+}
+
+/** How far a tar boiler stands off the line through the pot's middle, metres (`boilerAt`). */
+export const POT_ASIDE = 0.6;
 
 /** The footprints of the gear and the hull as round blocks and a rectangle (for the people's layout). */
 export function gearBlocks(site: SiteWork): { x: number; y: number; r: number }[] {

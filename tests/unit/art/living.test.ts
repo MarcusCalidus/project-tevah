@@ -4,7 +4,8 @@
  * sits together at home when nobody has work. Presentation only: the plan is the player's own input.
  */
 import { describe, expect, it } from 'vitest';
-import { arkPlan, BAY_M, BEAM_STEPS, NEAR_WORK, beamStacks, LOG_STEPS, logPiles, siteWork, STATIONS, TAR_STEPS, tarHeapSize } from '../../../src/art/ark.ts';
+import type { SiteWork } from '../../../src/art/ark.ts';
+import { arkPlan, BAY_M, BEAM_STEPS, HEW_SIDE, HEW_STAND, NEAR_WORK, beamStacks, LOG_STEPS, logPiles, siteWork, STATIONS, TAR_STEPS, tarHeapSize } from '../../../src/art/ark.ts';
 import { eveningShown, familyLayout, hexIndexAt, MOVE_OF, orderPlace, siteFor } from '../../../src/art/family.ts';
 import type { Doing, FigurePlace, PlannedOrders } from '../../../src/art/family.ts';
 import before from './family-before-plans.json';
@@ -285,12 +286,27 @@ describe('the plan reaches the map: each member works where the order sends them
   it('without a plan places the eight exactly as at 7b8cacc (places, movements, facings); only the piles differ, and in the fixture “design” the hewing trestle that now stays lets a joiner work at it instead of standing in the hull', () => {
     const pinned = before as unknown as Record<string, [string, number, string, string, number, number, number, number][]>;
     let compared = 0;
+    // Step 26f, round 2: a hewer at a trestle's end stands HEW_STAND (0.5 m) past the log's end and
+    // HEW_SIDE (0.2 m) aside, the axis on the right, no longer 0.9 m past it on the axis (world units:
+    // 0.02 nearer the end, 0.01 aside). The layout's spot whose old place this row stood at, if any.
+    let site: SiteWork | null = null;
+    const movedSpot = (old: readonly [string, number, string, string, number, number, number, number]): { x: number; y: number } | null => {
+      for (const p of site?.spots ?? []) {
+        if (p.doing !== 'hew' || !p.legacy) continue;
+        const side = p.rotation < 0 ? 1 : -1;
+        const was = { x: p.x + (side * (0.9 - HEW_STAND)) / 20, y: p.y - (side * HEW_SIDE) / 20 };
+        if (Math.abs(was.x - old[4]) < 2e-6 && Math.abs(was.y - old[5]) < 2e-6) return { x: p.x, y: p.y };
+      }
+      return null;
+    };
+    const hewersMoved: string[] = [];
     for (const f of FIXTURES) {
       // `stage_end` and `lamech` (for the sound) did not exist when the old layout was recorded, so they have no pinned places. Any other
       // fixture without a pin is a pin that went missing, and fails.
       if (AFTER_THE_PINS.includes(f)) continue;
       expect(`${f}:auto` in pinned, `no pinned places for the fixture ${f}`).toBe(true);
       const v = view(f);
+      site = siteWork(map, v);
       for (const phase of ['auto', 'day'] as const) {
         const now = familyLayout(map, v, phase).map((p) => [p.member, p.hex, p.doing, p.move, +p.x.toFixed(6), +p.y.toFixed(6), +p.rotation.toFixed(6), p.route ? p.route.length : 0]);
         const then = pinned[`${f}:${phase}`] as unknown[][];
@@ -312,6 +328,15 @@ describe('the plan reaches the map: each member works where the order sends them
             const work = arkPlan(map, v)?.work;
             expect(work).toMatchObject({ stage: 'deck_1', step: 1, bay: 8 });
             expect(row, `${f} ${phase} ${old[0]}`).toEqual([...old.slice(0, 4), +(old[4] + (3 * BAY_M) / 20).toFixed(6), ...old.slice(5)]);
+            compared++;
+            return;
+          }
+          const moved = old[3] === 'hew' ? movedSpot(old) : null;
+          if (moved) {
+            // Step 26f, round 2: a hewer at a trestle's end (art/ark.ts HEW_STAND, HEW_SIDE), so that the
+            // adze comes down on the log. Who, where, what, facing as before; the place moved by exactly that.
+            expect(row, `${f} ${phase} ${old[0]}`).toEqual([...old.slice(0, 4), +moved.x.toFixed(6), +moved.y.toFixed(6), ...old.slice(6)]);
+            hewersMoved.push(`${f}:${phase} ${old[0]}: (${old[4]}, ${old[5]}) -> (${row[4]}, ${row[5]})`);
             compared++;
             return;
           }
@@ -338,6 +363,8 @@ describe('the plan reaches the map: each member works where the order sends them
       }
     }
     expect(compared).toBe(94);
+    expect(hewersMoved.length).toBeGreaterThan(0);
+    console.log(`hewers moved:\n${hewersMoved.join('\n')}`);
   });
 
   it('is the same for the same map, view and plan', () => {

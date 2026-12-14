@@ -5,8 +5,9 @@
  * places replace three of its spots in the real-time path only:
  *
  * - **Hewing** (`hewSpot`; joining before the walls have places is hewing at a trestle, with the
- *   adze): the layout stands a hewer 0.9 m off the end of a trestle's log, looking along it, so that the
- *   blade comes down short of the log's end. Here a hewer stands at the log's end, just aside of its
+ *   adze): until step 26f the layout stood a hewer 0.9 m off the end of a trestle's log, looking along it,
+ *   so that the blade came down short of the log's end; since its second round the layout's place is this
+ *   one (art/ark.ts HEW_STAND, HEW_SIDE; rt-hew-cross.test.ts holds them equal). A hewer stands at the log's end, just aside of its
  *   axis, looking along it, close enough that the blade comes down within the log's last half metre (as
  *   near as the clip lets it: see `HEW_END`). Never beside the log facing it: from most directions the
  *   log would lie behind the shoulders and reach out on both sides of the body, an upright over a level
@@ -42,7 +43,7 @@ const M = 1 / 20;
  * past the end, the edge comes down 0.12 m inside the log's end, and the stooped head keeps clear of its
  * end face. The clip strikes at knee height, 0.46 m, and since step 26f the log lies low on the ground
  * with its hewn top at that height (tools/blender/models_ark_gear.py `hewing`: axis 0.27 m up, the hewn
- * half 0.38 m square, the round half 0.25 m across the half), so the edge comes down on its top; before,
+ * half 0.38 m square, the round half 0.27 m across the half, its foot on the ground), so the edge comes down on its top; before,
  * the log lay on trestles from 0.85 to 1.49 m up and the edge came down under it.
  */
 export const HEW_END = 0.5;
@@ -112,7 +113,7 @@ export function hewSpot(site: SiteWork, x: number, y: number): WorkPlace | null 
   return { x: px, y: py, rotation: Math.atan2(fx, fy) };
 }
 
-/** The round a figure keeps from a trestle's log, at every half metre along it, metres (the log is 0.5 m thick and lies on the ground). */
+/** The round a figure keeps from a trestle's log, at every half metre along it, metres (the log is 0.54 m thick and lies on the ground). */
 export const TRESTLE_KEEP = 0.5;
 
 /**
