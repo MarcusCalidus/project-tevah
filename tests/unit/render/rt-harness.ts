@@ -73,7 +73,10 @@ function mapFor(options: Options, onFrame: (frame: Frame, map: Map25b) => void, 
     const time: MotionTime = { running, speed: options.speed };
     const reset = last < 0 || view.tick < last;
     last = view.tick;
-    if (reset) sync.forget();
+    if (reset) {
+      sync.forget();
+      poses.forget();
+    }
     const due = sync.next(view);
     const ground = sync.ground;
     // As the map's land does first (index.ts landFrom, through heights.reveal): the plots read only the land shown.

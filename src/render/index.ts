@@ -1198,7 +1198,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       // A return to an earlier tick, more ticks than one frame runs while the game runs (a loaded game),
       // the first view and `arkStandsNext` place everyone at once.
       const reset = rtStandNext || rtLastTick < 0 || view.tick < rtLastTick || (time.running && view.tick - rtLastTick > MAX_TICKS_AT_ONCE);
-      if (reset && rtLastTick >= 0) sync.forget();
+      if (reset && rtLastTick >= 0) {
+        sync.forget();
+        // What the figures kept of the last world (where a walk off a line began, each member's last point) goes with it.
+        poses.forget();
+      }
       rtLastTick = view.tick;
       rtStandNext = false;
       rtTime = { running: time.running, speed: time.speed };

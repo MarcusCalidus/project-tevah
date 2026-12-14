@@ -393,6 +393,15 @@ export class RtPoses {
   private waysFor = '';
 
   /** Each member's target for a view. */
+  /**
+   * Forgets what was kept of the members' walks (where a walk off a line began, each member's last
+   * point on a way): the world they belonged to is replaced (a return to an earlier tick, a loaded game).
+   */
+  forget(): void {
+    this.offStart.clear();
+    this.lastPoint.clear();
+  }
+
   targets(view: RtView): MemberTarget[] {
     this.members = view.members.map((m) => m.id);
     return view.members.map((m, mi) => this.targetOf(view, m, mi));
