@@ -28,8 +28,8 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
                                 (frame_1: the blocks under the hull's edge, the sleepers and the
                                 bottom; frame_2..4: the walls, and in the end bay the corner timbers,
                                 each step to the top of its own courses)
-  deck1_1, deck1_2              stage deck_1, west half then east     scale (1, W'/W, s)
-  deck{k}_1, deck{k}_2, k=2..4  stage deck_k (only k <= n)            position z = s*Z1 + (k-1)*s*(HW-Z1)/n,
+  deck1_1, deck1_2              stage deck_1, bay by bay (below)      scale (1, W'/W, s)
+  deck{k}_1, deck{k}_2, k=2..4  stage deck_k (only k <= n), the same  position z = s*Z1 + (k-1)*s*(HW-Z1)/n,
                                                                       scale (1, W'/W, r)
   rooms_a_1 .. rooms_a_3        stage compartments, layout            one storey: a copy per deck j = 1..n at
                                 `compartments`                        z = s*Z1 + (j-1)*s*(HW-Z1)/n, scale (1, W'/W, r)
@@ -69,10 +69,16 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
 
   Width is the only stretch across a bay; nothing in a bay is round, so W'/W (0.8 or 1.2) does not show.
   The positions in the files are the commanded design's (decks for n = 3, deck 4 for n = 4).
-  Progress within a stage: a stage of S steps over N bays has S * N units. The frame, decks, rooms
-  and coating go step by step (every bay gets step 1, then every bay step 2, ...); the window stage
-  shows roof_1 in every bay, then roof_2 and roof_3 bay by bay from the west, so the roof grows
-  from one end. A stage's last step shows everything of that stage.
+  Progress within a stage: a stage of S steps over N bays has S * N units. The frame, rooms and
+  coating go step by step (every bay gets step 1, then every bay step 2, ...). The decks go bay by
+  bay from the west (step 26d): both units of a bay before the next, unit 2b showing bay b's
+  deck{k}_1 and unit 2b + 1 its deck{k}_2, so that behind the front every bay is whole and ahead of
+  it every bay is bare. deck{k}_2 is two pieces of floor, a strip 0.93 m wide at the node's west end
+  (its planks run on from the bay before) and the rest east of beam U[3] on its own two beams; no
+  triangle crosses the node's middle, and the renderer cuts it there into two halves, so that a bay
+  at the front shows the floor from the laid bays on (src/art/ark.ts `HALF_LO`, `HALF_HI`). The
+  window stage shows roof_1 in every bay, then roof_2 and roof_3 bay by bay from the west, so the
+  roof grows from one end. A stage's last step shows everything of that stage.
 
   ark_far.glb: the whole commanded ark (12 bays, 133.5 m), centred on the ground. Every far node
   is scaled x by N/12 and y by W'/W; a far node stands in for a bay node only once that node stands in

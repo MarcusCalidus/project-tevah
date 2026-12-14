@@ -109,7 +109,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "40fe20afe74c7a111f3e71d1c1fd4c469bd59cf720b00c512987de0c48ecd9fe"
+      "sha256": "e38b1da134b31db3b7c8d556c60087b188dabaeeebf02b8b4c4c1c32e0ac5ed6"
     },
     {
       "path": "assets/models/ark_bay_mid.glb",
@@ -129,7 +129,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "9fe442c6d7c98a73310c48d6ba627d44e007960cea426a5ee49164ea4205e015"
+      "sha256": "fc2f0413c935343f1f508f43c17bebcbb2a07790f6f4ebdc257618a67b26d4a1"
     },
     {
       "path": "assets/models/ark_beam_stack.glb",
