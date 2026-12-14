@@ -1,3 +1,4 @@
+import { entryOf } from '../../audio/catalog.ts';
 import type { Load } from './ambience.ts';
 import { FRAME_SAMPLES, SEGMENT_RATE } from './engine.ts';
 import type { Engine, MusicFiles, RecordedState, Segment, TapePiece } from './engine.ts';
@@ -97,13 +98,14 @@ function segmentsOf(value: unknown, seconds: number): Segment[] | undefined {
 
 /**
  * The recordings of a music index (`tools/music/music-index.ts`, format 2), in the order of `FETCH_ORDER`. A piece that
- * is not as expected is passed over; an index that is not one gives none.
+ * is not as expected is passed over, as is one the game has no piece of music for (an id not in the catalogue, or not
+ * music there): it could never play, so it is not fetched. An index that is not one gives none.
  */
 export function readMusicIndex(value: unknown): IndexedPiece[] {
   if (!isObject(value) || value['format'] !== 2 || !isObject(value['pieces'])) return [];
   const found: IndexedPiece[] = [];
   for (const [id, entry] of Object.entries(value['pieces'])) {
-    if (!PIECE_ID.test(id) || !isObject(entry)) continue;
+    if (!PIECE_ID.test(id) || entryOf(id)?.kind !== 'music' || !isObject(entry)) continue;
     const { file, seconds, music, gain, bars, loop } = entry;
     if (typeof file !== 'string' || !WHOLE_FILE.test(file) || !finite(seconds) || !finite(music) || !finite(gain) || music <= 0 || music > seconds) continue;
     const segments = segmentsOf(entry['segments'], seconds);

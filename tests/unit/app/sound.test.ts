@@ -762,7 +762,8 @@ describe('the seam for the album\'s recordings', () => {
     seam.start();
     expect(asked).toEqual([MUSIC_INDEX]);
     await settled();
-    expect(t.calls).toEqual(['expectRecordings', 'useRecorded music.title_theme music.opening music.seasons music.window music.lullaby']);
+    // A piece the game has no music for (`music.lullaby`) is not handed in, and never fetched.
+    expect(t.calls).toEqual(['expectRecordings', 'useRecorded music.title_theme music.opening music.seasons music.window']);
     expect(asked).toEqual([MUSIC_INDEX, './audio/music/title_theme.aac']);
     answers.get('./audio/music/title_theme.aac')?.(new ArrayBuffer(2));
     await settled();
@@ -771,7 +772,7 @@ describe('the seam for the album\'s recordings', () => {
       answers.get(`./audio/music/${name}.aac`)?.(new ArrayBuffer(2));
       await settled();
     }
-    expect(asked.slice(1)).toEqual(['./audio/music/title_theme.aac', './audio/music/opening.aac', './audio/music/seasons.aac', './audio/music/window.aac', './audio/music/lullaby.aac']);
+    expect(asked.slice(1)).toEqual(['./audio/music/title_theme.aac', './audio/music/opening.aac', './audio/music/seasons.aac', './audio/music/window.aac']);
     expect(asked.every((address) => address.startsWith('./audio/music/'))).toBe(true);
   });
 
@@ -818,6 +819,8 @@ describe('the music index, as the game reads it', () => {
     pieces['music.warning'] = { ...pieces['music.seasons'], file: 'warning.aac', segments: [{ ...SEGMENTS_26[0], frames: 1000 }] };
     pieces['music.decks'] = { ...pieces['music.seasons'], file: 'decks.aac', segments: [] };
     pieces['music.frame'] = { ...pieces['music.seasons'], file: 'frame.m4a' };
+    // An id the game has no piece of music for: it could never play, so it is passed over and never fetched.
+    pieces['music.lullaby'] = { ...pieces['music.seasons'], file: 'lullaby.aac' };
     expect(readMusicIndex(index)).toEqual([
       { piece: { id: 'music.seasons', seconds: 26, music: 20, gain: 1, bars: [0, 4, 8], segments: SEGMENTS_26 }, file: 'seasons.aac' },
       { piece: { id: 'music.danger', seconds: 26, music: 20, gain: 1, segments: SEGMENTS_26, loop: { seconds: 18, segments: loopSegments } }, file: 'danger.aac', loopFile: 'danger.loop.aac' },
