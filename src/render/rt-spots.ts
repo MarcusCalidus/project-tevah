@@ -188,8 +188,18 @@ const STORE_IN = 0.7;
 /** Before an entrance stands at the ground: where the stores are laid down, metres out from the hull's wall (beyond the row of gear), and where the storer turns. */
 const STORE_EDGE_OUT = 9;
 const STORE_EDGE_IN = 6;
-/** The lanes of storers side by side, metres across the way in. */
-const STORE_LANES = [0, 0.9, -0.9] as const;
+/**
+ * The lanes of storers side by side, metres across the way in: five, 0.9 m apart, all on the ramp
+ * (its half width is 2.1 m: the outer lanes' shoulders stay 0.08 m inside its edge). The sixth to
+ * eighth storer each have a lane of their own too (step 29b: before, the fourth shared the first's): they
+ * bring the stores from further out to the turn outside, a relay, in the three middle lanes, their
+ * near turn `STORE_RELAY_GAP` short of the others' turn outside.
+ */
+export const STORE_LANES = [0, 0.9, -0.9, 1.8, -1.8] as const;
+const RELAY_LANES = [0, 0.9, -0.9] as const;
+/** The relay's turns, metres further out than the others' turn outside: near and far. */
+const STORE_RELAY_GAP = 1.2;
+const STORE_RELAY_FAR = 5;
 
 /**
  * The way into the ark for the stores: where it meets the wall (scene units), the way out from the
@@ -229,14 +239,19 @@ export function arkStore(map: GameMap, ground: GroundView): ArkStore | null {
   return { x: doorX, y: shape.rowY + shape.halfWidth, ox: 0, oy: 1, ramp: drawn };
 }
 
-/** Storer `k`'s to and fro (scene units): from the turn outside to the turn at the entrance (or nearer the hull). */
+/**
+ * Storer `k`'s to and fro (scene units): from the turn outside to the turn at the entrance (or nearer
+ * the hull); from the sixth storer on, the relay further out (`STORE_LANES`). Eight storers, eight lanes.
+ */
 export function arkStoreRoute(store: ArkStore, k: number): { x: number; y: number }[] {
-  const lane = (STORE_LANES[k % STORE_LANES.length] as number) * M;
+  const relay = k >= STORE_LANES.length ? (k - STORE_LANES.length) % RELAY_LANES.length : -1;
+  const lane = (relay >= 0 ? (RELAY_LANES[relay] as number) : (STORE_LANES[k] as number)) * M;
   // Across the way in: (−oy, ox).
   const cx = store.x - store.oy * lane;
   const cy = store.y + store.ox * lane;
-  const out = (store.ramp ? STORE_OUT : STORE_EDGE_OUT) * M;
-  const inn = (store.ramp ? STORE_IN : STORE_EDGE_IN) * M;
+  const outer = store.ramp ? STORE_OUT : STORE_EDGE_OUT;
+  const out = (relay >= 0 ? outer + STORE_RELAY_FAR : outer) * M;
+  const inn = (relay >= 0 ? outer + STORE_RELAY_GAP : store.ramp ? STORE_IN : STORE_EDGE_IN) * M;
   return [
     { x: cx + store.ox * out, y: cy + store.oy * out },
     { x: cx + store.ox * inn, y: cy + store.oy * inn },

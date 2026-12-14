@@ -118,6 +118,38 @@ describe('storing at the ark (rt-spots.ts `arkStore`, rt-poses.ts)', () => {
     });
   }
 
+  // Step 29b (owed from 25b): with four or more storers, two shared the first lane. Now eight storers walk eight ways apart.
+  for (const c of cases) {
+    it(`${c.name}: all eight storing, each walks a way of their own, at least 0.8 m from every other's`, () => {
+      const ground = groundWith(c.door, c.built);
+      const all = played.view.members.map((m) => m.id);
+      const { poses, view } = storersAt(ground, all);
+      const targets = poses.targets(view).filter((t) => t.move === 'carry');
+      expect(targets.length).toBe(8);
+      const seg = (r: readonly { x: number; y: number }[]): [{ x: number; y: number }, { x: number; y: number }] => [r[0] as { x: number; y: number }, r[1] as { x: number; y: number }];
+      let least = Infinity;
+      for (let i = 0; i < targets.length; i++) {
+        for (let j = i + 1; j < targets.length; j++) {
+          const [a, b] = seg(targets[i]?.route ?? []);
+          const [p, q] = seg(targets[j]?.route ?? []);
+          let d = Infinity;
+          for (let k = 0; k <= 40; k++) {
+            const u = { x: a.x + ((b.x - a.x) * k) / 40, y: a.y + ((b.y - a.y) * k) / 40 };
+            for (let l = 0; l <= 40; l++) d = Math.min(d, Math.hypot(u.x - (p.x + ((q.x - p.x) * l) / 40), u.y - (p.y + ((q.y - p.y) * l) / 40)));
+          }
+          least = Math.min(least, d / M);
+        }
+      }
+      expect(least).toBeGreaterThan(0.8);
+      // With a ramp, the five nearest the entrance turn on it, and nobody walks off its sides at the entrance.
+      if (c.ramp) {
+        const store = arkStore(map, ground);
+        const onRamp = targets.filter((t) => poses.lift((t.route?.[1] as { x: number }).x, (t.route?.[1] as { y: number }).y) > 0);
+        expect(onRamp.length, `${store ? 'ramp' : ''}`).toBe(5);
+      }
+    });
+  }
+
   it('a member who is not storing is never lifted off the ground away from a ramp', () => {
     const ground = groundWith('side', false);
     const { poses } = storersAt(ground, []);

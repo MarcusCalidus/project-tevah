@@ -64,6 +64,8 @@ interface Work {
   checked: number;
   /** Kept lines compared with a fresh RtPoses's, and returns to an earlier view. */
   fresh: number;
+  /** Of those, the lines compared after the caps had dropped kept costs (a trim far off, or the costs near the site cleared). */
+  freshAfterDrop: number;
   returns: number;
   /** The most costs kept at once, away from the building ground and near it (round 4, D.2: bounded). */
   known: number;
@@ -80,7 +82,7 @@ function play(seed: number): Work {
   const motion = new FamilyMotion(poses.motionGround);
   const busy = { hew: [] as boolean[], boil: [] as boolean[] };
   const now = counter();
-  const work: Work = { views: 0, quiet: 0, waysNow: 0, waysAhead: 0, layouts: 0, checked: 0, fresh: 0, returns: 0, known: 0, site: 0, routes: 0, routeCosts: 0, mostRouteCosts: 0 };
+  const work: Work = { views: 0, quiet: 0, waysNow: 0, waysAhead: 0, layouts: 0, checked: 0, fresh: 0, freshAfterDrop: 0, returns: 0, known: 0, site: 0, routes: 0, routeCosts: 0, mostRouteCosts: 0 };
   const earlier: RtView[] = [];
   let stage: string | null | undefined;
   const session = tickRunDriver(policyOf('reference'), () => ({
@@ -129,6 +131,7 @@ function play(seed: number): Work {
         const f = againstFresh(poses, ground, view);
         expect(f.differ, `tick ${view.tick}`).toEqual([]);
         work.fresh += f.lines;
+        if (poses.counts.trims + poses.counts.siteClears > 0) work.freshAfterDrop += f.lines;
       }
       if (view.tick % 1200 === 600) earlier.push(view);
     },
@@ -195,6 +198,8 @@ describe('the work of a view of the game in real time (render/rt-poses.ts, art/a
       expect(w.known).toBeLessThanOrEqual(KNOWN_KEEP);
       expect(w.site).toBeLessThanOrEqual(SITE_KEEP);
       expect(w.fresh).toBeGreaterThan(500);
+      // The caps dropped kept costs before some of those comparisons, so that they show nothing dropped shapes a line.
+      expect(w.freshAfterDrop).toBeGreaterThan(0);
       // Per tick as round 2 held it (old bound ÷ 3,600), over the ticks played here.
       expect(w.waysNow, `${w.waysNow} lines in ${w.quiet} quiet views of ${w.views}`).toBeLessThanOrEqual((ways / ROUND2_TICKS) * w.views);
       expect(w.layouts, `${w.layouts} layouts in ${w.quiet} quiet views of ${w.views}`).toBeLessThanOrEqual((layouts / ROUND2_TICKS) * w.views);
