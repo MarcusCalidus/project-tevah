@@ -652,6 +652,7 @@ export function coatEnds(front: CoatFront, bays: number, joints: (bay: number, w
  * x along the hull, y up, z across, south positive; triangles by `index`, or in order): for each wall
  * and each course from `first`, the x of the ends of its pieces of coat inside the bay (the bay's own
  * ends and corners left out). The kit splits the coat at the planks' joints, so these are the joints.
+ * The coat of the entrance's open leaf, which stands out of the wall, has none of the wall's joints.
  */
 export function courseJoints(pos: ArrayLike<number>, index: ArrayLike<number> | null, first: number, count: number): { south: number[][]; north: number[][] } {
   const out = { south: Array.from({ length: count }, () => new Set<number>()), north: Array.from({ length: count }, () => new Set<number>()) };
@@ -660,6 +661,8 @@ export function courseJoints(pos: ArrayLike<number>, index: ArrayLike<number> | 
   // Joints lie at least 0.93 m inside a bay's ends (models_ark.py, SIDE_SLOTS): what ends nearer is the
   // bay's own end or the coat round a corner timber.
   const inner = BAY_M / 2 - 0.5;
+  // The walls' coat stands within a hair of the hull's side; the open leaf's from half a metre out.
+  const wall = FILE_W / 2 + 0.3;
   for (let t = 0; t < tris; t++) {
     const a = v(t, 0);
     const b = v(t, 1);
@@ -667,6 +670,7 @@ export function courseJoints(pos: ArrayLike<number>, index: ArrayLike<number> | 
     const ys = [pos[a * 3 + 1] as number, pos[b * 3 + 1] as number, pos[c * 3 + 1] as number];
     if (Math.max(...ys) - Math.min(...ys) < 1e-4) continue;
     const z = ((pos[a * 3 + 2] as number) + (pos[b * 3 + 2] as number) + (pos[c * 3 + 2] as number)) / 3;
+    if (Math.abs(z) > wall) continue;
     const yc = ((ys[0] as number) + (ys[1] as number) + (ys[2] as number)) / 3;
     const j = Math.floor((yc - COURSE_FOOT) / COURSE_H) - first;
     if (j < 0 || j >= count) continue;
