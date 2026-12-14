@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureState, getMap, playerView } from '../../src/sim/index.ts';
-import { arkShots, directionLabel, forestEdgeHex, homeShots, mapShots, regionsHex, ROUND_FIXTURES, ROUND_YAWS, roundPlain, roundQuery, roundSheets, settlementHex, titleShots } from '../../tools/checkpoint/views.ts';
+import { parseMapHooks } from '../../src/app/map-hooks.ts';
+import { arkShots, directionLabel, forestEdgeHex, homeShots, mapShots, regionsHex, ROUND_FIXTURES, ROUND_SCENES, ROUND_YAWS, roundPlain, roundOutRoot, ROUND_OWN_HOOKS, roundPlan, roundQuery, roundSheets, RoundError, settlementHex, titleShots, wrapYaw } from '../../tools/checkpoint/views.ts';
 
 describe('the map checkpoint’s views', () => {
   const map = getMap();
@@ -154,5 +155,149 @@ describe('the checkpoint from all round (step 26a)', () => {
       'yaw 315° · faces north-west',
     ]);
     expect(roundQuery('fixture=late&still=1', 135)).toBe('fixture=late&still=1&turn=1&yaw=135');
+  });
+});
+
+describe('the round mode’s filters (step 26a, second round)', () => {
+  const map = getMap();
+  const home = map.home;
+
+  it('with no filter does exactly what the first round did: the three fixtures, every scene, eight directions, and the plain pictures', () => {
+    const plan = roundPlan();
+    expect(plan.filtered).toBe(false);
+    expect(plan.sheets).toEqual(ROUND_FIXTURES.flatMap((f) => roundSheets(f)));
+    expect(plan.plain).toEqual(ROUND_FIXTURES.flatMap((f) => roundPlain(f)));
+    expect(roundPlan({})).toEqual(plan);
+    expect(plan.sheets).toHaveLength(36);
+    expect(plan.plain).toHaveLength(24);
+    expect(plan.sheets.map((s) => s.file)).toEqual(ROUND_FIXTURES.flatMap((f) => roundSheets(f).map((s) => `${f}-${s.scene}-round.png`)));
+    expect(plan.sheets.every((s) => s.pictures.length === 8)).toBe(true);
+  });
+
+  it('takes any known fixture, repeated or in a list, in the order asked, once each; it refuses an unknown one', () => {
+    expect(roundPlan({ fixtures: ['start'] }).sheets.every((s) => s.fixture === 'start')).toBe(true);
+    const two = roundPlan({ fixtures: ['complete', 'early', 'complete'], scenes: ['planning'] });
+    expect(two.sheets.map((s) => [s.fixture, s.scene, s.file])).toEqual([
+      ['complete', 'planning', 'complete-planning-round.png'],
+      ['early', 'planning', 'early-planning-round.png'],
+    ]);
+    expect(() => roundPlan({ fixtures: ['late', 'nope'] })).toThrow(RoundError);
+    expect(() => roundPlan({ fixtures: ['Late'] })).toThrow(/unknown fixture/);
+  });
+
+  it('takes scenes in the order of the list whatever the order asked, and refuses an unknown scene', () => {
+    const plan = roundPlan({ fixtures: ['late'], scenes: ['nephilim', 'planning', 'market'] });
+    expect(plan.sheets.map((s) => s.scene)).toEqual(['planning', 'market', 'nephilim']);
+    expect(roundPlan({ fixtures: ['late'], scenes: [...ROUND_SCENES] }).sheets.map((s) => s.scene)).toEqual(roundSheets('late').map((s) => s.scene));
+    expect(() => roundPlan({ scenes: ['planning', 'at-5'] })).toThrow(/unknown scene "at-5"/);
+    expect(() => roundPlan({ scenes: ['Market'] })).toThrow(RoundError);
+  });
+
+  it('shoots fewer directions as a smaller sheet with its own file names; a yaw is wrapped as the page’s hook wraps it and the page reads it back', () => {
+    const [sheet] = roundPlan({ fixtures: ['late'], scenes: ['ark'], yaws: [135, 90] }).sheets;
+    expect(sheet?.file).toBe('late-ark-round-yaw135-yaw090.png');
+    expect(sheet?.pictures.map((p) => [p.yaw, p.single])).toEqual([
+      [135, 'late-ark-yaw135.png'],
+      [90, 'late-ark-yaw090.png'],
+    ]);
+    for (const p of sheet?.pictures ?? []) expect(p.query).toMatch(/&turn=1&yaw=(135|90)$/);
+    const wrapped = roundPlan({ fixtures: ['late'], scenes: ['ark'], yaws: [-90, 450, 360, 90, 22.5, -22.1] }).sheets[0];
+    expect(wrapped?.pictures.map((p) => p.yaw)).toEqual([270, 90, 0, 22.5, 337.9]);
+    expect(wrapped?.pictures.map((p) => p.single.replace('late-ark-', ''))).toEqual(['yaw270.png', 'yaw090.png', 'yaw000.png', 'yaw022.5.png', 'yaw337.9.png']);
+    for (const p of wrapped?.pictures ?? []) expect(parseMapHooks(`?${p.query}`).yaw, p.query).toBe(p.yaw);
+    expect([wrapYaw(360), wrapYaw(-0.00001), wrapYaw(359.99999), wrapYaw(720.5)]).toEqual([0, 0, 0, 0.5]);
+    expect(() => roundPlan({ yaws: [] })).toThrow(/at least one direction/);
+  });
+
+  it('all eight directions asked for by hand are the full sheet, with the usual file name', () => {
+    const asked = roundPlan({ fixtures: ['complete'], scenes: ['planning'], yaws: [...ROUND_YAWS] }).sheets[0];
+    expect(asked?.file).toBe('complete-planning-round-yaw000-yaw045-yaw090-yaw135-yaw180-yaw225-yaw270-yaw315.png');
+    expect(asked?.pictures).toEqual(roundSheets('complete')[0]?.pictures);
+  });
+
+  it('has the plain tablet and phone pictures only in an unfiltered run or with --plain, for the fixtures asked for', () => {
+    expect(roundPlan({ fixtures: ['late'] }).plain).toEqual([]);
+    expect(roundPlan({ scenes: ['planning'] }).plain).toEqual([]);
+    expect(roundPlan({ yaws: [0] }).plain).toEqual([]);
+    expect(roundPlan({ fixtures: ['late', 'complete'], scenes: ['planning'], plain: true }).plain).toEqual([...roundPlain('late'), ...roundPlain('complete')]);
+    expect(roundPlan({ plain: true }).plain).toEqual(roundPlan().plain);
+  });
+
+  it('aims at a hex as a thirteenth scene `at-<hex>`: only that scene unless scenes are asked too, at the page’s hex and zoom hooks, with extra hooks added', () => {
+    const plain = roundPlan({ fixtures: ['late'], at: home });
+    expect(plain.sheets.map((s) => [s.fixture, s.scene, s.file])).toEqual([['late', `at-${home}`, `late-at-${home}-round.png`]]);
+    expect(plain.sheets[0]?.pictures.map((p) => p.yaw)).toEqual([...ROUND_YAWS]);
+    expect(plain.sheets[0]?.pictures[3]?.query).toBe(`fixture=late&still=1&quality=high&hex=${home}&zoom=0.06&panel=none&turn=1&yaw=135`);
+    expect(plain.sheets[0]?.pictures[3]?.single).toBe(`late-at-${home}-yaw135.png`);
+    expect(plain.plain).toEqual([]);
+    const near = roundPlan({ fixtures: ['complete', 'late'], at: 17, zoom: 0.02, query: '?foo=1&bar=2', yaws: [0] });
+    expect(near.sheets.map((s) => s.scene)).toEqual(['at-17', 'at-17']);
+    expect(near.sheets.map((s) => s.fixture)).toEqual(['complete', 'late']);
+    expect(near.sheets[0]?.pictures[0]?.query).toBe('fixture=complete&still=1&quality=high&hex=17&zoom=0.02&panel=none&foo=1&bar=2&turn=1&yaw=0');
+    expect(parseMapHooks(`?${near.sheets[0]?.pictures[0]?.query}`)).toMatchObject({ hex: 17, zoom: 0.02, still: true, turn: true, yaw: 0, quality: 'high' });
+    expect(roundPlan({ fixtures: ['late'], at: 3, zoom: 0 }).sheets[0]?.pictures[0]?.query).toContain('&zoom=0&');
+    expect(roundPlan({ fixtures: ['late'], at: 3, zoom: 1 }).sheets[0]?.pictures[0]?.query).toContain('&zoom=1&');
+    const both = roundPlan({ fixtures: ['late'], scenes: ['market'], at: 9, yaws: [90] });
+    expect(both.sheets.map((s) => s.scene)).toEqual(['market', 'at-9']);
+  });
+
+  it('refuses --at without a fixture, a hex that is not on the map, a zoom outside 0 to 1, and --zoom or --query without --at', () => {
+    expect(() => roundPlan({ at: home })).toThrow(/--at needs --fixture/);
+    expect(() => roundPlan({ scenes: ['market'], at: home })).toThrow(RoundError);
+    expect(() => roundPlan({ fixtures: ['late'], at: map.hexes.length })).toThrow(/hex id/);
+    expect(() => roundPlan({ fixtures: ['late'], at: -1 })).toThrow(/hex id/);
+    expect(() => roundPlan({ fixtures: ['late'], at: 1.5 })).toThrow(/hex id/);
+    expect(() => roundPlan({ fixtures: ['late'], at: home, zoom: 1.2 })).toThrow(/--zoom/);
+    expect(() => roundPlan({ fixtures: ['late'], at: home, zoom: -0.1 })).toThrow(/--zoom/);
+    expect(() => roundPlan({ fixtures: ['late'], zoom: 0.2 })).toThrow(/--zoom goes with --at/);
+    expect(() => roundPlan({ fixtures: ['late'], query: 'foo=1' })).toThrow(/--query goes with --at/);
+  });
+
+  it('refuses a run in which nothing is left to shoot', () => {
+    // A scene that no fixture asked for has a place in: the start has no explored market or Nephilim.
+    const none = ['start', 'early'].filter((f) => roundSheets(f as 'start').every((s) => s.scene !== 'nephilim' && s.scene !== 'market'));
+    if (none.length > 0) expect(() => roundPlan({ fixtures: none, scenes: ['market', 'nephilim'] })).toThrow(/nothing to shoot/);
+  });
+
+  it('gives every single picture a name of its own across the plan, and keeps the scene names of the sheet files', () => {
+    const plan = roundPlan();
+    const singles = plan.sheets.flatMap((s) => s.pictures.map((p) => p.single));
+    expect(new Set(singles).size).toBe(singles.length);
+    expect(singles.every((f) => /^[a-z]+-[a-z-]+-yaw\d{3}\.png$/.test(f))).toBe(true);
+    expect(singles).toContain('late-ark-work-yaw135.png');
+  });
+});
+
+describe('the round mode’s query and output folder (step 26a, third round)', () => {
+  const home = getMap().home;
+
+  it('refuses in --query every hook the plan sets itself, naming the key, whatever its place or value', () => {
+    expect([...ROUND_OWN_HOOKS].sort()).toEqual(['fixture', 'hex', 'lang', 'nosave', 'panel', 'quality', 'still', 'turn', 'yaw', 'zoom']);
+    for (const key of ROUND_OWN_HOOKS) {
+      for (const query of [`${key}=1`, `rt=1&${key}=0`, `?${key}=x&rt=1`, `&${key}`]) {
+        expect(() => roundPlan({ fixtures: ['late'], at: home, query }), `${query}`).toThrow(new RegExp(`--query cannot set "${key}"`));
+      }
+    }
+  });
+
+  it('lets other hooks through, in the query of every picture, before the turn and the yaw', () => {
+    const plan = roundPlan({ fixtures: ['late'], at: home, query: 'rt=1&marks=demo', yaws: [90] });
+    expect(plan.sheets[0]?.pictures[0]?.query).toBe(`fixture=late&still=1&quality=high&hex=${home}&zoom=0.06&panel=none&rt=1&marks=demo&turn=1&yaw=90`);
+    expect(parseMapHooks(`?${plan.sheets[0]?.pictures[0]?.query}`)).toMatchObject({ turn: true, yaw: 90, marks: 'demo' });
+    // A name that only contains a forbidden one is another hook.
+    expect(() => roundPlan({ fixtures: ['late'], at: home, query: 'yaws=1&turns=2&hexes=3' })).not.toThrow();
+  });
+
+  it('writes the round mode to tools/out/checkpoint-round by default, to a variable outside docs/, and refuses one inside docs/', () => {
+    const cwd = '/work/tevah';
+    expect(roundOutRoot(undefined, cwd)).toEqual({ root: '/work/tevah/tools/out/checkpoint-round', fromDefault: true });
+    expect(roundOutRoot('', cwd)).toEqual({ root: '/work/tevah/tools/out/checkpoint-round', fromDefault: true });
+    expect(roundOutRoot('tools/out/step26a', cwd)).toEqual({ root: '/work/tevah/tools/out/step26a', fromDefault: false });
+    expect(roundOutRoot('/tmp/elsewhere', cwd)).toEqual({ root: '/tmp/elsewhere', fromDefault: false });
+    expect(roundOutRoot('docsx/out', cwd).root).toBe('/work/tevah/docsx/out');
+    expect(roundOutRoot('/work/tevah-docs', cwd).fromDefault).toBe(false);
+    for (const inside of ['docs', 'docs/', './docs/checkpoints', 'docs/checkpoints/x', '/work/tevah/docs', '/work/tevah/docs/checkpoints', 'tools/../docs/checkpoints']) {
+      expect(() => roundOutRoot(inside, cwd), inside).toThrow(/never writes under docs\//);
+    }
   });
 });
