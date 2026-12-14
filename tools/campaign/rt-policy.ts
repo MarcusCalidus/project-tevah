@@ -202,10 +202,33 @@ function spoilage(sight: Sight): { readonly larder: number; readonly stores: num
 }
 
 /**
- * Larder and stores after `seasons` season ends of eating and spoiling, as the player can work it out from the rules; from
- * the larder as it is, or as given. With `part`, the larder or the stores alone.
+ * Decision 203 (step 22g): the food a storekeeper, or a farmer who stores, has taken from the larder and carries to the
+ * ark, as the player sees it on the map: a load of food in the hands of a storekeeper, or of a member who is at the
+ * ark with it, lays it in there or is on the stretch to it (the crop is carried from the fields home, never to the ark).
+ * It is the household's food: it goes into the stores, or back into the larder when its carrier is called home or
+ * given another role. The game's own forecast counts it as still in the larder (src/sim/rt/food.ts), and so does the
+ * careful player (`larderSeen`). Left out, the larder looked a load or two short while the stores were filled: on seed
+ * 2 the comfort after Lamech's death was refused at tick 82200 with 69 food in the larder and 19.5 in a storekeeper's
+ * hands, where the larder had held 85 and the comfort was taken before the storekeeper walked.
  */
-function foodAfter(sight: Sight, seasons: number, from: number = sight.view.stock.larder, part: 'both' | 'larder' | 'stores' = 'both'): number {
+function foodForTheStores(sight: Sight): number {
+  // Before food may go into the ark, nobody carries any there (a crop carried home past the ark is not for the stores).
+  if (!storingAllowed(sight)) return 0;
+  const ark = sight.map.ark;
+  const forTheStores = (m: RtViewMember) => m.role === 'storekeeper' || m.doing === 'store' || m.place === ark || m.heading?.to === ark;
+  return sum(sight.view.members.map((m) => (m.load?.cargo === 'food' && forTheStores(m) ? m.load.amount : 0)));
+}
+
+/** The larder as the careful player counts it: what it holds and the food on its way from it to the stores (`foodForTheStores`). */
+function larderSeen(sight: Sight): number {
+  return sight.view.stock.larder + foodForTheStores(sight);
+}
+
+/**
+ * Larder and stores after `seasons` season ends of eating and spoiling, as the player can work it out from the rules; from
+ * the larder as the player counts it (`larderSeen`), or as given. With `part`, the larder or the stores alone.
+ */
+function foodAfter(sight: Sight, seasons: number, from: number = larderSeen(sight), part: 'both' | 'larder' | 'stores' = 'both'): number {
   const rate = spoilage(sight);
   let larder = from;
   let stores = sight.view.stock.stores;
@@ -374,14 +397,14 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   // never filled them (measured: seed 33, 2026-12-08, every stage built by year 38, the stores at 140 to 190 until
   // year 70 while six members waited as hewers).
   const storing = storingAllowed(sight);
-  const left = foodAfter(sight, meals, v.stock.larder + bundled, storing ? 'larder' : 'both');
+  const left = foodAfter(sight, meals, larderSeen(sight) + bundled, storing ? 'larder' : 'both');
   // After a `food_out` the player plans with more margin: a quarter more for each (`Memory.foodFailures`).
   let aim = needFor(sight, SEASONS_PER_YEAR) * RULES.REFERENCE_FOOD_MARGIN * (1 + 0.25 * memory.foodFailures);
   // What the stores lack is spread over the years the rest of the build will take (`buildYearsLeft`): aimed for in one
   // year, it took more farmers than the household has, and all eight farmed for two to three years while the coating
   // stood (measured: fourth pass, candidate A, seed 9, years 36 to 39, the coating twelve years in all).
   if (storing) {
-    const stores = foodAfter(sight, meals, v.stock.larder + bundled, 'stores');
+    const stores = foodAfter(sight, meals, larderSeen(sight) + bundled, 'stores');
     aim += Math.max(0, RULES.STORES_TARGET - stores) / buildYearsLeft(sight) + RULES.STORES_TARGET * spoilage(sight).stores * SEASONS_PER_YEAR;
   }
   const care = sight.learned('field_care') ? RULES.FIELD_CARE_FACTOR : 1;
@@ -427,7 +450,7 @@ function planFarming(sight: Sight, memory: Memory, firstYear: boolean): readonly
   // and then fetch it. The same where the larder alone does not feed the household until the next harvest: a lone
   // farmer who cannot sow the field full in a season never gets to the bundle before `harvest` (measured: seed 22,
   // year 10, 20 food bundled at a field through `sowing` and `growing`, and the household failed with `food_out`).
-  const bridged = lasts(sight, firstYear ? 2 : 3, v.stock.larder);
+  const bridged = lasts(sight, firstYear ? 2 : 3, larderSeen(sight));
   for (const hex of [...keep]) {
     farmersOn.set(hex, fromHome || !bridged ? 2 : 1);
     want -= cropOf(hex, 1) * share;
@@ -648,7 +671,8 @@ function workLeft(sight: Sight, fellers: number, currentWood: RtPoint | null, re
     }
     if (pit !== null) atLeast('tar_gatherer', Math.max(0, pitchLeft - v.stock.pitch - rawSite - rawPiles) / (base('gather_tar') * RULES.GATHER_FACTOR * LINE_SHARE.tar_gatherer));
   }
-  if (storingAllowed(sight) && v.stock.larder > RULES.STORE_RESERVE) add('storekeeper', Math.max(0, RULES.STORES_TARGET - v.stock.stores) / (base('store') * RULES.STORE_FACTOR));
+  // A load on its way to the stores is still storekeeper's work (laid in at the ark), also while the larder is at its reserve.
+  if (storingAllowed(sight) && (v.stock.larder > RULES.STORE_RESERVE || foodForTheStores(sight) > 0)) add('storekeeper', Math.max(0, RULES.STORES_TARGET - v.stock.stores) / (base('store') * RULES.STORE_FACTOR));
   return { work, wood, pit, tarHaul, tarFrom };
 }
 
@@ -980,8 +1004,9 @@ class Player {
       const word = (set: ToolSet) => (v.tools[set] === 'blunt' ? 2 : 1);
       const worst = [...due].sort((a, b) => word(b) - word(a));
       const spare = (n: number) => {
+        // The price is paid from the larder itself; whether the food lasts after it counts the food on its way to the stores too.
         const after = v.stock.larder - n * RULES.SMITH_PRICE;
-        return after >= RULES.FOOD_PER_SEASON && foodAfter(sight, seasonsToCrop(sight), after) >= RULES.FOOD_PER_SEASON;
+        return after >= RULES.FOOD_PER_SEASON && foodAfter(sight, seasonsToCrop(sight), after + foodForTheStores(sight)) >= RULES.FOOD_PER_SEASON;
       };
       const sets = spare(worst.length) ? worst : spare(1) ? worst.slice(0, 1) : [];
       const smiths = settlements(sight, true);

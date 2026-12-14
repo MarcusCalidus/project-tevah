@@ -75,6 +75,34 @@ describe('comfort after Lamech’s death is taken only if the food lasts until a
     const away: RtState = { ...offered, members: offered.members.map((m, i) => (i === 7 ? { ...m, where: { kind: 'place', hex: far.hex } } : m)) };
     expect(internals.planComfort(sightOf(away))).toEqual([]);
   });
+
+  // Decision 203 (step 22g): a storekeeper carries food from the larder to the ark. The load is the household's food (it
+  // goes into the stores, or back into the larder when the family is called home), and the game's forecast counts it as
+  // still in the larder. Left out, the comfort was refused on seed 2 at tick 82200 (larder 69, 19.5 in a storekeeper's
+  // hands), where it had been taken before the storekeeper walked. Here the compartments are finished and checked and
+  // `food_drying` is learned, so that food may go into the ark; she stands at home with the load she has just taken up
+  // (anybody away from home would make the stay run into `sowing`).
+  it('food a storekeeper carries to the ark counts as in the larder: 45 in it and a load of 30 in her hands is the same 75', () => {
+    const stages = rtEngine.view(designed).stages;
+    const storing: RtState = {
+      ...designed,
+      tick: offered.tick,
+      lamechDeathSeason: offered.lamechDeathSeason,
+      built: Object.fromEntries(stages.map((s) => [s.stage, s.stage === 'window' || s.stage === 'coating' ? 0 : (s.amount ?? 0)])) as RtState['built'],
+      passed: ['hull', 'door', 'decks', 'compartments'],
+      learned: [...designed.learned, 'food_drying', 'carpentry'],
+      routine: { ...designed.routine, rest: false },
+      stock: { ...designed.stock, larder: 45, stores: 0 },
+    };
+    const carrying: RtState = {
+      ...storing,
+      members: storing.members.map((m) => (m.id === 'ham_wife' ? { ...m, role: 'storekeeper', where: { kind: 'place', hex: map.home }, load: { cargo: 'food', amount: 30 }, job: { ...m.job, field: -1 } } : m)),
+    };
+    expect(internals.planComfort(sightOf({ ...storing, stock: { ...storing.stock, larder: 75 } }))).toEqual([{ type: 'comfort' }]);
+    expect(internals.planComfort(sightOf(carrying))).toEqual([{ type: 'comfort' }]);
+    // The larder alone is not enough: the load is what makes it last.
+    expect(internals.planComfort(sightOf(storing))).toEqual([]);
+  });
 });
 
 describe('after a return to the middle of a farming year, the farmers stay on the fields that are sown', () => {

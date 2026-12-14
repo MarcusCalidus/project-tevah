@@ -7,8 +7,9 @@ import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
  * Rules section 19: the careful player completes the ark, and a careless campaign can still be completed after its
  * failure. One whole campaign of each, to the finished ark (about four seconds each on a quiet core, 2026-12-08; the
  * timeout leaves room for a loaded machine). Seed 4 completes in year 40 and few_farmers on seed 5 in year 40 with
- * the values of candidate A; what is held is only that they complete, and the careful player inside years 37 to 45
- * (the 60 seeds of docs/balance/2026-12-08-fifth-pass.md: 37 to 43).
+ * the values of candidate A; with the storekeeper's walks of decision 203 (step 22g) in years 40 and 41. What is held
+ * is only that they complete, and the careful player inside years 37 to 45 (the 60 seeds of
+ * docs/balance/2026-12-08-fifth-pass.md: 37 to 43; of step 22g: 37 to 44).
  */
 
 const TURN_LIMIT = 280;

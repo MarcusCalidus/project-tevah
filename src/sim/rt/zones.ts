@@ -78,9 +78,10 @@ export function zoneRuleOf(role: RoleId): ZoneRule {
 
 /**
  * Rules section 5: the place a role without a zone works at (`zoneRuleOf` gives `none`): the building
- * ground (the `ark` hex) for the hewer, the joiner and the pitch worker, home for the storekeeper, who
- * stores the larder's food in the ark from there (tier 1 section 3: `store` is done at `home`); null for
- * a role that works in a zone. Step 22c: on the `rt` object for the interface; the loops' own
+ * ground (the `ark` hex) for the hewer, the joiner and the pitch worker, home for the storekeeper; null
+ * for a role that works in a zone. Decision 203: the storekeeper's loop begins at home, where each load
+ * is taken from the larder and where the storekeeper waits while nothing can be stored; the storing
+ * itself is done at the ark, with the load carried there. Step 22c: on the `rt` object for the interface; the loops' own
  * waiting place (loops.ts) is read from it.
  */
 export function workPlaceOf(role: RoleId): number | null {
