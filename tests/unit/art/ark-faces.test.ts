@@ -17,9 +17,13 @@
  * and are not asked for.
  */
 import { describe, expect, it } from 'vitest';
-import { HALF_HI, HALF_LO, halfAt } from '../../../src/art/ark.ts';
+import { arkPlan, HALF_HI, HALF_LO, halfAt, nodeHalf } from '../../../src/art/ark.ts';
+import type { ArkPiece } from '../../../src/art/ark.ts';
+import { getMap } from '../../../src/sim/index.ts';
+import type { StageId } from '../../../src/sim/index.ts';
 import { Bvh, cross, dot, glbNodes, moved } from './ark-glb.ts';
 import type { NodeTris } from './ark-glb.ts';
+import { DESIGNS as VIEW_DESIGNS, stageAt } from './ark-views.ts';
 
 const BAY = 25 * 0.445;
 const HW = 30 * 0.445 - 0.445;
@@ -205,60 +209,131 @@ describe('the ark seen from every side (no face missing where the camera can loo
 });
 
 /**
- * A deck laid bay by bay (step 26d): a bay's deck whole, or at the front (its first step with the half
- * of its second toward the laid bays: art/ark.ts `HALF_LO`), with every bay on one side laid whole and
- * every bay on the other side bare, two steps behind (without either step of that deck). A mirrored
- * bay is the same seen in a mirror, and the camera's directions are the same in the mirror: so the
- * bay as it is with the laid bays east of it and `HALF_HI` stands for the mirrored bays.
+ * A deck laid bay by bay (step 26d), each state as the plan itself shows it (`arkPlan`, which takes
+ * the nodes from art/ark.ts `shownNodes`): a bay at the deck's front (its first unit done: in a bay as
+ * it is, the first step and the west half of the second; in a mirrored bay, the half of the second
+ * toward the laid bays alone) and a bay laid whole with the next one still bare; in a middle bay west
+ * of the seam and one east of it (mirrored), and in both end bays. Around it stand the plan's own
+ * pieces of the three bays on either side: laid whole to the west, two steps behind to the east. The
+ * kit's nodes keep the heights and widths the kit has (the design's scales are left out, as above).
+ * Besides no face missing: the front bay's floor reaches the laid bays (a half shown the wrong way
+ * round would leave a gap there that shows no face from behind).
  */
-function deckStates(file: string, kind: 'mid' | 'end', neighbour: string): Map<string, { count: number; first: Hole[] }> {
-  const found = new Map<string, { count: number; first: Hole[] }>();
-  const halfOf = (t: NodeTris, half: string): NodeTris => {
-    const keep: number[] = [];
-    const material: string[] = [];
-    for (let i = 0; i < t.pos.length; i += 9) {
-      if (halfAt((t.pos[i]! + t.pos[i + 3]! + t.pos[i + 6]!) / 3) !== half) continue;
-      keep.push(...t.pos.subarray(i, i + 9));
-      material.push(t.material[i / 9] ?? '');
+const DECK_CASES: { design: number; decks: number[] }[] = [
+  { design: 0, decks: [1, 2, 3] },
+  { design: 2, decks: [4] },
+];
+
+/** A node's triangles mirrored along x (as a mirrored bay stands), turned the right way round again. */
+function mirroredTris(t: NodeTris): NodeTris {
+  const pos = Float64Array.from(t.pos);
+  for (let i = 0; i < pos.length; i += 9) {
+    for (const j of [0, 3, 6]) pos[i + j] = -pos[i + j]!;
+    for (let k = 0; k < 3; k++) {
+      const b = pos[i + 3 + k]!;
+      pos[i + 3 + k] = pos[i + 6 + k]!;
+      pos[i + 6 + k] = b;
     }
-    return { pos: Float64Array.from(keep), material };
-  };
-  for (const k of [1, 2, 3, 4]) {
-    // What stands before the deck: the frame and the decks below it (the fourth on the plan of four).
-    const below = k === 4 ? [...FRAME, ...DECKS] : [...FRAME, ...DECKS.slice(0, 2 * (k - 1))];
-    const whole = [`deck${k}_1`, `deck${k}_2`];
-    for (const [half, laidEast] of [
-      [HALF_LO, false],
-      [HALF_HI, true],
-    ] as const) {
-      // The end bay stands at an end: its bays beside it lie east only (seen in the mirror: the east end bay).
-      const sides = kind === 'end' ? [1, 2, 3] : [-3, -2, -1, 1, 2, 3];
-      for (const state of ['front', 'whole'] as const) {
-        const own = [...placed(file, `deck${k}_1`), ...(state === 'whole' ? placed(file, `deck${k}_2`) : placed(file, `deck${k}_2`).map((t) => halfOf(t, half)))];
-        const near: NodeTris[] = [];
-        for (const dx of sides) {
-          const laid = kind === 'end' ? laidEast : dx > 0 === laidEast;
-          for (const n of laid ? [...below, ...whole] : below) for (const t of placed(neighbour, n)) near.push(moved(t, dx * BAY));
+  }
+  return { pos, material: t.material };
+}
+
+/** A piece of the plan as it stands, in the frame of the bay `around` (the kit's own heights). */
+function standing(p: ArkPiece, low: boolean, around: number): NodeTris[] {
+  const { node, half } = nodeHalf(p.node);
+  const file = `ark_bay_${p.file}`;
+  const t = (low ? glbNodes(`${file}_lod1`).get(node) : undefined) ?? glbNodes(file).get(node);
+  if (!t) throw new Error(`no node ${node} in ${file}`);
+  let own = half ? halfOf(t, half) : t;
+  if (p.mirror) own = mirroredTris(own);
+  const sets = node.startsWith('rooms_') ? [0, 1, 2].map((j) => moved(own, 0, j * STOREY)) : [own];
+  return sets.map((x) => moved(x, (p.bay - around) * BAY));
+}
+
+function halfOf(t: NodeTris, half: string): NodeTris {
+  const keep: number[] = [];
+  const material: string[] = [];
+  for (let i = 0; i < t.pos.length; i += 9) {
+    if (halfAt((t.pos[i]! + t.pos[i + 3]! + t.pos[i + 6]!) / 3) !== half) continue;
+    keep.push(...t.pos.subarray(i, i + 9));
+    material.push(t.material[i / 9] ?? '');
+  }
+  return { pos: Float64Array.from(keep), material };
+}
+
+/** The west end of a floor's top faces (the highest level faces that face up), in the bay's frame. */
+function floorWest(sets: readonly NodeTris[]): number {
+  let top = -Infinity;
+  for (const t of sets) for (let i = 0; i < t.pos.length; i += 9) if (Math.max(t.pos[i + 1]!, t.pos[i + 4]!, t.pos[i + 7]!) - Math.min(t.pos[i + 1]!, t.pos[i + 4]!, t.pos[i + 7]!) < 1e-4) top = Math.max(top, t.pos[i + 1]!);
+  let west = Infinity;
+  for (const t of sets)
+    for (let i = 0; i < t.pos.length; i += 9) {
+      const ys = [t.pos[i + 1]!, t.pos[i + 4]!, t.pos[i + 7]!];
+      if (Math.max(...ys) - Math.min(...ys) > 1e-4 || Math.abs(ys[0]! - top) > 1e-3) continue;
+      west = Math.min(west, t.pos[i]!, t.pos[i + 3]!, t.pos[i + 6]!);
+    }
+  return west;
+}
+
+/** Every deck state of the file's kind, from the plan; the holes found, by state, and the faults of the floor's reach. */
+function deckStates(kind: 'mid' | 'end', low: boolean): { found: Map<string, { count: number; first: Hole[] }>; reach: string[]; seen: string[] } {
+  const map = getMap();
+  const found = new Map<string, { count: number; first: Hole[] }>();
+  const reach: string[] = [];
+  const seen: string[] = [];
+  for (const { design: d, decks } of DECK_CASES) {
+    const design = VIEW_DESIGNS[d]!;
+    const n = (design.hull_length as number) / 25;
+    const door = Math.floor(n / 2);
+    const bays = kind === 'mid' ? [2, n - 3] : [0, n - 1];
+    for (const k of decks) {
+      for (const b of bays) {
+        for (const [state, done] of [
+          ['front', 2 * b + 1],
+          ['whole', 2 * b + 2],
+        ] as const) {
+          const plan = arkPlan(map, stageAt(design, `deck_${k}` as StageId, Math.min(1, (done + 0.5) / (2 * n))));
+          if (!plan) throw new Error('no plan');
+          // The bays as the near and middle zooms draw them, in full or low detail (farther out the walls
+          // are the far stand-ins, checked above; the deck pieces there are the same, ark.test).
+          const list = plan.pieces;
+          const mine = (p: ArkPiece): boolean => p.bay === b && new RegExp(`^deck${k}_`).test(p.node);
+          const ownPieces = list.filter(mine);
+          const name = `${n} bays, deck ${k}, bay ${b}${b > door ? ' (mirrored)' : ''} ${state}: ${ownPieces.map((p) => p.node).join(' ')}`;
+          seen.push(name);
+          if (ownPieces.length === 0) {
+            reach.push(`${name}: nothing laid`);
+            continue;
+          }
+          const own = ownPieces.flatMap((p) => standing(p, low, b));
+          const near = list.filter((p) => p.bay >= 0 && Math.abs(p.bay - b) <= 3 && !mine(p)).flatMap((p) => standing(p, low, b));
+          const h = holes(`deck${k}`, own, new Bvh([...own, ...near]), 0);
+          if (h.count > 0) found.set(name, h);
+          // The floor runs on from the laid bays (west), or from the hull's west end wall (0.12 m in).
+          const west = floorWest(own);
+          if (west > -BAY / 2 + 0.15) reach.push(`${name}: its floor starts ${(west + BAY / 2).toFixed(2)} m east of the bay's west border`);
         }
-        const rest = below.flatMap((n) => placed(file, n));
-        const scene = new Bvh([...own, ...rest, ...near]);
-        const h = holes(`deck${k}`, own, scene, 0);
-        if (h.count > 0) found.set(`deck ${k} ${state}${state === 'front' ? ` (${half})` : ''}, laid bays ${laidEast ? 'east' : 'west'}, bare bays ${laidEast ? 'west' : 'east'}`, h);
       }
     }
   }
-  return found;
+  return { found, reach, seen };
 }
 
 describe('a deck laid bay by bay, seen from every side beside bare bays (step 26d)', () => {
-  for (const [file, kind, neighbour] of [
-    ['ark_bay_mid', 'mid', 'ark_bay_mid'],
-    ['ark_bay_end', 'end', 'ark_bay_mid'],
-    ['ark_bay_mid_lod1', 'mid', 'ark_bay_mid_lod1'],
-    ['ark_bay_end_lod1', 'end', 'ark_bay_mid_lod1'],
+  for (const [kind, low] of [
+    ['mid', false],
+    ['end', false],
+    ['mid', true],
+    ['end', true],
   ] as const) {
-    it(`${file}: whole and at the front, a laid bay beside a bare one`, () => {
-      expect(report(deckStates(file, kind, neighbour))).toEqual([]);
+    it(`ark_bay_${kind}${low ? '_lod1' : ''}: at the front and whole, beside laid bays west and bare bays east, as the plan shows them`, () => {
+      const { found, reach, seen } = deckStates(kind, low);
+      expect(seen.length).toBe(16);
+      // The mirrored bay at its front shows the half of the second step alone (round 2 of step 26d).
+      expect(seen.filter((s) => s.includes('(mirrored) front') && s.endsWith(`_2${HALF_HI}`)).length).toBe(4);
+      expect(seen.filter((s) => !s.includes('(mirrored)') && s.includes(' front:') && s.endsWith(`_2${HALF_LO}`)).length).toBe(4);
+      expect(reach).toEqual([]);
+      expect(report(found)).toEqual([]);
     }, 300_000);
   }
 });
