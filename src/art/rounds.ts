@@ -15,9 +15,9 @@
  */
 
 import type { GameMap } from '../sim/index.ts';
-import { heightAt } from './ground.ts';
+import { groundModel, heightAt, newSample, sampleGround } from './ground.ts';
 import { settlementLayout } from './placement.ts';
-import type { ThingPlace } from './placement.ts';
+import type { FencePlace, ThingPlace } from './placement.ts';
 
 /** Metres per world unit. */
 const W = 20;
@@ -375,3 +375,67 @@ export function fenceMeetsStall(p: { x: number; y: number }, q: { x: number; y: 
   });
 }
 
+/** A fence piece to lay: its ends and its middle (world units), which way it runs and its length. */
+export interface FencePiece {
+  readonly a: { x: number; y: number };
+  readonly b: { x: number; y: number };
+  readonly x: number;
+  readonly y: number;
+  readonly yaw: number;
+  readonly len: number;
+}
+
+/** The fewest pieces joined end to end that are laid as a fence: fewer fence nothing. */
+export const FENCE_MIN_RUN = 3;
+
+/**
+ * The pieces of a wattle fence that the renderer lays (objects.ts `fence`), `pieceLen` world units
+ * each, fitted to each stretch of the layout's points:
+ * - only stretches within 30 degrees of east and west. The fence itself would hold from every side
+ *   (step 26e: one woven band with its stakes inside, tests/unit/art/fence.test.ts); but no
+ *   placement keeps off a fence's line yet (`settlementPieces` in people.ts has no fence, and neither
+ *   people.ts nor family.ts checks one), and the steep stretches at a settlement's ends run where
+ *   people stand (Noah warning at 187 would stand in one). The filter can go when the placements
+ *   keep off fence lines;
+ * - not the piece at the layout's `gap`, none through a market stall (`fenceMeetsStall`), none across a
+ *   path (worn ground);
+ * - and only runs of at least FENCE_MIN_RUN pieces joined end to end: a piece or two left alone fence
+ *   nothing (step 26e: after the filters one lone piece stood by the smithy at 187, the only fence
+ *   piece left on the map; so for now no fence is laid at all). `minRun` is for the tests.
+ */
+export function laidFencePieces(map: GameMap, f: FencePlace, stalls: readonly ThingPlace[], pieceLen: number, minRun = FENCE_MIN_RUN): FencePiece[] {
+  const runs: FencePiece[][] = [];
+  let run: FencePiece[] = [];
+  const close = (): void => {
+    if (run.length > 0) runs.push(run);
+    run = [];
+  };
+  const sample = newSample();
+  let piece = 0;
+  for (let i = 0; i + 1 < f.points.length; i++) {
+    const a = f.points[i] as { x: number; y: number };
+    const b = f.points[i + 1] as { x: number; y: number };
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const yaw = Math.atan2(-(b.y - a.y), b.x - a.x);
+    const n = Math.max(1, Math.round(len / pieceLen));
+    if (Math.abs(Math.sin(yaw)) > Math.sin((30 * Math.PI) / 180)) {
+      piece += n;
+      close();
+      continue;
+    }
+    for (let k = 0; k < n; k++, piece++) {
+      const p = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n };
+      const q = { x: a.x + ((b.x - a.x) * (k + 1)) / n, y: a.y + ((b.y - a.y) * (k + 1)) / n };
+      const x = (p.x + q.x) / 2;
+      const y = (p.y + q.y) / 2;
+      sampleGround(groundModel(map), x, y, 64, sample);
+      if (piece === f.gap || fenceMeetsStall(p, q, stalls) || sample.wear > 0.02) {
+        close();
+        continue;
+      }
+      run.push({ a: p, b: q, x, y, yaw, len: len / n });
+    }
+  }
+  close();
+  return runs.filter((r) => r.length >= minRun).flat();
+}

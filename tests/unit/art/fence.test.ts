@@ -149,13 +149,12 @@ describe('the fences as laid at the settlements (objects.ts `fence`)', () => {
   it('make no plus or x with one another on the screen, from eight directions at the people’s tilts', async () => {
     const { getMap } = await import('../../../src/sim/index.ts');
     const { settlementLayout } = await import('../../../src/art/placement.ts');
-    const { fenceMeetsStall } = await import('../../../src/art/rounds.ts');
+    const { fenceMeetsStall, laidFencePieces } = await import('../../../src/art/rounds.ts');
     const { heightAt } = await import('../../../src/art/ground.ts');
     const { onScreen, PEOPLE_TILTS, PEOPLE_YAWS } = await import('../../../src/art/rounds.ts');
     const { HEIGHT_SCALE } = await import('../../../src/render/heights.ts');
     const map = getMap();
     const W = 20;
-    // Each piece's top line in the world (metres), as objects.ts lays them (n pieces of about 4 m to a stretch; all, also where a way would leave one out).
     type Seg = { a: V3; b: V3; who: string };
     let fenced = 0;
     let steep = 0;
@@ -169,28 +168,22 @@ describe('the fences as laid at the settlements (objects.ts `fence`)', () => {
           const a = f.points[i] as { x: number; y: number };
           const b = f.points[i + 1] as { x: number; y: number };
           const len = Math.hypot(b.x - a.x, b.y - a.y) * W;
-          // objects.ts lays only the stretches within 30 degrees of east and west.
+          // rounds.ts `laidFencePieces` lays only the stretches within 30 degrees of east and west, and no piece through a stall.
           if (Math.abs(Math.atan2(b.y - a.y, Math.abs(b.x - a.x))) > Math.PI / 6) {
             steep++;
             continue;
           }
           const n = Math.max(1, Math.round(len / 4));
           for (let k = 0; k < n; k++) {
-            const p = (t: number): V3 => {
-              const x = a.x + (b.x - a.x) * t;
-              const y = a.y + (b.y - a.y) * t;
-              return [x * W, heightAt(map, x, y) * HEIGHT_SCALE * W + 0.9 * 0.9, y * W];
-            };
-            // objects.ts leaves out a piece that would run through a market stall.
             const pa = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n };
             const pb = { x: a.x + ((b.x - a.x) * (k + 1)) / n, y: a.y + ((b.y - a.y) * (k + 1)) / n };
-            if (fenceMeetsStall(pa, pb, settlementLayout(map, s).stalls)) {
-              throughStall++;
-              continue;
-            }
-            segs.push({ a: p(k / n), b: p((k + 1) / n), who: `${s} fence ${fi} stretch ${i} piece ${k}` });
+            if (fenceMeetsStall(pa, pb, settlementLayout(map, s).stalls)) throughStall++;
           }
         }
+        // The pieces objects.ts lays (rounds.ts `laidFencePieces`), each piece's top line in the world (metres).
+        const top = (q: { x: number; y: number }): V3 => [q.x * W, heightAt(map, q.x, q.y) * HEIGHT_SCALE * W + 0.9 * 0.9, q.y * W];
+        // Every piece the other rules leave, also one that the rule of three joined pieces leaves out (so that this test still sees pieces).
+        for (const [k, piece] of laidFencePieces(map, f, settlementLayout(map, s).stalls, 4 / W, 1).entries()) segs.push({ a: top(piece.a), b: top(piece.b), who: `${s} fence ${fi} piece ${k}` });
       }
       for (const yaw of PEOPLE_YAWS) {
         for (const tilt of PEOPLE_TILTS) {
@@ -219,6 +212,40 @@ describe('the fences as laid at the settlements (objects.ts `fence`)', () => {
     expect(steep).toBeGreaterThan(0);
     expect(throughStall).toBeGreaterThan(0);
     expect(problems).toEqual([]);
+  });
+
+  it('lays no run of fewer than three joined pieces: a piece or two alone fence nothing (settlement 187 had one by the smithy)', async () => {
+    const { getMap } = await import('../../../src/sim/index.ts');
+    const { settlementLayout } = await import('../../../src/art/placement.ts');
+    const { FENCE_MIN_RUN, laidFencePieces } = await import('../../../src/art/rounds.ts');
+    const map = getMap();
+    const short: string[] = [];
+    let laid = 0;
+    let alone = 0;
+    for (const s of map.settlements) {
+      const l = settlementLayout(map, s);
+      for (const [fi, f] of l.fences.entries()) {
+        const pieces = laidFencePieces(map, f, l.stalls, 4 / 20);
+        laid += pieces.length;
+        alone += laidFencePieces(map, f, l.stalls, 4 / 20, 1).length - pieces.length;
+        // Runs: pieces joined end to end (one's end is the next one's start).
+        let run = 0;
+        for (const [k, p] of pieces.entries()) {
+          const before = pieces[k - 1];
+          if (before !== undefined && Math.hypot(before.b.x - p.a.x, before.b.y - p.a.y) < 1e-9) run++;
+          else {
+            if (run > 0 && run < FENCE_MIN_RUN) short.push(`${s} fence ${fi}: a run of ${run} ending before piece ${k}`);
+            run = 1;
+          }
+        }
+        if (run > 0 && run < FENCE_MIN_RUN) short.push(`${s} fence ${fi}: a run of ${run} at its end`);
+      }
+    }
+    expect(FENCE_MIN_RUN).toBe(3);
+    expect(short).toEqual([]);
+    // On this map the rule leaves out the one piece the other rules left (by the smithy at 187): no fence is laid for now.
+    expect(alone).toBeGreaterThan(0);
+    expect(laid).toBe(0);
   });
 
   it('no piece runs through a market stall: no corner post stands across the band (settlement 187)', async () => {
