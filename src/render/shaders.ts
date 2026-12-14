@@ -14,7 +14,7 @@
  * Colours come in as uniforms from `sceneColours()`; none is written here.
  */
 
-import { Color, Vector2, Vector4 } from 'three';
+import { Color, ShaderChunk, Vector2, Vector4 } from 'three';
 import { HEX_RADIUS } from '../art/hex.ts';
 import { PLANNING_WASH_BOOST, UNSAFE_DARKEN, UNSAFE_GREY, UNSAFE_STRENGTH } from '../art/washes.ts';
 import { PLANNING_WATER_ALPHA } from '../art/ground.ts';
@@ -202,6 +202,22 @@ const VERTEX_STAND = /* glsl */ `
     vStandUnsafe = sf.b;
   #endif
 }`;
+
+/**
+ * The define of a double-sided material whose two faces are lit with the one normal the model gives
+ * (assets.ts `ONE_NORMAL_CARDS`): three.js's own beginning of the normal, with its turn of the normal on
+ * a back face left out under this define. Only the shading normal: nothing else of the chunk changes.
+ */
+export const ONE_NORMAL = 'TEVAH_ONE_NORMAL';
+/** three.js's line that turns a double-sided face's normal round on its back. */
+export const FACE_FLIP = 'normal *= faceDirection;';
+
+/** three.js's `normal_fragment_begin` with its back-face flip of the normal guarded by ONE_NORMAL. */
+export function oneNormalBegin(chunk: string): string {
+  const at = chunk.indexOf(FACE_FLIP);
+  if (at < 0 || chunk.indexOf(FACE_FLIP, at + 1) >= 0) throw new Error('three.js normal_fragment_begin changed: the back-face flip is not one line');
+  return chunk.replace(FACE_FLIP, `#ifndef ${ONE_NORMAL}\n\t\t${FACE_FLIP}\n\t\t#endif`);
+}
 
 function patchObjectVertex(shader: WebGLProgramParametersWithUniforms): void {
   shader.vertexShader = shader.vertexShader
@@ -425,6 +441,8 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
     patchObjectVertex(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}\nuniform vec3 uUnsafe;\nuniform vec3 uMist;\nuniform float uMeanLum;\nvarying float vStandMist;\nvarying float vStandUnsafe;\nvarying float vStandThreat;`)
+      // The ground's plant cards: both faces lit with the model's own normal (ONE_NORMAL).
+      .replace('#include <normal_fragment_begin>', oneNormalBegin(ShaderChunk.normal_fragment_begin))
       .replace(
         '#include <map_fragment>',
         /* glsl */ `${map}
