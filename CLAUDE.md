@@ -22,6 +22,8 @@ On GitHub the gate runs in parts (decided 2026-12-07): CI runs the same commands
 
 A merge into `main` publishes the game, so the order is always: gate, review by the `reviewer` agent, merge.
 
+During the refactor to real time (decided 2026-12-14, decision 232): a step is merged into `refactor/rtwp`, which publishes nothing, after its review and after CI's job `checks` has passed on its head commit. The browser jobs still run on the pull request; a red one is cured before the next step builds on it. The whole gate must have passed on `refactor/rtwp` before the closing steps, and nothing about `main` changes.
+
 ## How work is organised
 
 - The lead agent plans, delegates, integrates and reviews. Worker tasks go to the subagents in `.claude/agents/`. Subagents do not start other subagents.
