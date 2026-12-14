@@ -118,7 +118,10 @@ export const TRESTLE_KEEP = 0.5;
  * long thing (a hewing trestle, a stack of beams or planks: longer than twice its depth) as a row of
  * rounds along it, each as deep as the thing, instead of one round as wide as it is long; and every
  * station's trestle so, whether or not its gear stands yet. A hewer stands close to the log's end, and
- * a station's room may reach into a stack's.
+ * a station's room may reach into a stack's. Every station's tar pot too, as the gear's round of a pot
+ * (art/ark.ts `gearBlocks`, POT_KEEP of its half width), whether or not it stands: the layout the
+ * blocks are made from has no gear of the stations in use (round 4: the boilers' pot was walked
+ * through). Its boilers stand beside it, further out than that round.
  */
 export function trestleBlocks(site: SiteWork, list: readonly { readonly x: number; readonly y: number; readonly r: number }[]): { x: number; y: number; r: number }[] {
   const long = (g: Trestle): boolean => g.halfX > 2 * g.halfY;
@@ -136,8 +139,12 @@ export function trestleBlocks(site: SiteWork, list: readonly { readonly x: numbe
       out.push({ x: g.x + lx * c, y: g.y + lx * s, r });
     }
   }
+  for (const q of site.stations) if (q.kind === 'tarPot') out.push({ x: q.x, y: q.y, r: Math.max(q.halfX, q.halfY) * POT_KEEP });
   return out;
 }
+
+/** A tar pot's round as a share of its half width (as art/ark.ts `gearBlocks` keeps the gear's). */
+export const POT_KEEP = 0.75;
 
 /** How far outside the tar's painted edge a gatherer stands, scene units (25 cm: the stooping hand reaches over it). */
 export const TAR_OUT = 0.0125;

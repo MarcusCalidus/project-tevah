@@ -6,6 +6,7 @@ import { getMap, rtEngine } from '../../../src/sim/index.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import type { MemberTarget } from '../../../src/render/rt-motion.ts';
 import { RtPoses } from '../../../src/render/rt-poses.ts';
+import { WALLED } from '../../../src/render/rt-paths.ts';
 import { HEW_ASIDE, HEW_END } from '../../../src/render/rt-spots.ts';
 import { RtSync } from '../../../src/render/rt-view.ts';
 import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
@@ -36,6 +37,7 @@ describe('where the work is done (rt-spots.ts)', () => {
       const busy = { hew: [] as boolean[], boil: [] as boolean[] };
       let hewers = 0;
       let gatherers = 0;
+      let pots = 0;
       const session = tickRunDriver(policyOf('reference'), () => ({
         tick: (_b, after) => {
           const view = rtEngine.view(after);
@@ -80,6 +82,15 @@ describe('where the work is done (rt-spots.ts)', () => {
               expect(isTar(t.x + fx * 0.025, t.y + fy * 0.025), `tick ${view.tick}: ${t.key} reaches the tar`).toBe(true);
             }
           }
+          // Every station's tar pot is walked round (round 4, D.7: the layout the walks read has no gear of
+          // the stations in use), its middle and the pot's rim alike; its boilers stand on open ground.
+          if (site) {
+            for (const q of site.stations.filter((x) => x.kind === 'tarPot')) {
+              pots++;
+              for (const [dx, dy] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const) expect(poses.cost(q.x + dx * M, q.y + dy * M), `tick ${view.tick}: pot ${q.index}`).toBeGreaterThanOrEqual(WALLED);
+            }
+            for (const t of targets) if (!t.onWay && view.members[t.index]?.doing === 'boil_tar' && t.move !== 'walk') expect(poses.cost(t.x, t.y), `tick ${view.tick}: ${t.key} boils`).toBeLessThan(WALLED);
+          }
           // Two hewers never stand in each other's swing: 2 m apart at least.
           for (let i = 0; i < hewing.length; i++) for (const q of hewing.slice(i + 1)) expect(Math.hypot((hewing[i] as MemberTarget).x - q.x, (hewing[i] as MemberTarget).y - q.y)).toBeGreaterThan(2 * M);
         },
@@ -87,6 +98,7 @@ describe('where the work is done (rt-spots.ts)', () => {
       for (let i = 0; i < 8; i++) if (session.advance().status !== 'playing') break;
       expect(hewers).toBeGreaterThan(200);
       expect(gatherers).toBeGreaterThan(50);
+      expect(pots).toBeGreaterThan(1000);
     }, 120_000);
   }
 });
