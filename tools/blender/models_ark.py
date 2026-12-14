@@ -1560,8 +1560,10 @@ def leaf_coat(kit, suffix, planks=6, outside_col=None, inside_col=None, wood=(-L
     """The coat on the open leaf of the entrance in a wall (Genesis 6:14: inside and outside), laid as
     the wall's is: its outer face, the one that lies against the hull when the leaf is shut, takes the
     outside coat in the step that coats the wall's courses beside the opening (tar_out_k), its inner
-    face the inside coat in the inside's step (tar_in_k); the renderer trims the outside coat course by
-    course with the wall's beside it. Each is a shell standing off the wood as the wall's coat does,
+    face the inside coat in the inside's step (tar_in_k). Each stands out of the wall, and the renderer
+    (src/art/ark.ts, trimCoat) shows it as one piece, never cut into the wall's courses: the outside
+    coat once the wall beside the leaf is coated at its height, the inside coat with its step's piece
+    of the bay. Each is a shell standing off the wood as the wall's coat does,
     one piece to a plank and no band across (the planks stand upright: a band of tone across them
     would lie across the door). The leaf's edges (its free and hinge edges and its top) are read with
     its outer face: the outside coat turns in onto them, as the wall's coat does onto the planks' ends
