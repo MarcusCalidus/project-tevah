@@ -6,8 +6,8 @@ import { buildingGround } from '../../../src/art/site.ts';
 import { CameraRig } from '../../../src/render/camera.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { fieldsFor, shownHex } from '../../../src/render/explored.ts';
-import { frontierValue, MIST_CLEAR, MIST_DRIFT, MIST_FULL, mistCover, mistValue, plainCover, PLAIN_CLEAR, PLAIN_FULL, TONGUE_SCALE } from '../../../src/render/fields.ts';
-import { PLANNING_FIELDS, PLANNING_MIST_SOFT, PLANNING_RIVER_EASE } from '../../../src/render/shaders.ts';
+import { frontierValue, MIST_CLEAR, MIST_DRIFT, MIST_FULL, MIST_RANGE, mistCover, mistValue, plainCover, PLAIN_CLEAR, PLAIN_FULL, sampleField, TONGUE_SCALE } from '../../../src/render/fields.ts';
+import { PLANNING_FIELDS, PLANNING_MIST_SOFT, PLANNING_RIVER_EASE, PLANNING_WASH_BEND, planningWashPoint } from '../../../src/render/shaders.ts';
 import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap } from '../../../src/sim/index.ts';
 import { measure, STRAIGHT_TOL } from './outline-measure.ts';
@@ -48,9 +48,19 @@ interface PlanningModule {
   readonly PLANNING_FRAGMENT: string;
   readonly PLANNING_MIST_BEND: readonly { height: number; length: number; angle: number; phase: number }[];
   readonly PLANNING_MIST_LIFT: number;
-  planningMistReach(x: number, z: number): number;
-  planningMistCover(value: number, x: number, z: number): number;
-  planningPlainCover(frontier: number, x: number, z: number): number;
+  readonly PLANNING_MIDDLE_CLEAR: readonly [number, number];
+  readonly RIM: { readonly margin: number; readonly full: number };
+  readonly RIM_WANDER: readonly { height: number; length: number }[];
+  readonly NOTCH_REACH: number;
+  readonly NOTCH_RISE: number;
+  readonly NOTCH_NEAR: readonly [number, number];
+  planningMistReach(x: number, z: number, hidden?: boolean): number;
+  planningMistCover(value: number, x: number, z: number, notch?: number, hidden?: boolean): number;
+  planningPlainCover(frontier: number, x: number, z: number, notch?: number, hidden?: boolean): number;
+  planningHiddenAt(map: { cols: number; rows: number }, hidden: (i: number) => boolean, x: number, z: number): boolean;
+  planningNotch(map: { cols: number; rows: number }, hidden: (i: number) => boolean, x: number, z: number): number;
+  rimMistAt(rect: { x0: number; z0: number; x1: number; z1: number }, x: number, z: number): number;
+  rimWander(t: number, side: 0 | 1 | 2 | 3): number;
 }
 const painterPath = '../../../src/art/painter.ts';
 const planningPath = '../../../src/render/planning.ts';
@@ -145,9 +155,10 @@ describe('the planning view’s marks: a scatter over each mass, not one per hex
         }
       }
       expect(big, kind).toBeGreaterThan(3);
-      expect(sameCount / big, `${kind}: masses marked once per hex in number`).toBeLessThan(0.34);
-      // One mark in a hex happens, but far from in every hex.
-      expect(onePerHex / hexesInBig, `${kind}: hexes holding exactly one mark`).toBeLessThan(0.6);
+      // Measured: none of 5 woods' masses and 1 of 7 hills'.
+      expect(sameCount / big, `${kind}: masses marked once per hex in number`).toBeLessThan(kind === 'wood' ? 0.05 : 0.15);
+      // One mark in a hex happens, but far from in every hex (measured: 30 of 58 woods' hexes, 16 of 37 hills').
+      expect(onePerHex / hexesInBig, `${kind}: hexes holding exactly one mark`).toBeLessThan(kind === 'wood' ? 0.55 : 0.47);
     }
   });
 
@@ -300,8 +311,9 @@ describe('the planning view’s mist edge', () => {
       }
     }
     expect(more).toBeGreaterThan(100);
-    // The lift keeps the reach above 0 wherever the picture reaches (so it is never held at 0, where
-    // the edge would be the land's own again), and it is never more than the lift and the heights.
+    // The lift keeps the reach above 0 wherever the picture reaches, away from the hexes' middles (so
+    // it is never held at 0 where an edge lies, which would be the land's own again); it is 0 near a
+    // hex's middle, and never more than the lift and the heights.
     const rect = mapRect(map);
     const pad = planning.PLANNING_RIM + 0.2;
     let lo = Infinity;
@@ -309,7 +321,16 @@ describe('the planning view’s mist edge', () => {
     for (let z = rect.z0 - pad; z < rect.z1 + pad; z += 0.023) {
       for (let x = rect.x0 - pad; x < rect.x1 + pad; x += 0.023) {
         const v = planning.planningMistReach(x, z);
-        lo = Math.min(lo, v);
+        const h = hexAtWorld(x, z);
+        const c = worldCentre(h.col, h.row);
+        const fromMiddle = Math.hypot(x - c.x, z - c.y);
+        if (fromMiddle >= planning.PLANNING_MIDDLE_CLEAR[1]) lo = Math.min(lo, v);
+        if (fromMiddle <= planning.PLANNING_MIDDLE_CLEAR[0]) expect(v).toBe(0);
+        // A hidden hex's middle is not kept clear: its mist stays whole (no lighter ring round its middle).
+        const whole = planning.planningMistReach(x, z, true);
+        expect(whole).toBeGreaterThanOrEqual(v);
+        if (fromMiddle >= planning.PLANNING_MIDDLE_CLEAR[1]) expect(whole).toBe(v);
+        expect(v).toBeGreaterThanOrEqual(0);
         hi = Math.max(hi, v);
       }
     }
@@ -318,6 +339,49 @@ describe('the planning view’s mist edge', () => {
     // No crest of the bend's waves lies along a row of hexes (each travels across one), and every row's direction has a wave that bends an edge along it.
     for (const w of planning.PLANNING_MIST_BEND) expect(offLattice(w.angle + Math.PI / 2), String(w.angle)).toBeGreaterThan((20 * Math.PI) / 180);
     for (const row of [0, Math.PI / 3, (2 * Math.PI) / 3]) expect(planning.PLANNING_MIST_BEND.some((w) => Math.abs(Math.cos(w.angle - row)) > 0.95)).toBe(true);
+  });
+
+  it('leaves every told hex’s middle as clear as the land’s own mist leaves it, and hides at most 0.3 of a hex more than the unbent edge', () => {
+    for (const { name, view } of views) {
+      const f = fieldsFor(map, view);
+      for (const h of map.hexes) {
+        if (f.hidden[h.index] !== 0) continue;
+        const c = worldCentre(h.col, h.row);
+        const v = mistValue(f, c.x, c.y);
+        // Unbent: the planning view's own soft edge with no reach.
+        expect(planning.planningMistCover(v, c.x, c.y), `${name} hex ${h.index}`).toBeCloseTo(planning.planningMistCover(v + planning.planningMistReach(c.x, c.y), c.x, c.y), 12);
+        expect(planning.planningMistReach(c.x, c.y)).toBe(0);
+      }
+      // Wherever the bent edge covers at least half and the unbent one does not, a point the unbent one
+      // covers (or one off the map) lies within 0.3 of a hex.
+      const r = mapRect(map);
+      const step = 0.05;
+      const nx = Math.ceil((r.x1 - r.x0) / step) + 1;
+      const nz = Math.ceil((r.z1 - r.z0) / step) + 1;
+      const unbent = new Uint8Array(nx * nz);
+      const bent = new Uint8Array(nx * nz);
+      for (let j = 0; j < nz; j++) {
+        for (let i = 0; i < nx; i++) {
+          const x = r.x0 + i * step;
+          const z = r.z0 + j * step;
+          const v = mistValue(f, x, z);
+          const reach = planning.planningMistReach(x, z);
+          const { col, row } = hexAtWorld(x, z);
+          const off = col < 0 || row < 0 || col >= map.cols || row >= map.rows;
+          unbent[j * nx + i] = off || planning.planningMistCover(v + reach, x, z) >= 0.5 ? 1 : 0;
+          bent[j * nx + i] = planning.planningMistCover(v, x, z) >= 0.5 ? 1 : 0;
+        }
+      }
+      const k = Math.round(0.3 / step);
+      for (let j = 0; j < nz; j++) {
+        for (let i = 0; i < nx; i++) {
+          if (!bent[j * nx + i] || unbent[j * nx + i]) continue;
+          let near = false;
+          for (let b = Math.max(0, j - k); b <= Math.min(nz - 1, j + k) && !near; b++) for (let a = Math.max(0, i - k); a <= Math.min(nx - 1, i + k) && !near; a++) near = unbent[b * nx + a] === 1 && Math.hypot(a - i, b - j) <= k;
+          expect(near, `${name} ${(r.x0 + i * step).toFixed(2)},${(r.z0 + j * step).toFixed(2)}`).toBe(true);
+        }
+      }
+    }
   });
 
   it('draws the mist’s and the plain’s edge as the shader does: the planning view’s fields take the reach', () => {
@@ -331,35 +395,47 @@ describe('the planning view’s mist edge', () => {
     expect(PLANNING_FIELDS).toContain('return mix(c, uMist, max(cover, eased));');
     expect(PLANNING_FIELDS).toContain(`max(plainAt(f), 1.0 - smoothstep(${PLAIN_FULL.toFixed(4)}, ${PLAIN_CLEAR.toFixed(4)}, frontierAt(f) - reach))`);
     // The planning view's own shader passes its reach, from the same waves as planningMistReach.
-    expect(planning.PLANNING_FRAGMENT).toContain('c = planningFields(p, c, tex.a, planningMistReach(p));');
+    expect(planning.PLANNING_FRAGMENT).toContain(`c = planningFields(p, c, tex.a, planningMistReach(p) + ${planning.NOTCH_REACH.toFixed(4)} * planningNotch(p));`);
     expect(planning.PLANNING_FRAGMENT).toContain(`float r = ${planning.PLANNING_MIST_LIFT.toFixed(4)};`);
-    expect(planning.PLANNING_FRAGMENT).toContain('return max(0.0, r);');
+    expect(planning.PLANNING_FRAGMENT).toContain(`return max(0.0, r) * max(hid, smoothstep(${planning.PLANNING_MIDDLE_CLEAR[0].toFixed(4)}, ${planning.PLANNING_MIDDLE_CLEAR[1].toFixed(4)}, length(p - middleOf(h))));`);
+    expect(planning.PLANNING_FRAGMENT).toContain('ivec2 k = clamp(h, ivec2(0), ivec2(uMapSize) - 1);\n  float hid = step(0.5, mix(texelFetch(uHiddenA, k, 0).r, texelFetch(uHiddenB, k, 0).r, uFieldMix));');
     for (const w of planning.PLANNING_MIST_BEND) expect(planning.PLANNING_FRAGMENT).toContain(`r += ${w.height.toFixed(4)} * sin(${((2 * Math.PI) / w.length).toFixed(5)} * dot(p, vec2(${Math.cos(w.angle).toFixed(5)}, ${Math.sin(w.angle).toFixed(5)})) + ${w.phase.toFixed(4)});`);
   });
 
-  it('keeps no run of the explored land’s edge straight for half a hex along one of the hexes’ rows, on every fixture', () => {
+  it('keeps no run of the explored land’s edge straight for half a hex along one of the hexes’ rows, on every fixture, up to the world’s rim', () => {
     const rect = mapRect(map);
-    // Away from the map's rim, where the rim's own mist lies.
-    const inner = { x0: rect.x0 + 0.6, z0: rect.z0 + 0.6, x1: rect.x1 - 0.6, z1: rect.z1 - 0.6 };
+    // The whole picture, the rim and the notches between the rows' ends with it.
+    const whole = { x0: rect.x0 - planning.PLANNING_RIM, z0: rect.z0 - planning.PLANNING_RIM, x1: rect.x1 + planning.PLANNING_RIM, z1: rect.z1 + planning.PLANNING_RIM };
     let edges = 0;
+    let rimEdges = 0;
     for (const { name, view } of views) {
       const f = fieldsFor(map, view);
+      const hidden = (i: number): boolean => f.hidden[i] !== 0;
+      const notch = (x: number, z: number): number => planning.planningNotch(map, hidden, x, z);
       for (const [what, fn] of [
-        ['mist', (x: number, z: number): number => planning.planningMistCover(mistValue(f, x, z), x, z)],
-        ['plain', (x: number, z: number): number => planning.planningPlainCover(frontierValue(f, x, z), x, z)],
+        ['mist', (x: number, z: number): number => Math.max(planning.planningMistCover(mistValue(f, x, z), x, z, notch(x, z), planning.planningHiddenAt(map, hidden, x, z)), planning.rimMistAt(rect, x, z))],
+        ['plain', (x: number, z: number): number => Math.max(planning.planningPlainCover(frontierValue(f, x, z), x, z, notch(x, z), planning.planningHiddenAt(map, hidden, x, z)), planning.rimMistAt(rect, x, z))],
       ] as const) {
         // Straight as outline-measure.ts counts it (within a hundredth of a hex of its chord): before
         // this step the mist's edge ran so for 0.63 to 0.69 of a hex along a row on these fixtures.
-        const fine = measureLattice(inner, fn, STRAIGHT_TOL);
+        const fine = measureLattice(whole, fn, STRAIGHT_TOL);
         if (fine.edge > 0) edges++;
+        rimEdges += fine.nearRim(rect);
         expect(fine.longest, `${name} ${what} at ${fine.at.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(0.5);
         // And within a twentieth of a hex, as a soft edge is seen at the planning view's scale (about
-        // three pixels): before, 1.9 to 2.5 hexes along a row.
-        const coarse = measureLattice(inner, fn, 0.05);
-        expect(coarse.longest, `${name} ${what} (coarse) at ${coarse.at.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(1.45);
+        // three pixels): before, 1.9 to 2.5 hexes along a row; measured now, at most 0.99 on the map's
+        // rectangle. The rim beyond it wanders in long gentle waves (a sharper wander reads as a row of
+        // teeth), and is held to a looser limit: measured, at most 1.17.
+        const onMap = (x: number, z: number): boolean => x >= rect.x0 - 0.02 && x <= rect.x1 + 0.02 && z >= rect.z0 - 0.02 && z <= rect.z1 + 0.02;
+        const coarse = measureLattice(whole, fn, 0.05, onMap);
+        expect(coarse.longest, `${name} ${what} (coarse) at ${coarse.at.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(1.05);
+        const rimCoarse = measureLattice(whole, fn, 0.05, (x, z) => !onMap(x, z));
+        expect(rimCoarse.longest, `${name} ${what} (coarse, rim) at ${rimCoarse.at.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(1.25);
       }
     }
     expect(edges).toBeGreaterThan(8);
+    // The rim's own edge was among what was measured.
+    expect(rimEdges).toBeGreaterThan(20);
   });
 
   it('measures what it should: the land’s own mist edge, unbent, runs straight along a row for longer', () => {
@@ -371,8 +447,167 @@ describe('the planning view’s mist edge', () => {
   });
 });
 
+describe('the planning view’s region washes', () => {
+  /** Each wash's outline where it is seen (its half strength, where the planning mist covers less than half), read as `at` moves the point. */
+  const washes = (at: (x: number, z: number) => [number, number]) => {
+    const out: { name: string; channel: 1 | 2; fine: number; coarse: number }[] = [];
+    const rect = mapRect(map);
+    for (const { name, view } of views) {
+      const f = fieldsFor(map, view);
+      for (const channel of [1, 2] as const) {
+        let most = 0;
+        for (let z = rect.z0; z < rect.z1; z += 0.1) for (let x = rect.x0; x < rect.x1; x += 0.1) most = Math.max(most, sampleField(f, channel, x, z));
+        if (most < 20) continue;
+        const seen = (x: number, z: number): boolean => planning.planningMistCover(mistValue(f, x, z), x, z) < 0.5;
+        const fn = (x: number, z: number): number => {
+          const [u, v] = at(x, z);
+          return sampleField(f, channel, u, v) / most;
+        };
+        out.push({ name, channel, fine: measureLattice(rect, fn, STRAIGHT_TOL, seen).longest, coarse: measureLattice(rect, fn, 0.05, seen).longest });
+      }
+    }
+    return out;
+  };
+
+  it('draws no wash’s outline straight along one of the hexes’ rows for half a hex where it is seen', () => {
+    const bent = washes(planningWashPoint);
+    expect(bent.length).toBeGreaterThan(5);
+    // Measured: at most 0.48 of a hex within a hundredth of its chord, 1.22 within a twentieth (the land's own: 0.61 and 1.96).
+    for (const w of bent) {
+      expect(w.fine, `${w.name} ${w.channel}`).toBeLessThan(0.5);
+      expect(w.coarse, `${w.name} ${w.channel}`).toBeLessThan(1.3);
+    }
+    // The land's own outline, read at the point itself, runs longer: the measure finds what it should.
+    expect(Math.max(...washes((x, z) => [x, z]).map((w) => w.fine))).toBeGreaterThan(0.55);
+  });
+
+  it('reads the washes at most 0.21 of a hex off each point, by waves that each run across a row of hexes, as the shader does', () => {
+    let most = 0;
+    for (let z = -2; z < 16; z += 0.031) {
+      for (let x = -2; x < 27; x += 0.029) {
+        const [u, v] = planningWashPoint(x, z);
+        most = Math.max(most, Math.hypot(u - x, v - z));
+      }
+    }
+    expect(most).toBeLessThan(0.21);
+    expect(most).toBeGreaterThan(0.1);
+    for (const set of PLANNING_WASH_BEND) {
+      for (const a of set.angles) expect(offLattice(a), String(a)).toBeLessThan((10 * Math.PI) / 180);
+      for (const row of [0, Math.PI / 3, (2 * Math.PI) / 3]) expect(set.angles.some((a) => Math.abs(Math.cos(a - row)) > 0.98)).toBe(true);
+    }
+    expect(PLANNING_FIELDS).toContain('vec4 w = fieldAt(planningWashPoint(p));');
+    for (const set of PLANNING_WASH_BEND) set.angles.forEach((a, i) => expect(PLANNING_FIELDS).toContain(`d += vec2(${(-Math.sin(a)).toFixed(5)}, ${Math.cos(a).toFixed(5)}) * (${set.height.toFixed(4)} * sin(${((2 * Math.PI) / set.length).toFixed(5)} * dot(p, vec2(${Math.cos(a).toFixed(5)}, ${Math.sin(a).toFixed(5)})) + ${(set.phases[i] as number).toFixed(4)}));`));
+  });
+});
+
+describe('the planning view’s world rim', () => {
+  it('begins its mist on one line just outside the outermost hexes’ corners, wandering outward, full before the picture ends', () => {
+    const rect = mapRect(map);
+    const most = 2 * planning.RIM_WANDER.reduce((a, w) => a + w.height, 0);
+    expect(planning.RIM.margin + most + planning.RIM.full).toBeLessThan(planning.PLANNING_RIM);
+    let bend = 0;
+    for (const side of [0, 1, 2, 3] as const) {
+      for (let t = -2; t < 30; t += 0.013) {
+        const w = planning.rimWander(t, side);
+        expect(w).toBeGreaterThanOrEqual(0);
+        expect(w).toBeLessThanOrEqual(most + 1e-9);
+        bend = Math.max(bend, Math.abs(planning.rimWander(t - 0.01, side) - 2 * w + planning.rimWander(t + 0.01, side)) / 1e-4);
+      }
+    }
+    // Bent gently: rims of short high waves (curving up to 17 and 36 per world unit) read as a row of teeth.
+    expect(bend).toBeLessThan(9);
+    // None on the map's hexes, and none up to the margin beyond its rectangle; full past the farthest wander.
+    for (let z = rect.z0 - 1; z <= rect.z1 + 1; z += 0.037) {
+      for (let x = rect.x0 - 1; x <= rect.x1 + 1; x += 0.037) {
+        const out = Math.max(rect.x0 - x, x - rect.x1, rect.z0 - z, z - rect.z1);
+        const v = planning.rimMistAt(rect, x, z);
+        if (out <= planning.RIM.margin) expect(v, `${x.toFixed(2)},${z.toFixed(2)}`).toBe(0);
+        if (out >= planning.RIM.margin + most + planning.RIM.full) expect(v).toBe(1);
+      }
+    }
+    // The shader draws it from the same waves.
+    const frag = planning.PLANNING_FRAGMENT;
+    expect(frag).toContain('c = mix(c, uMist, rimMist(p));');
+    for (const w of planning.RIM_WANDER) expect(frag).toContain(`${w.height.toFixed(4)} * (1.0 + sin(${((2 * Math.PI) / w.length).toFixed(5)} * p.`);
+    expect(frag).toContain(`return smoothstep(0.0, ${planning.RIM.full.toFixed(4)}, d);`);
+  });
+
+  it('fills the notches between the rows’ ends beside hidden land with mist, and leaves those beside told land as ground', () => {
+    const smooth = (a: number, b: number, v: number): number => {
+      const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    const rect = mapRect(map);
+    let misted = 0;
+    let ground = 0;
+    for (const { name, view } of views) {
+      const f = fieldsFor(map, view);
+      const hidden = (i: number): boolean => f.hidden[i] !== 0;
+      for (let z = rect.z0 - 0.3; z <= rect.z1 + 0.3; z += 0.041) {
+        for (let x = rect.x0 - 0.3; x <= rect.x1 + 0.3; x += 0.041) {
+          const { col, row } = hexAtWorld(x, z);
+          if (col >= 0 && row >= 0 && col < map.cols && row < map.rows) {
+            expect(planning.planningNotch(map, hidden, x, z)).toBe(0);
+            continue;
+          }
+          if (planning.rimMistAt(rect, x, z) > 0) continue;
+          // The map's hexes round the point, and how far it lies off them and from a hidden one.
+          let off = Infinity;
+          let toHidden = Infinity;
+          let near = 0;
+          for (const h of map.hexes) {
+            const c = worldCentre(h.col, h.row);
+            if (Math.abs(c.x - x) > 2.6 || Math.abs(c.y - z) > 2.6) continue;
+            const d = hexEdge(x, z, c.x, c.y);
+            off = Math.min(off, d);
+            if (hidden(h.index)) {
+              toHidden = Math.min(toHidden, d);
+              near = Math.max(near, 1 - smooth(planning.NOTCH_NEAR[0], planning.NOTCH_NEAR[1], d));
+            }
+          }
+          const n = planning.planningNotch(map, hidden, x, z);
+          // As its rule says, over all the map's hexes: no hidden hex near enough drops out of its search
+          // (that cut the notch's mist with a straight line where the search moved on by a column).
+          expect(n, `${name} ${x.toFixed(2)},${z.toFixed(2)}`).toBeCloseTo(near * smooth(0, planning.NOTCH_RISE, off), 9);
+          const cover = planning.planningMistCover(mistValue(f, x, z) + MIST_DRIFT, x, z, n);
+          if (off >= planning.NOTCH_RISE && toHidden <= planning.NOTCH_NEAR[0]) {
+            expect(cover, `${name} ${x.toFixed(2)},${z.toFixed(2)}`).toBeGreaterThan(0.99);
+            misted++;
+          }
+          if (toHidden >= planning.NOTCH_NEAR[1] + 0.3) {
+            expect(n).toBe(0);
+            ground++;
+          }
+        }
+      }
+    }
+    expect(misted).toBeGreaterThan(100);
+    expect(ground).toBeGreaterThan(100);
+    // A full notch hides the clearest land the field can hold (off the map it reads told and hidden end hexes by turns).
+    for (let x = -1; x < 26; x += 0.37) for (let z = -1; z < 15; z += 0.41) expect(planning.planningMistCover(MIST_RANGE + MIST_DRIFT, x, z, 1)).toBeGreaterThan(0.999);
+  });
+});
+
+/** Distance from a point to a hex of width 1 (0 inside), by sampling its outline. */
+function hexEdge(x: number, z: number, cx: number, cz: number): number {
+  const r = 1 / Math.sqrt(3);
+  const corners = [0, 1, 2, 3, 4, 5].map((k) => [cx + r * Math.cos(Math.PI / 6 + (k * Math.PI) / 3), cz + r * Math.sin(Math.PI / 6 + (k * Math.PI) / 3)] as const);
+  let inside = true;
+  let best = Infinity;
+  for (let k = 0; k < 6; k++) {
+    const [ax, az] = corners[k] as readonly [number, number];
+    const [bx, bz] = corners[(k + 1) % 6] as readonly [number, number];
+    if ((bx - ax) * (z - az) - (bz - az) * (x - ax) < 0) inside = false;
+    const ex = bx - ax;
+    const ez = bz - az;
+    const t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)));
+    best = Math.min(best, Math.hypot(x - ax - ex * t, z - az - ez * t));
+  }
+  return inside ? 0 : best;
+}
+
 /** The longest stretch of `fn`'s 0.5 line that keeps within `tol` of its chord and runs within 10 degrees of one of the hexes' three row directions; and how many straight stretches were looked at. */
-function measureLattice(rect: { x0: number; z0: number; x1: number; z1: number }, fn: (x: number, z: number) => number, tol: number): { longest: number; at: [number, number]; edge: number } {
+function measureLattice(rect: { x0: number; z0: number; x1: number; z1: number }, fn: (x: number, z: number) => number, tol: number, seen: (x: number, z: number) => boolean = () => true): { longest: number; at: [number, number]; edge: number; nearRim: (map: { x0: number; z0: number; x1: number; z1: number }) => number } {
   // outline-measure.ts's straight stretches, kept only where they run along a row of hexes.
   const lines: [number, number, number, number][] = [];
   measure(rect, fn, 0.5, () => 0, () => true, (ax, az, bx, bz) => lines.push([ax, az, bx, bz]), tol);
@@ -380,12 +615,20 @@ function measureLattice(rect: { x0: number; z0: number; x1: number; z1: number }
   let at: [number, number] = [0, 0];
   for (const [ax, az, bx, bz] of lines) {
     const len = Math.hypot(bx - ax, bz - az);
+    if (!seen(ax, az) || !seen(bx, bz) || !seen((ax + bx) / 2, (az + bz) / 2)) continue;
     if (offLattice(Math.atan2(bz - az, bx - ax)) < (10 * Math.PI) / 180 && len > longest) {
       longest = len;
       at = [(ax + bx) / 2, (az + bz) / 2];
     }
   }
-  return { longest, at, edge: lines.length };
+  // How many of the straight stretches lie within half a hex of the map's rectangle's sides (the rim's edge).
+  const nearRim = (m: { x0: number; z0: number; x1: number; z1: number }): number =>
+    lines.filter(([ax, az, bx, bz]) => {
+      const x = (ax + bx) / 2;
+      const z = (az + bz) / 2;
+      return Math.min(Math.abs(x - m.x0), Math.abs(x - m.x1), Math.abs(z - m.z0), Math.abs(z - m.z1)) < 0.5;
+    }).length;
+  return { longest, at, edge: lines.length, nearRim };
 }
 
 describe('the planning view fills the window at every yaw', () => {
@@ -426,17 +669,6 @@ describe('the planning view fills the window at every yaw', () => {
         }
       }
     }
-  });
-
-  it('closes the land beyond the map’s rim in the mist’s tone before the painted picture ends', () => {
-    // The rim's mist is full by RIM_MIST.full plus its wander beyond the rim; the picture reaches PLANNING_RIM.
-    const frag = planning.PLANNING_FRAGMENT;
-    expect(frag).toContain('c = mix(c, uMist, rimMist(p));');
-    const m = /smoothstep\(([\d.]+), ([\d.]+), d\);\n}/.exec(frag);
-    const w = /- 0\.5\) \* ([\d.]+);/.exec(frag);
-    expect(m && w).toBeTruthy();
-    if (!m || !w) return;
-    expect(Number(m[2]) + Number(w[1]) / 2).toBeLessThan(planning.PLANNING_RIM);
   });
 });
 

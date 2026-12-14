@@ -32,7 +32,7 @@
 
 import type { GameMap } from '../sim/index.ts';
 import { neighbourList } from './features.ts';
-import { colourOf, groundModel, heightAt, MAT, newSample, planningColourOf, planningHillHeight, roughnessOf, sampleGround, samplePlanning } from './ground.ts';
+import { colourOf, groundModel, heightAt, MAT, newSample, planningColourOf, planningHillHeight, roughnessOf, sampleGround, samplePlanning, shownRiver } from './ground.ts';
 import type { FieldLook, GroundModel, Sample } from './ground.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { HEX_RADIUS, hexAtWorld, hexPixelCentre, mapPixelSize, pixelToWorld, worldCentre, worldToPixel } from './hex.ts';
@@ -302,7 +302,8 @@ interface ScatterCache {
 const scatterOf = new WeakMap<GameMap, ScatterCache>();
 const ALL_SHOWN = (): boolean => true;
 
-function scatterCache(map: GameMap): ScatterCache {
+/** The scatter's candidates and the hexes round each hex, worked out once per map, in steps (a `yield` every row of cells and every few dozen hexes), for the painter's slices. */
+function* scatterCacheSteps(map: GameMap): Generator<void, ScatterCache> {
   let cache = scatterOf.get(map);
   if (cache) return cache;
   const candidates: Candidate[] = [];
@@ -320,6 +321,7 @@ function scatterCache(map: GameMap): ScatterCache {
   const v0 = Math.floor(Math.min(...corners.map((c) => c[1])) / MARK_CELL);
   const v1 = Math.ceil(Math.max(...corners.map((c) => c[1])) / MARK_CELL);
   for (let j = v0; j <= v1; j++) {
+    yield;
     for (let i = u0; i <= u1; i++) {
       const seed = hashInts(i, j, SALT.markPlace);
       const v = new Variation(seed);
@@ -334,7 +336,9 @@ function scatterCache(map: GameMap): ScatterCache {
       candidates.push({ id: candidates.length, x, y, hex: row * map.cols + col, rank: v.next(), seed: v.int(0, 0x7fffffff) });
     }
   }
-  const around = map.hexes.map((h) => {
+  const around: number[][] = [];
+  for (const h of map.hexes) {
+    if (h.index % 32 === 0) yield;
     const seen = new Set([h.index]);
     let ring = [h.index];
     for (let step = 0; step < 3; step++) {
@@ -348,9 +352,10 @@ function scatterCache(map: GameMap): ScatterCache {
       }
       ring = next;
     }
-    return [...seen].sort((a, b) => a - b);
-  });
-  cache = { candidates, around, made: new Map(), byShown: new WeakMap() };
+    around.push([...seen].sort((a, b) => a - b));
+  }
+  // Another job may have finished it meanwhile.
+  cache = scatterOf.get(map) ?? { candidates, around, made: new Map(), byShown: new WeakMap() };
   scatterOf.set(map, cache);
   return cache;
 }
@@ -368,11 +373,75 @@ function scatterCache(map: GameMap): ScatterCache {
  * pieceVersion): everything it reads (the masses of told hexes, the fields' pieces) lies within that.
  */
 export function planningMarks(map: GameMap, shown?: (index: number) => boolean): readonly PlanningMark[] {
-  const cache = scatterCache(map);
+  const job = marksJob(map, shown);
+  while (!job.step(Infinity));
+  return job.marks as readonly PlanningMark[];
+}
+
+/**
+ * Works the planning marks out for `shown` for about `ms` milliseconds at most (a slice of the
+ * painter's time), going on where the last slice stopped; true once they are known (planningMarks
+ * then returns them at once). The marks are the same however the work was sliced.
+ */
+export function stepPlanningMarks(map: GameMap, shown: ((index: number) => boolean) | undefined, ms: number): boolean {
+  return marksJob(map, shown).step(performance.now() + ms);
+}
+
+/** Whether the planning marks for `shown` are known (planningMarks returns them without work). */
+export function planningMarksReady(map: GameMap, shown?: (index: number) => boolean): boolean {
+  return scatterOf.get(map)?.byShown.has(shown ?? ALL_SHOWN) === true;
+}
+
+interface MarksJob {
+  /** Works on until `until` (performance.now()); true when done. */
+  step(until: number): boolean;
+  marks: readonly PlanningMark[] | null;
+}
+
+const jobsOf = new WeakMap<GameMap, WeakMap<object, MarksJob>>();
+
+/** How many candidates are looked at between two looks at the clock. */
+const MARKS_CHUNK = 16;
+
+function marksJob(map: GameMap, shown: ((index: number) => boolean) | undefined): MarksJob {
   const key = shown ?? ALL_SHOWN;
-  const hit = cache.byShown.get(key);
-  if (hit) return hit;
+  const hit = scatterOf.get(map)?.byShown.get(key);
+  if (hit) return { step: () => true, marks: hit };
+  const jobs = jobsOf.get(map) ?? new WeakMap<object, MarksJob>();
+  jobsOf.set(map, jobs);
+  const running = jobs.get(key);
+  if (running) return running;
+  const gen = marksSteps(map, shown);
+  const job: MarksJob = {
+    marks: null,
+    step(until: number): boolean {
+      if (job.marks) return true;
+      for (;;) {
+        const r = gen.next();
+        if (r.done) {
+          job.marks = r.value;
+          jobs.delete(key);
+          return true;
+        }
+        if (performance.now() >= until) return false;
+      }
+    },
+  };
+  jobs.set(key, job);
+  return job;
+}
+
+/** The marks for `shown`, worked out in steps (a `yield` every few candidates or marks); they are kept per `shown` at the end. */
+function* marksSteps(map: GameMap, shown: ((index: number) => boolean) | undefined): Generator<void, readonly PlanningMark[]> {
+  const cache = yield* scatterCacheSteps(map);
+  const key = shown ?? ALL_SHOWN;
   const told = toldBits(map, shown) ?? ALL_SHOWN;
+  // The river as it may be told (ground.ts shownRiver), here so that no strip of the picture pays for it.
+  if (shown) {
+    yield;
+    shownRiver(map, told);
+    yield;
+  }
   const model = groundModel(map);
   const sample = newSample();
   const hexKey = new Map<number, string>();
@@ -399,17 +468,24 @@ export function planningMarks(map: GameMap, shown?: (index: number) => boolean):
     return ok;
   };
   const valid: PlanningMark[] = [];
+  let n = 0;
   for (const cand of cache.candidates) {
+    if (++n % MARKS_CHUNK === 0) yield;
     if (!canHold(cand.hex)) continue;
     const k = keyOf(cand.hex);
     let made = cache.made.get(cand.id);
     if (!made || made.key !== k) {
       made = { key: k, mark: markAt(model, cand, told, sample) };
       cache.made.set(cand.id, made);
+      // Working a mark out (a hill's level line most) takes the most time: a look at the clock after each.
+      if (made.mark) valid.push(made.mark);
+      yield;
+      continue;
     }
     if (made.mark) valid.push(made.mark);
   }
-  const out = thinRowsAndSquares(blueNoise(valid));
+  const spaced = yield* blueNoise(valid);
+  const out = yield* thinRowsAndSquares(spaced);
   cache.byShown.set(key, out);
   return out;
 }
@@ -568,13 +644,15 @@ function nearIndex(marks: readonly PlanningMark[], cell: number): (x: number, y:
  * what was taken. Each round reads only candidates within a few spacings, so a change of what may be
  * told moves marks only near it.
  */
-function blueNoise(valid: readonly PlanningMark[]): PlanningMark[] {
+function* blueNoise(valid: readonly PlanningMark[]): Generator<void, PlanningMark[]> {
   const far = Math.max(...Object.values(MARK_SPACING));
   const near = nearIndex(valid, far);
   const state = new Map<number, 'open' | 'taken' | 'closed'>(valid.map((m) => [m.id, 'open']));
+  let n = 0;
   for (let round = 0; round < 6; round++) {
     const taken: PlanningMark[] = [];
     for (const m of valid) {
+      if (++n % 64 === 0) yield;
       if (state.get(m.id) !== 'open') continue;
       const rivals = near(m.x, m.y, far).filter((q) => q !== m && state.get(q.id) === 'open' && Math.hypot(q.x - m.x, q.y - m.y) < markSpacing(m.kind, q.kind));
       if (rivals.every((q) => q.rank < m.rank || (q.rank === m.rank && q.id > m.id))) taken.push(m);
@@ -636,11 +714,13 @@ export function twoByTwo(p: readonly { x: number; y: number }[]): boolean {
 export const MARK_GROUP_REACH = 1.1;
 
 /** Leaves out, of every three marks in a lattice row and every four set two by two, the one of the lowest rank (once over the marks taken, so it stays local). */
-function thinRowsAndSquares(marks: readonly PlanningMark[]): PlanningMark[] {
+function* thinRowsAndSquares(marks: readonly PlanningMark[]): Generator<void, PlanningMark[]> {
   const near = nearIndex(marks, MARK_GROUP_REACH);
   const out = new Set<PlanningMark>();
   const lowest = (group: readonly PlanningMark[]): PlanningMark => group.reduce((a, b) => (b.rank < a.rank || (b.rank === a.rank && b.id > a.id) ? b : a));
+  let n = 0;
   for (const m of marks) {
+    if (++n % 4 === 0) yield;
     const close = near(m.x, m.y, MARK_GROUP_REACH).filter((q) => q !== m);
     // The fourth corner of a square lies across its diagonal.
     const across = near(m.x, m.y, MARK_GROUP_REACH * Math.SQRT2 * SQUARE_SIDES).filter((q) => q !== m);
