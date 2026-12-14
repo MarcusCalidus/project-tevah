@@ -212,6 +212,12 @@ describe('the click after a finger’s tap (step 29b)', () => {
     const after = touchEnd();
     el.dispatchEvent(after);
     expect(after.defaultPrevented).toBe(false);
+    // A tap handler let go after dispose (it asks again while others stay) puts no listener back on the dead canvas.
+    input.cancelTouchClicks(true);
+    expect(el.listening).not.toContain('touchend');
+    const late = touchEnd();
+    el.dispatchEvent(late);
+    expect(late.defaultPrevented).toBe(false);
   });
 });
 

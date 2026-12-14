@@ -548,6 +548,7 @@
   "ui.rt.member.places_none": "No fitting place is explored yet.",
   "ui.rt.pick.keys": "Or move the mark with the arrow keys and press Enter. Escape stops choosing.",
   "ui.rt.pick.fits": "This place fits.",
+  "ui.rt.pick.ended": "Choosing on the map has stopped: the map is covered here.",
   "ui.rt.member.recall": "Call {member} home",
   "ui.rt.member.both_sets": "Both sets",
   "ui.rt.member.sets_label": "Which tools",

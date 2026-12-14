@@ -23,7 +23,7 @@ import { rtControllerRefusalKey, said, say } from './keys.ts';
 import type { Said } from './keys.ts';
 import { foodLines, foodNotice, seasonId } from './food.ts';
 import { eventLine, pauseLine } from './logic.ts';
-import { MAP_FREE_GRID_PX, mapFreeEnough, mapFreeOf } from './map-free.ts';
+import { MAP_FREE_GRID_PX, MAP_FREE_SETTLE_MS, mapFreeEnough, mapFreeOf } from './map-free.ts';
 import { buildMemberPanel, memberPanelKey } from './member.ts';
 import { buildNotices, eventNoticeId, eventNotices, EVENT_NOTICES } from './notices.ts';
 import type { NoticeAction, NoticeModel } from './notices.ts';
@@ -564,7 +564,26 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     }
     const enough = mapFreeEnough(mapFreeOf(free, cols, rows, cell));
     root.dataset['mapFree'] = enough ? '1' : '0';
-    if (!enough && was === '1') map.cancelPick();
+    if (!enough && was === '1') {
+      // A picking under way (its line is shown) ends, and the player hears why, once.
+      const picking = root.querySelector('.rt-pick-hint:not([hidden])') !== null;
+      map.cancelPick();
+      if (picking) announce(t('ui.rt.pick.ended'), 'state');
+    }
+  }
+  /**
+   * The measure after a change of the window, once it has settled: MAP_FREE_SETTLE_MS after the last resize event, and only while a list
+   * of places is open (a drag of the window's edge sends many events, and each measure tries thousands of points).
+   */
+  let freeAfterResize: ReturnType<typeof setTimeout> | null = null;
+  function measureMapFreeSoon(): void {
+    if (freeAfterResize !== null) clearTimeout(freeAfterResize);
+    freeAfterResize = null;
+    if (!(ui.side?.kind === 'member' && ui.side.list)) return;
+    freeAfterResize = setTimeout(() => {
+      freeAfterResize = null;
+      measureMapFree(true);
+    }, MAP_FREE_SETTLE_MS);
   }
 
   // ---- Keys: Space pauses and resumes, 1, 2 and 3 choose a speed, Escape closes what is open.
@@ -632,7 +651,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   const onResize = (): void => {
     update(true);
     fitUnderStrip();
-    measureMapFree(true);
+    measureMapFreeSoon();
   };
   window.addEventListener('resize', onResize);
 
@@ -727,6 +746,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       document.removeEventListener('keydown', holdOnce, true);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
+      if (freeAfterResize !== null) clearTimeout(freeAfterResize);
       map.dispose();
       root.remove();
     },

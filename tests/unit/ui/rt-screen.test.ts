@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RtController, RtControllerAction, TickedEvent } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { FAILURE_HEADLINE_KEY, seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
@@ -459,6 +459,85 @@ describe('a list of places', () => {
     expect(await step((answers.get(other as string) ?? [])[0] as RtPoint)).toBe(t(rtRoleRefusalKey(other as RtRoleRefusal)));
     expect(await step(fits[1] as RtPoint)).toBe(t('ui.rt.pick.fits'));
     expect(await step(fits[0] as RtPoint)).toBe('');
+  });
+
+  it('measures the free map once after the window has settled, ends a picking where it is no longer free, and says so once', async () => {
+    await ready();
+    let cancelled = 0;
+    let picking: ((point: RtPoint | null) => void) | null = null;
+    dispose();
+    mount({
+      ...noMap(),
+      canPick: true,
+      pickPoint: () => new Promise<RtPoint | null>((resolve) => (picking = resolve)),
+      cancelPick: () => {
+        cancelled++;
+        picking?.(null);
+        picking = null;
+      },
+    });
+    await closePanels();
+    await openList('shem', 'role:feller');
+    // The stage as a browser would lay it out: 320 px a side, so a measure tries 20 by 20 points; the map in it takes every tap, or none.
+    const stage = q('.rt-stage');
+    const mapNode = fakeDocument.createElement('div');
+    stage.append(mapNode);
+    stage.getBoundingClientRect = () => ({ top: 0, left: 0, bottom: 320, right: 320, width: 320, height: 320 });
+    let tried = 0;
+    let free = true;
+    const doc = fakeDocument as unknown as { elementFromPoint?: (x: number, y: number) => unknown };
+    doc.elementFromPoint = () => {
+      tried++;
+      return free ? mapNode : null;
+    };
+    const win = (globalThis as unknown as { window: { dispatchEvent(event: { type: string }): void } }).window;
+    // The list's own measure, at the next change of the screen (once for the list).
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    expect(tried).toBe(400);
+    expect(root.dataset['mapFree']).toBe('1');
+    tried = 0;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      // Ten resize events, 50 ms apart (a drag of the window's edge): nothing is measured until 150 ms after the last, then once.
+      for (let i = 0; i < 10; i++) {
+        win.dispatchEvent({ type: 'resize' });
+        vi.advanceTimersByTime(50);
+      }
+      expect(tried).toBe(0);
+      vi.advanceTimersByTime(99);
+      expect(tried).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(tried).toBe(400);
+      expect(root.dataset['mapFree']).toBe('1');
+      // A picking under way; then the window changes and the map is covered: the picking ends, and that is said once.
+      q('.rt-side [data-focus="list-pick"]').click();
+      expect(picking).not.toBeNull();
+      for (let i = 0; i < 3; i++) await Promise.resolve();
+      q('[data-live="rt"]').textContent = '';
+      free = false;
+      win.dispatchEvent({ type: 'resize' });
+      vi.advanceTimersByTime(150);
+      expect(root.dataset['mapFree']).toBe('0');
+      expect(cancelled).toBe(1);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(live()).toBe(t('ui.rt.pick.ended'));
+      q('[data-live="rt"]').textContent = '';
+      win.dispatchEvent({ type: 'resize' });
+      vi.advanceTimersByTime(150);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(cancelled).toBe(1);
+      expect(live()).toBe('');
+      // With no list open, a resize measures nothing.
+      q('.rt-side [data-focus="list-back"]').click();
+      const before = tried;
+      win.dispatchEvent({ type: 'resize' });
+      vi.advanceTimersByTime(500);
+      expect(tried).toBe(before);
+    } finally {
+      vi.useRealTimers();
+      delete doc.elementFromPoint;
+    }
   });
 
   it('hands the map its test for something over the screen: true under a panel over the game, false once it closes', async () => {

@@ -548,6 +548,7 @@
   "ui.rt.member.places_none": ["Noch ist kein passender Ort erkundet.", "757bd5cd"],
   "ui.rt.pick.keys": ["Oder bewege die Markierung mit den Pfeiltasten und drücke die Eingabetaste. Mit Escape hörst du auf zu wählen.", "63bfcc7d"],
   "ui.rt.pick.fits": ["Dieser Ort passt.", "2f1b4104"],
+  "ui.rt.pick.ended": ["Die Auswahl auf der Karte ist beendet: Die Karte ist hier verdeckt.", "3437515b"],
   "ui.rt.member.recall": ["{member} nach Hause rufen", "3715d1dc"],
   "ui.rt.member.both_sets": ["Beides", "b4f8c077"],
   "ui.rt.member.sets_label": ["Welches Werkzeug", "979ff2d9"],

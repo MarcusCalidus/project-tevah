@@ -51,6 +51,7 @@ export class MapInput {
   private readonly off: (() => void)[] = [];
   /** The listener that keeps a finger's tap from making a click, while it is set (`cancelTouchClicks`). */
   private touchClicks: ((e: Event) => void) | null = null;
+  private disposed = false;
 
   constructor(el: HTMLElement, target: InputTarget) {
     this.el = el;
@@ -91,7 +92,8 @@ export class MapInput {
    * as before.
    */
   cancelTouchClicks(on: boolean): void {
-    if (on === (this.touchClicks !== null)) return;
+    // After dispose nothing is listened to again (a tap handler let go late must not put a listener back on a dead canvas).
+    if (on === (this.touchClicks !== null) || (on && this.disposed)) return;
     if (on) {
       this.touchClicks = (e) => {
         if (e.cancelable) e.preventDefault();
@@ -240,6 +242,7 @@ export class MapInput {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.stopSpin(performance.now());
     this.cancelTouchClicks(false);
     for (const f of this.off) f();

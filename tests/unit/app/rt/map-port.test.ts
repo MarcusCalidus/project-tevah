@@ -322,7 +322,7 @@ describe('the map behind the play screen of the game in real time (step 29b)', (
     expect(await picked).toEqual({ x: start.x + step, y: start.y });
   });
 
-  it('a field, a list box, a slider or a select that has the focus keeps its arrows; Enter without an aim stays its own too', async () => {
+  it('a field, a list box, a slider or a select that has the focus keeps its arrows, and its Enter with or without an aim', async () => {
     const { map, adapter, press } = await setup();
     const picked = adapter.port.pickPoint();
     const controls = [
@@ -344,6 +344,12 @@ describe('the map behind the play screen of the game in real time (step 29b)', (
     // On a plain button the arrows are the map's.
     expect(press('ArrowUp', aButton).prevented).toBe(true);
     expect(map.aim).toEqual(home());
+    // With an aim set, Enter in a field or a list box is still the control's, and the picking goes on.
+    for (const control of controls) {
+      const enter = press('Enter', control);
+      expect(enter.prevented || enter.stopped).toBe(false);
+    }
+    expect(await settled(picked)).toEqual({ done: false, point: null });
     adapter.port.cancelPick();
   });
 

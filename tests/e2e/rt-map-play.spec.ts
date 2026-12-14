@@ -340,9 +340,9 @@ for (const lang of languages) {
       // By a tap, where the open list leaves the map free to choose on (elsewhere the list is the only way, and only the recall is tested).
       await tile(page, 'japheth').click();
       await side(page).locator('[data-focus="role:feller"]').click();
-      // (At the alert the notices stand over more of the map than at the start: the screen's own measure decides, read here.)
-      await expect(play(page)).toHaveAttribute('data-map-free', /^[01]$/);
-      if ((await play(page).getAttribute('data-map-free')) === '1') await threatByPick(page, lang, question);
+      // Where the start leaves the map free beside the list, the alert must too: the screen's own measure says so, and the pick is run.
+      await expect(play(page)).toHaveAttribute('data-map-free', pickOffered() ? '1' : '0');
+      if (pickOffered()) await threatByPick(page, lang, question);
       else await expect(side(page).locator('[data-focus="list-pick"]')).toBeHidden();
       // The alert's recall from its notice, with the map shown: everybody it names is called home.
       await page.keyboard.press('Escape');

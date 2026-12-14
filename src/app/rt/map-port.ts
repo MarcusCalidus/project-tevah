@@ -278,8 +278,8 @@ export function rtMapAdapter<C extends RtMapContainer>(deps: RtMapAdapterDeps<C>
       picking.aimed?.(next);
       return;
     }
-    // Enter takes the aim once an arrow has set one; before that it presses whatever has the focus, as anywhere.
-    if (event.key === 'Enter' && keyAim) {
+    // Enter takes the aim once an arrow has set one; before that, and in a field or a control of its own, it does what it does there.
+    if (event.key === 'Enter' && keyAim && !arrowsBelongTo(event.target)) {
       event.preventDefault();
       event.stopPropagation();
       endPick(keyAim);

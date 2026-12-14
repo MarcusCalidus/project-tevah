@@ -12,6 +12,8 @@ export const MAP_FREE_SHARE = 3 / 8;
 export const MAP_FREE_SIDE_PX = 240;
 /** How far apart the points are that the screen tries, CSS pixels. */
 export const MAP_FREE_GRID_PX = 16;
+/** How long after the last change of the window's size the screen measures again, milliseconds (one measure for a drag of its edge). */
+export const MAP_FREE_SETTLE_MS = 150;
 
 /** How much of the map is free: the share of the points tried, and the side of the largest free square (CSS pixels). */
 export interface MapFree {
