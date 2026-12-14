@@ -96,8 +96,14 @@ describe("the ground's dressing (coverAt)", () => {
     }
   });
 
-  it('turns the plant cards only a little, so they keep facing the camera', () => {
-    for (const p of [...of('grass'), ...of('scrub'), ...of('reeds')]) expect(Math.abs(p.rotation)).toBeLessThanOrEqual(0.3);
+  it('turns the plant cards all round, as the camera turns (step 26b: the spread and the share seen edge-on in plant-facing.test.ts)', () => {
+    // Until step 26b the camera never turned and the cards kept facing it, within 0.3 of south.
+    for (const kind of ['grass', 'scrub', 'reeds']) {
+      const list = of(kind);
+      for (const p of list) expect(Math.abs(p.rotation)).toBeLessThanOrEqual(Math.PI);
+      // About half of each kind turned more than a quarter turn from south.
+      expect(list.filter((p) => Math.abs(p.rotation) > Math.PI / 2).length / list.length).toBeGreaterThan(0.4);
+    }
   });
 });
 
