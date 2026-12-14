@@ -17,6 +17,7 @@ import { QUALITIES } from '../../../src/render/quality.ts';
 import { homeFootprints, inFootprint } from '../../../src/render/rt-home.ts';
 import { logFrom, ROPE_SIDES, RtLoadsLayer } from '../../../src/render/rt-loads-draw.ts';
 import { BODY_UNITS, CATCH, CATCH_LEAST, SET_OFF, TimberLoads, TOW_UNITS } from '../../../src/render/rt-loads.ts';
+import { WALLED } from '../../../src/render/rt-paths.ts';
 import type { TowShown } from '../../../src/render/rt-loads.ts';
 import type { DrawnMember } from '../../../src/render/rt-motion.ts';
 import { FADE_S } from '../../../src/render/rt-motion.ts';
@@ -300,6 +301,25 @@ describe('what is pulled follows the figure as drawn (rt-loads.ts)', () => {
       expect(t.bx).toBeGreaterThan(t.fx);
     });
   }
+
+  it('placed at once with a house behind it (the way behind runs into its wall), the thing lies on open land at the figure, never in the wall', () => {
+    // Walled east of x = 10 m (a house's wall); the figure stands 1 m west of it, facing west, its goal further west.
+    const wall = 10 * M;
+    const ground = { cost: (x: number) => (x >= wall ? WALLED : 1) };
+    for (const sledge of [false, true]) {
+      const loads = new TimberLoads(ground);
+      const d: DrawnMember = { key: 'shem', x: 9 * M, y: 0, rotation: -Math.PI / 2, move: 'drag', rate: 1, calm: true, alpha: 1, phase: 0, goalX: 0, goalY: 0, placed: 1 };
+      loads.setView(viewOf(true, sledge, d), true);
+      // The way behind runs straight east, into the wall.
+      const behind = (_k: string, len: number, step: number) => Array.from({ length: Math.ceil(len / step) }, (_, k) => ({ x: d.x + (k + 1) * step, y: 0 }));
+      loads.advance(1 / 30, [d], behind, false);
+      const t = loads.shown()[0] as TowShown;
+      expect(t.prop).toBe(sledge ? 'sledge' : 'log');
+      for (let k = 0; k <= 10; k++) expect(t.fx + ((t.bx - t.fx) * k) / 10, `point ${k}`).toBeLessThan(wall);
+      // It lies at the figure, turned off the wall (lay: the first turn from straight back whose body is all on open land).
+      expect(Math.hypot(t.fx - d.x, t.fy - d.y)).toBeLessThan(0.01 * M);
+    }
+  });
 
   it('takes a load up where the figure as drawn comes, fading in over FADE_S, and lays it down where it comes to the site, fading away', () => {
     const w = walker(TWO_BENDS);

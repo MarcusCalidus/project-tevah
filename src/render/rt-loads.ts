@@ -345,14 +345,21 @@ export class TimberLoads {
     this.counts.reseeds++;
     const reach = TOW_UNITS + BODY_UNITS.sledge + TRAIL_STEP;
     const back = behind(d.key, reach, TRAIL_STEP);
+    // Only as far back as the land is open: a way's line runs on straight from its start, and may run
+    // into a house, the hull or a thing that stands.
+    let open = 0;
+    while (open < back.length && this.ground.cost((back[open] as { x: number }).x, (back[open] as { y: number }).y) < WALLED) open++;
     t.trail.clear();
-    for (let i = back.length - 1; i >= 0; i--) t.trail.push((back[i] as { x: number }).x, (back[i] as { y: number }).y);
+    for (let i = open - 1; i >= 0; i--) t.trail.push((back[i] as { x: number }).x, (back[i] as { y: number }).y);
     t.trail.push(d.x, d.y);
     // The front end at a rope's length behind the figure, as far as the trail reaches.
     const last = t.trail.length - 1;
     t.front = Math.max(t.trail.s(0), t.trail.s(last) - TOW_UNITS);
     t.back = Number.NaN;
     t.lastX = Number.NaN;
+    // Too little open way behind for the rope and the thing: it lies at the figure, turned off walled ground (`lay`).
+    const prop = t.shown.prop;
+    if (prop && open * TRAIL_STEP < TOW_UNITS + BODY_UNITS[prop]) this.lay(t, d);
   }
 
   /** The trail grows with the figure as drawn: a point each `TRAIL_STEP`. */
@@ -368,7 +375,7 @@ export class TimberLoads {
   }
 
   /**
-   * A thing taken up lies at the figure, along the way the figure is about to go (towards its goal, else
+   * A thing taken up (or placed where there is no open way behind its figure) lies at the figure, along the way the figure is about to go (towards its goal, else
    * the way it faces), its body behind; turned aside in steps where that would lie on walled ground (a
    * house, the hull, a thing that stands). The trail starts again with it.
    */
