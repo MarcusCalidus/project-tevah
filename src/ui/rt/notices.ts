@@ -183,6 +183,12 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
       actions: alert.members.length > 0 ? [{ action: { kind: 'recall', region: alert.region }, label: said('ui.rt.notice.recall_all'), primary: true }] : [],
     });
   }
+  if (foodNotice(view, input.foodDismissed ?? null).stands) {
+    // After the alerts and before what the design and the skills ask for (a fact about the food is seen first). A fact and nothing to do: the
+    // two lines of the food's card, and the player's own way to put the notice away.
+    const [line, second] = foodLines(view.food);
+    list.push({ id: 'food_short', kind: 'food', title: said(resourceKey('larder')), line: line ?? null, ...(second ? { second } : {}), named: [], actions: [dismiss] });
+  }
   const fix = input.failureSeen?.failure.id === 'design_mismatch' ? (input.failureSeen.failure.params['section'] as SectionId | undefined) : undefined;
   if (fix) {
     list.push({ id: `design_fix:${fix}`, kind: 'design_fix', title: said('ui.rt.notice.design_fix_title'), line: said('ui.rt.notice.design_fix_line', { section: said(sectionKey(fix)) }), named: [], actions: [{ action: { kind: 'open', screen: 'design', section: fix }, label: said('ui.rt.failure.to_design') }] });
@@ -212,11 +218,6 @@ export function noticeModels(input: NoticeInputs): readonly NoticeModel[] {
   }
   if (view.focus === null && !view.complete && !input.dismissed.has('focus')) {
     list.push({ id: 'focus', kind: 'focus', title: said('ui.rt.notice.focus_title'), line: said('ui.hud.skill_none_line'), named: [], actions: [{ action: { kind: 'open', screen: 'skills' }, label: said('ui.rt.notice.open_skills') }, dismiss] });
-  }
-  if (foodNotice(view, input.foodDismissed ?? null).stands) {
-    // A fact and nothing to do: the two lines of the food's card, and the player's own way to put the notice away.
-    const [line, second] = foodLines(view.food);
-    list.push({ id: 'food_short', kind: 'food', title: said(resourceKey('larder')), line: line ?? null, ...(second ? { second } : {}), named: [], actions: [dismiss] });
   }
   for (const ticked of eventNotices(view, input.events, input.dismissed, input.focused, input.opened)) {
     const found = eventLine(ticked.event);

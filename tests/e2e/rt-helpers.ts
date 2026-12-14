@@ -284,3 +284,91 @@ export async function expectBelowStrip(page: Page, where: string): Promise<void>
   });
   expect(cut, where).toEqual([]);
 }
+
+// ---- Step 29d: the food forecast and what a role brings in a season.
+
+/** The two lines of the food forecast as the view tells them now, in a language (the card's and the notice's lines). */
+export async function foodLinesNow(page: Page, lang: Lang): Promise<string[]> {
+  const food = await page.evaluate(() => (window as Window).__tevahRt?.view()?.food);
+  if (!food) throw new Error('no view');
+  if (food.foodLastsToHarvest) return [text(lang, 'ui.forecast.food_lasts')];
+  const lines = [food.foodSeasons > 0 ? text(lang, 'ui.forecast.food_short').replace('{seasons}', String(food.foodSeasons)) : text(lang, 'ui.rt.forecast.food_short_none')];
+  if (food.expectedCrop > 0) lines.push(food.foodSeasonsWithCrop > 0 ? text(lang, 'ui.forecast.food_short_crop').replace('{seasons}', String(food.foodSeasonsWithCrop)) : text(lang, 'ui.rt.forecast.food_short_crop_none'));
+  return lines;
+}
+
+/**
+ * What a season of a role brings and the food forecast, in a state that shows them all, measured for overflow, broken words and 44 px
+ * targets in both languages: a member's panel with the role they have (a hewer), the list of roles with a line in each row, a list of
+ * places with a line in each row, a hauler that finds no work; then, with nobody on the fields, the notice for food that will not last
+ * (at the start of the harvest, seed 12) and the card of the Food stock, and again when not even this season's meal is covered.
+ */
+export async function checkOutlookLines(page: Page, lang: Lang): Promise<void> {
+  await openRt(page, lang);
+  await readCommission(page, lang);
+  await stepUntil(page, 1, 1);
+  await closeEvents(page);
+  // A hewer: the lines under what they do now, and a line in every row of the list of roles that can be given without a place.
+  await tile(page, 'shem').click();
+  await side(page).locator('[data-focus="role:hewer"]').click();
+  await expect(tile(page, 'shem')).toHaveAttribute('data-role', 'hewer');
+  const now = side(page).locator('.rt-brings-now');
+  await expect(now).toBeVisible();
+  await expect(now.locator('.rt-brings-gives .rt-brings-item').first()).toBeVisible();
+  await expect(now.locator('.rt-brings-gives .rt-brings-label')).toHaveText(text(lang, 'ui.outlook.gives_title'));
+  await expect(now.locator('.rt-brings-takes .rt-brings-label')).toHaveText(text(lang, 'ui.outlook.takes_title'));
+  await expect(side(page).locator('.rt-brings-note')).toHaveText(text(lang, 'ui.rt.brings.pace_note'));
+  for (const role of ['hewer', 'hauler', 'farmer']) await expect(side(page).locator(`[data-focus="role:${role}"] .rt-choice-brings`)).toBeVisible();
+  // The role that needs a skill says why and shows no outlook; the role that needs a place says it in its list.
+  await expect(side(page).locator('[data-focus="role:joiner"] .rt-choice-brings')).toBeHidden();
+  await expect(side(page).locator('[data-focus="role:feller"] .rt-choice-brings')).toBeHidden();
+  await expectLayout(page, `${lang}: a member's panel with what a season brings`);
+  await expectTargets(page, `${lang}: a member's panel with what a season brings`);
+  await expectTimeBarFree(page, `${lang}: a member's panel with what a season brings`);
+  // A list of places: a line in each row, the same parts in each.
+  await side(page).locator('[data-focus="role:feller"]').click();
+  await expect(side(page).locator('[data-focus="list-title"]')).toHaveText(text(lang, 'ui.rt.member.list_feller'));
+  const rows = side(page).locator('.rt-places .rt-choice');
+  expect(await rows.count()).toBeGreaterThan(0);
+  for (let i = 0; i < (await rows.count()); i++) await expect(rows.nth(i).locator('.rt-choice-brings')).toBeVisible();
+  await expect(rows.first().locator('.rt-brings-gives .rt-brings-item').first()).not.toHaveText('');
+  await expectLayout(page, `${lang}: the list of places with what a season there brings`);
+  await expectTargets(page, `${lang}: the list of places with what a season there brings`);
+  await rows.first().click();
+  await expect(tile(page, 'shem')).toHaveAttribute('data-role', 'feller');
+  await expect(side(page).locator('.rt-brings-now .rt-brings-gives .rt-brings-item').first()).toBeVisible();
+  await expectLayout(page, `${lang}: a feller's panel`);
+  // A hauler with no pile to fetch from finds no work, and says so in one line.
+  await tile(page, 'japheth').click();
+  await side(page).locator('[data-focus="role:hauler"]').click();
+  await expect(side(page).locator('.rt-brings-now .rt-brings-none')).toHaveText(text(lang, 'ui.rt.brings.no_work'));
+  await expectLayout(page, `${lang}: a role that finds no work`);
+  await expectTargets(page, `${lang}: a role that finds no work`);
+  await page.keyboard.press('Escape');
+  await expect(side(page)).toBeHidden();
+  // The food: the notice at the harvest's start (nobody works the fields), then the card of the Food stock.
+  await stepUntil(page, 1250, 1250);
+  await closeEvents(page);
+  expect(await page.evaluate(() => (window as Window).__tevahRt?.view()?.food.foodLastsToHarvest)).toBe(false);
+  const notice = page.locator('.rt-notice[data-notice="food_short"]');
+  await expect(notice).toBeVisible();
+  await expect(notice.locator('.t')).toHaveText(await foodLinesNow(page, lang));
+  await expect(notice.locator('button')).toHaveText([text(lang, 'ui.hud.dismiss')]);
+  await expectLayout(page, `${lang}: the notice for food that will not last`);
+  await expectTargets(page, `${lang}: the notice for food that will not last`);
+  await page.locator('.hud-stock[data-stock="larder"]').click();
+  const card = page.locator('.popover-stock');
+  await expect(card.locator('.popover-forecast')).toHaveText(await foodLinesNow(page, lang));
+  await expectLayout(page, `${lang}: the card of the Food stock, the food does not last`);
+  await page.keyboard.press('Escape');
+  // Not even this season's meal is covered (seed 12, nobody on the fields, tick 3000): the line says so in words.
+  await stepUntil(page, 3050, 1900);
+  await closeEvents(page);
+  expect(await page.evaluate(() => (window as Window).__tevahRt?.view()?.food.foodSeasons)).toBe(0);
+  await page.locator('.hud-stock[data-stock="stores"]').click();
+  await expect(card.locator('.popover-forecast')).toHaveText(await foodLinesNow(page, lang));
+  await expect(card.locator('.popover-forecast').first()).toHaveText(text(lang, 'ui.rt.forecast.food_short_none'));
+  await expectLayout(page, `${lang}: the card of the stores, not even this season's meal is covered`);
+  await expectTargets(page, `${lang}: the card of the stores, not even this season's meal is covered`);
+  await page.keyboard.press('Escape');
+}
