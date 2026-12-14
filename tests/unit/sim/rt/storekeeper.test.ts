@@ -13,9 +13,9 @@ import { tick } from '../../../../src/sim/rt/tick.ts';
 import { invalidRtStateField } from '../../../../src/sim/rt/validate.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import { atStage } from '../helpers.ts';
-import { checkTick, ledger, whyFaults } from './food-ledger.ts';
+import { checkTick, ledger, viewWhyFaults, whyFaults } from './food-ledger.ts';
 import type { LedgerFault } from './food-ledger.ts';
-import { ACCOUNT, acting, allExplored, asInPlay, at, fedGame, LONG_PLAY_MS, member, patchRt, play, run, runUntil, withRegions } from './helpers.ts';
+import { ACCOUNT, acting, allExplored, asInPlay, at, fedGame, LONG_PLAY_MS, member, patchRt, play, run, runUntil, withMembers, withRegions } from './helpers.ts';
 
 /*
  * Decision 203: the storekeeper carries. Each load is taken from the larder at home (never below
@@ -282,6 +282,134 @@ describe('the review of step 22g: a farmer who holds food from the larder (rules
     const sowing = run(back, FALLOW + SEASON_TICKS - back.tick);
     expect(member(sowing, 'japheth')).toMatchObject({ load: null, where: { kind: 'place' } });
     expect(ticksUntil(sowing, farming)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('step 22h (the review of step 22g): the reason a farmer is shown with is true', () => {
+  const SOWING = 4 * SEASON_TICKS;
+  const FALLOW = 7 * SEASON_TICKS;
+  const japheth = (s: RtState) => view(s).members.find((m) => m.id === 'japheth');
+  const farmer = (s: RtState) => acting(s, { type: 'set_role', member: 'japheth', role: 'farmer' });
+
+  it('made a farmer at home in the last 30 to 40 ticks of a sowing, he walks to the fields for the next season and tells no reason while sowing is left on them', () => {
+    for (const late of [30, 35, 40]) {
+      let s = farmer(patchRt(storing(400), { tick: SOWING + SEASON_TICKS - late }));
+      const faults: string[] = [];
+      let walked = 0;
+      while (s.tick < SOWING + SEASON_TICKS) {
+        s = run(s, 1);
+        faults.push(...whyFaults(s), ...viewWhyFaults(s));
+        const j = japheth(s);
+        if (s.tick < SOWING + SEASON_TICKS && j?.doing === 'walk_to_work') {
+          walked++;
+          // Nothing is sown yet: the fields need sowing, though he cannot reach them before the season ends.
+          expect(j.why, `${late} before the end, at ${s.tick}`).toBeNull();
+        }
+      }
+      expect(walked, `${late}`).toBeGreaterThan(late / 2);
+      expect(faults, `${late}`).toEqual([]);
+    }
+  });
+
+  it('a farmer who waited at the fields through fallow is not shown with fallow’s reason at the first tick of sowing, and sows from his step in it', () => {
+    let s = farmer(patchRt(storing(400), { tick: FALLOW }));
+    s = run(s, SEASON_TICKS);
+    expect(s.tick).toBe(FALLOW + SEASON_TICKS);
+    const held = member(s, 'japheth');
+    // The state still holds the reason of fallow's last step; the view does not tell it, the fields need sowing now.
+    expect([held.doing, held.why]).toEqual(['idle', 'fields_need_nothing']);
+    expect(japheth(s)?.why).toBeNull();
+    expect(viewWhyFaults(s)).toEqual([]);
+    expect(japheth(run(s, 1))).toMatchObject({ doing: 'sow', why: null });
+    // Mid-season, with the fields sown in full, the reason is told as the state has it.
+    const sown = run(patchRt(s, { fields: s.fields.map((f) => ({ ...f, sown: SOWN_MAX })) }), 5);
+    expect(japheth(sown)?.why).toBe('fields_need_nothing');
+  });
+
+  /**
+   * Japheth made a farmer at `start` at `tick`, with every field of his zone done for the season but
+   * `needing` (unsown in `sowing`, untended in `growing`, unreaped in `harvest`), `bundled` crop lying at
+   * a field (or none), and the larder and the logs as given; one tick played.
+   */
+  function outOfReach(tick: number, start: number, needing: number, bundled: number | null, larder: number, logs: number): RtState {
+    const season = Math.floor(tick / SEASON_TICKS) % 4;
+    const s = storing(larder);
+    const fields = s.fields.map((f) => {
+      if (!map.householdFields.includes(f.hex)) return f;
+      const lying = f.hex === bundled ? 10 : 0;
+      if (season === 0) return { ...f, sown: f.hex === needing ? 0 : SOWN_MAX, tended: 0, reaped: 0, bundled: lying };
+      if (season === 1) return { ...f, sown: SOWN_MAX, tended: f.hex === needing ? 0 : SOWN_MAX, reaped: 0, bundled: lying };
+      return { ...f, sown: f.hex === needing ? SOWN_MAX : 0, tended: f.hex === needing ? SOWN_MAX : 0, reaped: 0, bundled: lying };
+    });
+    const placed = withMembers(patchRt(s, { tick, fields, stock: { ...s.stock, logs } }), { japheth: { where: at(start), route: [] } });
+    return run(farmer(placed), 1);
+  }
+  const [far, , middle, , , , , other] = map.householdFields as [number, number, number, number, number, number, number, number];
+
+  /** What Japheth does and the reason he tells, after `outOfReach`. */
+  const told = (s: RtState) => [member(s, 'japheth').doing, member(s, 'japheth').why];
+  const SOWN_BY = SOWING + SEASON_TICKS;
+  const TENDED_BY = SOWING + 2 * SEASON_TICKS;
+  const REAPED_BY = SOWING + 3 * SEASON_TICKS;
+
+  it('in sowing and growing, with the work left only on a field out of reach, a farmer who fetches crop meanwhile tells no reason', () => {
+    const got = [SOWN_BY - 220, TENDED_BY - 220].map((t) => told(outOfReach(t, far, other, middle, STORE_RESERVE, 0)));
+    expect(got).toEqual([
+      ['walk_to_pile', null],
+      ['walk_to_pile', null],
+    ]);
+  });
+
+  it('in sowing and growing, with the work left only on a field out of reach, a farmer who hews meanwhile tells no reason', () => {
+    const got = [SOWN_BY - 110, TENDED_BY - 110].map((t) => told(outOfReach(t, map.ark, far, null, STORE_RESERVE, 50)));
+    expect(got).toEqual([
+      ['hew', null],
+      ['hew', null],
+    ]);
+  });
+
+  it('in harvest, with the reaping left only on a field out of reach, a farmer who fetches crop, stores or hews meanwhile tells no reason, on the way and at the ark too', () => {
+    const storingLoad = outOfReach(REAPED_BY - 60, map.home, far, null, 400, 0);
+    const got = [
+      told(outOfReach(REAPED_BY - 20, map.home, far, other, STORE_RESERVE, 0)),
+      told(storingLoad),
+      told(runUntil(storingLoad, (x) => member(x, 'japheth').doing === 'store', 60)),
+      told(outOfReach(REAPED_BY - 20, map.home, far, null, STORE_RESERVE, 50)),
+    ];
+    expect(got).toEqual([
+      ['walk_to_pile', null],
+      ['carry', null],
+      ['store', null],
+      ['walk_to_work', null],
+    ]);
+    // With the reaping done on every field, the reason is told as before.
+    expect(told(outOfReach(REAPED_BY - 60, map.home, -1, null, 400, 0))).toEqual(['carry', 'fields_need_nothing']);
+  });
+
+  /*
+   * Storing in sowing or growing under the same untrue reason was not found in any prepared state (every
+   * start at home, the ark or a field, each field left, every 10 ticks of the season's end): the load's
+   * walk home, to the ark and from there to the fields never fits where the field left is out of reach.
+   * The cure is the same expression (loops.ts `farmerWhy`).
+   */
+
+  it('over the review’s grid (each season, made a farmer early, late and on the last tick, after 0 to 200 ticks as storekeeper): no reason that is not true, in the state or in the view', () => {
+    const faults: string[] = [];
+    let cases = 0;
+    for (const season of [4, 5, 6, 7]) {
+      for (const at of [0, 1, SEASON_TICKS - 40, SEASON_TICKS - 30, SEASON_TICKS - 1]) {
+        for (const pre of [0, 3, 40, 200]) {
+          let s = farmer(run(acting(patchRt(storing(400), { tick: season * SEASON_TICKS + at - pre }), { type: 'set_role', member: 'japheth', role: 'storekeeper' }), pre));
+          cases++;
+          for (let i = 0; i < SEASON_TICKS + 60; i++) {
+            s = run(s, 1);
+            for (const f of [...whyFaults(s), ...viewWhyFaults(s)]) if (faults.length < 5) faults.push(`${season} ${at} ${pre}: ${f}`);
+          }
+        }
+      }
+    }
+    expect(cases).toBe(80);
+    expect(faults).toEqual([]);
   });
 });
 

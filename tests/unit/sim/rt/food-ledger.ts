@@ -6,6 +6,7 @@ import { fieldsNeed, storesLoad } from '../../../../src/sim/rt/loops.ts';
 import { working } from '../../../../src/sim/rt/draft.ts';
 import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
 import type { RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
+import { view } from '../../../../src/sim/rt/view.ts';
 
 /*
  * Decision 203: where the food is, at every tick, adds up. The household's food is in the larder, in
@@ -83,4 +84,19 @@ export function checkTick(before: RtState, after: RtState): LedgerFault | null {
 export function whyFaults(s: RtState, decided = s.tick - 1): string[] {
   const w = working({ ...s, tick: decided });
   return w.members.filter((m) => m.role === 'farmer' && m.why === 'fields_need_nothing' && fieldsNeed(w, m, hexOfMember(m))).map((m) => `${m.id} at ${decided}: ${m.doing}`);
+}
+
+/**
+ * Step 22h (the review of step 22g): the reason the view tells is true at the state's own tick. No
+ * farmer is shown with `fields_need_nothing` while the farmer's own loop would have them at the fields
+ * now, from where they are; at a season's first tick too, where the state still holds the reason the
+ * last season's step gave. The members it is told of wrongly. (The view is asked only where the state's
+ * own reason would be wrong.)
+ */
+export function viewWhyFaults(s: RtState): string[] {
+  const w = working(s);
+  const wrong = w.members.filter((m) => m.role === 'farmer' && m.why === 'fields_need_nothing' && fieldsNeed(w, m, hexOfMember(m)));
+  if (wrong.length === 0) return [];
+  const told = view(s).members;
+  return wrong.filter((m) => told.find((x) => x.id === m.id)?.why === 'fields_need_nothing').map((m) => `${m.id} at ${s.tick}: ${m.doing}`);
 }
