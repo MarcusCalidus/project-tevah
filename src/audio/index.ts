@@ -216,6 +216,12 @@ export interface AudioOptions {
   readonly context?: () => BaseAudioContext;
   /** Seconds from any beginning, by which it is measured how long recordings were asked for; the page's own clock without it. */
   readonly clock?: () => number;
+  /** Unpacks the album's recordings in the place of `decode`, to know when that is done; it must unpack as `decode` does. */
+  readonly unpack?: (context: BaseAudioContext, bytes: ArrayBuffer) => Promise<AudioBuffer | undefined>;
+  /** Called with every piece of music that begins, and with what plays it: for measuring. */
+  readonly begun?: (id: string, by: 'recording' | 'score') => void;
+  /** Called with the mixer once the unlock has made it: for reading the limiter while it renders. */
+  readonly mixed?: (mixer: Mixer) => void;
 }
 
 /**
@@ -275,6 +281,7 @@ export function createAudio(setup: AudioOptions = {}): Audio {
     // score began goes on with it, also if its recording has come meanwhile.
     if (!album?.knows(id) || (goesOn && kinds.get(id) === 'score')) {
       kinds.set(id, 'score');
+      setup.begun?.(id, 'score');
       return play(to, timeline, options, { bus: 'music' });
     }
     const turn = readiness.begin(timeline, goesOn);
@@ -282,6 +289,7 @@ export function createAudio(setup: AudioOptions = {}): Audio {
       // A piece its recording began goes on from its top: the score's bars are not where the recording's were.
       const from = goesOn && kinds.get(id) === 'tape' ? { from: 0, rise: 0 } : {};
       kinds.set(id, 'score');
+      setup.begun?.(id, 'score');
       return play(to, timeline, { ...asked, ...from }, { bus: 'music' });
     };
     const chosen = (answer: Tape<AudioBuffer> | 'synthesized'): Begin =>
@@ -291,6 +299,7 @@ export function createAudio(setup: AudioOptions = {}): Audio {
             try {
               const playback = playTape(to, answer, entry.piece, asked);
               kinds.set(id, 'tape');
+              setup.begun?.(id, 'recording');
               return playback;
             } catch {
               // It could not be set up: the score plays it, and that counts against the recordings.
@@ -340,6 +349,7 @@ export function createAudio(setup: AudioOptions = {}): Audio {
         live = setup.context ? undefined : new AudioContext();
         context = live ?? (setup.context as () => BaseAudioContext)();
         mixer = createMixer(context);
+        setup.mixed?.(mixer);
         made(context);
         mixer.setVolume(volume);
         // The music is begun before the context is awake: it goes by the context's clock and waits with it. If
@@ -382,7 +392,8 @@ export function createAudio(setup: AudioOptions = {}): Audio {
     },
     useRecorded(recordings) {
       // The bytes are unpacked on the game's context, once the unlock has made it.
-      album = recordings ? createAlbum(recordings, async (bytes) => decode(await awake, bytes)) : undefined;
+      const unpack = setup.unpack ?? decode;
+      album = recordings ? createAlbum(recordings, async (bytes) => unpack(await awake, bytes)) : undefined;
       readiness.use(album);
     },
     prepare(ids) {
