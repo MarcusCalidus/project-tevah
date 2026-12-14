@@ -71,8 +71,8 @@ export function standingFacing(v: Variation): number {
 
 /** How far each animal's footprint stays from the stones' inner edge, and from another animal's, metres. */
 export const WALL_CLEAR = 0.15;
-/** How far an animal walks from one spot to the next, metres: a few steps. */
-const STEP = [0.35, 0.8] as const;
+/** How far an animal walks from one spot to the next, metres: a few steps (whole strides of its walk, `strideSteps`). */
+export const STEP = [0.35, 0.8] as const;
 export const ANIMAL_GAP = 0.12;
 
 /**
@@ -220,7 +220,7 @@ export function herdAt(map: GameMap, hex: number): HerdAnimalPlace[] {
           for (let tries = 0; tries < 12; tries++) {
             const last = spots[spots.length - 1] as { x: number; z: number };
             const ang = walkDirection(a);
-            const step = a.range(STEP[0], STEP[1]);
+            const step = strideSteps(animal, STEP[0], STEP[1], a);
             const next = { x: last.x + Math.cos(ang) * step, z: last.z + Math.sin(ang) * step };
             if (own(next.x) && insidePen(f, next.x, next.z, r, WALL_CLEAR)) {
               spots.push(next);
@@ -271,6 +271,31 @@ export interface HerdPose {
 /** The length of one step cycle of the walk clip (herd_moves.glb), seconds: walks and turns last whole cycles, so they begin and end on the same planted pose. */
 export const WALK_CYCLE = 1.1667;
 
+/**
+ * Each animal's walking pace, metres a second: the speed its walk clip's feet move the ground at
+ * (herd_moves.glb `extras.walkSpeed`, which the renderer passes to `herdPose`;
+ * tests/unit/art/herds.test.ts checks that the two agree).
+ */
+export const HERD_WALK_SPEED: Readonly<Record<HerdAnimal, number>> = { billy: 0.536, bull: 0.831, cow: 0.805, ewe: 0.456, lamb: 0.295, nanny: 0.496 };
+
+/** One stride of an animal's walk clip: how far it goes in one cycle, metres. */
+export function stride(animal: HerdAnimal): number {
+  return HERD_WALK_SPEED[animal] * WALK_CYCLE;
+}
+
+/**
+ * A step from one spot to the next as whole strides of the animal's walk (metres): as many strides
+ * as fit between `lo` and `hi`, chosen by `v` (at least one; if no whole number of strides falls in
+ * the range, the fewest above `lo`). A walk of whole strides lasts whole cycles at the clip's own
+ * pace (`herdPose`), so the feet neither slide nor run ahead and no rounding of its time is needed.
+ */
+export function strideSteps(animal: HerdAnimal, lo: number, hi: number, v: Variation): number {
+  const s = stride(animal);
+  const fewest = Math.max(1, Math.ceil(lo / s - 1e-9));
+  const most = Math.max(fewest, Math.floor(hi / s + 1e-9));
+  return v.int(fewest, most) * s;
+}
+
 /** The order a to-and-fro animal visits its spots in: 0, 1, 2, 1, 0, ... (never round in a ring). */
 function visits(n: number): number[] {
   if (n <= 1) return [0];
@@ -296,8 +321,8 @@ const cycles = (seconds: number): number => Math.max(1, Math.round(seconds / WAL
 const resting = (x: number, y: number, rotation: number, clip: HerdClip, clipTime: number, blend: HerdPose['blend'] = null): HerdPose => ({ x, y, rotation, clip, clipTime, walking: false, moving: false, blend });
 
 /**
- * Where an animal is at animation time `t` (seconds), walking at about `speed` metres a second
- * (whole walk cycles from planted pose to planted pose). With `t` absent (a still picture, reduced
+ * Where an animal is at animation time `t` (seconds), walking at `speed` metres a second (its
+ * clip's pace, `HERD_WALK_SPEED`: whole walk cycles from planted pose to planted pose). With `t` absent (a still picture, reduced
  * motion): resting at its first spot.
  *
  * Every animal goes to and fro between its spots: at a spot it rests, then turns in place with steps
@@ -308,8 +333,9 @@ export function herdPose(a: HerdAnimalPlace, speed: number, t: number | null): H
   const rest0 = a.rests[0] ?? { clip: 'idle' as HerdClip, seconds: 1 };
   if (t === null || a.spots.length < 2) return resting(first.x, first.y, a.facing, rest0.clip, 0);
   const pace = Math.max(0.05, speed);
-  // Whole walk cycles, never fewer than its pace needs: a walk is never faster than the pace.
-  const walkTime = (p: Point, q: Point): number => Math.max(1, Math.ceil((Math.hypot(q.x - p.x, q.y - p.y) * W) / pace / WALK_CYCLE - 1e-9)) * WALK_CYCLE;
+  // At the clip's own pace: the spots lie whole strides apart (`strideSteps`), so at the animal's
+  // pace a walk lasts whole cycles and its feet keep to the ground.
+  const walkTime = (p: Point, q: Point): number => (Math.hypot(q.x - p.x, q.y - p.y) * W) / pace;
   let u = Math.max(0, t + a.offset);
   const order = visits(a.spots.length);
   const legs: { rest: number; turn: number; walk: number; from: Point; to: Point; clip: HerdClip }[] = [];

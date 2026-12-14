@@ -16,7 +16,7 @@ import { groundModel, hexDistance, MAT, newSample, sampleGround } from './ground
 import { hashInts, SALT, Variation } from './hash.ts';
 import { worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
-import { ANIMAL_GAP, besidePen, bodyRadius, herdAt, standingFacing, walkDirection } from './herds.ts';
+import { ANIMAL_GAP, besidePen, bodyRadius, herdAt, standingFacing, strideSteps, walkDirection } from './herds.ts';
 import type { HerdAnimal, HerdAnimalPlace, HerdClip } from './herds.ts';
 import { settlementPieces, villageLayout } from './people.ts';
 import { settlementLayout } from './placement.ts';
@@ -33,8 +33,8 @@ const OFF_PEOPLE = 0.6;
 /** How far the cattle keep from a market stall (world units: 5 m), and how far from the pen's middle they may graze (7 m). */
 const MARKET_CLEAR = 0.25;
 const NEAR_PEN = 0.4;
-/** A few steps from one spot to the next, metres. */
-const STEP = [0.6, 1.4] as const;
+/** A few steps from one spot to the next, metres (whole strides of the animal's walk, herds.ts `strideSteps`). */
+export const STEP = [0.6, 1.4] as const;
 const REST_CLIPS: readonly HerdClip[] = ['idle', 'idle_headlow', 'eating'];
 
 /** Ground cattle may stand on: open meadow and hill, the trodden yard; never a field, a path, water or tar. */
@@ -116,7 +116,7 @@ export function cattleAt(map: GameMap, hex: number): HerdAnimalPlace[] {
           for (let tries = 0; tries < 12; tries++) {
             const last = spots[spots.length - 1] as Point;
             const t = walkDirection(a);
-            const step = a.range(STEP[0], STEP[1]) / W;
+            const step = strideSteps(animal, STEP[0], STEP[1], a) / W;
             const next = { x: last.x + Math.cos(t) * step, y: last.y + Math.sin(t) * step };
             const near = Math.hypot(next.x - herderAt.x, next.y - herderAt.y);
             if (near < CATTLE_NEAR_HERDER.min || near > CATTLE_NEAR_HERDER.max) continue;

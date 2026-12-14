@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ANIMAL_BODY, ANIMAL_GAP, bodyRadius, besidePen, herdAt, herdPose, herdsOf, WALL_CLEAR } from '../../../src/art/herds.ts';
+import { STEP as CATTLE_STEP } from '../../../src/art/cattle.ts';
+import { ANIMAL_BODY, ANIMAL_GAP, bodyRadius, besidePen, HERD_WALK_SPEED, herdAt, herdPose, herdsOf, STEP as PEN_STEP, stride, WALK_CYCLE, WALL_CLEAR } from '../../../src/art/herds.ts';
 import type { HerdAnimal, HerdAnimalPlace } from '../../../src/art/herds.ts';
 import { villageLayout } from '../../../src/art/people.ts';
 import { settlementLayout } from '../../../src/art/placement.ts';
@@ -181,10 +182,48 @@ describe('the herds stand and walk inside their pens', () => {
       for (let k = 1; k < a.spots.length; k++) {
         const d = Math.hypot((a.spots[k] as { x: number }).x - (a.spots[k - 1] as { x: number }).x, (a.spots[k] as { y: number }).y - (a.spots[k - 1] as { y: number }).y) * W;
         expect(d).toBeGreaterThan(0.3);
-        // A few steps: a sheep's or a goat's in its pen, a longer one for the cattle grazing outside (cattle.ts STEP).
-        expect(d).toBeLessThan(a.key.includes(':cattle') ? 1.45 : 0.85);
+        // A few steps: a sheep's or a goat's in its pen (herds.ts STEP), a longer one for the cattle grazing outside (cattle.ts STEP);
+        // whole strides of its walk, so at most one stride beyond the range where no whole number of strides falls in it.
+        const most = (a.key.includes(':cattle') ? CATTLE_STEP : PEN_STEP)[1];
+        expect(d).toBeLessThanOrEqual(Math.max(most, stride(a.animal)) + 1e-6);
       }
     }
+  });
+
+  it('each walk goes as far as its clip strides: whole strides in whole cycles, for every walk of every animal (herd_moves.glb walkSpeed)', async () => {
+    const { allHerdsOf } = await import('../../../src/art/cattle.ts');
+    // The pace the renderer passes (render/herds.ts `speed`): the file's own, which HERD_WALK_SPEED holds.
+    const b = readFileSync(join('assets', 'models', 'herd_moves.glb'));
+    const n = b.readUInt32LE(12);
+    const json = JSON.parse(b.subarray(20, 20 + n).toString('utf8')) as { extras?: { walkSpeed?: Record<string, number> }; scenes?: { extras?: { walkSpeed?: Record<string, number> } }[] };
+    const fileSpeed = json.extras?.walkSpeed ?? json.scenes?.[0]?.extras?.walkSpeed ?? {};
+    expect(fileSpeed).toEqual(HERD_WALK_SPEED);
+    const off: string[] = [];
+    let walks = 0;
+    for (const a of allHerdsOf(map)) {
+      const pace = fileSpeed[a.animal] as number;
+      const dt = 1 / 60;
+      let start: { t: number; x: number; y: number } | null = null;
+      let last = herdPose(a, pace, 0);
+      for (let t = dt; t <= 400; t += dt) {
+        const p = herdPose(a, pace, t);
+        if (p.walking && !last.walking) start = { t: t - dt, x: last.x, y: last.y };
+        if (!p.walking && last.walking && start) {
+          walks++;
+          const seconds = t - dt - start.t;
+          const metres = Math.hypot(p.x - start.x, p.y - start.y) * W;
+          const cycles = seconds / WALK_CYCLE;
+          const whole = Math.max(1, Math.round(cycles));
+          // The clip's stride against the distance the walk covers in its cycles (within 3 %), and whole cycles (within two frames).
+          const ratio = metres / (whole * pace * WALK_CYCLE);
+          if (Math.abs(ratio - 1) > 0.03 || Math.abs(cycles - whole) * WALK_CYCLE > 2 * dt) off.push(`${a.key} (${a.animal}): ${metres.toFixed(2)} m in ${cycles.toFixed(2)} cycles of a ${(pace * WALK_CYCLE).toFixed(2)} m stride`);
+          start = null;
+        }
+        last = p;
+      }
+    }
+    expect(walks).toBeGreaterThan(20);
+    expect(off).toEqual([]);
   });
 
   it('keeps its own times: the animals of a herd never walk in step', () => {
@@ -328,10 +367,12 @@ describe('nothing slides', () => {
     for (const a of allHerdsOf(map)) {
       let start: number | null = null;
       // From the very start of its timetable (its own offset puts it further along at time 0).
-      let prev = herdPose(a, 0.6, -a.offset);
+      // At the animal's own pace, as the renderer passes it (herd_moves.glb walkSpeed).
+      const pace = HERD_WALK_SPEED[a.animal];
+      let prev = herdPose(a, pace, -a.offset);
       let stepping = 0;
       for (let t = -a.offset + dt; t <= 400; t += dt) {
-        const p = herdPose(a, 0.6, t);
+        const p = herdPose(a, pace, t);
         if (p.moving && !prev.moving) start = t;
         if (!p.moving && prev.moving && start !== null) {
           const span = t - start;
