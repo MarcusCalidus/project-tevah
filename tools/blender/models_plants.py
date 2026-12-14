@@ -6,12 +6,16 @@ mask; the hue is the vertex colour), set round a small root the way the conifers
 needle cards are set. Rules they keep (CONTRIBUTING section 3), seen from every angle the camera
 reaches and from above:
 
-- the cards of one tuft or clump never cross at right angles and never all meet in one centre
-  point: each card stands a little off the tuft's middle, on its own side, and leans away from it;
-- a grass tuft and a reed clump face three ways round the half circle at uneven gaps of 52 to 64
-  degrees (`fan_facings`, step 26g), so they have a body from every side the camera turns to and no
-  two of their cards are near a right angle from above; a tuft's cards lean outward from its root,
-  so from above it is a rosette of blades;
+- the cards of one tuft or clump never cross at right angles and are never set as an even star
+  round one centre: a reed clump's cards stand a little off its middle, each on its own side, and
+  lean away from it;
+- a reed clump faces three ways round the half circle at uneven gaps of 52 to 64 degrees
+  (`fan_facings`, step 26g), so it has a body from every side the camera turns to and no two of its
+  cards are near a right angle from above;
+- a grass tuft's three cards run through its root at uneven gaps of 44 to 68 degrees, one gap at
+  least 10 degrees off 60 (`tuft_facings`), each slid along its own width by an uneven amount and
+  leaning outward to its own side: the feet cross near the root and close round no triangle, and
+  from above the tuft is three uneven strokes through its root, never an even star (step 26g);
 - a fern's fronds radiate all round its crown at uneven angles, each starting a little off the
   crown's middle and arching over; the fern is turned freely on the map, as it looks alike from
   every side;
@@ -73,23 +77,26 @@ def strip(b, base, ups, width_axis, widths, mat, cols):
 
 
 def tuft(b, rng, c, h, dry):
-    """One grass tuft of three cards fanned round its root (step 26g): their facings span the half
-    circle at uneven gaps of 52 to 64 degrees (`fan_facings`), so that from no direction is the tuft
-    seen edge-on, and no two cards are near a right angle from above. Each card stands a little off
-    the root on its own side (the three sides about a third of a turn apart) and leans outward, away
-    from the root: from above the tuft is a rosette of blades, never a plus, an x or a star, and the
-    cards never all meet in one point. The blades' colour is even from foot to tip: the picture
-    carries their light and shade, so the tuft keeps the ground's own tone and never shows a dark
-    middle."""
+    """One grass tuft of three cards fanned through its root (step 26g): their facings span the half
+    circle at uneven gaps of 44 to 68 degrees (`tuft_facings`), so that from no direction is the tuft
+    seen edge-on, no two cards are near a right angle from above, and the three never make an even
+    star. Each card's foot runs through the root, or within 3 mm of it, and is slid along its
+    own width by an uneven amount, so that the three feet cross near one point and close round no
+    triangle; each card leans outward to its own side: from above the tuft is three uneven strokes
+    through its root, a rosette of blades, never a plus, an x, a star or a closed outline. The blades'
+    colour is even from foot to tip: the picture carries their light and shade, so the tuft keeps the
+    ground's own tone and never shows a dark middle."""
     col = col_mix(linear("grass"), linear("grass_dry"), dry * 0.7)
-    facings = fan_facings(rng)
+    facings = tuft_facings(rng)
     for k, f in enumerate(facings):
         # the middle card's side is turned round, so the three sides go round the root
         n = Vector((math.cos(f), math.sin(f), 0)) * (-1 if k == 1 else 1)  # its face, outward from the root
         w = Vector((-n.y, n.x, 0))  # across the card
         hh = h * rng.uniform(0.86, 1.18)  # a little taller than the two-card tufts: fewer tufts, as much grass
         width = hh * rng.uniform(0.5, 0.6)  # the card's picture is twice as high as it is wide
-        base = Vector(c) + n * rng.uniform(0.04, 0.07) + w * rng.uniform(-0.03, 0.03) + Vector((0, 0, -0.04))
+        # the foot through the root (within 3 mm), slid along the card by an uneven amount to either side
+        slide = rng.choice((-1, 1)) * rng.uniform(0.02, 0.07)
+        base = Vector(c) + n * rng.uniform(-0.003, 0.003) + w * slide + Vector((0, 0, -0.04))
         lean = math.radians(rng.uniform(12, 20))
         up = (UP * math.cos(lean) + n * math.sin(lean)).normalized()
         tip = col_scale(col_mix(col, linear("grass_dry"), rng.uniform(0.1, 0.3)), rng.uniform(1.0, 1.1))
@@ -245,6 +252,20 @@ def stump_old(name):
 
 
 # ----- the river's banks -------------------------------------------------------------------------
+
+
+def tuft_facings(rng):
+    """Three facings (radians) for the cards of one grass tuft, round the whole half circle: the gaps
+    between them uneven, each 44 to 68 degrees (never two cards within 20 degrees of a right angle
+    seen from above), and at least one of them 10 degrees or more off 60, so that the three cards,
+    leaning to their own sides, never make an even three-armed star from above."""
+    while True:
+        g1, g2 = rng.uniform(44, 68), rng.uniform(44, 68)
+        g3 = 180 - g1 - g2
+        if 44 <= g3 <= 68 and max(abs(g - 60) for g in (g1, g2, g3)) >= 10:
+            break
+    f0 = rng.uniform(0, 180)
+    return [math.radians(f) for f in (f0, f0 + g1, f0 + g1 + g2)]
 
 
 def fan_facings(rng):

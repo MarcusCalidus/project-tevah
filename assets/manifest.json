@@ -1203,7 +1203,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "e188bea98ae4b805f6ee63062cacdbbc519d6c109d501e008495a80e3bc2cabf"
+      "sha256": "b494405e80d7889a27d43b9c915d998289d512f6dad180a9b440e3c0c93e34e8"
     },
     {
       "path": "assets/models/grass_patch_b.glb",
@@ -1213,7 +1213,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "2f5cf024014de46ec79b7ac43d498b06c4e08c1fdd393e352d8eb88e1d11d920"
+      "sha256": "6c07b015c080876872d72d26d05b285a72e1e1a0935c607638a720aa8ddecc29"
     },
     {
       "path": "assets/models/grass_patch_c.glb",
@@ -1223,7 +1223,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "45bdbf97680e03a3f7f45f3465ecc224a2766e783f1af33348c6674c811a4c35"
+      "sha256": "fdaa711326155ab4254f02bd93d7edb5363e60a7e821c755f3d29228fa32000b"
     },
     {
       "path": "assets/models/herd_billy.glb",
