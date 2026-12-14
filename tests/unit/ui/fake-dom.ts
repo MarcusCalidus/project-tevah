@@ -341,6 +341,10 @@ export class FakeElement {
   blur(): void {
     if (fakeDocument.activeElement === this) fakeDocument.activeElement = fakeDocument.body;
   }
+  /** No layout: every box is empty, at the origin. */
+  getBoundingClientRect(): { top: number; left: number; bottom: number; right: number; width: number; height: number } {
+    return { top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0 };
+  }
 }
 
 class FakeDocument {
@@ -396,8 +400,16 @@ export function installFakeDom(size: { width: number; height: number } = { width
   g['window'] = {
     innerWidth: size.width,
     innerHeight: size.height,
+    listeners: windowListeners,
     addEventListener: (type: string, fn: Listener) => windowListeners.set(type, [...(windowListeners.get(type) ?? []), fn]),
-    removeEventListener: () => undefined,
+    removeEventListener: (type: string, fn: Listener) =>
+      windowListeners.set(
+        type,
+        (windowListeners.get(type) ?? []).filter((f) => f !== fn),
+      ),
+    dispatchEvent: (event: FakeEvent) => {
+      for (const fn of windowListeners.get(event.type) ?? []) fn(event);
+    },
     location: { search: '' },
   };
   return fakeDocument;
