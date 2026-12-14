@@ -1,6 +1,6 @@
 /**
  * The local playtest of the album's recordings (step 33): builds the game with the recordings that
- * `npm run music:import` wrote into `local/music/`, into a folder of its own that git ignores (`tools/out/playtest/`),
+ * `npm run music:import` wrote into `local/music/`, into a folder of its own that git ignores (`local/playtest/`),
  * and serves it on a port of its own until it is stopped (Ctrl-C). Only this build has the recordings: `npm run build`,
  * CI and the gate build without them, as before.
  *
@@ -18,7 +18,8 @@ const at = args.indexOf('--port');
 /** Not a port of the gate's servers (4200 and up), nor Vite's own (5173, 4173), nor another tool's. */
 const PORT = at >= 0 ? Number(args[at + 1]) : 4188;
 const BUILD_ONLY = args.includes('--build-only');
-const OUT = 'tools/out/playtest';
+/** Inside the git-ignored `local/`, which the lint and the asset check leave alone, as they leave `dist/`. */
+const OUT = 'local/playtest';
 const vite = join('node_modules', '.bin', 'vite');
 
 function fail(message: string): never {

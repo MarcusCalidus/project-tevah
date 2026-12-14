@@ -45,8 +45,8 @@ describe('the music of a build', () => {
     const root = repo({ [`${LOCAL_MUSIC}/index.json`]: '{"format":1}', [`${LOCAL_MUSIC}/seasons.m4a`]: 'a', [`${LOCAL_MUSIC}/seasons.loop.m4a`]: 'b', [`${LOCAL_MUSIC}/notes.txt`]: 'c', [`${LOCAL_MUSIC}/Other.m4a`]: 'd' });
     const build = musicBuild(root, 'local');
     expect(build.present).toBe(true);
-    writeBundle(build, root, 'tools/out/playtest');
-    const copied = join(root, 'tools/out/playtest', MUSIC_ADDRESS);
+    writeBundle(build, root, 'local/playtest');
+    const copied = join(root, 'local/playtest', MUSIC_ADDRESS);
     expect(readdirSync(copied).sort()).toEqual(['index.json', 'seasons.loop.m4a', 'seasons.m4a']);
     expect(readFileSync(join(copied, 'seasons.m4a'), 'utf8')).toBe('a');
   });
