@@ -1,5 +1,6 @@
 import type { MusicFiles } from '../../audio/engine/album.ts';
 import type { RecordedState } from '../../audio/engine/recorded.ts';
+import type { Segment } from '../../audio/engine/segment.ts';
 import type { TapePiece } from '../../audio/engine/tape.ts';
 import type { Recording, Scene } from '../../audio/engine/scene.ts';
 
@@ -9,7 +10,7 @@ import type { Recording, Scene } from '../../audio/engine/scene.ts';
  * out here, and the types come from the engine's files that do not touch Web Audio, so that the controller's sound
  * logic and its tests are compiled without the browser's types (as the sound engine's own parts that are tested alone).
  */
-export type { MusicFiles, RecordedState, Recording, Scene, TapePiece };
+export type { MusicFiles, RecordedState, Recording, Scene, Segment, TapePiece };
 
 export interface AmbientFiles {
   readonly layers: readonly Recording[];
@@ -40,3 +41,4 @@ export interface Engine {
 }
 
 export { VOLUME_SETTLED_S } from '../../audio/engine/volume.ts';
+export { FRAME_SAMPLES, SEGMENT_RATE } from '../../audio/engine/segment.ts';

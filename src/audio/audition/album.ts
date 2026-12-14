@@ -1,10 +1,13 @@
 import { CATALOG } from '../catalog.ts';
+import { createAlbum } from '../engine/album.ts';
 import type { MusicFiles } from '../engine/album.ts';
-import { playTape } from '../engine/deck.ts';
+import { cutSegment, playTape } from '../engine/deck.ts';
 import { decode } from '../engine/decode.ts';
 import { createMixer } from '../engine/mixer.ts';
 import type { Mixer } from '../engine/mixer.ts';
 import { play, scheduleAll } from '../engine/player.ts';
+import type { Segment } from '../engine/segment.ts';
+import { heldStrip } from '../engine/spool.ts';
 import type { Tape, TapePiece } from '../engine/tape.ts';
 import type { Playback } from '../engine/transport.ts';
 import { createAudio } from '../index.ts';
@@ -40,15 +43,16 @@ const finite = (value: unknown): value is number => typeof value === 'number' &&
 function takeIndex(index: unknown, files: readonly File[]): void {
   chosen.clear();
   unpacked.clear();
-  if (!isObject(index) || index['format'] !== 1 || !isObject(index['pieces'])) throw new Error('not a music index of format 1');
+  if (!isObject(index) || index['format'] !== 2 || !isObject(index['pieces'])) throw new Error('not a music index of format 2');
   const byName = new Map(files.map((file) => [file.name, file]));
   for (const [id, entry] of Object.entries(index['pieces'])) {
     if (!isObject(entry) || typeof entry['file'] !== 'string') continue;
     const whole = byName.get(entry['file']);
-    const { seconds, music, gain, bars, loop } = entry;
-    if (!whole || !finite(seconds) || !finite(music) || !finite(gain)) continue;
-    const cut = isObject(loop) && typeof loop['file'] === 'string' && finite(loop['seconds']) ? { file: byName.get(loop['file']), seconds: loop['seconds'] } : undefined;
-    const piece: TapePiece = { id, seconds, music, gain, ...(Array.isArray(bars) ? { bars: bars as number[] } : {}), ...(cut?.file ? { loop: { seconds: cut.seconds } } : {}) };
+    const { seconds, music, gain, bars, loop, segments } = entry;
+    // The segments as the index lists them; `npm run music:import -- --check` has checked them.
+    if (!whole || !finite(seconds) || !finite(music) || !finite(gain) || !Array.isArray(segments)) continue;
+    const cut = isObject(loop) && typeof loop['file'] === 'string' && finite(loop['seconds']) && Array.isArray(loop['segments']) ? { file: byName.get(loop['file']), seconds: loop['seconds'], segments: loop['segments'] as Segment[] } : undefined;
+    const piece: TapePiece = { id, seconds, music, gain, ...(Array.isArray(bars) ? { bars: bars as number[] } : {}), segments: segments as Segment[], ...(cut?.file ? { loop: { seconds: cut.seconds, segments: cut.segments } } : {}) };
     chosen.set(id, { piece, whole, ...(cut?.file ? { loop: cut.file } : {}) });
   }
 }
@@ -60,29 +64,51 @@ function asFiles(): MusicFiles {
     pieces: [...now.values()].map(({ piece }) => piece),
     has: (id) => now.has(id),
     arrived: (id) => (now.has(id) ? Promise.resolve() : Promise.reject(new Error(`no recording of ${id}`))),
-    read: async (id, cut) => {
+    read: async (id, cut, from, to) => {
       const one = cut === 'loop' ? now.get(id)?.loop : now.get(id)?.whole;
       if (!one) throw new Error(`no ${cut} recording of ${id}`);
-      return one.arrayBuffer();
+      return one.slice(from, to).arrayBuffer();
     },
   };
 }
 
-/** Unpacks a recording once, on a context of its own: a buffer plays on any context of the same rate. */
-async function tapeOf(id: string): Promise<{ tape: Tape<AudioBuffer>; ms: number }> {
-  const held = unpacked.get(id);
-  if (held) return { tape: held, ms: 0 };
+/** What unpacking a recording took: in all, and for its first segment, and the most a segment took. */
+interface Unpacked {
+  readonly tape: Tape<AudioBuffer>;
+  readonly ms: number;
+  readonly firstMs: number;
+  readonly mostMs: number;
+  readonly frames: number;
+  readonly segmentFrames: number;
+}
+
+/** Unpacks every segment of a cut, one after the other, on a context of its own at the recordings' rate. */
+async function unpackCut(file: File, segments: readonly Segment[], times: number[]): Promise<(AudioBuffer | undefined)[]> {
+  const context = new OfflineAudioContext({ numberOfChannels: 2, length: 1, sampleRate: SAMPLE_RATE });
+  const sounds: (AudioBuffer | undefined)[] = [];
+  for (const [k, segment] of segments.entries()) {
+    const began = performance.now();
+    const decoded = await decode(context, await file.slice(segment.from, segment.to).arrayBuffer());
+    sounds.push(decoded && cutSegment(decoded, segment, k, segments.length));
+    times.push(performance.now() - began);
+  }
+  return sounds;
+}
+
+/** Unpacks a recording once, whole, segment by segment: for rendering ahead and for this page; a buffer plays on any context. */
+async function tapeOf(id: string): Promise<Unpacked> {
   const one = chosen.get(id);
   if (!one) throw new Error(`no recording of ${id} was chosen`);
-  const context = new OfflineAudioContext({ numberOfChannels: 2, length: 1, sampleRate: SAMPLE_RATE });
-  const began = performance.now();
-  const whole = await decode(context, await one.whole.arrayBuffer());
-  const loop = one.loop ? await decode(context, await one.loop.arrayBuffer()) : undefined;
-  const ms = performance.now() - began;
-  if (!whole) throw new Error(`${id} could not be unpacked`);
-  const tape = { piece: one.piece, whole, ...(loop ? { loop } : {}) };
+  const held = unpacked.get(id);
+  if (held) return { tape: held, ms: 0, firstMs: 0, mostMs: 0, frames: 0, segmentFrames: 0 };
+  const times: number[] = [];
+  const whole = await unpackCut(one.whole, one.piece.segments, times);
+  const loop = one.loop && one.piece.loop ? await unpackCut(one.loop, one.piece.loop.segments, times) : undefined;
+  if (whole.some((sound) => sound === undefined)) throw new Error(`${id} could not be unpacked`);
+  const tape: Tape<AudioBuffer> = { piece: one.piece, whole: heldStrip(one.piece.segments, whole), ...(loop && one.piece.loop ? { loop: heldStrip(one.piece.loop.segments, loop) } : {}), cue: () => undefined };
   unpacked.set(id, tape);
-  return { tape, ms };
+  const lengths = [...whole, ...(loop ?? [])].map((sound) => sound?.length ?? 0);
+  return { tape, ms: times.reduce((a, b) => a + b, 0), firstMs: times[0] ?? 0, mostMs: Math.max(0, ...times), frames: lengths.reduce((a, b) => a + b, 0), segmentFrames: Math.max(0, ...lengths) };
 }
 
 /** What a render gives back: its samples, and the most the limiter took off, read twenty times a second. */
@@ -154,12 +180,37 @@ export interface GameStep {
 /** For measuring from a script: what this part of the page hands to `window.tevahAudition`. */
 export const albumMeasures = {
   recordedIds: (): string[] => [...chosen.keys()],
-  /** Unpacks a recording and says how long that took and how much memory it holds. */
-  async unpack(id: string): Promise<{ ms: number; frames: number; megabytes: number }> {
+  /**
+   * Unpacks a recording, segment by segment, and says how long that took (in all, its first segment, the slowest) and how
+   * much memory one segment and all of them hold.
+   */
+  async unpack(id: string): Promise<{ ms: number; firstMs: number; mostMs: number; frames: number; megabytes: number; segmentMegabytes: number; segments: number }> {
     unpacked.delete(id);
-    const { tape, ms } = await tapeOf(id);
-    const frames = tape.whole.length + (tape.loop?.length ?? 0);
-    return { ms, frames, megabytes: (frames * 2 * 4) / 2 ** 20 };
+    const { ms, firstMs, mostMs, frames, segmentFrames, tape } = await tapeOf(id);
+    return { ms, firstMs, mostMs, frames, megabytes: (frames * 2 * 4) / 2 ** 20, segmentMegabytes: (segmentFrames * 2 * 4) / 2 ** 20, segments: tape.piece.segments.length };
+  },
+  /**
+   * How long the game takes to have a piece ready that nothing prepared (a piece that comes without warning): an album of
+   * its own over the chosen files, asked for the piece as the game asks for it, at `from` seconds, timed until the segment
+   * it begins with is unpacked, as the game unpacks it (on a context at the recordings' rate). The game then begins it at
+   * its next look, within a tenth of a second, a lead of 0.12 s ahead (`defer.ts`).
+   */
+  async readyIn(id: string, from = 0): Promise<{ ms: number; unpacked: readonly string[] }> {
+    const context = new OfflineAudioContext({ numberOfChannels: 2, length: 1, sampleRate: SAMPLE_RATE });
+    const album = createAlbum(asFiles(), async (bytes, segment, k, count) => {
+      const decoded = await decode(context, bytes);
+      return decoded && cutSegment(decoded, segment, k, count);
+    });
+    const one = chosen.get(id);
+    if (!one) throw new Error(`no recording of ${id} was chosen`);
+    const began = performance.now();
+    album.cue(id, from);
+    album.prepare({ piece: { id, tempo: 60, meter: 4, bars: [], seed: 1 } as unknown as Parameters<typeof album.prepare>[0]['piece'], events: [], barTimes: [0], length: one.piece.music, parts: [] }, true);
+    while (album.state(id) !== 'ready') {
+      if (album.state(id) === 'failed') throw new Error(`${id} could not be unpacked`);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    return { ms: performance.now() - began, unpacked: album.unpacked() };
   },
   /** Renders a recording alone through the game's chain, from `from`, looped for `seconds` if asked. */
   async renderRecorded(id: string, options: { readonly seconds?: number; readonly from?: number; readonly loop?: boolean } = {}): Promise<Rendered> {
@@ -199,10 +250,12 @@ export const albumMeasures = {
   /**
    * Renders the game's sound as the controller drives it: the steps at their seconds, with the chosen recordings handed
    * in at the first `useRecorded` step. `late` names recordings whose bytes arrive only at a given second (as from a
-   * slow download). Gives back what began when, and by what.
+   * slow download). Gives back what began when, and by what; how many joins of the recordings were late; and the most
+   * segments that were unpacked at once, with what they were.
    */
-  async renderGame(seconds: number, steps: readonly GameStep[], late: Readonly<Record<string, number>> = {}): Promise<Rendered & { begun: string[] }> {
+  async renderGame(seconds: number, steps: readonly GameStep[], late: Readonly<Record<string, number>> = {}): Promise<Rendered & { begun: string[]; lateJoins: number; mostUnpacked: readonly string[] }> {
     const begun: string[] = [];
+    let mostUnpacked: readonly string[] = [];
     const busy = new Set<Promise<unknown>>();
     let game: Audio | undefined;
     let now = 0;
@@ -241,6 +294,8 @@ export const albumMeasures = {
       },
       (at) => {
         now = at;
+        const held = game?.unpacked() ?? [];
+        if (held.length > mostUnpacked.length) mostUnpacked = held;
         for (const one of waiting.splice(0)) {
           if (now >= (late[one.id] ?? 0)) one.resolve();
           else waiting.push(one);
@@ -259,7 +314,7 @@ export const albumMeasures = {
         while (busy.size > 0) await Promise.all([...busy]);
       },
     );
-    return { ...result, begun };
+    return { ...result, begun, lateJoins: game?.lateJoins() ?? 0, mostUnpacked };
   },
 };
 
@@ -269,9 +324,9 @@ export function addAlbum(parent: HTMLElement, game: Audio, desk: () => Promise<M
   const input = el('input');
   input.type = 'file';
   input.multiple = true;
-  input.accept = '.json,.m4a,audio/*';
+  input.accept = '.json,.aac,audio/*';
   input.dataset['role'] = 'album';
-  const note = el('small', undefined, 'Choose index.json and the .m4a files that npm run music:import wrote (local/music/), all at once. This page loads none by itself. The game section above then plays them too, as the game would.');
+  const note = el('small', undefined, 'Choose index.json and the .aac files that npm run music:import wrote (local/music/), all at once. This page loads none by itself. The game section above then plays them too, as the game would.');
   const status = el('small', undefined, '');
   pick.append(el('div', 'name', 'The album’s recordings'), input, note, status);
   const list = el('div');

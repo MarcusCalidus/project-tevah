@@ -44,10 +44,16 @@ function reel() {
 }
 
 const piece = { id: 'music.small', tempo: 60, meter: 4, bars: [], seed: 1 } as unknown as Piece;
+/** Segments of a recording of 26 s: 10 s, 10 s and 6 s (`segment.ts`). Here only the album reads them. */
+const SEGMENTS = [
+  { from: 0, to: 100, frames: 472, lead: 2112, length: 480_000 },
+  { from: 90, to: 200, frames: 474, lead: 4096, length: 480_000 },
+  { from: 190, to: 260, frames: 286, lead: 4096, length: 288_000 },
+];
 /** A recording of 20 s of music with a tail of 6 s, in bars of 4 s. */
-const tape: TapePiece = { id: 'music.small', seconds: 26, music: 20, gain: 0, bars: [0, 4, 8, 12, 16] };
+const tape: TapePiece = { id: 'music.small', seconds: 26, music: 20, gain: 0, bars: [0, 4, 8, 12, 16], segments: SEGMENTS };
 /** The same recording, its bars not known. */
-const unbarred: TapePiece = { id: 'music.small', seconds: 26, music: 20, gain: 0 };
+const unbarred: TapePiece = { id: 'music.small', seconds: 26, music: 20, gain: 0, segments: SEGMENTS };
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -61,7 +67,7 @@ describe('a recording that plays', () => {
     expect(tapeTimeline(piece, tape).barTimes).toEqual([0, 4, 8, 12, 16, 20]);
     expect(tapeTimeline(piece, tape).length).toBe(20);
     expect(tapeTimeline(piece, unbarred).barTimes).toEqual([0, 20]);
-    expect(tapeTimeline(piece, { ...tape, loop: { seconds: 18 } }, 'loop').barTimes).toEqual([0, 18]);
+    expect(tapeTimeline(piece, { ...tape, loop: { seconds: 18, segments: [] } }, 'loop').barTimes).toEqual([0, 18]);
   });
 
   it('plays whole, its tail too, and ends when the tail has rung out', () => {
@@ -112,7 +118,7 @@ describe('a recording that plays', () => {
     const { at, pass } = clock();
     const { of, log } = reel();
     let ended = 0;
-    const playback = runTape(at, of, piece, { ...tape, loop: { seconds: 18 } }, { loop: true, onEnded: () => ended++ });
+    const playback = runTape(at, of, piece, { ...tape, loop: { seconds: 18, segments: [] } }, { loop: true, onEnded: () => ended++ });
     expect(log).toEqual(['spin 1 at 0.12 from 0.00 loop']);
     pass(40);
     expect(playback.position()).toBeCloseTo((at.currentTime - 0.12) % 18, 5);
@@ -257,10 +263,11 @@ function files(ids: readonly string[]) {
   const have = new Set<string>();
   for (const promise of promises.values()) promise.catch(() => undefined);
   const of: MusicFiles = {
-    pieces: ids.map((id) => ({ id, seconds: 26, music: 20, gain: 0 })),
+    pieces: ids.map((id) => ({ id, seconds: 26, music: 20, gain: 0, segments: SEGMENTS })),
     has: (id) => have.has(id),
     arrived: (id) => promises.get(id) ?? Promise.reject(new Error('none')),
-    read: (id) => Promise.resolve(new TextEncoder().encode(id).buffer as ArrayBuffer),
+    // The bytes say which piece and where: `music.a 90`.
+    read: (id, _cut, from) => Promise.resolve(new TextEncoder().encode(`${id} ${from}`).buffer as ArrayBuffer),
   };
   return {
     of,
@@ -278,13 +285,13 @@ const settled = async (): Promise<void> => {
 };
 
 describe('the album', () => {
-  it('unpacks a piece only when it is asked for and its bytes have arrived, the most urgent first, one at a time', async () => {
+  it('unpacks the segment a piece begins with only when it is asked for and its bytes have arrived, the most urgent first, one at a time', async () => {
     const { of, arrive } = files(['music.a', 'music.b', 'music.c']);
     const unpacked: string[] = [];
-    const album = createAlbum(of, (bytes) => {
-      const id = new TextDecoder().decode(bytes);
-      unpacked.push(id);
-      return Promise.resolve({ id });
+    const album = createAlbum(of, (bytes, _segment, k) => {
+      const text = new TextDecoder().decode(bytes);
+      unpacked.push(`${text} #${k}`);
+      return Promise.resolve({ text });
     });
     expect(album.knows('music.a')).toBe(true);
     expect(album.knows('sound.stage_checked')).toBe(false);
@@ -297,18 +304,20 @@ describe('the album', () => {
     arrive('music.a');
     arrive('music.b');
     await settled();
-    expect(unpacked).toEqual(['music.b', 'music.a']);
+    // Each piece's first segment, nothing more: the next is unpacked when a playing needs it.
+    expect(unpacked).toEqual(['music.b 0 #0', 'music.a 0 #0']);
     expect(album.state('music.a')).toBe('ready');
-    expect(album.bank('music.b')?.whole).toEqual({ id: 'music.b' });
+    expect(album.bank('music.b')?.whole.get(0)).toEqual({ text: 'music.b 0' });
+    expect(album.bank('music.b')?.whole.get(1)).toBeUndefined();
     // What is not kept is let go.
     album.keep(['music.b']);
-    expect(album.unpacked()).toEqual(['music.b']);
+    expect(album.unpacked()).toEqual(['music.b whole 0']);
     expect(album.state('music.a')).toBe('idle');
   });
 
-  it('fails a piece whose bytes cannot be had or not be unpacked, and goes on with the others', async () => {
+  it('fails a piece whose bytes cannot be had or whose first segment cannot be unpacked, and goes on with the others', async () => {
     const { of, arrive, lose } = files(['music.a', 'music.b', 'music.c']);
-    const album = createAlbum(of, (bytes) => Promise.resolve(new TextDecoder().decode(bytes) === 'music.b' ? undefined : {}));
+    const album = createAlbum(of, (bytes) => Promise.resolve(new TextDecoder().decode(bytes).startsWith('music.b') ? undefined : {}));
     for (const id of ['music.a', 'music.b', 'music.c']) album.prepare(named(id), false);
     lose('music.a');
     arrive('music.b');

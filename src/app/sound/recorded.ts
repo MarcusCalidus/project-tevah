@@ -1,5 +1,6 @@
 import type { Load } from './ambience.ts';
-import type { Engine, MusicFiles, RecordedState, TapePiece } from './engine.ts';
+import { FRAME_SAMPLES, SEGMENT_RATE } from './engine.ts';
+import type { Engine, MusicFiles, RecordedState, Segment, TapePiece } from './engine.ts';
 import { PIECES } from './situation.ts';
 
 /**
@@ -71,23 +72,46 @@ export interface IndexedPiece {
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const PIECE_ID = /^music\.[a-z0-9_]+$/;
-const WHOLE_FILE = /^[a-z0-9_]+\.m4a$/;
-const LOOP_FILE = /^[a-z0-9_]+\.loop\.m4a$/;
+const WHOLE_FILE = /^[a-z0-9_]+\.aac$/;
+const LOOP_FILE = /^[a-z0-9_]+\.loop\.aac$/;
 
 /**
- * The recordings of a music index (`tools/music/music-index.ts`, format 1), in the order of `FETCH_ORDER`. A piece that
+ * The segments of a recording of `seconds`, as the index lists them (`tools/music/segments.ts`); nothing if they are not a
+ * list that the album can unpack: whole numbers, each segment within the frames it decodes, together the recording.
+ */
+function segmentsOf(value: unknown, seconds: number): Segment[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const segments: Segment[] = [];
+  let total = 0;
+  for (const one of value) {
+    if (!isObject(one)) return undefined;
+    const { from, to, frames, lead, length } = one;
+    if (![from, to, frames, lead, length].every((n) => Number.isInteger(n) && (n as number) >= 0)) return undefined;
+    const segment = { from, to, frames, lead, length } as Segment;
+    if (segment.to <= segment.from || segment.length < 1 || segment.lead + segment.length > segment.frames * FRAME_SAMPLES) return undefined;
+    segments.push(segment);
+    total += segment.length;
+  }
+  return total === Math.round(seconds * SEGMENT_RATE) ? segments : undefined;
+}
+
+/**
+ * The recordings of a music index (`tools/music/music-index.ts`, format 2), in the order of `FETCH_ORDER`. A piece that
  * is not as expected is passed over; an index that is not one gives none.
  */
 export function readMusicIndex(value: unknown): IndexedPiece[] {
-  if (!isObject(value) || value['format'] !== 1 || !isObject(value['pieces'])) return [];
+  if (!isObject(value) || value['format'] !== 2 || !isObject(value['pieces'])) return [];
   const found: IndexedPiece[] = [];
   for (const [id, entry] of Object.entries(value['pieces'])) {
     if (!PIECE_ID.test(id) || !isObject(entry)) continue;
     const { file, seconds, music, gain, bars, loop } = entry;
     if (typeof file !== 'string' || !WHOLE_FILE.test(file) || !finite(seconds) || !finite(music) || !finite(gain) || music <= 0 || music > seconds) continue;
+    const segments = segmentsOf(entry['segments'], seconds);
+    if (!segments) continue;
     const rising = Array.isArray(bars) && bars.length > 0 && bars.every((time, i) => finite(time) && time < music && (i === 0 ? time >= 0 : time > (bars[i - 1] as number)));
-    const cut = isObject(loop) && typeof loop['file'] === 'string' && LOOP_FILE.test(loop['file']) && finite(loop['seconds']) && loop['seconds'] > 0 ? { file: loop['file'], seconds: loop['seconds'] } : undefined;
-    const piece: TapePiece = { id, seconds, music, gain, ...(rising ? { bars: bars as number[] } : {}), ...(cut ? { loop: { seconds: cut.seconds } } : {}) };
+    const loopSegments = isObject(loop) && finite(loop['seconds']) && loop['seconds'] > 0 ? segmentsOf(loop['segments'], loop['seconds']) : undefined;
+    const cut = isObject(loop) && typeof loop['file'] === 'string' && LOOP_FILE.test(loop['file']) && finite(loop['seconds']) && loopSegments ? { file: loop['file'], seconds: loop['seconds'], segments: loopSegments } : undefined;
+    const piece: TapePiece = { id, seconds, music, gain, ...(rising ? { bars: bars as number[] } : {}), segments, ...(cut ? { loop: { seconds: cut.seconds, segments: cut.segments } } : {}) };
     found.push({ piece, file, ...(cut ? { loopFile: cut.file } : {}) });
   }
   const rank = (id: string): number => {
@@ -130,13 +154,14 @@ export function createMusicFiles(pieces: readonly IndexedPiece[], load: Load): M
     pieces: pieces.map(({ piece }) => piece),
     has: (id) => bytes.has(id),
     arrived: (id) => waits.get(id)?.promise ?? Promise.reject(new Error(`no recording of ${id}`)),
-    async read(id, cut) {
+    async read(id, cut, from, to) {
       await (waits.get(id)?.promise ?? Promise.reject(new Error(`no recording of ${id}`)));
       const held = bytes.get(id);
       const one = cut === 'loop' ? held?.loop : held?.whole;
       if (!one) throw new Error(`no ${cut} recording of ${id}`);
+      if (!(from >= 0 && to > from && to <= one.byteLength)) throw new Error(`bytes ${from} to ${to} are not within the ${cut} recording of ${id}`);
       // A buffer of its own for every read: unpacking uses it up.
-      return one.slice(0);
+      return one.slice(from, to);
     },
     fetched,
   };

@@ -4,7 +4,7 @@ import { createAlbum } from './engine/album.ts';
 import type { Album, MusicFiles } from './engine/album.ts';
 import { createAmbience } from './engine/ambience.ts';
 import type { AmbientRecordings, AmbientState, RecordedAmbience } from './engine/ambience.ts';
-import { playTape } from './engine/deck.ts';
+import { cutSegment, playTape } from './engine/deck.ts';
 import { decode } from './engine/decode.ts';
 import { waitFor } from './engine/defer.ts';
 import type { Begin } from './engine/defer.ts';
@@ -164,7 +164,8 @@ export interface Audio {
    * `read` waits for them. It may be called before the unlock: what the title expects is then unpacked ahead, on a
    * context that makes no sound, and nothing is heard before the unlock. What plays is not
    * touched: the next piece that begins is the first one that may be recorded. Only the pieces that play or come
-   * next are unpacked, and they are let go afterwards (decision 115). A piece whose recording is not unpacked when
+   * next are unpacked, a segment of some fifteen seconds at a time, and what is no longer needed is let go at once
+   * (decision 115; `engine/album.ts`). A piece whose recording is not unpacked when
    * it is to begin waits a moment for it, and is otherwise played by its synthesized score, to its end: one playing
    * of a piece never changes from one to the other. A piece that its recording plays goes on with it after a piece
    * in between or a silence; only if the recording is not there by then (given up meanwhile, or let go and not
@@ -190,6 +191,13 @@ export interface Audio {
    */
   recorded(): RecordedState;
   /**
+   * How often a segment of a recording was not unpacked by the time it was to be heard, so that the music fell silent
+   * there for a moment, since the sound was made: none is expected. For measuring.
+   */
+  lateJoins(): number;
+  /** What of the album's recordings is unpacked now, a segment each (`id whole 3`): for measuring. */
+  unpacked(): readonly string[];
+  /**
    * The recorded layers of the ambience from now on (leaves, running water, birds, a herd, a market), or with
    * nothing handed in, none of them: there is no synthesized one to take their place. It may be called before
    * the unlock. The bytes of a layer are asked for when the scene first makes it heard, and it is unpacked when
@@ -212,8 +220,24 @@ export interface Audio {
   resume(): Promise<void>;
 }
 
-/** The rate of the album's recordings (`tools/music/import.ts`): what they are unpacked to before the unlock. */
+/** The rate of the album's recordings (`tools/music/import.ts`): what they are always unpacked to, before the unlock and after. */
 const RECORDED_RATE = 48_000;
+
+/**
+ * The game's context, at the recordings' rate where the browser allows it: the segments of a recording then join at their
+ * own rate, sample for sample, and the device resamples the finished mix once on its way out, if it runs at another rate
+ * (the spike of round 2: a segment that the context resamples by itself does not join exactly in every browser). A
+ * browser that cannot run a context at that rate (it refuses it as not supported) runs it at its own.
+ */
+function liveContext(): AudioContext {
+  try {
+    return new AudioContext({ sampleRate: RECORDED_RATE });
+  } catch (error) {
+    // A rate the browser does not run a context at is refused so; anything else is no matter of the rate.
+    if (error instanceof Error && error.name === 'NotSupportedError') return new AudioContext();
+    throw error;
+  }
+}
 
 /** No ambience was made yet: nothing was asked for. */
 const NOT_ASKED: AmbientState = { leaves: 'idle', water: 'idle', birds: 'idle', herd: 'idle', market: 'idle' };
@@ -275,15 +299,17 @@ export function createAudio(setup: AudioOptions = {}): Audio {
   /** The album's recordings that were handed in, if any. */
   let album: Album<AudioBuffer> | undefined;
   /**
-   * Before the unlock there is no context to unpack on, and the recordings the title expects (its theme, the opening its
-   * button leads to) should be ready at the first tap: a browser may take longer than the wait of a piece to unpack one
-   * (WebKit about three seconds). They are unpacked on a context that renders nothing and makes no sound, at the
-   * recordings' own rate; a buffer plays on any context. Made once, when it is first needed.
+   * The recordings are unpacked on a context that renders nothing and makes no sound, at the recordings' own rate, before
+   * the unlock (there is no other context then, and what the title expects should be ready at the first tap) and after
+   * it: a segment unpacked at another rate would be resampled by itself, and its joins would no longer be exact. A
+   * buffer plays on any context. Made once, when it is first needed.
    */
   let offline: BaseAudioContext | undefined;
   const early = (): BaseAudioContext => (offline ??= new OfflineAudioContext({ numberOfChannels: 2, length: 1, sampleRate: RECORDED_RATE }));
   /** What played each piece in its turn, or in its last: its recording, or its score. */
   const kinds = new Map<string, 'tape' | 'score'>();
+  /** Joins at which a segment was late. */
+  const joins = { late: 0 };
 
   const begin = (entry: CatalogEntry, options: PlayOptions): Playback | undefined => {
     if (!mixer) return undefined;
@@ -300,6 +326,8 @@ export function createAudio(setup: AudioOptions = {}): Audio {
       setup.begun?.(id, 'score');
       return play(to, timeline, options, { bus: 'music' });
     }
+    // The segment it begins with is the one to have ready.
+    album.cue(id, options.from ?? 0);
     const turn = readiness.begin(timeline, goesOn);
     const score: Begin = (asked) => {
       // A piece its recording began goes on from its top: the score's bars are not where the recording's were.
@@ -313,7 +341,7 @@ export function createAudio(setup: AudioOptions = {}): Audio {
         ? score
         : (asked) => {
             try {
-              const playback = playTape(to, answer, entry.piece, asked);
+              const playback = playTape(to, answer, entry.piece, asked, joins);
               kinds.set(id, 'tape');
               setup.begun?.(id, 'recording');
               return playback;
@@ -362,7 +390,7 @@ export function createAudio(setup: AudioOptions = {}): Audio {
     async unlock() {
       if (!context) {
         // The game's own context, or the one handed in for rendering ahead of time.
-        live = setup.context ? undefined : new AudioContext();
+        live = setup.context ? undefined : liveContext();
         context = live ?? (setup.context as () => BaseAudioContext)();
         mixer = createMixer(context);
         setup.mixed?.(mixer);
@@ -410,15 +438,21 @@ export function createAudio(setup: AudioOptions = {}): Audio {
       hear();
     },
     useRecorded(recordings) {
-      // The bytes are unpacked on the game's context, once the unlock has made it.
       const unpack = setup.unpack ?? decode;
-      album = recordings ? createAlbum(recordings, async (bytes) => unpack(context ?? early(), bytes)) : undefined;
+      album = recordings
+        ? createAlbum(recordings, async (bytes, segment, k, count) => {
+            const decoded = await unpack(early(), bytes);
+            return decoded && cutSegment(decoded, segment, k, count);
+          })
+        : undefined;
       readiness.use(album);
     },
     prepare(ids) {
       readiness.expect('screen', musicOf(ids));
     },
     recorded: readiness.state,
+    lateJoins: () => joins.late,
+    unpacked: () => album?.unpacked() ?? [],
     useAmbience(recordings) {
       ambient = recordings;
       ambience?.use(recordings);

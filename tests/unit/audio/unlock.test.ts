@@ -175,6 +175,7 @@ function recordings() {
   const log: string[] = [];
   /** Pieces whose recording cannot be set up to play. */
   const broken = new Set<string>();
+  const cues: string[] = [];
   const of = {
     knows: (id: string): boolean => id.startsWith('music.'),
     prepare(timeline: Named, urgent: boolean): void {
@@ -187,8 +188,12 @@ function recordings() {
     keep(ids: readonly string[]): void {
       log.push(`keep ${ids.join(' ') || 'nothing'}`);
     },
+    // Where a piece is to begin: the segment the album keeps ready for it (round 2). Written down apart from the log.
+    cue(id: string, seconds: number): void {
+      cues.push(`${id} ${seconds}`);
+    },
   };
-  return { of, log, set: (id: string, state: string) => states.set(id, state), breaks: (id: string) => broken.add(id) };
+  return { of, log, cues, set: (id: string, state: string) => states.set(id, state), breaks: (id: string) => broken.add(id) };
 }
 
 describe('the unlock', () => {
@@ -597,7 +602,7 @@ describe('the recordings of the album in the place of the synthesized scores', (
 
   it('has a piece that its recording began go on with it from the bar it was set aside in, and from its top with the score if the recording is gone', async () => {
     const { audio, started, place } = await sound();
-    const { of, set } = recordings();
+    const { of, set, cues } = recordings();
     audio.useRecorded(of);
     set('music.seasons', 'ready');
     set('music.warning', 'ready');
@@ -607,6 +612,8 @@ describe('the recordings of the album in the place of the synthesized scores', (
     audio.playInterlude('music.warning');
     audio.endInterlude();
     expect(started).toEqual(['music.seasons loop true recorded from 0', 'music.warning loop false recorded from 0', 'music.seasons loop true recorded from 20']);
+    // The album was told where each began, so that it had that segment ready: the bar it goes on from among them.
+    expect(cues).toEqual(['music.seasons 0', 'music.warning 0', 'music.seasons 20']);
 
     // Its recording was given up meanwhile: the score cannot go on where the recording was, and begins at its top.
     place.at = 33;

@@ -1,5 +1,7 @@
 import type { Piece } from '../music/score.ts';
 import type { Timeline } from '../music/timeline.ts';
+import type { Segment } from './segment.ts';
+import type { Strip } from './spool.ts';
 import type { Clock, PlayOptions, Playback } from './transport.ts';
 
 /**
@@ -7,7 +9,8 @@ import type { Clock, PlayOptions, Playback } from './transport.ts';
  * synthesized score. It keeps time the way the player of a score does (`transport.ts`): the same delay, the same lead
  * before the first sound, the same fades and rises, the same answers to the program (`program.ts`), so that everything
  * the program does with a piece means the same for a recording. Nothing here touches the Web Audio API: what sounds is
- * handed in as a `Reel` (`deck.ts`), so that this can be tested without a browser.
+ * handed in as a `Reel` (`spool.ts`, which plays the recording in segments, on `deck.ts`), so that this can be tested
+ * without a browser.
  *
  * A recording plays whole: its music and then its own tail, the ring of the hall it was recorded in. Asked to loop, it
  * plays a cut made to loop without a seam if it has one; otherwise it begins again `REST` seconds after its last bar
@@ -26,15 +29,22 @@ export interface TapePiece {
   readonly gain: number;
   /** When each bar begins, in seconds, where that is known. */
   readonly bars?: readonly number[];
-  /** A cut made to loop without a seam: seconds of one round. */
-  readonly loop?: { readonly seconds: number };
+  /** How it is unpacked a segment at a time (`segment.ts`). */
+  readonly segments: readonly Segment[];
+  /** A cut made to loop without a seam: seconds of one round, and its segments. */
+  readonly loop?: { readonly seconds: number; readonly segments: readonly Segment[] };
 }
 
-/** A recording that is ready to be played: what is known of it, and its sound, unpacked. */
+/** A recording as the album holds it: what is known of it, and its segments, a few of them unpacked at a time. */
 export interface Tape<Sound> {
   readonly piece: TapePiece;
-  readonly whole: Sound;
-  readonly loop?: Sound;
+  readonly whole: Strip<Sound>;
+  readonly loop?: Strip<Sound>;
+  /**
+   * Seconds into the recording at which it is to begin when it is next begun: where it was set aside, or its top. The
+   * album keeps the segment that holds it unpacked while the piece is expected.
+   */
+  cue(seconds: number): void;
 }
 
 /** One playing of the recording, or of its loop cut, on the reel. */
@@ -58,6 +68,8 @@ export interface Reel {
   rise(at: number, seconds: number): void;
   /** Lets everything fade to nothing within `seconds` from `at` on; a rise still to come does not happen. */
   fade(at: number, seconds: number): void;
+  /** Plans what is to sound in the next seconds: called with the audio clock's time at every look, also while it fades. */
+  tend?(now: number): void;
   dispose(): void;
 }
 
@@ -141,6 +153,7 @@ export function runTape(clock: Clock, reel: Reel, piece: Piece, tape: TapePiece,
     }
     observe();
     const now = clock.currentTime;
+    reel.tend?.(now);
     if (cut === 'whole') {
       // The next round is planned a few seconds ahead, while it is to loop, and only once.
       if (loop && !ending && round + 1 === spins.length && now >= topOf(round + 1) - AHEAD) {
@@ -148,6 +161,7 @@ export function runTape(clock: Clock, reel: Reel, piece: Piece, tape: TapePiece,
         spins.push(reel.spin(next, 0, 'whole'));
         // The tail of the round before rings into the beginning of this one and is taken down there.
         spins[round]?.fade(next, JOIN_FADE);
+        reel.tend?.(now);
       }
       // Over when the last round has rung out: the recording's end.
       if (round + 1 === spins.length && !loop && now >= topOf(round) + tape.seconds) finish();
@@ -237,8 +251,12 @@ export function runTape(clock: Clock, reel: Reel, piece: Piece, tape: TapePiece,
       stopped = true;
       gone = clock.currentTime + length;
       reel.fade(clock.currentTime, length);
+      // What is heard while it fades goes on being planned.
       const wait = globalThis.setInterval(() => {
-        if (clock.currentTime < (gone ?? 0) && clock.state !== 'closed') return;
+        if (clock.currentTime < (gone ?? 0) && clock.state !== 'closed') {
+          reel.tend?.(clock.currentTime);
+          return;
+        }
         globalThis.clearInterval(wait);
         reel.dispose();
       }, 50);
@@ -255,5 +273,30 @@ export function runTape(clock: Clock, reel: Reel, piece: Piece, tape: TapePiece,
     get stopped() {
       return stopped;
     },
+  };
+}
+
+/** A playing of a recording that tells the album where it is to go on once it is set aside. */
+export function cueing(playback: Playback, tape: Pick<Tape<unknown>, 'cue'>): Playback {
+  tape.cue(0);
+  return {
+    get timeline() {
+      return playback.timeline;
+    },
+    position: () => playback.position(),
+    goesOnAt: () => playback.goesOnAt?.() ?? playback.position(),
+    length: () => playback.length?.(),
+    setPart: (part, level, seconds) => playback.setPart(part, level, seconds),
+    setLoop: (loop) => playback.setLoop(loop),
+    stop(seconds) {
+      if (!playback.stopped) tape.cue(playback.goesOnAt?.() ?? playback.position());
+      playback.stop(seconds);
+    },
+    get stopped() {
+      return playback.stopped;
+    },
+    fadeLeft: () => playback.fadeLeft(),
+    startsIn: () => playback.startsIn(),
+    owes: () => playback.owes(),
   };
 }

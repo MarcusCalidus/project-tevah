@@ -699,13 +699,15 @@ describe('the ambient files', () => {
   });
 });
 
-/** A music index of format 1 with these pieces, each 26 s with 20 s of music, as `npm run music:import` writes it. */
+/** One segment that holds a whole recording of 26 s (1 248 000 samples) after a priming of 2112. */
+const SEGMENTS_26 = [{ from: 0, to: 2, frames: 1221, lead: 2112, length: 1_248_000 }];
+/** A music index of format 2 with these pieces, each 26 s with 20 s of music, as `npm run music:import` writes it. */
 const musicIndex = (ids: readonly string[], extra: Record<string, unknown> = {}) => ({
-  format: 1,
+  format: 2,
   made: '2026-12-14',
   encoder: 'x',
   kbps: 160,
-  pieces: Object.fromEntries(ids.map((id) => [id, { file: `${id.slice(6)}.m4a`, bytes: 1, sha256: '0'.repeat(64), seconds: 26, music: 20, lufs: -16, peak: -1, gain: 1, bars: [0, 4, 8], ...extra }])),
+  pieces: Object.fromEntries(ids.map((id) => [id, { file: `${id.slice(6)}.aac`, bytes: 2, sha256: '0'.repeat(64), seconds: 26, music: 20, lufs: -16, peak: -1, gain: 1, bars: [0, 4, 8], segments: SEGMENTS_26, ...extra }])),
 });
 const asBytes = (value: unknown): ArrayBuffer => new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer;
 const settled = async (): Promise<void> => {
@@ -757,20 +759,20 @@ describe('the seam for the album\'s recordings', () => {
     expect(asked).toEqual([MUSIC_INDEX]);
     await settled();
     expect(t.calls).toEqual(['useRecorded music.title_theme music.opening music.seasons music.window music.lullaby']);
-    expect(asked).toEqual([MUSIC_INDEX, './audio/music/title_theme.m4a']);
-    answers.get('./audio/music/title_theme.m4a')?.(new ArrayBuffer(2));
+    expect(asked).toEqual([MUSIC_INDEX, './audio/music/title_theme.aac']);
+    answers.get('./audio/music/title_theme.aac')?.(new ArrayBuffer(2));
     await settled();
-    expect(asked.at(-1)).toBe('./audio/music/opening.m4a');
+    expect(asked.at(-1)).toBe('./audio/music/opening.aac');
     for (const name of ['opening', 'seasons', 'window']) {
-      answers.get(`./audio/music/${name}.m4a`)?.(new ArrayBuffer(2));
+      answers.get(`./audio/music/${name}.aac`)?.(new ArrayBuffer(2));
       await settled();
     }
-    expect(asked.slice(1)).toEqual(['./audio/music/title_theme.m4a', './audio/music/opening.m4a', './audio/music/seasons.m4a', './audio/music/window.m4a', './audio/music/lullaby.m4a']);
+    expect(asked.slice(1)).toEqual(['./audio/music/title_theme.aac', './audio/music/opening.aac', './audio/music/seasons.aac', './audio/music/window.aac', './audio/music/lullaby.aac']);
     expect(asked.every((address) => address.startsWith('./audio/music/'))).toBe(true);
   });
 
   it('stays synthesized where the index cannot be had or read: nothing is handed in', async () => {
-    for (const load of [() => Promise.reject(new Error('404')), () => Promise.resolve(new TextEncoder().encode('not json').buffer as ArrayBuffer), () => Promise.resolve(asBytes({ format: 2, pieces: {} }))]) {
+    for (const load of [() => Promise.reject(new Error('404')), () => Promise.resolve(new TextEncoder().encode('not json').buffer as ArrayBuffer), () => Promise.resolve(asBytes({ format: 2, pieces: {} })), () => Promise.resolve(asBytes({ ...musicIndex(['music.seasons']), format: 1 }))]) {
       const t = stand();
       createSeam(t.audio, { load }).start();
       await settled();
@@ -800,14 +802,21 @@ describe('the music index, as the game reads it', () => {
   it('passes over a piece that is not as expected, and keeps its bars only where they are a rising list inside its music', () => {
     const index = musicIndex(['music.seasons', 'music.window']);
     const pieces = index.pieces as Record<string, Record<string, unknown>>;
-    pieces['music.window'] = { ...pieces['music.window'], file: '../window.m4a' };
-    pieces['sound.order_given'] = { ...pieces['music.seasons'], file: 'order.m4a' };
-    pieces['music.danger'] = { ...pieces['music.seasons'], file: 'danger.m4a', bars: [0, 30], loop: { file: 'danger.loop.m4a', bytes: 1, sha256: 'x', seconds: 18 } };
+    pieces['music.window'] = { ...pieces['music.window'], file: '../window.aac' };
+    pieces['sound.order_given'] = { ...pieces['music.seasons'], file: 'order.aac' };
+    const loopSegments = [{ from: 0, to: 2, frames: 846, lead: 2112, length: 864_000 }];
+    pieces['music.danger'] = { ...pieces['music.seasons'], file: 'danger.aac', bars: [0, 30], loop: { file: 'danger.loop.aac', bytes: 2, sha256: 'x', seconds: 18, segments: loopSegments } };
+    // Segments that are not the recording, or that a segment's frames cannot hold, or none: passed over.
+    pieces['music.market'] = { ...pieces['music.seasons'], file: 'market.aac', segments: [{ ...SEGMENTS_26[0], length: 1_247_999 }] };
+    pieces['music.warning'] = { ...pieces['music.seasons'], file: 'warning.aac', segments: [{ ...SEGMENTS_26[0], frames: 1000 }] };
+    pieces['music.decks'] = { ...pieces['music.seasons'], file: 'decks.aac', segments: [] };
+    pieces['music.frame'] = { ...pieces['music.seasons'], file: 'frame.m4a' };
     expect(readMusicIndex(index)).toEqual([
-      { piece: { id: 'music.seasons', seconds: 26, music: 20, gain: 1, bars: [0, 4, 8] }, file: 'seasons.m4a' },
-      { piece: { id: 'music.danger', seconds: 26, music: 20, gain: 1, loop: { seconds: 18 } }, file: 'danger.m4a', loopFile: 'danger.loop.m4a' },
+      { piece: { id: 'music.seasons', seconds: 26, music: 20, gain: 1, bars: [0, 4, 8], segments: SEGMENTS_26 }, file: 'seasons.aac' },
+      { piece: { id: 'music.danger', seconds: 26, music: 20, gain: 1, segments: SEGMENTS_26, loop: { seconds: 18, segments: loopSegments } }, file: 'danger.aac', loopFile: 'danger.loop.aac' },
     ]);
     expect(readMusicIndex({ format: 2, pieces: {} })).toEqual([]);
+    expect(readMusicIndex({ ...index, format: 1 })).toEqual([]);
     expect(readMusicIndex('index')).toEqual([]);
   });
 
@@ -817,11 +826,15 @@ describe('the music index, as the game reads it', () => {
     );
     await files.fetched;
     expect(files.has('music.seasons')).toBe(true);
-    const first = await files.read('music.seasons', 'whole');
-    const second = await files.read('music.seasons', 'whole');
+    const first = await files.read('music.seasons', 'whole', 0, 2);
+    const second = await files.read('music.seasons', 'whole', 0, 2);
     expect(first).not.toBe(second);
     expect([...new Uint8Array(first)]).toEqual([7, 8]);
-    await expect(files.read('music.seasons', 'loop')).rejects.toThrow();
+    // Some bytes of it, as a segment is read; none beyond it.
+    expect([...new Uint8Array(await files.read('music.seasons', 'whole', 1, 2))]).toEqual([8]);
+    await expect(files.read('music.seasons', 'whole', 1, 3)).rejects.toThrow();
+    await expect(files.read('music.seasons', 'whole', 1, 1)).rejects.toThrow();
+    await expect(files.read('music.seasons', 'loop', 0, 2)).rejects.toThrow();
     expect(files.has('music.window')).toBe(false);
     await expect(files.arrived('music.window')).rejects.toThrow('gone');
     await expect(files.arrived('music.other')).rejects.toThrow();
