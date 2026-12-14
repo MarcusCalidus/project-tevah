@@ -3,7 +3,7 @@ import { PRODUCED_MIN } from '../data/household.ts';
 import { CROP_LOAD, FELL_MIN_LOGS, LOADED_PACE, SEASON_TICKS, STORE_RESERVE, TAR_ZONE_REACH_MM, WOOD_ZONE_REACH_MM } from '../data/rt.ts';
 import { FIELD_CARE_FACTOR } from '../data/skills.ts';
 import { STAGE_DEFS } from '../data/stages.ts';
-import type { Cargo, DoingId, MaterialId, RoleId, WhyId } from '../ids.ts';
+import type { Cargo, DoingId, MaterialId, StageId, WhyId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
 import { fieldAt, pileAmount } from './draft.ts';
 import type { Working, WorkingMember } from './draft.ts';
@@ -15,7 +15,7 @@ import { seasonOfTick, ticksIntoSeason } from './time.ts';
 import type { RtClaim, RtField } from './types.ts';
 import { closedFor, lineWalk, networkFor, openFor, targetOf, ticksAlong } from './walk.ts';
 import { currentOf, factsOf, isFinished } from './stages.ts';
-import { fittingLand, hexOfMember, tarGroups, withinReach, zoneKindOf, zoneLand } from './zones.ts';
+import { fittingLand, hexOfMember, tarGroups, withinReach, workPlaceOf, zoneKindOf, zoneLand } from './zones.ts';
 
 /*
  * Rules section 5: what a member does without being told. A member at a place decides the next step
@@ -124,7 +124,8 @@ function nearestByWay(w: Working, m: WorkingMember, here: number, candidates: re
   return nearestWithTicks(w, m, here, candidates)?.hex ?? null;
 }
 
-function nearestWithTicks(w: Working, m: WorkingMember, here: number, candidates: readonly number[]): { readonly hex: number; readonly ticks: number } | null {
+/** `nearestByWay` with the ticks it counts (the way's, or the line's); also the outlook's choice of the next piece of a zone (outlook.ts). */
+export function nearestWithTicks(w: Working, m: WorkingMember, here: number, candidates: readonly number[]): { readonly hex: number; readonly ticks: number } | null {
   const net = networkFor(w, m);
   const land = straightLand(w, m);
   let best: { hex: number; ticks: number } | null = null;
@@ -255,15 +256,12 @@ function shortfallStep(shortfall: string | null, otherwise: WhyId): Step {
   return idle(otherwise);
 }
 
-/** The roles whose place of work is the building ground: they wait there. */
-const AT_THE_SITE: readonly RoleId[] = ['hewer', 'joiner', 'pitch_worker'];
-
 /**
  * The last line of a loop, idle (rules section 5): the member waits at the building ground if the
- * role's work is there, and otherwise at home, wherever they stand when the loop comes to it.
+ * role's work is there (`workPlaceOf`), and otherwise at home, wherever they stand when the loop comes to it.
  */
 function lastLine(m: WorkingMember, why: WhyId): Step {
-  return idle(why, m.role === null || !AT_THE_SITE.includes(m.role));
+  return idle(why, m.role === null || workPlaceOf(m.role) !== getMap().ark);
 }
 
 /**
@@ -377,6 +375,26 @@ export function coatBlocked(w: Working): WhyId | null {
 export function storeBlocked(w: Working): WhyId | null {
   if (w.stock.stores >= STORES_TARGET - PRODUCED_MIN) return 'stores_full';
   return w.stock.larder > STORE_RESERVE + PRODUCED_MIN ? null : 'larder_low';
+}
+
+/**
+ * Step 22c (N3): the caps of the tick's work (members.ts), one place for the tick and the outlook of a
+ * role (outlook.ts). Storing moves no more than the larder holds beyond its reserve (`larder`) nor than
+ * the stores lack of their target (`stores`).
+ */
+export function storeRoom(stock: { readonly larder: number; readonly stores: number }): { readonly larder: number; readonly stores: number } {
+  return { larder: stock.larder - STORE_RESERVE, stores: STORES_TARGET - stock.stores };
+}
+
+/** Sowing fills a field up to SOWN_MAX; tending up to what is sown. */
+export function fieldRoom(f: Pick<RtField, 'sown' | 'tended'>, doing: 'sow' | 'tend'): number {
+  return doing === 'sow' ? SOWN_MAX - f.sown : f.sown - f.tended;
+}
+
+/** What is left to build of a stage whose design is set, its amount less what is built; 0 for none. */
+export function stageRoom(w: Pick<Working, 'base' | 'built'>, stage: StageId | null, facts = factsOf(w.base.design)): number {
+  const amount = stage && facts.ready[stage] ? (facts.amount[stage] ?? null) : null;
+  return stage && amount !== null ? Math.max(0, amount - w.built[stage]) : 0;
 }
 
 /** Tier 1 section 9 (decision 51): food can go into the ark once `food_drying` is learned and the compartments are finished and checked. */

@@ -16,12 +16,12 @@ import { getLanguage, t } from '../../i18n/index.ts';
 import { designOptionText, designParameterKey, instructionKeys, sectionKey, stageKey } from '../../i18n/keys.ts';
 import type { TextKey } from '../../i18n/index.ts';
 import { DESIGN_SECTIONS } from '../../sim/index.ts';
-import type { DesignOption, DesignParameterDef, DesignParameterId, DesignValues, PlayerView, SectionId } from '../../sim/index.ts';
+import type { DesignOption, DesignParameterDef, DesignParameterId, DesignValues, SectionId } from '../../sim/index.ts';
 import { createCheckMark } from '../mark.ts';
 import { refusalText } from '../refusal.ts';
 import { missingLine } from './missing.ts';
 import { label, number } from '../text.ts';
-import type { DesignHost, RefusalId } from './host.ts';
+import type { DesignHost, DesignView, RefusalId } from './host.ts';
 import { isSet, orderOptions, parametersOf, sectionAmount, withValue } from './stages.ts';
 
 export interface DesignScreenOptions {
@@ -70,7 +70,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string): 
   return node;
 }
 
-function stateOf(view: PlayerView, section: SectionId): StepState {
+function stateOf(view: DesignView, section: SectionId): StepState {
   if (view.lockedSections.includes(section)) return 'locked';
   if (!isSet(view.design, section)) return view.designMissing.includes(section) ? 'needed' : 'not_set';
   const inProgress = view.stages.some((stage) => stage.section === section && (stage.current || stage.built > 0));
@@ -78,7 +78,7 @@ function stateOf(view: PlayerView, section: SectionId): StepState {
 }
 
 /** The section to open first: the one that must be set now, else the one whose stage is under way. */
-function firstSection(view: PlayerView): SectionId {
+function firstSection(view: DesignView): SectionId {
   return view.designNeeded ?? view.stages.find((stage) => stage.current)?.section ?? 'hull';
 }
 
@@ -113,7 +113,7 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
   let open: SectionId | null = options.open ?? null;
   let refusal: RefusalId | null = null;
 
-  const view = (): PlayerView | null => host.view();
+  const view = (): DesignView | null => host.view();
 
   async function choose(section: SectionId, parameter: DesignParameterId, option: DesignOption): Promise<void> {
     // Read only: nothing is sent, whatever the controller would allow.
@@ -123,7 +123,7 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
     render();
   }
 
-  function costContent(current: PlayerView, section: SectionId): HTMLElement {
+  function costContent(current: DesignView, section: SectionId): HTMLElement {
     const box = el('div', 'cost-body');
     const design = current.design;
     const known = isSet(design, section);
@@ -154,7 +154,7 @@ export function mountDesignScreen(root: HTMLElement, options: DesignScreenOption
     return box;
   }
 
-  function optionButton(section: SectionId, def: DesignParameterDef, option: DesignOption, current: PlayerView, tabbable: boolean): HTMLButtonElement {
+  function optionButton(section: SectionId, def: DesignParameterDef, option: DesignOption, current: DesignView, tabbable: boolean): HTMLButtonElement {
     // One function builds every option, so that no option can differ from another by anything but its value and the player's choice.
     const button = el('button', 'option');
     button.type = 'button';
@@ -205,7 +205,7 @@ const PARAMETER_GLYPHS: Readonly<Record<DesignParameterId, GlyphName>> = {
   window_gap: 'window',
 };
 
-function parameterGroup(section: SectionId, def: DesignParameterDef, current: PlayerView): HTMLElement {
+function parameterGroup(section: SectionId, def: DesignParameterDef, current: DesignView): HTMLElement {
     const group = el('div', 'param');
     group.setAttribute('role', 'group');
     const name = el('span', 'param-label');
@@ -221,7 +221,7 @@ function parameterGroup(section: SectionId, def: DesignParameterDef, current: Pl
     return group;
   }
 
-  function stepper(current: PlayerView): HTMLElement {
+  function stepper(current: DesignView): HTMLElement {
     const nav = el('nav', 'stepper');
     nav.setAttribute('aria-label', t('ui.design.parts_label'));
     DESIGN_SECTIONS.forEach((section, index) => {
@@ -297,7 +297,7 @@ function parameterGroup(section: SectionId, def: DesignParameterDef, current: Pl
     return panel;
   }
 
-  function sketch(current: PlayerView): HTMLElement {
+  function sketch(current: DesignView): HTMLElement {
     const figure = el('figure', 'panel plan');
     const art = el('div', 'plan-art');
     art.setAttribute('role', 'img');

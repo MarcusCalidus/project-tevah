@@ -18,7 +18,8 @@ import { hexOfMember } from './zones.ts';
  * it, or the route ahead (the way to where they are going now) leads through it. On a line (decision
  * 193; rules section 3, "the alert's list counts the land still ahead"): a hex of the line from the
  * point on lies in it, the land under the point and ahead; the land behind does not count (the review
- * of step 22b: the whole line was counted).
+ * of step 22b: the whole line was counted). Off a line (step 22e) the walk to the middle stays in the
+ * land under the point, so that land and the route on count.
  */
 function inOrTowards(m: RtState['members'][number], region: RegionId): boolean {
   const hexes = getMap().hexes;

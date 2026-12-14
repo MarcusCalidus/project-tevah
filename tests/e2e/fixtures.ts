@@ -3,7 +3,8 @@ import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { allChecked, isChecked } from '../../src/content/index.ts';
+import { allChecked, contentItems, isChecked } from '../../src/content/index.ts';
+import type { ContentKind } from '../../src/content/index.ts';
 import { installRecorder } from './recorder.ts';
 import type { Recorder } from './recorder.ts';
 
@@ -110,6 +111,25 @@ export async function expectFontsFromOwnOrigin(page: Page, query: string, expect
 export function markCount(ids?: readonly string[], forcedUnchecked = false): 0 | 1 {
   if (forcedUnchecked) return 1;
   return (ids === undefined ? !allChecked() : ids.some((id) => !isChecked(id))) ? 1 : 0;
+}
+
+/**
+ * The id of the one content item (`src/content/items.ts`) of one of these kinds that has `shown` as one of its text lines in
+ * `lang`, as the translation files give it: so a test learns which item a panel shows from what is on screen, not from the
+ * code under test. The kinds are those the panel can show (an instruction and a note may share a title). Fails when no item
+ * or more than one has that line.
+ */
+export function contentIdShowing(lang: Lang, shown: string, kinds: readonly ContentKind[]): string {
+  const line = (key: string): string | undefined => {
+    const file = resolve('src', 'lang', lang, `${key.startsWith('ui.') ? 'ui' : 'content'}.json`);
+    const entry = (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string | [string, string]>)[key];
+    return typeof entry === 'string' ? entry : entry?.[0];
+  };
+  const wanted = shown.trim();
+  const ids = contentItems.filter((item) => kinds.includes(item.kind) && item.textKeys.some((key) => line(key)?.trim() === wanted)).map((item) => item.id);
+  const [id] = ids;
+  if (id === undefined || ids.length > 1) throw new Error(`${ids.length === 0 ? 'No' : 'More than one'} content item of the kinds ${kinds.join(', ')} has the ${lang} line "${wanted}"${ids.length > 0 ? `: ${ids.join(', ')}` : ''}`);
+  return id;
 }
 
 /** The key of the title's notice for the content status now (`forcedUnchecked`: the page was opened with `content=unchecked`). */

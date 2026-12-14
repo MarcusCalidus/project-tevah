@@ -1,11 +1,13 @@
+import { HARVEST_FACTOR } from '../data/food.ts';
 import { PRACTICE_PER_SEASON } from '../data/household.ts';
 import { HAUL_LOAD, RT_WORK_FACTOR, SEASON_TICKS, WEAR_GRID } from '../data/rt.ts';
 import { LEARNING_PER_MEMBER, SKILL_DEFS } from '../data/skills.ts';
 import { TOOL_WEAR } from '../data/tools.ts';
-import { BASE_WORK, TASK_GROUP } from '../data/work.ts';
+import { BASE_WORK, BOIL_FACTOR, COAT_FACTOR, FARM_FACTOR, FELL_FACTOR, GATHER_FACTOR, HEW_FACTOR, JOIN_FACTOR, STORE_FACTOR, TASK_GROUP } from '../data/work.ts';
 import type { DoingId, PracticeGroup, SkillId, TaskId, ToolSet } from '../ids.ts';
 import type { GameState } from '../types.ts';
 import { practiceMultiplier, skillFactor, teamFactor, toolFactor, unityFactorOf } from '../work.ts';
+import type { WorkDoing } from './loops.ts';
 import type { RtMember } from './types.ts';
 
 /*
@@ -42,6 +44,37 @@ export function workPerTick(state: WorkFactors, practice: RtMember['practice'], 
   const points = group ? practice[group] : 0;
   const common = practiceMultiplier(points) * teamFactor(team) * unityFactorOf(state.unity) * skillFactor(state, task);
   return (BASE_WORK * RT_WORK_FACTOR[task] * common * toolFactor(state, task)) / SEASON_TICKS;
+}
+
+/**
+ * Tier 1 section 5's table, tick by tick (rules section 9): what one tick of `rate` work (`workPerTick`)
+ * yields at each kind of work, before any limit (the standing timber, a stock, the stage, a field):
+ * logs felled, beams hewn, beams joined, raw tar gathered, pitch boiled, pitch coated, `sown` or
+ * `tended` added, the crop reaped (HARVEST_FACTOR × the farming work), food stored. The tick
+ * (members.ts) and the outlook of a role (outlook.ts) both take it from here.
+ */
+export function yieldOf(doing: WorkDoing, rate: number): number {
+  switch (doing) {
+    case 'fell':
+      return FELL_FACTOR * rate;
+    case 'hew':
+      return HEW_FACTOR * rate;
+    case 'join':
+      return JOIN_FACTOR * rate;
+    case 'coat':
+      return COAT_FACTOR * rate;
+    case 'gather_tar':
+      return GATHER_FACTOR * rate;
+    case 'boil_tar':
+      return BOIL_FACTOR * rate;
+    case 'sow':
+    case 'tend':
+      return FARM_FACTOR * rate;
+    case 'reap':
+      return HARVEST_FACTOR * (FARM_FACTOR * rate);
+    case 'store':
+      return STORE_FACTOR * rate;
+  }
 }
 
 /**

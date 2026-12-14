@@ -652,9 +652,14 @@ describe('rules section 7 (the lead’s decision of 2026-12-08): rest counted by
 
 describe('rules section 7 (the lead’s decision of 2026-12-08): rest that is taken counts', () => {
   /**
-   * restNeglect after each season's end, restNeglected in the view after each tick, and the stay's
-   * changes (an action's own change recorded at its tick). With `hold`, unity is held up at each
-   * season's start (for a run without an evening, which is about rest).
+   * restNeglect after each season's end, restNeglected after each tick, and the stay's changes (an
+   * action's own change recorded at its tick). With `hold`, unity is held up at each season's start
+   * (for a run without an evening, which is about rest).
+   *
+   * restNeglected is read from the state each tick, as the view copies it (view.ts `routineView`:
+   * `restNeglected: !(r.restKept === null ? r.rest : r.restKept)`, `r` the state's routine): a whole view
+   * every tick costs more than the course itself. The view is asked at every season's end and at the
+   * course's end, and must show the same.
    */
   function restCourse(start: RtState, until: number, actions: Readonly<Record<number, readonly RtAction[]>> = {}, hold = false) {
     const ends: number[] = [];
@@ -671,10 +676,15 @@ describe('rules section 7 (the lead’s decision of 2026-12-08): rest that is ta
       const r = play(s, s.tick + 1);
       events.push(...r.events);
       s = r.state;
-      if (before.tick % SEASON_TICKS === SEASON_TICKS - 1) ends.push(s.restNeglect);
-      neglected[s.tick] = view(s).routine.restNeglected;
+      neglected[s.tick] = !(s.routine.restKept === null ? s.routine.rest : s.routine.restKept);
+      if (before.tick % SEASON_TICKS === SEASON_TICKS - 1) {
+        ends.push(s.restNeglect);
+        expect(view(s).routine.restNeglected, `tick ${s.tick}`).toBe(neglected[s.tick]);
+      }
       if (s.routine.stay !== before.routine.stay) stays.push([before.tick, s.routine.stay]);
     }
+    // The view shows what the course read from the state.
+    expect(view(s).routine.restNeglected).toBe(neglected[s.tick]);
     return { state: s, events, ends, neglected, stays };
   }
 

@@ -24,6 +24,8 @@ export interface MapShot {
   readonly query: string;
   /** Shot in every viewport, or once at the desktop size. */
   readonly everyViewport: boolean;
+  /** A box that scrolls inside itself, scrolled to its middle before the shot (`data-scroll` of the box). */
+  readonly scroll?: string;
 }
 
 /** Zoom of each view (0 closest, 1 the planning view). */
@@ -218,4 +220,19 @@ export function mapShots(fixture: FixtureName): MapShot[] {
   if (regions !== null) shots.push({ name: 'regions', query: q(regions, ZOOM.regions), everyViewport: false });
   shots.push(...arkShots(fixture).filter((s) => s.name !== 'player'), playerShot(fixture, true));
   return shots;
+}
+
+/**
+ * The title and its credits (`npm run checkpoint -- title`, step 29e), in every viewport and both languages: the title on its picture
+ * with nothing stored, with a stored game (the preview hook's controller holds and has written one), with the content as not yet
+ * checked (the long prototype notice, decision 151), and the credits at their top and scrolled to their middle.
+ */
+export function titleShots(): MapShot[] {
+  return [
+    { name: 'title', query: '', everyViewport: true },
+    { name: 'title-saved', query: 'fixture=start&screen=title', everyViewport: true },
+    { name: 'title-unchecked', query: 'content=unchecked', everyViewport: true },
+    { name: 'credits', query: 'fixture=start&screen=credits', everyViewport: true },
+    { name: 'credits-scrolled', query: 'fixture=start&screen=credits', everyViewport: true, scroll: 'credits' },
+  ];
 }

@@ -10,8 +10,8 @@ Budget (enforced here, the run fails when it is broken):
   - no model above 20,000 triangles;
   - a tree between 300 and 1,500 triangles; its low-detail version (`<name>_lod1`) at most 150;
   - all of assets/ under 25 MB;
-  - a family figure at most 2,200 triangles, its low-detail version at most 300, all figure files
-    together under 2.5 MB (tools/blender/figures_build.py).
+  - a family figure at most 3,200 triangles, its low-detail version at most 300, all figure files
+    together under 4.5 MiB (tools/blender/figures_build.py).
 
 The run also writes each model's entry into assets/manifest.json (path, kind, description, source,
 author, licence, date); the checksum is left to the manifest script.

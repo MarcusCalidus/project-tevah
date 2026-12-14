@@ -246,10 +246,244 @@ export function checkCredits(root: string): string[] {
   return [];
 }
 
+// ---------------------------------------------------------------- the credits screen's data
+
+/** The module the game's credits screen reads (src/ui/credits/screen.ts): the third-party works and the libraries. */
+export const CREDITS_MODULE_PATH = 'src/ui/credits/data.ts';
+
+/** The kinds a third-party file can have (src/ui/credits/types.ts `CREDIT_KINDS`; a narration clip is always the project's own). */
+const CREDIT_KINDS = ['model', 'texture', 'font', 'sample', 'ambience'];
+
+/**
+ * What the credits screen shows of one third-party work, recorded once for its source's page in the manifest's top-level `credits`
+ * list: the work's own title as its source titles it (`work`), its maker's name as the maker writes it (`by`), and, where the licence
+ * asks to keep one, a copyright notice (`notice`). Only names: what the work is, what the game uses it for and what was done to it
+ * stay on docs/assets.md. One record per page, because the files of one source share it and the build scripts rewrite the files'
+ * entries (and their `builtOn`) without knowing it.
+ */
+export interface CreditRecord {
+  page: string;
+  work: string;
+  by: string;
+  notice?: string;
+}
+export const CREDIT_RECORD_FIELDS = ['page', 'work', 'by', 'notice'] as const;
+
+interface DataLicence {
+  name: string;
+  page: string;
+}
+export interface DataWork {
+  kind: string;
+  work: string;
+  by: string;
+  page: string;
+  licences: DataLicence[];
+  attribution: boolean;
+  changed: boolean;
+  notice: string | null;
+}
+export interface DataLibrary {
+  name: string;
+  version: string;
+  licence: string;
+  page: string;
+  licenceText: string;
+}
+export interface CreditsModuleData {
+  works: DataWork[];
+  libraries: DataLibrary[];
+}
+
+const plain = (text: string): string => text.replace(/\s+/g, ' ').trim();
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function readRecords(root: string): unknown {
+  const file = join(root, 'assets', 'manifest.json');
+  if (!existsSync(file)) return [];
+  return (JSON.parse(readFileSync(file, 'utf8')) as { credits?: unknown }).credits ?? [];
+}
+
+/** Every page that the credits must name: each third-party file's source, and each work any file (ours too) is built on. */
+function creditedPages(entries: Entry[]): Map<string, { kinds: string[]; licences: DataLicence[]; changed: boolean; attribution: boolean }> {
+  const pages = new Map<string, { kinds: string[]; licences: DataLicence[]; changed: boolean; attribution: boolean }>();
+  const at = (page: string) => {
+    const known = pages.get(page) ?? { kinds: [], licences: [], changed: false, attribution: false };
+    pages.set(page, known);
+    return known;
+  };
+  // One link per licence: where the manifest names two pages for one licence, the licence's own page wins over the work's page.
+  const licence = (known: { licences: DataLicence[]; attribution: boolean }, name: string, page: string, workPage: string) => {
+    const same = known.licences.find((l) => l.name === plain(name));
+    if (!same) known.licences.push({ name: plain(name), page });
+    else if (same.page === workPage && page !== workPage && page !== '') same.page = page;
+    if (isCcBy(name)) known.attribution = true;
+  };
+  for (const e of entries) {
+    if (e.licence !== 'own') {
+      const known = at(e.source);
+      known.kinds.push(e.kind);
+      licence(known, e.licence, e.licencePage ?? '', e.source);
+      if (e.changed === true) known.changed = true;
+    }
+    for (const b of e.builtOn ?? []) {
+      const known = at(b.page);
+      known.kinds.push(e.kind);
+      licence(known, b.licence, b.licencePage, b.page);
+      // A work a file is built on is changed in that file.
+      known.changed = true;
+    }
+  }
+  return pages;
+}
+
+/**
+ * Problems with the manifest's `credits`: a record that is not a plain object of its fields, a page recorded twice, a page the credits
+ * must name with no record (a third-party file's source, or a work a file, ours too, is built on), and a record for a page that no file
+ * names.
+ */
+export function checkCreditRecords(root: string): string[] {
+  const problems: string[] = [];
+  const raw = readRecords(root);
+  const fail = (text: string) => problems.push(`assets/manifest.json: credits: ${text}`);
+  if (!Array.isArray(raw)) return ['assets/manifest.json: "credits" must be a list'];
+  const seen = new Set<string>();
+  raw.forEach((item, i) => {
+    if (!isObject(item)) return fail(`[${i}] is not an object`);
+    for (const key of Object.keys(item)) if (!(CREDIT_RECORD_FIELDS as readonly string[]).includes(key)) fail(`[${i}]: unknown key "${key}"`);
+    for (const key of ['page', 'work', 'by'] as const) if (typeof item[key] !== 'string' || (item[key] as string).trim() === '') fail(`[${i}]: missing field "${key}"`);
+    if (item.notice !== undefined && (typeof item.notice !== 'string' || item.notice.trim() === '')) fail(`[${i}]: "notice" must be a text`);
+    if (typeof item.page === 'string') {
+      if (seen.has(item.page)) fail(`${item.page} is recorded twice`);
+      seen.add(item.page);
+    }
+  });
+  const pages = creditedPages(readEntries(root));
+  for (const [page] of pages) {
+    if (!seen.has(page)) fail(`${page} has no record: give the work's own title ("work") and its maker's name ("by") as the source writes them`);
+  }
+  for (const page of seen) if (!pages.has(page)) fail(`${page} is recorded, and no file of the manifest comes from it or is built on it`);
+  return problems;
+}
+
+/**
+ * The third-party works for the credits screen: one for every page the credits must name, with the names its record holds, and its
+ * licences, from `assets/manifest.json` and nowhere else; by kind in the order of kinds, then by the work's title. Throws where a page
+ * has no record (`checkCreditRecords` says so first).
+ */
+export function creditWorks(root: string): DataWork[] {
+  const raw = readRecords(root);
+  const records = new Map<string, CreditRecord>();
+  for (const item of Array.isArray(raw) ? raw : []) if (isObject(item) && typeof item.page === 'string') records.set(item.page, item as unknown as CreditRecord);
+  const works: DataWork[] = [];
+  for (const [page, known] of creditedPages(readEntries(root))) {
+    const record = records.get(page);
+    if (!record || typeof record.work !== 'string' || typeof record.by !== 'string') throw new Error(`credits: ${page} has no record in the manifest's "credits"`);
+    const kind = sortKinds(unique(known.kinds)).find((k) => CREDIT_KINDS.includes(k));
+    if (!kind) throw new Error(`credits: ${page} is used only by files of a kind that has no place on the credits screen`);
+    works.push({
+      kind,
+      work: plain(record.work),
+      by: plain(record.by),
+      page,
+      licences: known.licences,
+      attribution: known.attribution,
+      changed: known.attribution && known.changed,
+      notice: typeof record.notice === 'string' ? record.notice.trim() : null,
+    });
+  }
+  const lower = (text: string): string => text.toLowerCase();
+  return works.sort((a, b) => CREDIT_KINDS.indexOf(a.kind) - CREDIT_KINDS.indexOf(b.kind) || byText(lower(a.work), lower(b.work)) || byText(a.page, b.page));
+}
+
+interface LockPackage {
+  version?: string;
+  license?: string;
+  dependencies?: Record<string, string>;
+}
+
+/** The names a package's licence file can have, in the order they are looked for. */
+const LICENCE_FILES = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'LICENCE', 'LICENCE.md', 'LICENCE.txt', 'license', 'license.md', 'COPYING'];
+
+/** The licence text an installed package ships, as written (line ends made plain); throws where it has none. */
+export function libraryLicenceText(root: string, name: string): string {
+  for (const file of LICENCE_FILES) {
+    const path = join(root, 'node_modules', name, file);
+    if (existsSync(path) && statSync(path).isFile()) return readFileSync(path, 'utf8').replace(/\r\n?/g, '\n').trim();
+  }
+  throw new Error(`credits: the library ${name} ships no licence file (${LICENCE_FILES.join(', ')}) in node_modules/${name}; its licence text must reach the game`);
+}
+
+/**
+ * The code libraries that reach the build: the `dependencies` of `package.json` (not its `devDependencies`, which build and test
+ * the game and do not ship with it), and what they depend on in turn, each with the version and the licence that
+ * `package-lock.json` records for it, the page its own `package.json` names (`homepage`), and the text of its licence file.
+ * With no `package.json`, none.
+ */
+export function creditLibraries(root: string): DataLibrary[] {
+  const pkgFile = join(root, 'package.json');
+  if (!existsSync(pkgFile)) return [];
+  const pkg = JSON.parse(readFileSync(pkgFile, 'utf8')) as { dependencies?: Record<string, string> };
+  const wanted = Object.keys(pkg.dependencies ?? {});
+  if (wanted.length === 0) return [];
+  const lockFile = join(root, 'package-lock.json');
+  if (!existsSync(lockFile)) throw new Error('credits: package.json has dependencies and package-lock.json is missing; the licences are read from it');
+  const lock = JSON.parse(readFileSync(lockFile, 'utf8')) as { packages?: Record<string, LockPackage> };
+  const found = new Map<string, DataLibrary>();
+  const queue = [...wanted];
+  while (queue.length > 0) {
+    const name = queue.shift() as string;
+    if (found.has(name)) continue;
+    const entry = lock.packages?.[`node_modules/${name}`];
+    if (!entry?.version || !entry.license) throw new Error(`credits: package-lock.json records no version or licence for ${name}`);
+    const own = join(root, 'node_modules', name, 'package.json');
+    const homepage = existsSync(own) ? (JSON.parse(readFileSync(own, 'utf8')) as { homepage?: unknown }).homepage : undefined;
+    const page = typeof homepage === 'string' && homepage.startsWith('https://') ? homepage : `https://www.npmjs.com/package/${name}`;
+    found.set(name, { name, version: entry.version, licence: plain(entry.license), page, licenceText: libraryLicenceText(root, name) });
+    queue.push(...Object.keys(entry.dependencies ?? {}));
+  }
+  return [...found.values()].sort((a, b) => byText(a.name, b.name));
+}
+
+export function creditsData(root: string): CreditsModuleData {
+  return { works: creditWorks(root), libraries: creditLibraries(root) };
+}
+
+/** The module, as text. Same manifest, lock and packages, same bytes; no date in it. */
+export function renderCreditsModule(root: string): string {
+  return [
+    '/*',
+    " * The credits screen's data (src/ui/credits/screen.ts): every third-party work the game's files come from or are built on, with",
+    " * the names the manifest's `credits` record for it, and the code libraries that reach the build with their licence texts. Generated",
+    ' * by `npm run assets:doc` (tools/assets/credits.ts) from assets/manifest.json, package.json, package-lock.json and the installed',
+    " * libraries' licence files; do not edit it by hand: `npm run assets` fails when it differs from what the tool makes. Its texts are",
+    ' * names and legal texts, shown as they are written (`asWritten` in src/i18n/index.ts).',
+    ' */',
+    "import type { CreditsData } from './types.ts';",
+    '',
+    `export const CREDITS = ${JSON.stringify(creditsData(root), null, 2)} as unknown as CreditsData;`,
+    '',
+  ].join('\n');
+}
+
+/** Problems: the credits screen's module is missing or differs from what the generator makes now (the manifest, the lock or a licence file changed). */
+export function checkCreditsModule(root: string): string[] {
+  const file = join(root, CREDITS_MODULE_PATH);
+  if (!existsSync(file)) return [`${CREDITS_MODULE_PATH} is missing; run npm run assets:doc (it is generated from assets/manifest.json and package-lock.json).`];
+  let expected: string;
+  try {
+    expected = renderCreditsModule(root);
+  } catch (error) {
+    return [`${CREDITS_MODULE_PATH}: ${(error as Error).message}`];
+  }
+  if (readFileSync(file, 'utf8') !== expected) return [`${CREDITS_MODULE_PATH} is out of date with assets/manifest.json, package-lock.json or a library's licence file; run npm run assets:doc.`];
+  return [];
+}
+
 function main(): void {
   const root = process.cwd();
   if (process.argv.includes('--check')) {
-    const problems = checkCredits(root);
+    const problems = [...checkCredits(root), ...checkCreditRecords(root), ...checkCreditsModule(root)];
     for (const problem of problems) console.error(problem);
     if (problems.length > 0) process.exit(1);
     console.log('assets:doc: ok');
@@ -257,6 +491,11 @@ function main(): void {
   }
   writeFileSync(join(root, CREDITS_PATH), renderCredits(root));
   console.log(`assets:doc: wrote ${CREDITS_PATH}`);
+  const records = checkCreditRecords(root);
+  for (const problem of records) console.error(problem);
+  if (records.length > 0) process.exit(1);
+  writeFileSync(join(root, CREDITS_MODULE_PATH), renderCreditsModule(root));
+  console.log(`assets:doc: wrote ${CREDITS_MODULE_PATH}`);
 }
 
 if (import.meta.filename === process.argv[1]) main();

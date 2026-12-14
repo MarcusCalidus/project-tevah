@@ -36,6 +36,7 @@ export function browserHost(): SoundHost {
       const id = window.setInterval(run, ms);
       return () => window.clearInterval(id);
     },
+    now: () => performance.now(),
   };
 }
 

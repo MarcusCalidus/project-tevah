@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ASSET_BUDGET_BYTES, checkAssets, checkBuild, checkFontLicences, checkManifest, checkSource, checkStray } from '../../tools/asset-check/check.ts';
-import { renderCredits } from '../../tools/assets/credits.ts';
+import { CREDITS_MODULE_PATH, renderCredits, renderCreditsModule } from '../../tools/assets/credits.ts';
 import { makeRepo, removeRepo } from './helpers.ts';
 
 const roots: string[] = [];
@@ -326,9 +326,15 @@ describe('asset check: all parts together', () => {
   });
 
   it('passes on a clean small repository', () => {
-    const root = repo({ 'assets/a.glb': 'x', 'dist/a.glb': 'x', 'dist/index.html': '', 'src/a.ts': 'export const a = 1;' }, withFiles([entry('assets/a.glb', 'x')]));
-    expect(checkAssets(root)).toEqual([expect.stringContaining('docs/assets.md')]); // the credits page is generated (decision 63)
+    // Its third-party file has the record of what the credits screen shows of its work (step 29e, tools/assets/credits.ts).
+    const manifest = { ...withFiles([entry('assets/a.glb', 'x')]), credits: [{ page: entry('assets/a.glb', 'x').source, work: 'Thing', by: 'A. Maker' }] };
+    const root = repo({ 'assets/a.glb': 'x', 'dist/a.glb': 'x', 'dist/index.html': '', 'src/a.ts': 'export const a = 1;' }, manifest);
+    // The credits page (decision 63) and the credits screen's module (step 29e) are generated, and both are missing here.
+    expect(checkAssets(root)).toEqual([expect.stringContaining('docs/assets.md'), expect.stringContaining(CREDITS_MODULE_PATH)]);
     writeFileSync(join(root, 'docs', 'assets.md'), renderCredits(root));
+    expect(checkAssets(root)).toEqual([expect.stringContaining(CREDITS_MODULE_PATH)]);
+    mkdirSync(join(root, 'src', 'ui', 'credits'), { recursive: true });
+    writeFileSync(join(root, CREDITS_MODULE_PATH), renderCreditsModule(root));
     expect(checkAssets(root)).toEqual([]);
   });
 });

@@ -1,9 +1,25 @@
+import { arkPlan } from '../../art/ark-plan.ts';
+import { paletteCssText } from '../../art/palette.ts';
+import { getLanguage, setLanguage, t } from '../../i18n/index.ts';
 import { rt } from '../../sim/index.ts';
+import { mountRtShell } from '../../ui/rt/index.ts';
 import type { RtView } from '../../sim/index.ts';
 import { isFixtureName, memorySaveStores, randomSeed } from '../controller/index.ts';
+import { settleFonts } from '../fonts.ts';
+import { parseMapHooks } from '../map-page.ts';
 import type { Hooks } from '../hooks.ts';
-import { readOptions, writeOptions } from '../options.ts';
+import { narrationIsOn, readOptions, soundIsOn, writeOptions } from '../options.ts';
 import type { OptionsStorage } from '../options.ts';
+import { createAudio } from '../../audio/index.ts';
+import { createAmbienceFiles } from '../sound/ambience.ts';
+import { browserHost, isPhone } from '../sound/browser.ts';
+import { createSound } from '../sound/index.ts';
+import type { RtSoundSituation, Sound } from '../sound/index.ts';
+import { loadBytes } from '../sound/load.ts';
+import { createNarration } from '../sound/narration.ts';
+import type { Narration } from '../sound/narration.ts';
+import { COMMISSION_TEXT } from '../sound/situation.ts';
+import type { ShortSound } from '../sound/situation.ts';
 import { createRtController } from './controller.ts';
 import type { FrameScheduler, VisibilitySource } from './controller.ts';
 import { indexedDbHookStores } from './hook-record.ts';
@@ -11,10 +27,10 @@ import { memoryKeptStore } from './kept.ts';
 import type { ClockView, RtController, RtControllerAction, RtActionResult, StepResult } from './types.ts';
 
 /*
- * The page of `?rt=1` (docs/rtwp-plan.md, steps 28 to 31): the controller of the game in real time on a
- * bare screen that shows no text at all. Its root carries the controller's state as data attributes, so
- * that browser tests wait on attributes, and `window.__tevahRt` drives the game without waiting for real
- * time. The interface of step 29 replaces the bare screen; the hooks stay for its browser tests.
+ * The page of `?rt=1` (docs/rtwp-plan.md, steps 28 to 31): the controller of the game in real time with
+ * the shell of step 29c (`src/ui/rt/shell.ts`: the play screen of step 29a and the other screens) mounted
+ * into its root. The root carries the controller's state as data attributes, so that browser tests wait on
+ * attributes, and `window.__tevahRt` drives the game without waiting for real time.
  */
 
 /** A member's place or point and heading, as the browser tests read them (from the view). */
@@ -47,6 +63,86 @@ export interface RtHooks {
   /** The calendar: ticks a second at 1× and ticks a season, from the engine. */
   readonly ticksPerSecond: number;
   readonly seasonTicks: number;
+}
+
+/** `window.__tevahSound` under `?rt=1`, for the browser tests (as on the turn-based page, with the holds and the narration's requests). */
+export interface RtSoundHooks {
+  /** What the interface last told the sound. */
+  situation(): RtSoundSituation | undefined;
+  /** The short sounds that were asked for, in order (whether or not they could sound). */
+  sounds(): readonly string[];
+  /** The short sounds that were passed on to the engine. */
+  passed(): readonly string[];
+  /** What was asked of the engine's music, in order, as `name args`: pieces, rotations, pieces in between, holds and releases. */
+  music(): readonly string[];
+  /** The addresses the narration fetched (none while no clip exists). */
+  fetched(): readonly string[];
+}
+
+/**
+ * The sound of the game in real time (step 30): one audio object, made now, which makes no AudioContext and no sound until the player's
+ * first tap, click or key press; the ambient recordings are fetched from here on, in the background, but not on a phone; and the
+ * narration's hooks, which fetch nothing while no clip exists. The map's scene is not read yet: the page has no map (step 29b).
+ */
+function rtSound(storage: () => OptionsStorage | undefined): { readonly sound: Sound; readonly narration: Narration } {
+  const options = readOptions(storage());
+  const engine = createAudio();
+  const music: string[] = [];
+  const passed: string[] = [];
+  const asked: string[] = [];
+  const fetched: string[] = [];
+  const noted =
+    <A extends unknown[]>(name: string, call: (...args: A) => void) =>
+    (...args: A): void => {
+      music.push(args.length > 0 ? `${name} ${args.map((a) => JSON.stringify(a)).join(' ')}` : name);
+      call(...args);
+    };
+  const sound = createSound({
+    audio: {
+      ...engine,
+      playSound: (id: string) => (passed.push(id), engine.playSound(id)),
+      playMusic: noted('playMusic', engine.playMusic),
+      playRotation: noted('playRotation', engine.playRotation),
+      playInterlude: noted('playInterlude', engine.playInterlude),
+      endInterlude: noted('endInterlude', engine.endInterlude),
+      stopMusic: noted('stopMusic', engine.stopMusic),
+      hold: noted('hold', engine.hold),
+      release: noted('release', engine.release),
+    },
+    host: browserHost(),
+    enabled: soundIsOn(options),
+    store: (on) => writeOptions(storage(), { sound: on }),
+    phone: isPhone(),
+    ambience: () => createAmbienceFiles(loadBytes),
+    scene: () => undefined,
+  });
+  const narration = createNarration({
+    enabled: narrationIsOn(options),
+    store: (on) => writeOptions(storage(), { narration: on }),
+    language: () => (getLanguage() === 'de' ? 'de' : 'en'),
+    soundOn: () => sound.enabled(),
+    load: (address) => (fetched.push(address), loadBytes(address)),
+  });
+  let said: RtSoundSituation | undefined;
+  const watched: Sound = {
+    ...sound,
+    realTime: (situation) => {
+      said = situation;
+      sound.realTime(situation);
+      // The narration: the commission's opening text is next while the title stands; the texts that stand are spoken where a clip exists.
+      narration.ahead(situation.screen === 'title' ? [COMMISSION_TEXT] : []);
+      narration.show(situation.texts);
+    },
+    // The sound's own switch: turned off, what the narration speaks stops at once.
+    setEnabled: (on) => {
+      sound.setEnabled(on);
+      narration.show(said?.texts ?? []);
+    },
+    sound: (id: ShortSound) => (asked.push(id), sound.sound(id)),
+  };
+  const hooks: RtSoundHooks = { situation: () => said, sounds: () => [...asked], passed: () => [...passed], music: () => [...music], fetched: () => [...fetched] };
+  (window as unknown as { __tevahSound?: RtSoundHooks }).__tevahSound = hooks;
+  return { sound: watched, narration };
 }
 
 /** Animation frames, from the browser. */
@@ -87,9 +183,14 @@ function reflect(root: HTMLElement, controller: RtController, full: boolean): vo
 /**
  * Builds the controller (the hook's own IndexedDB record, or memory with `?nosave=1` (holding `stored` when given), or a fixture of the
  * season engine carried over on a slot in memory of its own with `?fixture=`), starts a new campaign when no
- * game was loaded, mounts the bare screen and installs the hooks.
+ * game was loaded (paused at the commission, as the test bed of steps 28 and 29a opens), mounts the shell and
+ * installs the hooks. A game loaded from the record opens on the title, which offers "Continue" (as the
+ * turn-based game opens); a fixture opens on the play screen.
  */
 export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => OptionsStorage | undefined, stored: string | null = null): Promise<void> {
+  // The typefaces are asked for at once and settled before anything is drawn, as on the turn-based page.
+  const fonts = settleFonts();
+  const { sound, narration } = rtSound(storage);
   const fixture = hooks.fixture !== undefined && isFixtureName(hooks.fixture) ? hooks.fixture : undefined;
   const inMemory = hooks.nosave || fixture !== undefined;
   // While `?rt=1` is a test bed, its game lives in a record of its own (`hook-record.ts`, key `rt_hook_campaign`):
@@ -111,11 +212,37 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
     ...(hooks.seed !== undefined ? { seed: hooks.seed } : {}),
     ...(fixture !== undefined ? { fixture } : {}),
   });
-  if (controller.view() === null) await controller.dispatch({ type: 'new_campaign' });
+  const loaded = controller.view() !== null;
+  if (!loaded) await controller.dispatch({ type: 'new_campaign' });
 
+  await fonts;
+  const palette = document.createElement('style');
+  palette.textContent = paletteCssText();
+  document.head.append(palette);
+  document.documentElement.classList.add('map-page');
+  document.title = t('ui.game_title');
+  document.documentElement.lang = getLanguage() === 'xx' ? 'en' : getLanguage();
   const root = document.createElement('div');
   root.className = 'rt-screen';
-  app.replaceChildren(root);
+  // `?still=1`: no movement at all, for pictures (as on the map's page).
+  if (parseMapHooks(window.location.search).still) root.dataset['still'] = '1';
+  // A phone held upright shows only the request to turn it (src/app/style.css).
+  const rotate = document.createElement('div');
+  rotate.className = 'screen rotate-screen';
+  rotate.setAttribute('role', 'status');
+  rotate.textContent = t('ui.rotate_device');
+  app.replaceChildren(root, rotate);
+  mountRtShell(root, {
+    controller,
+    arkSketch: (design) => arkPlan(design).svg,
+    sound,
+    narration,
+    setLanguage: (language) => {
+      setLanguage(language);
+      writeOptions(storage(), { lang: language });
+    },
+    ...(loaded && fixture === undefined ? { titleFirst: true } : {}),
+  });
   controller.subscribe(() => reflect(root, controller, true));
   controller.subscribeTime(() => reflect(root, controller, false));
   reflect(root, controller, true);

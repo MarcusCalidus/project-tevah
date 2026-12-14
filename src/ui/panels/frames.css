@@ -6,7 +6,7 @@
  *
  * Where text is read (the instruction panels, the commission, the notes, the closing's texts, the report) the ground is flat plaster,
  * the panel is straight, and nothing is tilted. Loaded after the other sheets, so that it wins where it names the same thing.
- * Sections: 1 grounds, 2 frames, 3 headings, 4 controls and their states, 5 design screen, 6 skill view, 7 title, 8 notes and years.
+ * Sections: 1 grounds, 2 frames, 3 headings, 4 controls and their states, 5 design screen, 6 skill view, 7 title (title.css), 8 notes and years.
  */
 
 /* 1. GROUNDS */
@@ -25,10 +25,7 @@ html.design-page body {
 /* 2. FRAMES: plaster, a fired-clay rim, an inner lip and a soft drop shadow */
 .aside-panel,
 .panel,
-.skill-card,
-.title-picture,
-.aside-title .title-intro,
-.aside-title .title-choices {
+.skill-card {
   box-sizing: border-box;
   color: var(--tevah-ink);
   background: var(--ui-plaster);
@@ -43,12 +40,6 @@ html.design-page body {
 .aside-failure .aside-panel,
 .skill-card[data-state='learned'] {
   background: var(--ui-plaster-calm);
-}
-
-.aside-title .title-intro,
-.aside-title .title-choices {
-  padding: 16px 18px;
-  align-self: start;
 }
 
 .panel {
@@ -70,8 +61,7 @@ html.design-page body {
 /* 3. HEADINGS: the text face, small capitals for the small ones, the strong word in terracotta */
 .aside-head h1,
 .aside-panel h1,
-.aside-panel h2,
-.title-intro h1 {
+.aside-panel h2 {
   font-family: var(--font-text);
 }
 
@@ -79,7 +69,6 @@ html.design-page body {
   color: var(--tevah-ink);
 }
 
-.title-intro .menu-heading,
 .aside-title h2,
 .notes-list h2,
 .skill-branch h2,
@@ -302,29 +291,7 @@ html.design-page body {
   stroke-linecap: round;
 }
 
-/* 7. TITLE: a picture of its own over the two panels, whole and in its own proportions (400 by 150); none on a low window */
-.title-picture {
-  flex: 0 0 auto;
-  width: min(100%, 30rem);
-  margin: 0 auto 8px;
-  overflow: hidden;
-  padding: 0;
-}
-
-.title-picture-art {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 400 / 150;
-}
-
-.aside-title {
-  overflow: hidden;
-}
-
-.aside-title .aside-body {
-  padding-bottom: 12px;
-}
+/* 7. TITLE: its own stylesheet, src/ui/title/title.css (the plaque, the picture behind it, the switches) */
 
 /* 8. NOTES AND EARLIER YEARS */
 .notes-item {
@@ -339,12 +306,6 @@ html.design-page body {
   background: var(--tevah-clay-pale);
   border: 1px solid var(--ui-line);
   border-radius: 999px;
-}
-
-@media (max-height: 500px) {
-  .title-picture {
-    display: none;
-  }
 }
 
 /* On the landscape phone the options keep to their words and costs: there is no room for their pictures. */

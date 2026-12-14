@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, markCount, test, withWideFont } from './fixtures.ts';
+import { contentIdShowing, expect, markCount, test, withWideFont } from './fixtures.ts';
 import { dialog, endSeason, expectLayout, expectMiddleFree, expectSeasonCardKeyboard, expectSeasonTag, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 import type { Lang } from './hud-helpers.ts';
 
@@ -146,7 +146,11 @@ for (const lang of LANGS) {
     await expect(report).toBeVisible();
     await expect(report.locator('.text-panel')).not.toHaveCount(0);
     expect((await scrollToEnd(report.locator('.sheet-body'))).atEnd).toBe(true);
-    await expect(report.locator('.text-panel .check-mark').last()).toHaveCount(markCount());
+    // Each panel carries the mark exactly when the item it shows (found by its title) is unchecked.
+    for (const panel of await report.locator('.text-panel').all()) {
+      const id = contentIdShowing(lang, (await panel.locator('.text-title').textContent()) ?? '', ['event', 'worship', 'response']);
+      await expect(panel.locator('.check-mark'), `the mark on the panel of ${id}`).toHaveCount(markCount([id]));
+    }
     await expect(report.locator('.text-panel .text-link').last()).toBeVisible();
     await expect(report.locator('.text-panel .text-link').last()).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\//);
     await expectLayout(page, 'report with a text panel');

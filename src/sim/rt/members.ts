@@ -1,9 +1,8 @@
-import { HARVEST_FACTOR, SOWN_MAX, STORES_TARGET } from '../data/food.ts';
 import { PRODUCED_MIN } from '../data/household.ts';
-import { CROP_LOAD, SETTLEMENT_NEAR_MM, STORE_RESERVE } from '../data/rt.ts';
+import { CROP_LOAD, SETTLEMENT_NEAR_MM } from '../data/rt.ts';
 import { STAGE_DEFS } from '../data/stages.ts';
 import { TOOL_OF_TASK } from '../data/tools.ts';
-import { BOIL_FACTOR, COAT_FACTOR, FARM_FACTOR, FELL_FACTOR, GATHER_FACTOR, HEW_FACTOR, JOIN_FACTOR, STORE_FACTOR, TASK_GROUP } from '../data/work.ts';
+import { TASK_GROUP } from '../data/work.ts';
 import { HEX_COUNT } from '../hex.ts';
 import type { WhyId } from '../ids.ts';
 import { getMap } from '../mapgen.ts';
@@ -11,8 +10,8 @@ import { changeField, changePile, fieldAt, layDown, pileAmount, stateOf, takeTim
 import type { Working, WorkingMember } from './draft.ts';
 import { arriveHome, errandArrive } from './errands.ts';
 import { centreOf } from './geometry.ts';
-import { loadSize, TASK_OF, teaches, withLearning, withPractice, wornBy, workPerTick } from './labour.ts';
-import { claimedByOthers, cropLeft, straightTo, WORK_DOINGS } from './loops.ts';
+import { loadSize, TASK_OF, teaches, withLearning, withPractice, wornBy, workPerTick, yieldOf } from './labour.ts';
+import { claimedByOthers, cropLeft, fieldRoom, stageRoom, storeRoom, straightTo, WORK_DOINGS } from './loops.ts';
 import type { Step, WorkDoing } from './loops.ts';
 import { headHome, nextStep } from './priority.ts';
 import type { RtEvent, RtJob, RtState } from './types.ts';
@@ -43,6 +42,14 @@ export function membersStep(base: RtState): { readonly state: RtState; readonly 
   for (const m of w.members) {
     if (m.where.kind !== 'place') {
       headHome(w, m);
+      // Step 22e (the second review of step 22b): `doing` says what the member does. A member who
+      // hurried home and whose recall has ended (the regions safe again, or an order or a role given on
+      // the way) decides anew: on a way or a line they finish the stretch or the line, and off a line
+      // the walk to the middle, and take the way to the new target from there.
+      if (m.recall === null && m.doing === 'hurry_home') {
+        decideAgain(w, m, true, moved);
+        continue;
+      }
       // Step 21 (rules section 8): a farmer's work belongs to its season. A farmer on the way to work
       // decides anew at a season's first tick, as the new season's work and the fields stand.
       if (seasonBegins && m.role === 'farmer' && m.doing === 'walk_to_work' && m.order === null && m.recall === null) {
@@ -140,7 +147,7 @@ export function carryOut(w: Working, m: WorkingMember, step: Step, walk: boolean
  */
 export function decideAgain(w: Working, m: WorkingMember, walk: boolean, moved: Set<WorkingMember>): void {
   const map = getMap();
-  if (m.where.kind !== 'place' && m.where.mm === 0) {
+  if ((m.where.kind === 'way' || m.where.kind === 'line') && m.where.mm === 0) {
     m.where = { kind: 'place', hex: m.where.from };
     m.route = [];
   }
@@ -284,10 +291,7 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
   const factors = { learned: base.learned, tools: base.tools, unity: base.unity };
   const stage = currentOf(base);
   const facts = factsOf(base.design);
-  const room = (): number => {
-    const amount = stage && facts.ready[stage] ? (facts.amount[stage] ?? null) : null;
-    return stage && amount !== null ? Math.max(0, amount - w.built[stage]) : 0;
-  };
+  const room = (): number => stageRoom(w, stage, facts);
   for (const m of workers) {
     const doing = m.doing as WorkDoing;
     const task = TASK_OF[doing];
@@ -299,11 +303,11 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
     let produced = 0;
     switch (doing) {
       case 'fell':
-        produced = takeTimber(w, here, FELL_FACTOR * rate);
+        produced = takeTimber(w, here, yieldOf('fell', rate));
         if (produced > 0) changePile(w, here, 'logs', produced);
         break;
       case 'hew':
-        produced = Math.min(HEW_FACTOR * rate, w.stock.logs);
+        produced = Math.min(yieldOf('hew', rate), w.stock.logs);
         w.stock.logs -= produced;
         w.stock.beams += produced;
         break;
@@ -311,7 +315,7 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
       case 'coat': {
         const beams = doing === 'join';
         if (!stage || STAGE_DEFS[stage].material !== (beams ? 'beams' : 'pitch')) break;
-        produced = Math.max(0, Math.min((beams ? JOIN_FACTOR : COAT_FACTOR) * rate, beams ? w.stock.beams : w.stock.pitch, room()));
+        produced = Math.max(0, Math.min(yieldOf(doing, rate), beams ? w.stock.beams : w.stock.pitch, room()));
         w.built[stage] += produced;
         w.seasonBuilt += produced;
         if (beams) w.stock.beams -= produced;
@@ -319,11 +323,11 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
         break;
       }
       case 'gather_tar':
-        produced = GATHER_FACTOR * rate;
+        produced = yieldOf('gather_tar', rate);
         changePile(w, here, 'raw_tar', produced);
         break;
       case 'boil_tar':
-        produced = Math.min(BOIL_FACTOR * rate, w.stock.rawTar);
+        produced = Math.min(yieldOf('boil_tar', rate), w.stock.rawTar);
         w.stock.rawTar -= produced;
         w.stock.pitch += produced;
         break;
@@ -332,25 +336,27 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
       case 'reap': {
         const field = fieldAt(w, here);
         if (!field) break;
-        const work = FARM_FACTOR * rate;
+        const work = yieldOf(doing, rate);
         if (doing === 'sow') {
-          produced = Math.max(0, Math.min(work, SOWN_MAX - field.sown));
+          produced = Math.max(0, Math.min(work, fieldRoom(field, 'sow')));
           changeField(w, here, { sown: field.sown + produced });
         } else if (doing === 'tend') {
-          produced = Math.max(0, Math.min(work, field.sown - field.tended));
+          produced = Math.max(0, Math.min(work, fieldRoom(field, 'tend')));
           changeField(w, here, { tended: field.tended + produced });
         } else {
-          // Tier 1 section 9: farmers bring in up to HARVEST_FACTOR × work of the crop; here it is reaped and bundled.
-          produced = Math.min(HARVEST_FACTOR * work, cropLeft(w, field));
+          // Tier 1 section 9: farmers bring in up to HARVEST_FACTOR × work of the crop (`yieldOf`); here it is reaped and bundled.
+          produced = Math.min(work, cropLeft(w, field));
           changeField(w, here, { reaped: field.reaped + produced, bundled: field.bundled + produced });
         }
         break;
       }
-      case 'store':
-        produced = Math.max(0, Math.min(STORE_FACTOR * rate, w.stock.larder - STORE_RESERVE, STORES_TARGET - w.stock.stores));
+      case 'store': {
+        const room = storeRoom(w.stock);
+        produced = Math.max(0, Math.min(yieldOf('store', rate), room.larder, room.stores));
         w.stock.larder -= produced;
         w.stock.stores += produced;
         break;
+      }
     }
     const group = TASK_GROUP[task];
     if (produced > PRODUCED_MIN && group) {

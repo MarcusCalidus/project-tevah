@@ -49,10 +49,10 @@ MATERIALS = {
     "cord": {"roughness": 0.9, "metallic": 0.0},
     "ash": {"roughness": 1.0, "metallic": 0.0},
     "cloth": {"roughness": 0.95, "metallic": 0.0},
-    # the family's clothing: woven cloth seen from both sides (inside a sleeve, a neck opening, a veil)
+    # the family's clothing: woven cloth seen from both sides (inside a sleeve, a neck opening, a shawl)
     "garment": {"roughness": 0.95, "metallic": 0.0, "double": True},
-    "skin": {"roughness": 0.7, "metallic": 0.0},
-    "hair": {"roughness": 0.85, "metallic": 0.0},
+    "skin": {"roughness": 0.72, "metallic": 0.0},
+    "hair": {"roughness": 0.82, "metallic": 0.0, "double": True},
     "wool": {"roughness": 1.0, "metallic": 0.0},
     "hide": {"roughness": 0.8, "metallic": 0.0},
     "horn": {"roughness": 0.6, "metallic": 0.0},

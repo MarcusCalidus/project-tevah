@@ -6,7 +6,7 @@ import { openScreen } from './screens-harness.ts';
  * (playwright.config.ts): the specs of the play screen, the side screens and the design screen do not run there, and
  * this spec asserts for each of their entry points that the screen is hidden and the request is shown.
  */
-const SCREENS = ['title', 'menu', 'notes', 'skills', 'failure', 'complete', 'restore'] as const;
+const SCREENS = ['title', 'credits', 'menu', 'notes', 'skills', 'failure', 'complete', 'restore'] as const;
 const FIXTURES = ['start', 'midgame', 'late', 'complete'] as const;
 
 for (const screen of SCREENS) {

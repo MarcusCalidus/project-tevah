@@ -132,9 +132,12 @@ export { skillStatus, stageStatus } from './api.ts';
  * wayHome, wayBetween, wayTicks) and the engine's id lists (RT_EVENT_IDS, ROLES, MEMBER_DOINGS,
  * IDLE_REASONS, LOAD_CARGOS, ROLE_REFUSALS, FOCUS_REFUSALS, ORDER_KINDS, ORDER_STAGES, ORDER_WAITS,
  * ORDER_REFUSALS, ORDER_NOTES, STAY_STAGES, GATHERING_STAGES, ROUTINE_REFUSALS, ROLE_NOTES,
- * RECALL_REFUSALS). Nothing in it holds or advances a state.
+ * RECALL_REFUSALS); step 22c: what a role takes, zoneRuleOf(role), zoneKindOf(role) and
+ * workPlaceOf(role) (RtZoneRule, RtZoneKind). Nothing in it holds or advances a state.
  * rtEngine: newRtGame(seed), tick(state), act(state, action), checkOrder(state, member, order),
- * checkRole(state, member, role, zone), view(state); step 21: newRtCampaign(seed),
+ * checkRole(state, member, role, zone), view(state); step 22c: outlook(state, member, role, zone),
+ * what a role would bring in a season (RtRoleOutlook, RtOutlookAmount, RtOutlookResult), and in the
+ * view the food forecast (RtFoodForecast) and each member's `brings`; step 21: newRtCampaign(seed),
  * tickCampaign(campaign), actCampaign(campaign, action), returnTo(campaign, point),
  * returnYears(campaign). RtView, the view, holds no hidden value and may be read by every layer; it
  * has the open alerts (RtViewAlert).
@@ -157,6 +160,10 @@ export type {
   RtViewOrder,
   RtViewRoutine,
   RtViewAlert,
+  RtFoodForecast,
+  RtRoleOutlook,
+  RtOutlookAmount,
+  RtOutlookResult,
   RtRegion,
   RtAlert,
   RtEvent,
@@ -179,6 +186,8 @@ export type {
   Point as RtPoint,
   Network as RtNetwork,
   RegionLike as RtRegionLike,
+  ZoneKind as RtZoneKind,
+  ZoneRule as RtZoneRule,
   RtEventId,
   RoleId as RtRoleId,
   DoingId as RtDoingId,

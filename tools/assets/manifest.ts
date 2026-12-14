@@ -27,7 +27,10 @@
  *     "buildInputs": [                                  third-party data the build reads, kept outside assets/
  *       { "path": "tools/blender/base/...", "title", "source", "author", "licence", "licencePage",
  *         "date", "note", "sha256" }                    every file under tools/blender/base/ is listed here
- *     ]
+ *     ],
+ *     "credits": [                                      what the credits screen shows of each third-party work, once per
+ *       { "page", "work", "by", optional "notice" }     page: every third-party source and every page a file is built on
+ *     ]                                                 (tools/assets/credits.ts, checked by npm run assets)
  *   }
  *
  * Entries are sorted by path. The manifest itself has no entry. For our own files the date moves to
@@ -82,6 +85,8 @@ export interface BuildInput {
 export interface Manifest {
   files: AssetEntry[];
   buildInputs?: BuildInput[];
+  /** What the credits screen shows of each third-party work (tools/assets/credits.ts `CreditRecord`); kept as it is. */
+  credits?: { page: string; work: string; by: string; notice?: string }[];
 }
 
 /** The folder of third-party data that the build reads (it never ships). */

@@ -148,31 +148,7 @@
   outline-offset: 2px;
 }
 
-/* ---- Title and menu ---- */
-.aside-title .aside-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: 12px;
-  align-content: start;
-}
-
-.title-intro,
-.title-choices {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.title-intro h1 {
-  font-size: 1.5rem;
-  line-height: 1.15;
-}
-
-.title-intro .menu-heading {
-  font-size: 1rem;
-}
-
+/* ---- Title and menu: their plaque and picture are in src/ui/title/title.css. The row of switches is also the options' (src/ui/rt/options.ts). ---- */
 .title-options {
   display: flex;
   flex-wrap: wrap;
@@ -185,12 +161,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.title-small {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
 }
 
 .conflict-games > li + li {
@@ -468,11 +438,6 @@
 }
 
 @media (max-width: 720px) {
-  .aside-title .aside-body {
-    display: flex;
-    flex-direction: column;
-  }
-
   .aside-notes .notes-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -543,17 +508,6 @@
 
   .aside-button {
     min-height: 52px;
-  }
-
-  .title-intro h1 {
-    font-size: 2.25rem;
-  }
-
-  .aside-title .aside-body {
-    gap: 24px;
-    max-width: 70rem;
-    margin: 0 auto;
-    width: 100%;
   }
 
   .skill-chain {

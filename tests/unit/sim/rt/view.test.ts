@@ -92,7 +92,7 @@ describe('rules section 17: what the player may see', () => {
       expect(Object.keys(m.practice)).toEqual([...PRACTICE_GROUPS]);
       if (s.where.kind === 'place') {
         expect([m.place, m.heading, m.point]).toEqual([s.where.hex, null, centreOf(s.where.hex)]);
-      } else {
+      } else if (s.where.kind !== 'off_line') {
         expect([m.place, m.heading]).toEqual([null, { from: s.where.from, to: s.where.to }]);
       }
     }

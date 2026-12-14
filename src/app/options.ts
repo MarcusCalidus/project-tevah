@@ -15,10 +15,12 @@ export interface Options {
   readonly pauseOnAlert?: boolean;
   /** Real time: whether the game pauses at each season's end (decisions 200 and 201). Off when not stored. */
   readonly pauseAtSeasonEnd?: boolean;
+  /** Whether a scene with a spoken clip is read aloud (decisions 72 and 164: narration has its own switch). On when not stored, as the sound. */
+  readonly narration?: boolean;
 }
 
 /** The options that are switches, read with the same rule: a value of another kind counts as not set. */
-const SWITCHES = ['sound', 'pauseOnAlert', 'pauseAtSeasonEnd'] as const;
+const SWITCHES = ['sound', 'pauseOnAlert', 'pauseAtSeasonEnd', 'narration'] as const;
 
 /** What a `Storage` is asked for here. */
 export type OptionsStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -62,3 +64,6 @@ export const pausesOnAlert = (options: Options): boolean => options.pauseOnAlert
 
 /** Real time: the game pauses at each season's end only once the player has turned it on (decision 200). */
 export const pausesAtSeasonEnd = (options: Options): boolean => options.pauseAtSeasonEnd === true;
+
+/** Narration is on unless the player has turned it off (the lead's reading for step 30, as the sound is on for a new player). */
+export const narrationIsOn = (options: Options): boolean => options.narration !== false;

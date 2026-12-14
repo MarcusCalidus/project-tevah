@@ -1,6 +1,6 @@
 """Builds the family's files into assets/models/ (called by build.py).
 
-  figure_<name>.glb        one per member of the household: a skinned mesh (at most 2,200 triangles)
+  figure_<name>.glb        one per member of the household: a skinned mesh (at most 3,200 triangles)
                            and the shared skeleton, in the rest pose (the relaxed stance, arms down);
                            no animation inside
   figure_<name>_lod1.glb   the same at most 300 triangles, same skeleton, for distance
@@ -33,7 +33,7 @@ import models_props
 import tevah_lib as T
 from palette import linear
 
-FIGURE_TRIS = 2600
+FIGURE_TRIS = 3200
 LOD_TRIS = 300
 FIGURE_BYTES = int(4.5 * 1024 * 1024)
 
@@ -42,8 +42,8 @@ HEAD_NOTE = "; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), 
 CONVERSION = (
     "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the "
     "figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed "
-    "once; the rig reduced to 25 joints with identity rest rotations; garments, sash, head covering, hair, beard "
-    "and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours"
+    "once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, "
+    "a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours"
 )
 
 
@@ -186,13 +186,14 @@ def check_file(path, name):
 
 def paint_garment_atlas(root):
     """The shared garment atlas (decision 82), 512 px, laid out as models_figures.ATLAS: the long
-    garment (and the coat, which shares its layout), the sleeves, the sash, the veil and the head
-    wraps. Grey detail only (the hue is in the vertex colours): the weave as a fine grain, an uneven
+    garment (and the coat, which shares its layout), the sleeves, the sash and the men's headbands.
+    Grey detail only (the hue is in the vertex colours): the weave as a fine grain, an uneven
     dye, folds painted as shade that follow the cut (straight down from the sash, the cloth gathered
     above it, drawn diagonally under the arms, at the elbows), side seams that run from the hem to the
     shoulder and stop above the hem's band, a hem with a turned edge and a stitched line, a neck
-    opening with a stitched edge, folds round a veil and turns of a wrapped cloth, a plain band along
-    a veil's front edges. Nothing crosses at a right angle; no pattern, emblem or ornament. Saved as
+    opening with a stitched edge, the band's weave turned at a slant. A region beside the band's is
+    used by no model; it keeps the folds it had, because the normal map's slopes and the texture's
+    filtering at the band's edge read into it. Nothing crosses at a right angle; no pattern, emblem or ornament. Saved as
     WebP with its normal map and roughness."""
     import numpy as np
     import models_figures as F
@@ -258,12 +259,12 @@ def paint_garment_atlas(root):
     m, u, v = region("sash")
     h += m * 0.5 * np.sin(2 * np.pi * v * 3 + 0.5 * np.sin(2 * np.pi * u * 4))
     lum -= m * 0.06 * ((v < 0.12) | (v > 0.88))
-    # the veil: folds falling from the crown, a plain band along its front edges
-    m, u, v = region("veil")
+    # used by no model: painted as it was, so that the band's pixels next to it stay as they are
+    m, u, v = region("spare")
     h += m * 0.8 * np.sin(2 * np.pi * (u * 9 + 0.15 * np.sin(2 * np.pi * v))) * (0.4 + 0.6 * (1 - v))
     lum -= m * 0.07 * ((u < 0.05) | (u > 0.95))
-    # the wraps and bands: turns of the cloth, at a slant
-    m, u, v = region("wrap")
+    # the men's headbands: the weave turned at a slant
+    m, u, v = region("band")
     h += m * 0.8 * np.sin(2 * np.pi * (v * 6 + u * 1.0))
     # shade from the folds' height, and the normal map from its slope
     lum = lum + 0.075 * h

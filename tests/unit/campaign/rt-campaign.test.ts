@@ -113,7 +113,7 @@ describe('the careful player answers every alert that lists somebody with a reca
     expect(seen.some((e) => e.tick === 4799 && e.event.id === 'region_unsafe' && e.event.params.region === 'southern_hills')).toBe(true);
     const unsafe = states.get(4799);
     const inside = unsafe?.members.filter((m) => {
-      const hex = m.where.kind === 'place' ? m.where.hex : m.where.from;
+      const hex = m.where.kind === 'place' ? m.where.hex : m.where.kind === 'off_line' ? m.where.lineFrom : m.where.from;
       return map.hexes[hex]?.region === 'southern_hills';
     });
     expect(inside).toEqual([]);

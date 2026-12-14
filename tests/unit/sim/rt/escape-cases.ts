@@ -6,6 +6,7 @@ import type { RegionId } from '../../../../src/sim/ids.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { working } from '../../../../src/sim/rt/draft.ts';
 import type { WorkingMember } from '../../../../src/sim/rt/draft.ts';
+import { stateAt } from '../../../../src/sim/rt/clock.ts';
 import { escape, windowEnd } from '../../../../src/sim/rt/escape.ts';
 import type { Escape } from '../../../../src/sim/rt/escape.ts';
 import { buildNetwork } from '../../../../src/sim/rt/network.ts';
@@ -314,7 +315,7 @@ export function playThrough(c: Case): 'home' | 'safe' | 'lost' {
   expect(c.threatened, name).not.toContain(map.hexes[hexOfMember(member(s, 'japheth'))]?.region);
   if (plan.home) {
     // Never later than the plan's count.
-    const due = Math.ceil(plan.arrives / 1000);
+    const due = stateAt(plan.arrives);
     if (due <= START + WINDOW) expect(homeAt, name).toBeGreaterThan(0);
     if (homeAt > 0) expect(homeAt, name).toBeLessThanOrEqual(due);
     return 'home';

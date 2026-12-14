@@ -634,6 +634,14 @@ def figure_objects(name, move=None, t=0.0, at=(0.0, 0.0), turn=0.0, with_props=T
         me.from_pydata([tuple(q) for q in Q], [], [tuple(f) for f in idx])
         for poly in me.polygons:
             poly.use_smooth = True
+        if "NORMAL" in a:
+            # the file's own normals, skinned like the positions: the shading the game's renderer gives,
+            # not one that Blender works out again from how the exporter happened to split the vertices
+            Nf = glb_io.accessor(doc, blob, a["NORMAL"])
+            Nw = np.einsum("nij,nj->ni", M[:, :3, :3], Nf)
+            Nw = (place[:3, :3] @ Nw.T).T
+            Nw /= np.maximum(1e-9, np.linalg.norm(Nw, axis=1))[:, None]
+            me.normals_split_custom_set_from_vertices([tuple(n) for n in Nw])
         ca = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
         uvl = me.uv_layers.new(name="UVMap")
         for loop in me.loops:

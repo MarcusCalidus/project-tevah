@@ -44,7 +44,7 @@ Run them from the repository root.
 | `models_nature.py` | Rocks, outcrop, field bank, hedge, sheaves. |
 | `models_plants.py` | The ground's dressing: grass patches and low scrub for open land, ferns, mossy rocks and an old broken stump for the forest floor, shore reeds and pebbles for the river's banks. Alpha cards with the plant cards of `textures.py`; its `finish` gives the cards normals of their own (tilted up, or out of the bush's middle) and turns every card's front to the camera's side. |
 | `figures_base.py`, `base/human_basemeshes.json` | The CC0 base body (vertices, faces, weights, bones of a male and a female mesh) and the script that extracted it. |
-| `models_figures.py` | The eight figures: the base re-posed to a relaxed stance, scaled per person, the covered parts deleted; garments, sash, head coverings, hair, beards, sandals; the shared 25-joint skeleton. |
+| `models_figures.py` | The eight figures: the base re-posed to a relaxed stance, scaled per person, the covered parts deleted; garments, sash, hair, beards, a headband for some men, sandals; the shared 25-joint skeleton. |
 | `figures_moves.py` | The eight looping moves (stand, walk, carry, fell, hew, stoop, sit_a, sit_b), solved with forward and two-bone IK, written as `figure_moves.glb`. |
 | `figures_build.py` | Writes `figure_<name>.glb`, `figure_<name>_lod1.glb`, `figure_moves.glb`, `figure_props.glb`; checks budgets and that each file rests in the stance with the arms down. How the renderer loads them is in its docstring. |
 | `portraits.py` | The family's portrait tiles for the interface, rendered from the figure models with the preview's skinning (`preview.py` is imported for it). |

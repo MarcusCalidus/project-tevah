@@ -342,3 +342,62 @@ describe('step 1c follow-up: ordinary accidents', () => {
     expect(await skipped('export const a = (o: { skip: number }) => o.skip;')).toEqual([]);
   });
 });
+
+describe('step 29e: a text shown as written comes from the generated credits data only (tools/eslint-rules/as-written.ts)', () => {
+  const rule = (messages: string[]) => messages.filter((m) => m.startsWith('tevah/as-written:'));
+  const I18N = "import { asWritten } from '../../i18n/index.ts';\n";
+  const forged = {
+    // 3. a cast to a branded type, in any shape
+    'as AsWritten': "import type { AsWritten } from '../../i18n/index.ts';\nexport const a = 'Our own sentence.' as unknown as AsWritten;",
+    '<AsWritten>': "import type { AsWritten } from '../../i18n/index.ts';\nexport const a = <AsWritten>'x';",
+    'as readonly AsWritten[]': "import type { AsWritten } from '../../i18n/index.ts';\nexport const a = ['x'] as readonly AsWritten[];",
+    'as CreditsData': "import type { CreditsData } from './types.ts';\nexport const a = JSON.parse('{}') as CreditsData;",
+    'as CreditWork | null': "import type { CreditWork } from './types.ts';\nexport const a = {} as CreditWork | null;",
+    'as Array<CreditLibrary>': "import type { CreditLibrary } from './types.ts';\nexport const a = [] as Array<CreditLibrary>;",
+    'as T.CreditLicence': "import type * as T from './types.ts';\nexport const a = {} as T.CreditLicence;",
+    'an alias at the import': "import type { AsWritten as Aw } from '../../i18n/index.ts';\nexport const a = 'x' as unknown as Aw;",
+    // 1. at the call
+    'as never in the call': `${I18N}export const a = asWritten('Our own sentence.' as never);`,
+    'as never deep in the call': `${I18N}const o = { a: 'x' };\nexport const a = asWritten((o as never as { a: never }).a);`,
+    'satisfies in the call': `${I18N}const o = { a: 'x' as never };\nexport const a = asWritten((o satisfies object).a);`,
+    'a non-null ! in the call': `${I18N}const o: { a?: never } = {};\nexport const a = asWritten(o.a!);`,
+    'a literal in the call': `${I18N}// @ts-expect-error -- a string is not the brand, but the rule must say so too\nexport const a = asWritten('x');`,
+    'a call in the call': `${I18N}const f = (): never => { throw new Error(); };\nexport const a = asWritten(f());`,
+    'a renamed asWritten': "import { asWritten as w } from '../../i18n/index.ts';\nexport const a = w('x' as never);",
+    // 2. handed on as a value
+    'asWritten handed on': `${I18N}const show = asWritten;\nexport const a = show;`,
+    // 4. a type that names the brand through another name
+    'Parameters<typeof asWritten>': `${I18N}type Named = Parameters<typeof asWritten>[0];\nexport const a = 'x' as unknown as Named;\nexport const b = asWritten;`,
+    'an alias of AsWritten': "import type { AsWritten } from '../../i18n/index.ts';\ntype Named = AsWritten;\nexport const a = 'x' as unknown as Named;",
+    'typeof asWritten elsewhere in a type': `${I18N}export const a = (f: typeof asWritten) => f;`,
+  };
+
+  it('refuses each form in the credits\' folder and elsewhere', async () => {
+    for (const [name, code] of Object.entries(forged)) {
+      expect(rule(await lintAs('src/ui/credits/screen-probe.ts', code)), name).not.toEqual([]);
+      expect(rule(await lintAs('src/ui/play/probe.ts', code)), name).not.toEqual([]);
+    }
+  });
+
+  it('refuses any type assertion but as const in the credits\' folder, and lets one pass elsewhere', async () => {
+    for (const code of ["export const a = 'x' as string;", 'export const a = 1 as unknown as number;', 'const o: { a?: number } = {};\nexport const a = o.a!;', "export const a = { b: 1 } satisfies object;"]) {
+      expect(rule(await lintAs('src/ui/credits/screen-probe.ts', code)), code).not.toEqual([]);
+      expect(rule(await lintAs('src/ui/play/probe.ts', code)), code).toEqual([]);
+    }
+    expect(rule(await lintAs('src/ui/credits/screen-probe.ts', "export const a = ['x'] as const;"))).toEqual([]);
+  });
+
+  it('lets a plain read of the generated data pass, and the generated module and the tests cast', async () => {
+    const plain = `${I18N}import { CREDITS } from './data.ts';\nexport const a = CREDITS.works.map((work) => asWritten(work.by));\nexport const b = asWritten(CREDITS.libraries[0].licenceText);`;
+    expect(rule(await lintAs('src/ui/credits/screen-probe.ts', plain))).toEqual([]);
+    expect(rule(await lintAs('src/ui/credits/data.ts', "import type { CreditsData } from './types.ts';\nexport const CREDITS = {} as unknown as CreditsData;"))).toEqual([]);
+    expect(rule(await lintAs('tests/unit/ui/probe.test.ts', "import type { CreditsData } from '../../../src/ui/credits/types.ts';\nexport const a = {} as CreditsData;"))).toEqual([]);
+    // The files that define the brand and the types name them in their types.
+    expect(rule(await lintAs('src/ui/credits/types.ts', "import type { AsWritten } from '../../i18n/index.ts';\nexport type Name = AsWritten;\nexport const K = ['a'] as const;"))).toEqual([]);
+  });
+
+  it('passes the real screen', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(rule(await lintAs('src/ui/credits/screen.ts', readFileSync('src/ui/credits/screen.ts', 'utf8')))).toEqual([]);
+  });
+});

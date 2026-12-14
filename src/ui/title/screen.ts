@@ -1,6 +1,11 @@
 /**
  * The title screen and the menu that opens over a running game. The flow rules are in `flow.ts`; this file
  * draws what they say. Nothing here deletes or replaces anything without the question on the screen.
+ *
+ * Mode `start` stands on the title's picture (`backdrop.ts`): a plaque of plaster and reed on the picture's free left part holds the
+ * name, the prototype notice, the saved game's line and the choices, and the language and sound switches stand at the top right, over
+ * the sky. Mode `menu` (over a running game) has the same plaque on the screens' calm ground and no picture. From either, the credits
+ * (`../credits/screen.ts`) open in the title's place and close back to it.
  */
 import { allChecked } from '../../content/index.ts';
 import { raisedNoticeKey, savingKey } from '../controller-keys.ts';
@@ -11,13 +16,16 @@ import type { RaisedNoticeId, SavingStatus, Stored } from '../../app/controller-
 import { refusalText } from '../refusal.ts';
 import type { AnyRefusal } from '../refusal.ts';
 import { button, el, externalLink, mountRoot } from '../panels/base.ts';
-import { titlePicture } from './picture.ts';
+import { mountCredits } from '../credits/screen.ts';
+import type { Credits } from '../credits/screen.ts';
+import { mountBackdrop } from './backdrop.ts';
+import { PROJECT_PAGE } from './links.ts';
 import type { Mounted } from '../panels/base.ts';
 import { continueAction, keepThisAction, newGameStep, takeStoredAction, titleModel } from './flow.ts';
 import type { NewGameStep, Spot, StoredLine, TitleAction, TitleInputs } from './flow.ts';
+import './title.css';
 
-/** The project's page: the licence and the sources of the assets are there. */
-export const PROJECT_PAGE = 'https://github.com/MarcusCalidus/project-tevah';
+export { PROJECT_PAGE } from './links.ts';
 
 export type ActionOutcome = { readonly ok: true; readonly notice?: RaisedNoticeId } | { readonly ok: false; readonly refusal: AnyRefusal };
 
@@ -50,6 +58,14 @@ export interface TitleDeps {
   /** In `menu` mode: open the return to an earlier year. */
   onRestore?(): void;
   onNotes(): void;
+  /**
+   * A part of the menu that the caller keeps and updates itself (the game in real time: its options, deleting the saved game, the kept
+   * games of the turn-based version), set under the choices. Its controls carry `data-role`, so that the focus stays on them when the
+   * screen draws again. The turn-based shell gives none.
+   */
+  readonly extra?: HTMLElement;
+  /** Opens with the credits shown (the page's hook `screen=credits`); "Back" then shows the title. */
+  readonly credits?: boolean;
 }
 
 const spotParams = (spot: Spot): Params => ({ year: spot.year, season: t(seasonKey(spot.season)) });
@@ -74,6 +90,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
   let message: string | null = null;
   let sound = deps.sound;
   let busy = false;
+  let credits: Credits | null = null;
 
   const inputs = (): TitleInputs => ({ current: deps.current(), stored: deps.stored(), notice: deps.notice(), saving: deps.saving() });
 
@@ -83,10 +100,20 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
     mounted.root.querySelector<HTMLElement>('[data-role="new_game"]')?.focus();
   };
   const mounted = mountRoot(host, 'title', () => {
-    if (asking) cancelAsk();
+    if (credits) closeCredits();
+    else if (asking) cancelAsk();
     else if (deps.mode === 'menu') deps.onBack?.();
   });
   const { root } = mounted;
+  root.dataset['mode'] = deps.mode;
+  root.setAttribute('aria-labelledby', 'title-heading');
+  // The picture stands only behind the title itself; the menu keeps the calm ground of the other screens.
+  const backdrop = deps.mode === 'start' ? mountBackdrop(root) : null;
+  if (!backdrop) root.dataset['layout'] = 'menu';
+  const switches = el('div', 'title-switches');
+  const stage = el('div', 'title-stage');
+  if (backdrop) root.append(backdrop.node);
+  root.append(stage, switches);
 
   async function send(action: TitleAction, then: 'play' | 'stay'): Promise<void> {
     if (busy) return;
@@ -104,6 +131,24 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
       message = refusalText(result.refusal);
     }
     render();
+  }
+
+  function openCredits(): void {
+    if (credits) return;
+    stage.hidden = true;
+    switches.hidden = true;
+    root.dataset['credits'] = 'open';
+    credits = mountCredits(root, { onBack: closeCredits });
+  }
+
+  function closeCredits(): void {
+    if (!credits) return;
+    credits.dispose();
+    credits = null;
+    stage.hidden = false;
+    switches.hidden = false;
+    delete root.dataset['credits'];
+    root.querySelector<HTMLElement>('[data-role="credits"]')?.focus();
   }
 
   function askPanel(step: Extract<NewGameStep, { step: 'ask' }>): HTMLElement {
@@ -210,29 +255,34 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
       restore.dataset['role'] = 'restore';
       actions.append(restore);
     }
+    // The notes and the credits side by side where both fit, one under the other where they do not (the row wraps).
+    const pair = el('div', 'aside-actions is-pair');
     const notes = button('aside-button', 'ui.title.notes', () => deps.onNotes());
     notes.dataset['role'] = 'notes';
-    actions.append(notes);
+    const creditsButton = button('aside-button', 'ui.title.credits', openCredits);
+    creditsButton.dataset['role'] = 'credits';
+    pair.append(notes, creditsButton);
+    actions.append(pair);
     box.append(actions);
+    if (deps.extra) box.append(deps.extra);
     return box;
   }
 
-  function options(): HTMLElement {
-    const row = el('div', 'title-options');
+  function options(): HTMLElement[] {
     const group = el('div', 'language-switch');
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', t('ui.language_switch'));
-    group.append(el('span', undefined, 'ui.language_switch'));
     for (const language of ['en', 'de'] as const) {
       const b = button('aside-button', language === 'en' ? 'ui.language_name_en' : 'ui.language_name_de', () => {
         deps.onLanguage(language);
         render();
       });
       b.lang = language;
+      b.dataset['role'] = `language_${language}`;
       b.setAttribute('aria-pressed', String(getLanguage() === language));
       group.append(b);
     }
-    const soundButton = button('aside-button', sound ? 'ui.title.sound_on' : 'ui.title.sound_off', () => {
+    const soundButton = button('aside-button sound-switch', sound ? 'ui.title.sound_on' : 'ui.title.sound_off', () => {
       sound = !sound;
       deps.onSound(sound);
       render();
@@ -240,50 +290,60 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
     });
     soundButton.dataset['role'] = 'sound';
     soundButton.setAttribute('aria-pressed', String(sound));
-    row.append(group, soundButton);
-    return row;
+    return [group, soundButton];
   }
 
   function render(): void {
     const model = titleModel(inputs());
-    const focusedRole = (document.activeElement as HTMLElement | null)?.dataset['role'];
-    root.replaceChildren();
+    const active = document.activeElement as HTMLElement | null;
+    const focusedRole = active && root.contains(active) ? active.dataset['role'] : undefined;
+    const plaque = el('div', 'title-plaque');
+    const crown = el('div', 'title-crown');
+    crown.setAttribute('aria-hidden', 'true');
     const body = el('div', 'aside-body');
     const intro = el('div', 'title-intro');
     const heading = el('h1', undefined, 'ui.game_title');
     heading.id = 'title-heading';
-    root.setAttribute('aria-labelledby', 'title-heading');
     intro.append(heading);
     if (deps.mode === 'menu') intro.append(el('p', 'menu-heading', 'ui.menu.heading'));
-    intro.append(el('p', 'aside-notice prototype-notice', allChecked() ? 'ui.prototype_notice_checked' : 'ui.prototype_notice'));
+    const rule = el('div', 'title-rule');
+    rule.setAttribute('aria-hidden', 'true');
+    rule.append(el('span', 'title-rule-mark'));
+    intro.append(rule);
+    const status = el('div', 'title-status');
+    status.append(el('p', 'aside-notice prototype-notice', allChecked() ? 'ui.prototype_notice_checked' : 'ui.prototype_notice'));
     const stored = el('p', 'title-stored');
     stored.textContent = storedText(model.stored);
-    intro.append(stored);
-    if (deps.saving() === 'unavailable') intro.append(el('p', 'aside-notice', savingKey('unavailable')));
+    status.append(stored);
+    if (deps.saving() === 'unavailable') status.append(el('p', 'aside-notice', savingKey('unavailable')));
     if (message) {
-      const status = el('p', 'aside-notice is-refusal');
-      status.setAttribute('role', 'status');
-      status.textContent = message;
-      intro.append(status);
+      const refusal = el('p', 'aside-notice is-refusal');
+      refusal.setAttribute('role', 'status');
+      refusal.textContent = message;
+      status.append(refusal);
     }
-    intro.append(options());
+    intro.append(status);
+    const foot = el('div', 'title-foot');
     const small = el('p', 'title-small');
     small.append(externalLink('aside-link', PROJECT_PAGE, 'ui.title.project_link'));
-    intro.append(small, el('p', 'title-hint', 'ui.title.project_hint'));
-    body.append(intro, choices());
-    const picture = el('div', 'title-picture');
-    picture.append(titlePicture());
-    root.append(picture, body);
+    foot.append(small, el('p', 'title-hint', 'ui.title.project_hint'));
+    body.append(intro, choices(), foot);
+    plaque.append(crown, body);
+    stage.replaceChildren(plaque);
+    switches.replaceChildren(...options());
     if (focusedRole) root.querySelector<HTMLElement>(`[data-role="${focusedRole}"]`)?.focus();
   }
 
   render();
   const stop = deps.subscribe?.(() => render());
+  if (deps.credits) openCredits();
   // Focus the first thing to press, so that the keyboard starts in the right place.
-  root.querySelector<HTMLElement>('.title-choices button')?.focus({ preventScroll: true });
+  else root.querySelector<HTMLElement>('.title-choices button')?.focus({ preventScroll: true });
   return {
     dispose(): void {
       stop?.();
+      credits?.dispose();
+      backdrop?.dispose();
       mounted.dispose();
     },
   };

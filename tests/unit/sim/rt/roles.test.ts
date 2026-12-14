@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { commandedDesign, stageAmount } from '../../../../src/sim/design.ts';
+import { WOOD_ZONE_REACH_MM } from '../../../../src/sim/data/rt.ts';
 import { HEX_COUNT } from '../../../../src/sim/hex.ts';
 import type { RegionId } from '../../../../src/sim/ids.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
@@ -7,7 +8,7 @@ import { act } from '../../../../src/sim/rt/act.ts';
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
 import { tick } from '../../../../src/sim/rt/tick.ts';
 import type { RtAction, RtState } from '../../../../src/sim/rt/types.ts';
-import { fittingLand, stretchLength, zoneLand } from '../../../../src/sim/rt/zones.ts';
+import { fittingLand, stretchLength, withinReach, zoneLand } from '../../../../src/sim/rt/zones.ts';
 import type { Point } from '../../../../src/sim/rt/geometry.ts';
 import { acting, allExplored, at, fedGame, hexOf, member, patchRt, run, runUntil, withMembers, withRegions } from './helpers.ts';
 
@@ -64,8 +65,15 @@ describe('rules section 4: roles and zones are given at once, or refused with a 
   });
 
   it('refuses a zone that takes in no land of its kind, explored, and in no unsafe or threatened region', () => {
-    const noWood = Array.from({ length: HEX_COUNT }, (_, h) => h).find((h) => fittingLand(s, 'wood', centreOf(h)).length === 0 && map.hexes[h]?.terrain !== 'water') as number;
+    // Step 22c (F1): `zone_empty` only where all the land in reach is explored; with land in reach that is not, `unexplored`, whatever lies there.
+    const hexes = Array.from({ length: HEX_COUNT }, (_, h) => h);
+    const allSeen = (h: number) => hexes.every((k) => s.explored[k] === 1 || !withinReach(k, centreOf(h), WOOD_ZONE_REACH_MM));
+    const noWood = hexes.find((h) => fittingLand(s, 'wood', centreOf(h)).length === 0 && map.hexes[h]?.terrain !== 'water' && allSeen(h)) as number;
+    expect(noWood).toBeDefined();
     expect(refusal(s, { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(noWood) })).toBe('zone_empty');
+    const noWoodAtEdge = hexes.find((h) => fittingLand(s, 'wood', centreOf(h)).length === 0 && s.explored[h] === 1 && !allSeen(h)) as number;
+    expect(noWoodAtEdge).toBeDefined();
+    expect(refusal(s, { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(noWoodAtEdge) })).toBe('unexplored');
     expect(refusal(s, { type: 'set_role', member: 'noah', role: 'tar_gatherer', zone: centreOf(map.home) })).toBe('zone_empty');
     // Woods and tar pits far away are unexplored in a new game.
     expect(refusal(s, { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(0) })).toBe('unexplored');

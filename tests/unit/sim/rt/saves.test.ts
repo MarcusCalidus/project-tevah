@@ -109,7 +109,7 @@ describe('rules section 18: a save of the season engine is carried over (decisio
       ['japheth', 'hewer'],
       ['japheth_wife', 'hewer'],
     ]);
-    for (const x of campaign.suggested) expect(checkRole(s, x.member, x.role, x.zone)).toEqual({ ok: true, notes: [] });
+    for (const x of campaign.suggested) expect(checkRole(s, x.member, x.role, x.zone)).toEqual({ ok: true, notes: [], consentFor: [] });
     // The save itself is not changed, and the old text reads as before.
     expect(SAVE_3).toBe(readFileSync(new URL('../saves/format3-seed5-turn22.json', import.meta.url), 'utf8'));
   });
@@ -381,7 +381,11 @@ describe('rules section 18: format 6', () => {
     expect(refused((d) => (d.current.members[0].job.claim = { hex: water, cargo: 'logs', amount: 1 }))).toEqual(['invalid_state', 'current.members[0].job.claim.hex']);
     expect(refused((d) => (d.current.members[0].job.field = a))).toEqual(['invalid_state', 'current.members[0].job.field']);
     expect(refused((d) => (d.current.members[6].order = { ...errand, target: water }))).toEqual(['invalid_state', 'current.members[6].order.target']);
-    expect(refused((d) => (d.current.members[6].order = { ...errand, order: { kind: 'explore', ...centreOf(water) } }))).toEqual(['invalid_state', 'current.members[6].order.order.x']);
+    // Step 22c: an `explore` order's point may lie over water (an order to land not explored never depends on its
+    // terrain); nobody walks to it: the errand's target, which is walked to, must be land (above).
+    expect(refused((d) => (d.current.members[6].order = { ...errand, order: { kind: 'explore', ...centreOf(water) } }))).toBeNull();
+    // Step 22c (the review's N6): but its point lies on the map: a point off it, in whole millimetres, is refused.
+    expect(refused((d) => (d.current.members[6].order = { ...errand, order: { kind: 'explore', x: -40000, y: -40000 } }))).toEqual(['invalid_state', 'current.members[6].order.order.x']);
     // A zone's point may lie over water: only the land it takes in counts.
     expect(refused((d) => (d.current.members[6].zone = centreOf(water)))).toBeNull();
 
