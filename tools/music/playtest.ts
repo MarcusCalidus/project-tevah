@@ -89,7 +89,7 @@ server.stdout.on('data', () => {
       `  the game in real time:    ${base}?rt=1`,
       '',
       'The recordings arrive in the background after the title; until a piece has arrived and is unpacked, its synthesized score plays.',
-      'Each recording beside its score: the audition page of the development server (choose index.json and the .m4a files of',
+      'Each recording beside its score: the audition page of the development server (choose index.json and the .aac files of',
       `${MUSIC}/ there by hand; the page loads nothing by itself):`,
       '  npm run dev   then   http://localhost:5173/src/audio/audition/index.html',
       '',

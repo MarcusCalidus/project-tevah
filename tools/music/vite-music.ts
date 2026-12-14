@@ -16,7 +16,7 @@ export const MUSIC_ADDRESS = 'audio/music';
 /** Where the local playtest's recordings are imported to (git-ignored). */
 export const LOCAL_MUSIC = 'local/music';
 /** The names of the files that are served and copied: the index, and the recordings it names. */
-const SERVED = /^(?:index\.json|[a-z0-9_]+(?:\.loop)?\.m4a)$/;
+const SERVED = /^(?:index\.json|[a-z0-9_]+(?:\.loop)?\.aac)$/;
 
 export interface MusicBuild {
   /** Whether the build has music: the value of `__TEVAH_MUSIC__`. */

@@ -1,19 +1,22 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { FRAME_SAMPLES, JOIN, SEGMENT_RATE } from '../../src/audio/engine/segment.ts';
+import type { Segment } from '../../src/audio/engine/segment.ts';
 
 /**
  * The music index (step 33): what `npm run music:import` writes beside the encoded pieces, and what the game reads to know
- * which recordings there are (`src/app/sound/recorded.ts`). One object, versioned:
+ * which recordings there are and how to unpack them a segment at a time (`src/app/sound/recorded.ts`). One object,
+ * versioned (format 2 since round 2: one ADTS stream per piece, and its segments):
  *
  *   {
- *     "format": 1,
+ *     "format": 2,
  *     "made": "2026-12-14",                  the day the import ran (the only thing a second run changes)
  *     "encoder": "...",                      which encoder made the files, and how
  *     "kbps": 160,                           the bit rate asked for
  *     "pieces": {
  *       "music.title_theme": {
- *         "file": "title_theme.m4a",         beside the index
+ *         "file": "title_theme.aac",         beside the index: AAC-LC in ADTS framing
  *         "bytes": 3400000,
  *         "sha256": "...",
  *         "seconds": 171.641,                the whole file, its tail included
@@ -23,14 +26,21 @@ import { join } from 'node:path';
  *         "gain": 0,                         decibels the game applies (one offset for every piece)
  *         "bars": [0, 3.24, ...],            optional: when each bar begins, in seconds, from the MIDI's tempo map
  *         "sections": [{ "name", "bar", "time" }],   optional, with the bars: the album's section marks
- *         "loop": { "file", "bytes", "sha256", "seconds" }   optional: a cut made to loop without a seam
+ *         "segments": [{ "from", "to", "frames", "lead", "length" }, ...]   how to unpack it a piece at a time
+ *                                            (`tools/music/segments.ts`): bytes, frames, samples before it, samples
+ *         "loop": { "file", "bytes", "sha256", "seconds", "segments" }   optional: a cut made to loop without a seam
  *       }
  *     }
  *   }
  *
  * No path of the machine it was made on is in it: only file names, which are beside it.
  */
-export const INDEX_FORMAT = 1;
+export const INDEX_FORMAT = 2;
+/**
+ * The most samples a browser's decoder drops at the start of what it decodes (WebKit: the 2112 of Apple's encoder); every
+ * segment after the first has at least this lead and the join, so that the drop never reaches the samples it plays.
+ */
+export const MOST_DROPPED = 2112;
 export const INDEX_FILE = 'index.json';
 
 export interface Section {
@@ -45,6 +55,7 @@ export interface LoopCut {
   readonly bytes: number;
   readonly sha256: string;
   readonly seconds: number;
+  readonly segments: readonly Segment[];
 }
 
 export interface IndexPiece {
@@ -58,6 +69,7 @@ export interface IndexPiece {
   readonly gain: number;
   readonly bars?: readonly number[];
   readonly sections?: readonly Section[];
+  readonly segments: readonly Segment[];
   readonly loop?: LoopCut;
 }
 
@@ -69,14 +81,51 @@ export interface MusicIndex {
   readonly pieces: Readonly<Record<string, IndexPiece>>;
 }
 
-/** A file beside the index: a plain name of lowercase letters, digits and `_`, `.m4a` or `.loop.m4a`. */
-export const PIECE_FILE = /^[a-z0-9_]+(?:\.loop)?\.m4a$/;
+/** A file beside the index: a plain name of lowercase letters, digits and `_`, `.aac` or `.loop.aac`. */
+export const PIECE_FILE = /^[a-z0-9_]+(?:\.loop)?\.aac$/;
 const PIECE_ID = /^music\.[a-z0-9_]+$/;
 const SHA = /^[0-9a-f]{64}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * Every way in which a list of segments is not one for a file of `bytes` bytes and a recording of `seconds`, each named.
+ * The segments follow each other on the file, each decodes whole frames with its lead before it and, but the last, the
+ * join after it; the first begins at the top of the file, after the encoder's priming; every other has a lead that no
+ * decoder's drop reaches with the join before it; and together they are the recording.
+ */
+export function segmentProblems(value: unknown, bytes: unknown, seconds: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0) return ['segments is not a list of segments'];
+  const problems: string[] = [];
+  let total = 0;
+  value.forEach((one: unknown, k) => {
+    const at = (what: string): string => `segment ${k}: ${what}`;
+    if (!isObject(one)) {
+      problems.push(at('not an object'));
+      return;
+    }
+    for (const key of Object.keys(one)) if (!['from', 'to', 'frames', 'lead', 'length'].includes(key)) problems.push(at(`unknown key "${key}"`));
+    const { from, to, frames, lead, length } = one;
+    if (![from, to, frames, lead, length].every((n) => Number.isInteger(n) && (n as number) >= 0)) {
+      problems.push(at('from, to, frames, lead and length are not whole numbers'));
+      return;
+    }
+    const [f, t, n, l, s] = [from, to, frames, lead, length] as [number, number, number, number, number];
+    if (t <= f) problems.push(at('to is not after from'));
+    if (Number.isInteger(bytes) && t > (bytes as number)) problems.push(at('to is beyond the file'));
+    if (n < 1 || s < 1) problems.push(at('it has no frames or no samples'));
+    if (l + s + (k < value.length - 1 ? JOIN : 0) > n * FRAME_SAMPLES) problems.push(at('lead, length and join are more than its frames hold'));
+    if (k > 0 && l < MOST_DROPPED + JOIN) problems.push(at(`its lead is under ${MOST_DROPPED + JOIN} samples`));
+    const before = value[k - 1] as Record<string, unknown> | undefined;
+    if (k === 0 && f !== 0) problems.push(at('the first segment does not begin at the top of the file'));
+    if (before && isObject(before) && Number.isInteger(before['from']) && Number.isInteger(before['to']) && (f < (before['from'] as number) || t <= (before['to'] as number))) problems.push(at('it does not follow the segment before'));
+    total += s;
+  });
+  if (typeof seconds === 'number' && Number.isFinite(seconds) && total !== Math.round(seconds * SEGMENT_RATE)) problems.push(`the segments hold ${total} samples, the recording ${Math.round(seconds * SEGMENT_RATE)}`);
+  return problems;
+}
 
 /** Every way in which a value is not a music index of this format, each named; none if it is one. */
 export function indexProblems(value: unknown): string[] {
@@ -98,10 +147,10 @@ export function indexProblems(value: unknown): string[] {
       problems.push(at('not an object'));
       continue;
     }
-    const allowed = new Set(['file', 'bytes', 'sha256', 'seconds', 'music', 'lufs', 'peak', 'gain', 'bars', 'sections', 'loop']);
+    const allowed = new Set(['file', 'bytes', 'sha256', 'seconds', 'music', 'lufs', 'peak', 'gain', 'bars', 'sections', 'segments', 'loop']);
     for (const key of Object.keys(piece)) if (!allowed.has(key)) problems.push(at(`unknown key "${key}"`));
     const file = piece['file'];
-    if (typeof file !== 'string' || !PIECE_FILE.test(file) || file.endsWith('.loop.m4a')) problems.push(at('file is not a plain name ending in .m4a'));
+    if (typeof file !== 'string' || !PIECE_FILE.test(file) || file.endsWith('.loop.aac')) problems.push(at('file is not a plain name ending in .aac'));
     else if (files.has(file)) problems.push(at(`file ${file} is named twice`));
     else files.add(file);
     if (!Number.isInteger(piece['bytes']) || (piece['bytes'] as number) <= 0) problems.push(at('bytes is not a positive whole number'));
@@ -121,18 +170,20 @@ export function indexProblems(value: unknown): string[] {
       const list = Array.isArray(sections) ? sections : [];
       if (!Array.isArray(sections) || !list.every((one) => isObject(one) && typeof one['name'] === 'string' && Number.isInteger(one['bar']) && (one['bar'] as number) >= 1 && finite(one['time']))) problems.push(at('sections is not a list of { name, bar, time }'));
     }
+    for (const problem of segmentProblems(piece['segments'], piece['bytes'], piece['seconds'])) problems.push(at(problem));
     const loop = piece['loop'];
     if (loop !== undefined) {
       if (!isObject(loop)) problems.push(at('loop is not an object'));
       else {
-        for (const key of Object.keys(loop)) if (!['file', 'bytes', 'sha256', 'seconds'].includes(key)) problems.push(at(`loop: unknown key "${key}"`));
+        for (const key of Object.keys(loop)) if (!['file', 'bytes', 'sha256', 'seconds', 'segments'].includes(key)) problems.push(at(`loop: unknown key "${key}"`));
         const name = loop['file'];
-        if (typeof name !== 'string' || !PIECE_FILE.test(name) || !name.endsWith('.loop.m4a')) problems.push(at('loop: file is not a plain name ending in .loop.m4a'));
+        if (typeof name !== 'string' || !PIECE_FILE.test(name) || !name.endsWith('.loop.aac')) problems.push(at('loop: file is not a plain name ending in .loop.aac'));
         else if (files.has(name)) problems.push(at(`loop: file ${name} is named twice`));
         else files.add(name);
         if (!Number.isInteger(loop['bytes']) || (loop['bytes'] as number) <= 0) problems.push(at('loop: bytes is not a positive whole number'));
         if (typeof loop['sha256'] !== 'string' || !SHA.test(loop['sha256'])) problems.push(at('loop: sha256 is not 64 hexadecimal digits'));
         if (!finite(loop['seconds']) || loop['seconds'] <= 0) problems.push(at('loop: seconds is not a positive number'));
+        for (const problem of segmentProblems(loop['segments'], loop['bytes'], loop['seconds'])) problems.push(at(`loop: ${problem}`));
       }
     }
   }
@@ -167,13 +218,16 @@ export function writeIndexText(index: MusicIndex): string {
             gain: piece.gain,
             ...(piece.bars ? { bars: piece.bars } : {}),
             ...(piece.sections ? { sections: piece.sections.map(({ name, bar, time }) => ({ name, bar, time })) } : {}),
-            ...(piece.loop ? { loop: { file: piece.loop.file, bytes: piece.loop.bytes, sha256: piece.loop.sha256, seconds: piece.loop.seconds } } : {}),
+            segments: segmentsText(piece.segments),
+            ...(piece.loop ? { loop: { file: piece.loop.file, bytes: piece.loop.bytes, sha256: piece.loop.sha256, seconds: piece.loop.seconds, segments: segmentsText(piece.loop.segments) } } : {}),
           },
         ];
       }),
   );
   return `${JSON.stringify({ format: index.format, made: index.made, encoder: index.encoder, kbps: index.kbps, pieces }, null, 2)}\n`;
 }
+
+const segmentsText = (segments: readonly Segment[]): Segment[] => segments.map(({ from, to, frames, lead, length }) => ({ from, to, frames, lead, length }));
 
 export const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
@@ -200,7 +254,7 @@ export function folderProblems(dir: string, index: MusicIndex): string[] {
     if (piece.loop) hold(piece.loop.file, piece.loop.bytes, piece.loop.sha256);
   }
   for (const name of existsSync(dir) ? readdirSync(dir) : []) {
-    if (name.endsWith('.m4a') && !named.has(name)) problems.push(`${name}: in the folder, not in the index`);
+    if ((name.endsWith('.aac') || name.endsWith('.m4a')) && !named.has(name)) problems.push(`${name}: in the folder, not in the index`);
   }
   return problems;
 }

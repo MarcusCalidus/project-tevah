@@ -6,15 +6,17 @@
  *                           [--out <dir>] [--kbps 160] [--only 01,09]
  *   npm run music:import -- --check [--out <dir>]
  *
- * For each master it writes `<piece>.m4a` (AAC-LC, stereo, 48 kHz) into the output folder, named by the game's piece id
- * (`tools/music/pieces.ts`), and then `index.json` (`tools/music/music-index.ts`). The output folder is `local/music/` by
+ * For each master it writes `<piece>.aac` (AAC-LC, stereo, 48 kHz, in ADTS framing) into the output folder, named by the
+ * game's piece id (`tools/music/pieces.ts`), and then `index.json` (`tools/music/music-index.ts`) with each piece's
+ * segments, by which the game unpacks it fifteen seconds at a time (`tools/music/segments.ts`). The output folder is `local/music/` by
  * default, which git ignores: no recording is committed in this step. `--only` encodes some tracks and keeps the others
  * that the index already has. `--check` changes nothing and fails if a file differs from the index.
  *
  * The encoder: on a Mac, Apple's AAC encoder through `afconvert` (constrained VBR, best quality, from the 24-bit master
  * as it is), whose file is then copied by ffmpeg without its metadata so that the same master gives the same bytes; where
- * there is no `afconvert` (Linux), ffmpeg's own AAC encoder. The index names the one that was used. Both write the
- * encoder's priming and padding into the file, so a browser's decoder gives back exactly the master's length.
+ * there is no `afconvert` (Linux), ffmpeg's own AAC encoder. The index names the one that was used. The encoder's MP4
+ * file is then copied, frame for frame, into ADTS framing; the encoder's priming, which the MP4 file names and ADTS does
+ * not, goes into the first segment's lead.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -26,6 +28,8 @@ import { barOf, barSeconds, barTicks, readMidi, secondsAt } from './midi.ts';
 import { INDEX_FILE, INDEX_FORMAT, folderProblems, readIndex, sha256, writeIndexText } from './music-index.ts';
 import type { IndexPiece, LoopCut, MusicIndex, Section } from './music-index.ts';
 import { GAIN_DB, fileOf, matchPieces } from './pieces.ts';
+import { SEGMENT_FRAMES, adtsFrames, segmentTable } from './segments.ts';
+import type { Segment } from './segments.ts';
 import type { Track } from './pieces.ts';
 
 export interface ImportOptions {
@@ -138,8 +142,31 @@ function monoOf(file: string): Float32Array {
 /** The encoder there is on this machine, and how it is named in the index. */
 export function encoderName(apple: boolean, kbps: number, ffmpegVersion: string): string {
   return apple
-    ? `Apple AAC-LC by afconvert (constrained VBR, quality 127, ${kbps} kbit/s, from the 24-bit master), copied by ffmpeg ${ffmpegVersion} without metadata; stereo, 48 kHz, MP4`
-    : `ffmpeg ${ffmpegVersion} native AAC-LC (${kbps} kbit/s, from the master as float); stereo, 48 kHz, MP4`;
+    ? `Apple AAC-LC by afconvert (constrained VBR, quality 127, ${kbps} kbit/s, from the 24-bit master), copied by ffmpeg ${ffmpegVersion} into ADTS without metadata; stereo, 48 kHz`
+    : `ffmpeg ${ffmpegVersion} native AAC-LC (${kbps} kbit/s, from the master as float); stereo, 48 kHz`;
+}
+
+/** The samples of encoder priming that an MP4 file names on its first packet (ffprobe's "Skip Samples"); 0 if none. */
+export function primingOf(packetsCsv: string): number {
+  const first = packetsCsv.split('\n').find((line) => line.startsWith('packet'));
+  const named = first ? /Skip Samples,(\d+)/.exec(first) : null;
+  return named ? Number(named[1]) : 0;
+}
+
+/**
+ * Encodes a master into `out` as ADTS, by way of an MP4 file in `work`, and says the stream's segments for a recording of
+ * `samples` samples (`perSegment` frames each: for a test, fewer than the game's).
+ */
+export function encodeStream(master: string, out: string, kbps: number, apple: boolean, work: string, samples: number, perSegment = SEGMENT_FRAMES): Segment[] {
+  const mp4 = join(work, 'piece.m4a');
+  encode(master, mp4, kbps, apple, work);
+  const packets = run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_packets', '-read_intervals', '%+#1', '-of', 'csv', mp4]);
+  if (packets.status !== 0) throw new Error(`ffprobe could not read the packets of ${master}'s encoding: ${packets.stderr}`);
+  const priming = primingOf(packets.stdout.toString());
+  const copied = run('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-i', mp4, '-map', '0:a:0', '-c', 'copy', '-map_metadata', '-1', '-fflags', '+bitexact', '-f', 'adts', out]);
+  if (copied.status !== 0) throw new Error(`the copy of ${master}'s encoding into ADTS failed: ${copied.stderr.slice(-400)}`);
+  rmSync(mp4, { force: true });
+  return segmentTable(adtsFrames(new Uint8Array(readFileSync(out))), priming, samples, perSegment);
 }
 
 function encode(master: string, out: string, kbps: number, apple: boolean, work: string): void {
@@ -221,7 +248,7 @@ function importTrack(track: Track, album: readonly AlbumTrack[], options: Import
   if (listed.musicLenSec <= 0 || listed.musicLenSec > seconds) throw new Error(`${track.master}: the album's musicLenSec ${listed.musicLenSec} does not lie within the file's ${seconds} s`);
   const file = fileOf(track.piece);
   const temporary = join(out, `.${file}.part`);
-  encode(master, temporary, options.kbps, apple, work);
+  const segments = encodeStream(master, temporary, options.kbps, apple, work, facts.frames);
   renameSync(temporary, join(out, file));
   const bytes = readFileSync(join(out, file));
   const level = loudness(master);
@@ -240,12 +267,12 @@ function importTrack(track: Track, album: readonly AlbumTrack[], options: Import
     const cut = join(options.masters as string, track.loop);
     const cutFacts = probe(cut);
     if (cutFacts.rate !== 48_000 || cutFacts.channels !== 2) throw new Error(`${track.loop}: 48 kHz stereo only`);
-    encode(cut, join(out, `.${loopFile}.part`), options.kbps, apple, work);
+    const cutSegments = encodeStream(cut, join(out, `.${loopFile}.part`), options.kbps, apple, work, cutFacts.frames);
     renameSync(join(out, `.${loopFile}.part`), join(out, loopFile));
     const cutBytes = readFileSync(join(out, loopFile));
-    loop = { file: loopFile, bytes: cutBytes.length, sha256: sha256(cutBytes), seconds: round(cutFacts.frames / cutFacts.rate, 6) };
+    loop = { file: loopFile, bytes: cutBytes.length, sha256: sha256(cutBytes), seconds: round(cutFacts.frames / cutFacts.rate, 6), segments: cutSegments };
   }
-  log(`   ${file}: ${bytes.length} bytes; master ${level.lufs} LUFS, ${level.peak} dBTP`);
+  log(`   ${file}: ${bytes.length} bytes in ${segments.length} segments; master ${level.lufs} LUFS, ${level.peak} dBTP`);
   return {
     file,
     bytes: bytes.length,
@@ -256,6 +283,7 @@ function importTrack(track: Track, album: readonly AlbumTrack[], options: Import
     peak: level.peak,
     gain: GAIN_DB,
     ...(timed ? { bars: timed.bars, sections: timed.sections } : {}),
+    segments,
     ...(loop ? { loop } : {}),
   };
 }

@@ -30,6 +30,7 @@
     "music:import": "node tools/music/import.ts",
     "music:decode-check": "node tools/music/decode-check.ts",
     "music:measure": "node tools/music/measure.ts",
+    "music:segment-check": "node tools/music/segment-check.ts",
     "music:playtest": "node tools/music/playtest.ts"
   },
   "devDependencies": {

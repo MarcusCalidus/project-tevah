@@ -6,6 +6,8 @@ import { albumTracks, parseArgs, parseLoudness } from '../../tools/music/import.
 import { barOf, barSeconds, barTicks, readMidi, secondsAt } from '../../tools/music/midi.ts';
 import { INDEX_FORMAT, folderProblems, indexProblems, sha256, writeIndexText } from '../../tools/music/music-index.ts';
 import type { MusicIndex } from '../../tools/music/music-index.ts';
+import { segmentTable } from '../../tools/music/segments.ts';
+import type { Segment } from '../../tools/music/segments.ts';
 import { PIECE_OF_SLUG, fileOf, matchPieces } from '../../tools/music/pieces.ts';
 import { CATALOG } from '../../src/audio/catalog.ts';
 
@@ -25,8 +27,8 @@ describe('the table of tracks and pieces', () => {
     const tracks = matchPieces([...album, '05-seasons.loop.wav', 'mastering-report.json']);
     expect(tracks).toHaveLength(18);
     expect(tracks.find((track) => track.piece === 'music.seasons')).toMatchObject({ number: '05', slug: 'seasons', master: '05-seasons.wav', loop: '05-seasons.loop.wav' });
-    expect(fileOf('music.title_theme')).toBe('title_theme.m4a');
-    expect(fileOf('music.seasons', true)).toBe('seasons.loop.m4a');
+    expect(fileOf('music.title_theme')).toBe('title_theme.aac');
+    expect(fileOf('music.seasons', true)).toBe('seasons.loop.aac');
   });
 
   it('refuses, naming each: a track without a row, a row without a track, a second master, a loop cut alone and a misnamed file', () => {
@@ -148,7 +150,11 @@ describe('the MIDI reader', () => {
   });
 });
 
-const piece = (file: string, bytes: Uint8Array) => ({ file, bytes: bytes.length, sha256: sha256(bytes), seconds: 26, music: 20, lufs: -15.5, peak: -1.2, gain: 0 });
+/** A stream of 1221 frames of one byte each: a recording of 26 s after a priming of 2112, as the import would list it. */
+const FRAMES = Array.from({ length: 1221 }, (_, i) => ({ offset: i, length: 1 }));
+const SEGMENTS = segmentTable(FRAMES, 2112, 1_248_000, 400);
+const stream = (fill: number): Uint8Array => new Uint8Array(FRAMES.length).fill(fill);
+const piece = (file: string, bytes: Uint8Array) => ({ file, bytes: bytes.length, sha256: sha256(bytes), seconds: 26, music: 20, lufs: -15.5, peak: -1.2, gain: 0, segments: SEGMENTS });
 
 describe('the music index', () => {
   const dirs: string[] = [];
@@ -157,8 +163,8 @@ describe('the music index', () => {
   });
 
   it('is written in a fixed order, so that the same import gives the same text', () => {
-    const a = new Uint8Array([1, 2, 3]);
-    const index: MusicIndex = { format: INDEX_FORMAT, made: '2026-12-14', encoder: 'x', kbps: 160, pieces: { 'music.window': piece('window.m4a', a), 'music.clearing': { ...piece('clearing.m4a', a), bars: [0, 2], sections: [{ name: 'I', bar: 1, time: 0 }] } } };
+    const a = stream(1);
+    const index: MusicIndex = { format: INDEX_FORMAT, made: '2026-12-14', encoder: 'x', kbps: 160, pieces: { 'music.window': piece('window.aac', a), 'music.clearing': { ...piece('clearing.aac', a), bars: [0, 2], sections: [{ name: 'I', bar: 1, time: 0 }] } } };
     const text = writeIndexText(index);
     expect(Object.keys(JSON.parse(text).pieces)).toEqual(['music.clearing', 'music.window']);
     expect(text).toBe(writeIndexText({ ...index, pieces: { 'music.clearing': index.pieces['music.clearing']!, 'music.window': index.pieces['music.window']! } }));
@@ -166,29 +172,46 @@ describe('the music index', () => {
   });
 
   it('names every way in which a value is not an index of this format', () => {
-    const bytes = new Uint8Array([1]);
-    expect(indexProblems({ format: 2, made: 'today', encoder: '', kbps: 0, pieces: {}, extra: 1 })).toEqual(['unknown key "extra"', 'format is 2, not 1', 'made is not a day (YYYY-MM-DD)', 'encoder is missing', 'kbps is not a positive number']);
+    const bytes = stream(1);
+    expect(indexProblems({ format: 1, made: 'today', encoder: '', kbps: 0, pieces: {}, extra: 1 })).toEqual(['unknown key "extra"', 'format is 1, not 2', 'made is not a day (YYYY-MM-DD)', 'encoder is missing', 'kbps is not a positive number']);
+    const [first, second, third, last] = SEGMENTS as [Segment, Segment, Segment, Segment];
     const bad = {
-      format: 1,
+      format: 2,
       made: '2026-12-14',
       encoder: 'x',
       kbps: 160,
       pieces: {
-        'music.a': { ...piece('../a.m4a', bytes), bars: [0, 30] },
-        'sound.b': { ...piece('a.loop.m4a', bytes), sections: [{ name: 'x', bar: 1, time: 0 }] },
-        'music.c': { ...piece('c.m4a', bytes), music: 40, loop: { file: 'c.m4a', bytes: 1, sha256: 'x', seconds: 0 } },
+        'music.a': { ...piece('../a.aac', bytes), bars: [0, 30] },
+        'sound.b': { ...piece('a.loop.aac', bytes), sections: [{ name: 'x', bar: 1, time: 0 }] },
+        'music.c': { ...piece('c.aac', bytes), music: 40, loop: { file: 'c.aac', bytes: 1, sha256: 'x', seconds: 0, segments: [] } },
+        'music.d': { ...piece('d.m4a', bytes), segments: undefined },
+        // A segment that lists more than its frames hold, one with too short a lead, one beyond the file, one that does
+        // not follow the one before, a key it does not know, and samples that are not the recording.
+        'music.e': { ...piece('e.aac', bytes), segments: [{ ...first, frames: 2 }, { ...second, lead: 2239 }, third, last] },
+        'music.f': { ...piece('f.aac', bytes), segments: [first, second, third, { ...last, to: 1300 }] },
+        'music.g': { ...piece('g.aac', bytes), segments: [first, second, { ...third, from: 1, to: 2, extra: 1 }, last] },
+        'music.h': { ...piece('h.aac', bytes), seconds: 25 },
       },
     };
     expect(indexProblems(bad)).toEqual([
-      'music.a: file is not a plain name ending in .m4a',
+      'music.a: file is not a plain name ending in .aac',
       'music.a: a bar begins after the music ends',
       'sound.b: not a piece id (music.name)',
-      'sound.b: file is not a plain name ending in .m4a',
+      'sound.b: file is not a plain name ending in .aac',
       'sound.b: sections without bars',
       'music.c: music is not within the file',
-      'music.c: loop: file is not a plain name ending in .loop.m4a',
+      'music.c: loop: file is not a plain name ending in .loop.aac',
       'music.c: loop: sha256 is not 64 hexadecimal digits',
       'music.c: loop: seconds is not a positive number',
+      'music.c: loop: segments is not a list of segments',
+      'music.d: file is not a plain name ending in .aac',
+      'music.d: segments is not a list of segments',
+      'music.e: segment 0: lead, length and join are more than its frames hold',
+      'music.e: segment 1: its lead is under 2240 samples',
+      'music.f: segment 3: to is beyond the file',
+      'music.g: segment 2: unknown key "extra"',
+      'music.g: segment 2: it does not follow the segment before',
+      'music.h: the segments hold 1248000 samples, the recording 1200000',
     ]);
   });
 
@@ -196,13 +219,15 @@ describe('the music index', () => {
     const dir = mkdtempSync(join(tmpdir(), 'tevah-music-test-'));
     dirs.push(dir);
     const bytes = new Uint8Array([1, 2, 3, 4]);
-    writeFileSync(join(dir, 'clearing.m4a'), bytes);
-    const index: MusicIndex = { format: 1, made: '2026-12-14', encoder: 'x', kbps: 160, pieces: { 'music.clearing': piece('clearing.m4a', bytes), 'music.window': piece('window.m4a', bytes) } };
-    writeFileSync(join(dir, 'stray.m4a'), bytes);
-    expect(folderProblems(dir, index)).toEqual(['window.m4a: missing', 'stray.m4a: in the folder, not in the index']);
-    writeFileSync(join(dir, 'clearing.m4a'), new Uint8Array([1, 2, 3, 5]));
-    expect(folderProblems(dir, index)).toContain('clearing.m4a: the checksum differs from the index');
-    writeFileSync(join(dir, 'clearing.m4a'), new Uint8Array([1, 2]));
-    expect(folderProblems(dir, index)).toContain('clearing.m4a: 2 bytes, the index says 4');
+    writeFileSync(join(dir, 'clearing.aac'), bytes);
+    const index: MusicIndex = { format: 2, made: '2026-12-14', encoder: 'x', kbps: 160, pieces: { 'music.clearing': piece('clearing.aac', bytes), 'music.window': piece('window.aac', bytes) } };
+    writeFileSync(join(dir, 'stray.aac'), bytes);
+    // A file of the old format left beside the index is named too.
+    writeFileSync(join(dir, 'old.m4a'), bytes);
+    expect(folderProblems(dir, index)).toEqual(['window.aac: missing', 'old.m4a: in the folder, not in the index', 'stray.aac: in the folder, not in the index']);
+    writeFileSync(join(dir, 'clearing.aac'), new Uint8Array([1, 2, 3, 5]));
+    expect(folderProblems(dir, index)).toContain('clearing.aac: the checksum differs from the index');
+    writeFileSync(join(dir, 'clearing.aac'), new Uint8Array([1, 2]));
+    expect(folderProblems(dir, index)).toContain('clearing.aac: 2 bytes, the index says 4');
   });
 });

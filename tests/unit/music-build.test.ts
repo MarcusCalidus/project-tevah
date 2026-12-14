@@ -27,7 +27,7 @@ const writeBundle = (build: ReturnType<typeof musicBuild>, root: string, outDir:
 
 describe('the music of a build', () => {
   it('is none without a music index in assets/: the published build, CI\'s and the gate\'s ask for nothing', () => {
-    const root = repo({ [`${LOCAL_MUSIC}/index.json`]: '{}', [`${LOCAL_MUSIC}/seasons.m4a`]: 'x' });
+    const root = repo({ [`${LOCAL_MUSIC}/index.json`]: '{}', [`${LOCAL_MUSIC}/seasons.aac`]: 'x' });
     for (const asked of [undefined, '']) {
       const build = musicBuild(root, asked);
       expect(build.present).toBe(false);
@@ -42,21 +42,21 @@ describe('the music of a build', () => {
   });
 
   it('is the local recordings in the playtest\'s build only, the index and the recordings it may name and nothing else', () => {
-    const root = repo({ [`${LOCAL_MUSIC}/index.json`]: '{"format":1}', [`${LOCAL_MUSIC}/seasons.m4a`]: 'a', [`${LOCAL_MUSIC}/seasons.loop.m4a`]: 'b', [`${LOCAL_MUSIC}/notes.txt`]: 'c', [`${LOCAL_MUSIC}/Other.m4a`]: 'd' });
+    const root = repo({ [`${LOCAL_MUSIC}/index.json`]: '{"format":2}', [`${LOCAL_MUSIC}/seasons.aac`]: 'a', [`${LOCAL_MUSIC}/seasons.loop.aac`]: 'b', [`${LOCAL_MUSIC}/notes.txt`]: 'c', [`${LOCAL_MUSIC}/Other.aac`]: 'd', [`${LOCAL_MUSIC}/old.m4a`]: 'e' });
     const build = musicBuild(root, 'local');
     expect(build.present).toBe(true);
     writeBundle(build, root, 'local/playtest');
     const copied = join(root, 'local/playtest', MUSIC_ADDRESS);
-    expect(readdirSync(copied).sort()).toEqual(['index.json', 'seasons.loop.m4a', 'seasons.m4a']);
-    expect(readFileSync(join(copied, 'seasons.m4a'), 'utf8')).toBe('a');
+    expect(readdirSync(copied).sort()).toEqual(['index.json', 'seasons.aac', 'seasons.loop.aac']);
+    expect(readFileSync(join(copied, 'seasons.aac'), 'utf8')).toBe('a');
   });
 
   it('takes the local recordings from another folder where one is named, as a second playtest does', () => {
-    const root = repo({ 'local/round2/music/index.json': '{"format":1}', 'local/round2/music/window.m4a': 'w' });
+    const root = repo({ 'local/round2/music/index.json': '{"format":2}', 'local/round2/music/window.aac': 'w' });
     const build = musicBuild(root, 'local', 'local/round2/music');
     expect(build.present).toBe(true);
     writeBundle(build, root, 'local/round2/playtest');
-    expect(readdirSync(join(root, 'local/round2/playtest', MUSIC_ADDRESS)).sort()).toEqual(['index.json', 'window.m4a']);
+    expect(readdirSync(join(root, 'local/round2/playtest', MUSIC_ADDRESS)).sort()).toEqual(['index.json', 'window.aac']);
     expect(() => musicBuild(root, 'local', 'local/elsewhere')).toThrow(/local\/elsewhere\/index\.json/);
   });
 

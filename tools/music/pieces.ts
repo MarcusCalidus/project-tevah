@@ -35,11 +35,11 @@ export const GAIN_DB = 0;
 /** A master's file name: two digits, a slug in lowercase words joined by `-`, and `.wav`; a loop cut ends in `.loop.wav`. */
 export const MASTER_FILE = /^(\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)(\.loop)?\.wav$/;
 
-/** The file of a piece in the output folder: its id without `music.` (`title_theme.m4a`), and `.loop.m4a` for a loop cut. */
+/** The file of a piece in the output folder: its id without `music.` (`title_theme.aac`), and `.loop.aac` for a loop cut. */
 export function fileOf(piece: string, loop = false): string {
   const name = piece.replace(/^music\./, '');
   if (!/^[a-z0-9_]+$/.test(name)) throw new Error(`the piece id "${piece}" does not give a plain file name`);
-  return `${name}${loop ? '.loop' : ''}.m4a`;
+  return `${name}${loop ? '.loop' : ''}.aac`;
 }
 
 export interface Track {
