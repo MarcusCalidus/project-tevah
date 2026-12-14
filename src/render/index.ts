@@ -171,8 +171,8 @@ export interface MapOptions {
    * (marks-demo.ts), and the container's data attributes that say what they hold. Off by default.
    */
   readonly marks?: MarksDemo;
-  /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest). */
-  readonly start?: { readonly hex?: number; readonly zoom?: number; readonly toward?: number };
+  /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest); `yaw` (radians, as `view.yaw`) is the way it first faces, taken only where the view may turn. */
+  readonly start?: { readonly hex?: number; readonly zoom?: number; readonly toward?: number; readonly yaw?: number };
 }
 
 export interface CameraInfo {
@@ -526,9 +526,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     startAt.x += (t.x - startAt.x) * 0.6;
     startAt.z += (t.z - startAt.z) * 0.6;
   }
-  const opening = new OpeningView(rig, { x: startAt.x, z: startAt.z, zoom: options.start?.zoom ?? START_ZOOM });
+  const opening = new OpeningView(rig, { x: startAt.x, z: startAt.z, zoom: options.start?.zoom ?? START_ZOOM, yaw: options.start?.yaw ?? 0 });
   // The camera's state and what is under way (camera.ts): the yaw changes only by the player's input and the turn to north the player asks for.
-  const driver = new CameraDriver(rig, { x: startAt.x, z: startAt.z, dist: 10, yaw: 0 });
+  const driver = new CameraDriver(rig, { x: startAt.x, z: startAt.z, dist: 10, yaw: options.start?.yaw ?? 0 });
   let lastCam = '';
   let width = 1;
   let height = 1;
