@@ -8,8 +8,10 @@ reaches and from above:
 
 - the cards of one tuft or clump never cross at right angles and never all meet in one centre
   point: each card stands a little off the tuft's middle, on its own side, and leans away from it;
-- grass and reed cards face the game's camera (from the south, never turning) within about 40
-  degrees, so the tuft reads from the map's view and no two of its cards are square to each other;
+- a grass tuft and a reed clump face three ways round the half circle at uneven gaps of 52 to 64
+  degrees (`fan_facings`, step 26g), so they have a body from every side the camera turns to and no
+  two of their cards are near a right angle from above; a tuft's cards lean outward from its root,
+  so from above it is a rosette of blades;
 - a fern's fronds radiate all round its crown at uneven angles, each starting a little off the
   crown's middle and arching over; the fern is turned freely on the map, as it looks alike from
   every side;
@@ -67,33 +69,29 @@ def strip(b, base, ups, width_axis, widths, mat, cols):
         quad(b, [a - wa, a + wa, c + wc, c - wc], [(0, vs[i]), (1, vs[i]), (1, vs[i + 1]), (0, vs[i + 1])], mat, [cols[i], cols[i], cols[i + 1], cols[i + 1]])
 
 
-def facing_yaw(rng, spread=40.0):
-    """A card's turn about the vertical, its face toward the camera within `spread` degrees."""
-    return math.radians(rng.uniform(-spread, spread))
-
-
 # ----- grass -------------------------------------------------------------------------------------
 
 
 def tuft(b, rng, c, h, dry):
-    """One grass tuft of two cards facing the camera's side, 20 to 30 degrees apart and set side by
-    side (never crossing at a right angle, never meeting in one point); a fan of three read as a
-    clover leaf from the game's height. The blades' colour is even from foot to tip: the picture
+    """One grass tuft of three cards fanned round its root (step 26g): their facings span the half
+    circle at uneven gaps of 52 to 64 degrees (`fan_facings`), so that from no direction is the tuft
+    seen edge-on, and no two cards are near a right angle from above. Each card stands a little off
+    the root on its own side (the three sides about a third of a turn apart) and leans outward, away
+    from the root: from above the tuft is a rosette of blades, never a plus, an x or a star, and the
+    cards never all meet in one point. The blades' colour is even from foot to tip: the picture
     carries their light and shade, so the tuft keeps the ground's own tone and never shows a dark
     middle."""
     col = col_mix(linear("grass"), linear("grass_dry"), dry * 0.7)
-    yaw0 = math.radians(rng.uniform(-15, 15))
-    spread = math.radians(rng.uniform(20, 30))
-    for k, off in enumerate((-0.5, 0.5)):
-        yaw = yaw0 + off * spread
-        w = Vector((math.cos(yaw), math.sin(yaw), 0))  # across the card
-        n = Vector((-math.sin(yaw), math.cos(yaw), 0))  # its face (north or south)
-        hh = h * rng.uniform(0.8, 1.1)
+    facings = fan_facings(rng)
+    for k, f in enumerate(facings):
+        # the middle card's side is turned round, so the three sides go round the root
+        n = Vector((math.cos(f), math.sin(f), 0)) * (-1 if k == 1 else 1)  # its face, outward from the root
+        w = Vector((-n.y, n.x, 0))  # across the card
+        hh = h * rng.uniform(0.86, 1.18)  # a little taller than the two-card tufts: fewer tufts, as much grass
         width = hh * rng.uniform(0.5, 0.6)  # the card's picture is twice as high as it is wide
-        # side by side, a little apart, one a little before the other
-        base = Vector(c) + w * off * width * rng.uniform(0.5, 0.8) + n * off * rng.uniform(0.04, 0.1) + Vector((0, 0, -0.04))
-        lean = math.radians(rng.uniform(4, 12))
-        up = (UP * math.cos(lean) + n * (1 if rng.random() < 0.5 else -1) * math.sin(lean) + w * off * 0.2).normalized()
+        base = Vector(c) + n * rng.uniform(0.04, 0.07) + w * rng.uniform(-0.03, 0.03) + Vector((0, 0, -0.04))
+        lean = math.radians(rng.uniform(12, 20))
+        up = (UP * math.cos(lean) + n * math.sin(lean)).normalized()
         tip = col_scale(col_mix(col, linear("grass_dry"), rng.uniform(0.1, 0.3)), rng.uniform(1.0, 1.1))
         strip(b, base, [base + up * hh], w, [width, width], "grass_card", [col, tip])
 
@@ -249,27 +247,44 @@ def stump_old(name):
 # ----- the river's banks -------------------------------------------------------------------------
 
 
+def fan_facings(rng):
+    """Three facings (radians) for the cards of one tuft or clump, round the whole half circle: the
+    gaps between them uneven, each 52 to 64 degrees (never two cards within 20 degrees of a right
+    angle seen from above, never an even 60-degree star), so that from no direction are all three
+    seen edge-on."""
+    while True:
+        g1, g2 = rng.uniform(52, 64), rng.uniform(52, 64)
+        g3 = 180 - g1 - g2
+        if 52 <= g3 <= 64 and max(g1, g2, g3) - min(g1, g2, g3) >= 5:
+            break
+    f0 = rng.uniform(0, 180)
+    return [math.radians(f) for f in (f0, f0 + g1, f0 + g1 + g2)]
+
+
 def reeds(name, cards, height):
     """A clump of reeds: cards of reed stems from a patch of wet ground, all leaning the same way at
-    a slant (some more, some less), fanned to face the camera's side; never one upright stalk."""
+    a slant (some more, some less); never one upright stalk. The cards face three ways round the
+    clump (`fan_facings`, a little jitter each), so it has a body from every side (step 26g)."""
     rng = rng_for(name)
     b = Builder()
     lean_az = rng.uniform(0, 2 * math.pi)
+    facings = fan_facings(rng)
     for k in range(cards):
         a = rng.uniform(0, 2 * math.pi)
         r = 0.3 * math.sqrt((k + rng.random()) / cards)
         base = Vector((math.cos(a) * r, math.sin(a) * r * 0.7, -0.08))
-        yaw = facing_yaw(rng, 38)
+        # the card's face along the facing: its width runs square to it
+        yaw = facings[k % 3] + math.pi / 2 + math.radians(rng.uniform(-2, 2))
         w = Vector((math.cos(yaw), math.sin(yaw), 0))
         lean = math.radians(rng.uniform(9, 22))
         la = lean_az + rng.uniform(-0.5, 0.5)
         tilt = Vector((math.cos(la), math.sin(la), 0))
-        h = height * rng.uniform(0.7, 1.05)
+        h = height * rng.uniform(0.82, 1.05)
         mid = base + (UP * math.cos(lean * 0.6) + tilt * math.sin(lean * 0.6)) * h * 0.5
         top = mid + (UP * math.cos(lean * 1.3) + tilt * math.sin(lean * 1.3)) * h * 0.5
         foot = col_mix(col_scale(linear("leaf_shrub"), 0.8), linear("earth"), 0.25)
         tip = col_mix(col_mix(linear("leaf_shrub"), linear("grass"), rng.uniform(0.4, 0.8)), linear("grass_dry"), rng.uniform(0.2, 0.5))
-        width = h * 0.5
+        width = h * 0.42  # a little narrower than the picture: the blades stand more upright
         strip(b, base, [mid, top], w, [width, width, width], "reed_card", [foot, col_mix(foot, tip, 0.6), tip])
     return b
 
@@ -318,6 +333,13 @@ def finish(obj):
                 d = verts[vi].co - centre
                 d.z = 0.0
                 n = UP + (d.normalized() * 0.45 if d.length > 1e-4 else Vector())
+            elif name in ("grass_card", "reed_card"):
+                # The face's lean as it was when every card faced the camera's side (step 13b): its sideways
+                # part turned to the south, whichever way the card faces now (step 26g), so that the cards
+                # facing all round keep the tone of before (their normals do not turn with the patch).
+                f = p.normal
+                side = math.hypot(f.x, f.y)
+                n = UP * (1.0 if name != "reed_card" else 0.8) + Vector((0.0, -side, f.z)) * 0.35
             elif name in CARD_MATERIALS:
                 n = UP * (1.0 if name != "reed_card" else 0.8) + p.normal * 0.35
             else:
@@ -327,9 +349,9 @@ def finish(obj):
 
 
 MODELS = [
-    ("grass_patch_a", "Patch of grass tufts on open meadow, about 3 m across", lambda: grass_patch("grass_patch_a", 9, 1.6, 0.2)),
-    ("grass_patch_b", "Patch of grass tufts, sparser and a little drier", lambda: grass_patch("grass_patch_b", 8, 1.5, 0.4)),
-    ("grass_patch_c", "Patch of dry grass tufts for hill flanks", lambda: grass_patch("grass_patch_c", 8, 1.4, 0.75)),
+    ("grass_patch_a", "Patch of grass tufts on open meadow, about 3 m across", lambda: grass_patch("grass_patch_a", 6, 1.6, 0.2)),
+    ("grass_patch_b", "Patch of grass tufts, sparser and a little drier", lambda: grass_patch("grass_patch_b", 6, 1.5, 0.4)),
+    ("grass_patch_c", "Patch of dry grass tufts for hill flanks", lambda: grass_patch("grass_patch_c", 6, 1.4, 0.75)),
     ("scrub_a", "Low scrub, uneven clumps of leafy sprigs, wider than tall", lambda: scrub("scrub_a", 1.8, 0.75, 84)),
     ("scrub_b", "Low scrub, small", lambda: scrub("scrub_b", 1.3, 0.55, 60)),
     ("scrub_c", "Low scrub, broad", lambda: scrub("scrub_c", 2.4, 0.9, 104)),
