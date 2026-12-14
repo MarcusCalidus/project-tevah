@@ -1,9 +1,11 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RtController, RtControllerAction, TickedEvent } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { FAILURE_HEADLINE_KEY, seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
 import { DESIGN_PARAMETERS, SEASONS, getMap, rt } from '../../../src/sim/index.ts';
 import { explorePlaces, zonePlaces } from '../../../src/ui/rt/places.ts';
+import { rtRoleRefusalKey } from '../../../src/i18n/rt-keys.ts';
+import type { RtRoleRefusal } from '../../../src/sim/index.ts';
 import type { RtPoint, RtView } from '../../../src/sim/index.ts';
 import { SAVE_3, harness, started, stepThrough, stepUntil } from '../app/rt/helpers.ts';
 import type { Harness } from '../app/rt/helpers.ts';
@@ -407,6 +409,152 @@ describe('a list of places', () => {
     await settle();
     expect(cancelled).toBe(1);
     expect(root.querySelector('.rt-side [data-focus="list-pick"]')).toBeNull();
+  });
+
+  it('while a place is picked from the keyboard, the check’s answer is said when it changes, not on every step that keeps it', async () => {
+    await ready();
+    let aimed: ((point: RtPoint) => void) | null = null;
+    dispose();
+    mount({
+      ...noMap(),
+      canPick: true,
+      pickPoint: (options?: { aimed?: (point: RtPoint) => void }) => {
+        aimed = options?.aimed ?? null;
+        return new Promise<RtPoint | null>(() => undefined);
+      },
+    });
+    await closePanels();
+    await openList('shem', 'role:feller');
+    q('.rt-side [data-focus="list-pick"]').click();
+    await settle();
+    expect(aimed).not.toBeNull();
+    const say = aimed as unknown as (point: RtPoint) => void;
+    // Points the check answers alike: two that fit, two refused for one reason, one refused for another (found through the controller).
+    const answers = new Map<string, RtPoint[]>();
+    for (const hex of getMap().hexes) {
+      const point = rt.centreOf(hex.index);
+      const check = controller.checkRole('shem', 'feller', point);
+      if (!check || (check.ok && check.consentFor.length > 0)) continue;
+      const answer = check.ok ? 'fits' : check.reason;
+      answers.set(answer, [...(answers.get(answer) ?? []), point]);
+    }
+    const fits = answers.get('fits') ?? [];
+    const refusals = [...answers.entries()].filter(([answer, points]) => answer !== 'fits' && points.length >= 2);
+    const other = [...answers.keys()].find((answer) => answer !== 'fits' && answer !== refusals[0]?.[0]);
+    expect(fits.length).toBeGreaterThanOrEqual(2);
+    expect(refusals.length).toBeGreaterThanOrEqual(1);
+    expect(other).toBeDefined();
+    const [reason, refused] = refusals[0] as [string, RtPoint[]];
+    const clear = (): void => void (q('[data-live="rt"]').textContent = '');
+    const step = async (point: RtPoint): Promise<string> => {
+      clear();
+      say(point);
+      await settle();
+      return live();
+    };
+    expect(await step(fits[0] as RtPoint)).toBe(t('ui.rt.pick.fits'));
+    expect(await step(fits[1] as RtPoint)).toBe('');
+    expect(await step(refused[0] as RtPoint)).toBe(t(rtRoleRefusalKey(reason as RtRoleRefusal)));
+    expect(await step(refused[1] as RtPoint)).toBe('');
+    expect(await step((answers.get(other as string) ?? [])[0] as RtPoint)).toBe(t(rtRoleRefusalKey(other as RtRoleRefusal)));
+    expect(await step(fits[1] as RtPoint)).toBe(t('ui.rt.pick.fits'));
+    expect(await step(fits[0] as RtPoint)).toBe('');
+  });
+
+  it('measures the free map once after the window has settled, ends a picking where it is no longer free, and says so once', async () => {
+    await ready();
+    let cancelled = 0;
+    let picking: ((point: RtPoint | null) => void) | null = null;
+    dispose();
+    mount({
+      ...noMap(),
+      canPick: true,
+      pickPoint: () => new Promise<RtPoint | null>((resolve) => (picking = resolve)),
+      cancelPick: () => {
+        cancelled++;
+        picking?.(null);
+        picking = null;
+      },
+    });
+    await closePanels();
+    await openList('shem', 'role:feller');
+    // The stage as a browser would lay it out: 320 px a side, so a measure tries 20 by 20 points; the map in it takes every tap, or none.
+    const stage = q('.rt-stage');
+    const mapNode = fakeDocument.createElement('div');
+    stage.append(mapNode);
+    stage.getBoundingClientRect = () => ({ top: 0, left: 0, bottom: 320, right: 320, width: 320, height: 320 });
+    let tried = 0;
+    let free = true;
+    const doc = fakeDocument as unknown as { elementFromPoint?: (x: number, y: number) => unknown };
+    doc.elementFromPoint = () => {
+      tried++;
+      return free ? mapNode : null;
+    };
+    const win = (globalThis as unknown as { window: { dispatchEvent(event: { type: string }): void } }).window;
+    // The list's own measure, at the next change of the screen (once for the list).
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    expect(tried).toBe(400);
+    expect(root.dataset['mapFree']).toBe('1');
+    tried = 0;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      // Ten resize events, 50 ms apart (a drag of the window's edge): nothing is measured until 150 ms after the last, then once.
+      for (let i = 0; i < 10; i++) {
+        win.dispatchEvent({ type: 'resize' });
+        vi.advanceTimersByTime(50);
+      }
+      expect(tried).toBe(0);
+      vi.advanceTimersByTime(99);
+      expect(tried).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(tried).toBe(400);
+      expect(root.dataset['mapFree']).toBe('1');
+      // A picking under way; then the window changes and the map is covered: the picking ends, and that is said once.
+      q('.rt-side [data-focus="list-pick"]').click();
+      expect(picking).not.toBeNull();
+      for (let i = 0; i < 3; i++) await Promise.resolve();
+      q('[data-live="rt"]').textContent = '';
+      free = false;
+      win.dispatchEvent({ type: 'resize' });
+      vi.advanceTimersByTime(150);
+      expect(root.dataset['mapFree']).toBe('0');
+      expect(cancelled).toBe(1);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(live()).toBe(t('ui.rt.pick.ended'));
+      q('[data-live="rt"]').textContent = '';
+      win.dispatchEvent({ type: 'resize' });
+      vi.advanceTimersByTime(150);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(cancelled).toBe(1);
+      expect(live()).toBe('');
+      // With no list open, a resize measures nothing.
+      q('.rt-side [data-focus="list-back"]').click();
+      const before = tried;
+      win.dispatchEvent({ type: 'resize' });
+      vi.advanceTimersByTime(500);
+      expect(tried).toBe(before);
+    } finally {
+      vi.useRealTimers();
+      delete doc.elementFromPoint;
+    }
+  });
+
+  it('hands the map its test for something over the screen: true under a panel over the game, false once it closes', async () => {
+    let test: (() => boolean) | null = null;
+    dispose();
+    mount({ ...noMap(), coveredBy: (fn: () => boolean) => ((test = fn), () => undefined) });
+    expect(test).not.toBeNull();
+    const covered = test as unknown as () => boolean;
+    // The commission's panel stands at the start.
+    expect(root.dataset['panel']).not.toBe('');
+    expect(covered()).toBe(true);
+    await closePanels();
+    expect(root.dataset['panel']).toBe('');
+    expect(covered()).toBe(false);
+    q('.rt-member[data-member="ham"]').click();
+    await settle();
+    expect(covered()).toBe(false);
   });
 
   it('asks the controller again on every change but time, not only now and then while time runs', async () => {

@@ -52,7 +52,8 @@ export interface InputTarget {
   glide(s: CameraState): void;
   /** The ground point under a view pixel, if any. */
   anchor(px: number, py: number): Vector3 | null;
-  tap(px: number, py: number): void;
+  /** A short tap or click at a view pixel; `type` is the pointer's kind as the browser names it (`mouse`, `touch`, `pen`). */
+  tap(px: number, py: number, type?: string): void;
   /** Whether the view may turn (the page's `?turn=1`); without it nothing here turns it, and two fingers zoom with no dead zone. */
   readonly canTurn?: boolean;
   /** Whether the device asks for reduced motion (or the map is still): the keys turn the view by steps then. */
@@ -217,7 +218,7 @@ export class Gestures {
       return;
     }
     if (this.mode === 'press' && !cancelled && e.id === this.press.id && e.t - this.press.t < TAP_TIME) {
-      this.target.tap(e.x, e.y);
+      this.target.tap(e.x, e.y, e.type);
     }
     if (this.pointers.size === 1) {
       // One finger stays after a pinch: it drags on from where it is, without a jump, and is not a tap.

@@ -11,7 +11,7 @@ import type { InputTarget } from '../../../src/render/gesture.ts';
  * so the module is loaded from a computed address and its constructor is typed here by hand.
  */
 const INPUT_MODULE = new URL('../../../src/render/input.ts', import.meta.url).href;
-type MapInputCtor = new (el: unknown, target: InputTarget) => { dispose(): void };
+type MapInputCtor = new (el: unknown, target: InputTarget) => { dispose(): void; cancelTouchClicks(on: boolean): void };
 
 /** A pointer event as the browser gives it: its own time stamp, not the time it is handled. */
 class FakePointer extends Event {
@@ -39,6 +39,19 @@ class FakePointer extends Event {
 class FakeCanvas extends EventTarget {
   readonly isConnected = true;
   rectReads = 0;
+  /** The events listened to now, by name, as many times as a listener is added. */
+  readonly listening: string[] = [];
+  override addEventListener(...args: Parameters<EventTarget['addEventListener']>): void {
+    const [type] = args;
+    this.listening.push(type);
+    super.addEventListener(...args);
+  }
+  override removeEventListener(...args: Parameters<EventTarget['removeEventListener']>): void {
+    const [type] = args;
+    const at = this.listening.indexOf(type);
+    if (at >= 0) this.listening.splice(at, 1);
+    super.removeEventListener(...args);
+  }
   getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
     this.rectReads++;
     return { left: 20, top: 10, width: 800, height: 600 };
@@ -73,6 +86,7 @@ class FakeKey extends Event {
 
 interface Mounted {
   el: FakeCanvas;
+  input: InstanceType<MapInputCtor>;
   taps: { x: number; y: number }[];
   /** The camera's states set at once (gestures, and the keys' steps where motion is reduced). */
   jumps: CameraState[];
@@ -93,7 +107,7 @@ async function mount(reduced = false, canTurn = true): Promise<Mounted> {
     turn: (s: CameraState, d: number) => ({ ...s, yaw: (s.yaw ?? 0) + d }),
     size: { width: 800, height: 600 },
   } as unknown as CameraRig;
-  new MapInput(el, {
+  const input = new MapInput(el, {
     rig,
     state: () => state,
     jump: (s) => jumps.push(s),
@@ -104,7 +118,7 @@ async function mount(reduced = false, canTurn = true): Promise<Mounted> {
     reduced: () => reduced,
     spin: (dir, t) => spins.push({ dir, t }),
   });
-  return { el, taps, jumps, spins };
+  return { el, input, taps, jumps, spins };
 }
 
 /** The page's document, as far as the map's input reads it: whether it is shown, and its visibilitychange. */
@@ -164,6 +178,46 @@ describe('the map input, from DOM events', () => {
     el.dispatchEvent(new FakePointer('lostpointercapture', { x: 105, y: 100, t: 10, kind: 'mouse' }));
     expect(el.rectReads).toBe(0);
     expect(taps).toEqual([]);
+  });
+});
+
+describe('the click after a finger’s tap (step 29b)', () => {
+  const touchEnd = (): Event => new Event('touchend', { cancelable: true });
+
+  it('is left alone where no tap handler asks otherwise (the turn-based page): the map listens to no touchend at all', async () => {
+    const { el } = await mount();
+    const end = touchEnd();
+    el.dispatchEvent(end);
+    expect(end.defaultPrevented).toBe(false);
+    expect(el.listening).not.toContain('touchend');
+    // The events the map listens to, as before step 29b.
+    expect([...new Set(el.listening)].sort()).toEqual(['contextmenu', 'gesturechange', 'gestureend', 'gesturestart', 'lostpointercapture', 'pointercancel', 'pointerdown', 'pointermove', 'pointerup', 'wheel']);
+  });
+
+  it('is kept from happening while a tap handler asks for it, and happens again once it lets go; dispose lets go too', async () => {
+    const { el, input } = await mount();
+    input.cancelTouchClicks(true);
+    input.cancelTouchClicks(true);
+    expect(el.listening.filter((name) => name === 'touchend')).toHaveLength(1);
+    const kept = touchEnd();
+    el.dispatchEvent(kept);
+    expect(kept.defaultPrevented).toBe(true);
+    input.cancelTouchClicks(false);
+    expect(el.listening).not.toContain('touchend');
+    const free = touchEnd();
+    el.dispatchEvent(free);
+    expect(free.defaultPrevented).toBe(false);
+    input.cancelTouchClicks(true);
+    input.dispose();
+    const after = touchEnd();
+    el.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+    // A tap handler let go after dispose (it asks again while others stay) puts no listener back on the dead canvas.
+    input.cancelTouchClicks(true);
+    expect(el.listening).not.toContain('touchend');
+    const late = touchEnd();
+    el.dispatchEvent(late);
+    expect(late.defaultPrevented).toBe(false);
   });
 });
 

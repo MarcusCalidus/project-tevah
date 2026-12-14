@@ -20,7 +20,8 @@ export async function startRtMap(app: HTMLElement, hooks: Hooks, mapHooks: MapHo
   // For pictures of a given moment: a saved game handed in before the page loads (`window.__tevahRtSaved`,
   // a campaign played in node), or a fixture of the season engine carried over (`fixture=`), as the controller loads either.
   const stored = (window as unknown as { __tevahRtSaved?: string }).__tevahRtSaved ?? null;
-  await startRt(app, { ...hooks, nosave: true }, () => undefined, stored);
+  // Without the play screen's map: this page mounts its own, below.
+  await startRt(app, { ...hooks, nosave: true }, () => undefined, stored, { map: false });
   const rt = (window as unknown as { __tevahRt?: RtHooks }).__tevahRt;
   if (!rt) throw new Error('the game in real time did not start');
   // The bare screen of `?rt=1` stays in the page for its data attributes, out of sight.

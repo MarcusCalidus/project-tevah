@@ -12,7 +12,7 @@ import type { Working, WorkingMember } from './draft.ts';
 import { arriveHome, errandArrive } from './errands.ts';
 import { centreOf } from './geometry.ts';
 import { loadSize, TASK_OF, teaches, withLearning, withPractice, wornBy, workPerTick, yieldOf } from './labour.ts';
-import { claimedByOthers, cropLeft, fieldRoom, stageRoom, storesLoad, storeTake, straightTo, WORK_DOINGS } from './loops.ts';
+import { claimedByOthers, cropLeft, farmerNothingWhy, fieldRoom, stageRoom, storesLoad, storeTake, straightTo, WORK_DOINGS } from './loops.ts';
 import type { Step, WorkDoing } from './loops.ts';
 import { headHome, nextStep } from './priority.ts';
 import type { RtEvent, RtJob, RtState } from './types.ts';
@@ -400,7 +400,9 @@ function workAll(w: Working, moved: ReadonlySet<WorkingMember>): void {
       const set = TOOL_OF_TASK[task];
       if (set) w.tools[set] = wornBy(w.tools[set], set, 1);
     } else {
-      m.why = doing === 'store' && w.stock.stores >= STORES_TARGET - PRODUCED_MIN ? 'stores_full' : NOTHING[doing];
+      // Step 22i (decision 235): a farmer whose field work came to nothing tells the reason true after it.
+      const field = m.role === 'farmer' && (doing === 'sow' || doing === 'tend' || doing === 'reap');
+      m.why = doing === 'store' && w.stock.stores >= STORES_TARGET - PRODUCED_MIN ? 'stores_full' : field ? farmerNothingWhy(w, m, here) : NOTHING[doing];
       m.doing = 'idle';
     }
   }

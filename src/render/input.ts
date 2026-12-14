@@ -49,6 +49,9 @@ export class MapInput {
   /** The turning keys held down now (Q, E). */
   private readonly held = new Set<string>();
   private readonly off: (() => void)[] = [];
+  /** The listener that keeps a finger's tap from making a click, while it is set (`cancelTouchClicks`). */
+  private touchClicks: ((e: Event) => void) | null = null;
+  private disposed = false;
 
   constructor(el: HTMLElement, target: InputTarget) {
     this.el = el;
@@ -79,6 +82,26 @@ export class MapInput {
       const doc = document;
       doc.addEventListener('visibilitychange', this.onVisibility);
       this.off.push(() => doc.removeEventListener('visibilitychange', this.onVisibility));
+    }
+  }
+
+  /**
+   * Keeps a finger's tap on the map from making a click, or lets it make one again (step 29b). Set where the page reads the map's taps
+   * itself (`MapView.onTap`, the game in real time): the click a browser makes after a tap is aimed at whatever lies under the finger by
+   * then, such as a button that the tap itself brought there. Without it (the turn-based page) the map has no touchend listener at all,
+   * as before.
+   */
+  cancelTouchClicks(on: boolean): void {
+    // After dispose nothing is listened to again (a tap handler let go late must not put a listener back on a dead canvas).
+    if (on === (this.touchClicks !== null) || (on && this.disposed)) return;
+    if (on) {
+      this.touchClicks = (e) => {
+        if (e.cancelable) e.preventDefault();
+      };
+      this.el.addEventListener('touchend', this.touchClicks, { passive: false });
+    } else if (this.touchClicks) {
+      this.el.removeEventListener('touchend', this.touchClicks);
+      this.touchClicks = null;
     }
   }
 
@@ -219,7 +242,9 @@ export class MapInput {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.stopSpin(performance.now());
+    this.cancelTouchClicks(false);
     for (const f of this.off) f();
     this.off.length = 0;
   }

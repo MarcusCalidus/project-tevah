@@ -577,8 +577,12 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
   // Fallow, or the fields need nothing that can be reached before the season ends. Step 22h (the review
   // of step 22g): where the season's work is still left on them, out of reach, what the farmer does
   // meanwhile (a walk to the fields, fetching crop, storing, hewing) tells no reason, since the fields
-  // do need work; a farmer who waits keeps `fields_need_nothing` (no other reason fits yet).
+  // do need work. Step 22i (decision 235): a farmer who waits in that case (at a done field, or at home)
+  // tells `fields_out_of_reach`; `fields_need_nothing` only where it is true.
   const why = farmerWhy(w, fields);
+  const waits = farmerWaitWhy(w, fields);
+  // Waiting at home: the walk there tells no reason while work is left out of reach (a walk, step 22h).
+  const waitAtHome = (): Step => (here === map.home || waits !== 'fields_out_of_reach' ? idle(waits, true) : withWhy(idle(waits, true), null));
   const bundledFields = fields.filter((f) => f.bundled > PRODUCED_MIN);
   if (season === 'harvest') {
     // Harvest is followed by fallow, which has no work at the fields: nothing to be back for.
@@ -588,7 +592,7 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
     const store = storeAllowed(w) ? storeStep(w, m, here, farmerStoreLimit(w, m, fields), why) : null;
     if (store) return store;
     if (w.stock.logs > PRODUCED_MIN) return here === map.ark ? work('hew', why) : go(map.ark, 'walk_to_work', why);
-    return idle('fields_need_nothing', true);
+    return waitAtHome();
   }
   // Step 22, in every season but harvest: back at the fields when the next season begins. The walk
   // there, and any walk begun, must fit in what is left of the season.
@@ -597,7 +601,7 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
   const toFields = nearestWithTicks(w, m, here, fieldHexes);
   const backTo = (place: number): number => nearestWithTicks(w, m, place, fieldHexes)?.ticks ?? Infinity;
   const fits = (place: number) => (ticksBetween(w, m, here, place) ?? Infinity) + backTo(place) < left;
-  const toTheFields = (): Step => (toFields === null ? idle('fields_need_nothing', true) : toFields.hex === here ? idle('fields_need_nothing') : go(toFields.hex, 'walk_to_work', why));
+  const toTheFields = (): Step => (toFields === null ? waitAtHome() : toFields.hex === here ? idle(waits) : go(toFields.hex, 'walk_to_work', why));
   if (toFields && toFields.ticks + 1 >= left) return toTheFields();
   // Step 22: a crop that lies bundled is safe, so it is fetched only when the walk to it, home with it
   // at the loaded pace, and back to the fields fits in what is left of the season.
@@ -681,6 +685,40 @@ function seasonWorkLeft(w: Working, fields: readonly RtField[]): readonly RtFiel
  */
 function farmerWhy(w: Working, fields: readonly RtField[]): WhyId | null {
   return seasonWorkLeft(w, fields).length > 0 ? null : 'fields_need_nothing';
+}
+
+/**
+ * Step 22i (decision 235): the reason a farmer tells who waits (at a done field or at home) because
+ * the fields need nothing that can be reached and begun before the season ends: `fields_out_of_reach`
+ * where the season's work is still left on a field of the zone (`seasonWorkLeft`), `fields_need_nothing`
+ * where it is done on all of them. It reads what the view holds: the zone's fields (explored land only,
+ * zones.ts `zoneLand`), what stands on them, the season's end and the ways there (the farmer's own test
+ * of reach, `fieldWork`). A reason only: no step differs for it. The walk home to wait there tells no
+ * reason while work is left (`farmer`, a walk: step 22h).
+ */
+function farmerWaitWhy(w: Working, fields: readonly RtField[]): WhyId {
+  return seasonWorkLeft(w, fields).length > 0 ? 'fields_out_of_reach' : 'fields_need_nothing';
+}
+
+/**
+ * Step 22i (decision 235): for the view at a season's first tick, the reason a farmer who waits tells
+ * now (`farmerWaitWhy`), or null for a member who is not a farmer with fields to work.
+ */
+export function waitingFarmerWhy(w: Working, m: WorkingMember): WhyId | null {
+  if (m.role !== 'farmer') return null;
+  const fields = farmFields(w, m);
+  return isFields(fields) ? farmerWaitWhy(w, fields) : null;
+}
+
+/**
+ * Step 22i (decision 235): the reason of a farmer whose sowing, tending or reaping produced nothing in
+ * this tick (the others of the team did the last of it: members.ts `workAll`), as the fields stand after
+ * it: as a farmer who waits tells it (`waitingFarmerWhy`) where no field work can be reached from here
+ * now; `fields_need_nothing`, as before, where some can, and the farmer walks to it at the next step.
+ */
+export function farmerNothingWhy(w: Working, m: WorkingMember, here: number): WhyId {
+  if (fieldsNeed(w, m, here)) return 'fields_need_nothing';
+  return waitingFarmerWhy(w, m) ?? 'fields_need_nothing';
 }
 
 /**
