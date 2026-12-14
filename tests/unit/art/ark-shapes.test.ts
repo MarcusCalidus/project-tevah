@@ -23,11 +23,19 @@
  *   entrance (the bays east of it are mirrored), and every build step with the bays west of a bay
  *   one step ahead of it.
  * - decks: every beam of a deck's laid part lies under that part's own planks (a beam set before its
- *   planks lies bare across the hull, and a row of bare beams is a ladder from the ends).
+ *   planks lies bare across the hull, and a row of bare beams is a ladder from the ends), also in each
+ *   half of the second part as a bay at the deck's front shows it.
+ * - a deck being laid (step 26d): the edges of its laid floor across the hull, through every bay of
+ *   both steps in every design, near and far, make no ladder, and there is exactly one of them.
  */
 import { describe, expect, it } from 'vitest';
-import { glbNodes } from './ark-glb.ts';
+import { arkPlan, HALF_HI, HALF_LO, halfAt } from '../../../src/art/ark.ts';
+import { getMap } from '../../../src/sim/index.ts';
+import type { StageId } from '../../../src/sim/index.ts';
+import { glbNodes, glbTranslations } from './ark-glb.ts';
 import type { NodeTris } from './ark-glb.ts';
+import { deckEdges } from './ark-floors.ts';
+import { DESIGNS, stageAt } from './ark-views.ts';
 
 const C = 0.445;
 const BAY = 25 * C;
@@ -318,16 +326,62 @@ describe('the rooms stand alike in full and low detail', () => {
   });
 });
 
+/** The triangles of a node in one half of its own frame (art/ark.ts `halfAt`). */
+function halfTris(t: NodeTris, half: string): NodeTris {
+  const pos: number[] = [];
+  const material: string[] = [];
+  for (let i = 0; i < t.pos.length; i += 9) {
+    if (halfAt((t.pos[i]! + t.pos[i + 3]! + t.pos[i + 6]!) / 3) !== half) continue;
+    pos.push(...t.pos.subarray(i, i + 9));
+    material.push(t.material[i / 9] ?? '');
+  }
+  return { pos: Float64Array.from(pos), material };
+}
+
+describe('a deck\'s second step parts in two halves cleanly (step 26d)', () => {
+  for (const file of FILES) {
+    it(`${file}: no triangle of deck<k>_2 crosses x = 0 of its node`, () => {
+      // The renderer cuts deck<k>_2 by the middle of each triangle in the node's own frame (render/ark.ts
+      // `halfGeometry`, art/ark.ts `halfAt`), without the node's translation; the plan places halves at
+      // the bay's middle. A triangle across x = 0 would be drawn whole with one half: a sliver of floor
+      // reaching into the half that is not laid, or a gap where the laid half lacks it.
+      const nodes = glbNodes(file);
+      const moves = glbTranslations(file);
+      const bad: string[] = [];
+      let seen = 0;
+      for (const k of [1, 2, 3, 4]) {
+        const node = `deck${k}_2`;
+        const t = nodes.get(node);
+        const at = moves.get(node);
+        if (!t || !at) throw new Error(`${file}: no node ${node}`);
+        if (Math.abs(at[0] ?? 0) > 1e-6) bad.push(`${node}: its node stands at x ${(at[0] ?? 0).toFixed(3)}, not at the bay's middle`);
+        const dx = at[0] ?? 0;
+        let across = 0;
+        if (t.pos.length === 0) bad.push(`${node}: no triangles`);
+        for (let i = 0; i < t.pos.length; i += 9, seen++) {
+          const xs = [t.pos[i]! - dx, t.pos[i + 3]! - dx, t.pos[i + 6]! - dx];
+          if (Math.min(...xs) < -1e-4 && Math.max(...xs) > 1e-4) across++;
+        }
+        if (across > 0) bad.push(`${node}: ${across} triangles cross x = 0; halfGeometry would draw each whole with the half its middle lies in`);
+      }
+      expect(seen).toBeGreaterThanOrEqual(16);
+      expect(bad).toEqual([]);
+    });
+  }
+});
+
 describe('the decks lay no beam bare', () => {
   for (const file of FILES) {
     it(`${file}: each laid part's beams lie under its own planks`, () => {
       const all = glbNodes(file);
       const bad: string[] = [];
       for (const k of [1, 2, 3, 4]) {
-        for (const part of [1, 2]) {
-          const node = `deck${k}_${part}`;
-          const t = all.get(node);
-          if (!t) throw new Error(`${file}: no node ${node}`);
+        // The second part also as each of its halves, as a bay at the deck's front shows it (step 26d).
+        for (const [part, half] of [[1, ''], [2, ''], [2, HALF_LO], [2, HALF_HI]] as const) {
+          const node = `deck${k}_${part}${half}`;
+          const whole = all.get(`deck${k}_${part}`);
+          if (!whole) throw new Error(`${file}: no node ${node}`);
+          const t = half ? halfTris(whole, half) : whole;
           // the floor's top: the highest level faces that face up and reach across most of the width
           const tops: { x0: number; x1: number; y: number }[] = [];
           for (let i = 0; i < t.pos.length; i += 9) {
@@ -348,4 +402,46 @@ describe('the decks lay no beam bare', () => {
       expect(bad).toEqual([]);
     });
   }
+});
+
+/**
+ * A deck being laid (step 26d). Where a laid part of a floor meets a bare one, its edge runs straight
+ * across the hull: from above a line, from the ends and the sides a step down to the deck below. So
+ * every such edge counts as a bare cross line from every side the camera can look from. Laid step by
+ * step over all bays, a deck showed an edge in every bay (each bay's first part a strip with bare floor
+ * on both sides): a ladder. Laid bay by bay, the only edge is at the work's front.
+ */
+describe('a deck being laid stands as no ladder, with one edge at its front', () => {
+  it('for every design the tests use, every deck, through each bay of both steps, near and far', () => {
+    const map = getMap();
+    const bad: string[] = [];
+    let looked = 0;
+    DESIGNS.forEach((design, d) => {
+      const decks = design.deck_count as number;
+      for (let k = 1; k <= decks; k++) {
+        const stage = `deck_${k}` as StageId;
+        const n = (design.hull_length as number) / 25;
+        const units = 2 * n;
+        for (let u = 0; u < units; u++) {
+          for (const f of [0, 0.5, 0.999]) {
+            const share = (u + f) / units;
+            const plan = arkPlan(map, stageAt(design, stage, share));
+            if (!plan) throw new Error('no plan');
+            for (const [set, list, low] of [['near', plan.pieces, false], ['far', plan.far, true]] as const) {
+              const edges = deckEdges(list, k, n, low);
+              const laid = list.some((p) => new RegExp(`^deck${k}_`).test(p.node));
+              const at = `design ${d} (${n} bays), deck ${k} at ${(share * 100).toFixed(1)}% (unit ${u}), ${set}`;
+              looked++;
+              const row = ladder(edges, 3);
+              if (row) bad.push(`${at}: a ladder of edges at ${row.map((x) => x.toFixed(2)).join(', ')}`);
+              if (laid && edges.length !== 1) bad.push(`${at}: ${edges.length} edges (${edges.map((x) => x.toFixed(2)).join(', ')}), not one`);
+              if (!laid && edges.length !== 0) bad.push(`${at}: edges without a laid floor`);
+            }
+          }
+        }
+      }
+    });
+    expect(looked).toBeGreaterThan(500);
+    expect(bad.slice(0, 12), `${bad.length} faults`).toEqual([]);
+  });
 });

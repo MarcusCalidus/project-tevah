@@ -59,6 +59,13 @@ export function glbNodes(name: string): Map<string, NodeTris> {
   return out;
 }
 
+/** Each mesh node's translation in a model file (the renderer sets it aside: a node's triangles stand in its own frame). */
+export function glbTranslations(name: string): Map<string, readonly number[]> {
+  const b = readFileSync(join('assets', 'models', `${name}.glb`));
+  const json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as GlbJson;
+  return new Map(json.nodes.filter((n) => n.mesh !== undefined).map((n) => [n.name, n.translation ?? [0, 0, 0]]));
+}
+
 /** Triangles moved by (dx, dy, dz). */
 export function moved(t: NodeTris, dx: number, dy = 0, dz = 0): NodeTris {
   const pos = Float64Array.from(t.pos);
