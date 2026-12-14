@@ -231,6 +231,63 @@ const STALL_POSTS: readonly (readonly [number, number, number])[] = [
   [1.3, 0.85, 2.15],
 ];
 
+/**
+ * Where each stall's two clay pots stand (tools/blender/models_camp.py STALL_POTS, glTF frame: x
+ * across, z towards the front, so the back is negative), by variant as `STALL_POSTS`: on the ground
+ * under the back edge of the awning, one at each side of the seller (decision 66: pots and baskets).
+ * Within about 0.6 m of the seller's feet, a pot shows below the seller's head at every tilt the
+ * camera reaches; further off, behind the seller, it would show round the head.
+ */
+export const STALL_POTS: readonly (readonly (readonly [number, number])[])[] = [
+  [
+    [-0.42, -0.72],
+    [0.44, -0.7],
+  ],
+  [
+    [-0.38, -0.72],
+    [0.37, -0.73],
+  ],
+  [
+    [-0.44, -0.76],
+    [0.42, -0.76],
+  ],
+];
+/** A stall pot's middle above the ground and its half size (metres; it is 0.37 m high, 0.27 m across). */
+export const POT_MIDDLE = 0.183;
+export const POT_R = 0.183;
+
+/** A stall's clay pots where the map places it: round things the people keep from behind their heads. */
+export function stallPots(map: GameMap, t: ThingPlace): RoundThing[] {
+  const v = Math.floor(t.variation * 37) % STALL_POTS.length;
+  const pots = STALL_POTS[v] as readonly (readonly [number, number])[];
+  // Seated as objects.ts seats a thing of the set (`real`): on the lowest ground within 0.35 of its
+  // size from its middle, 0.002 world units down.
+  const base = seatLowest(map, t.x, t.y, ((STALL_SIZE[v] as number) * 0.35 * t.scale) / W) - 0.002 * W;
+  return pots.map(([x, z]) => ({ ...inPlace(map, t, [x, POT_MIDDLE, z], POT_R * t.scale), y: base + POT_MIDDLE * t.scale }));
+}
+
+/** The stalls' widest extent in plan, metres (the built files), by variant. */
+export const STALL_SIZE: readonly number[] = [2.6, 2.2, 2.8];
+
+/** The lowest ground (metres) at nine points within `r` world units of (x, y), as render/heights.ts `lowest` samples. */
+export function seatLowest(map: GameMap, x: number, y: number, r: number): number {
+  let low = Infinity;
+  for (const [dx, dz] of [
+    [0, 0],
+    [r, 0],
+    [-r, 0],
+    [0, r],
+    [0, -r],
+    [r * 0.7, r * 0.7],
+    [-r * 0.7, r * 0.7],
+    [r * 0.7, -r * 0.7],
+    [-r * 0.7, -r * 0.7],
+  ] as const) {
+    low = Math.min(low, ground(map, x + dx, y + dz));
+  }
+  return low;
+}
+
 /** A stall's four corner posts where the map places it. */
 export function stallPosts(map: GameMap, t: ThingPlace): Upright[] {
   const [hw, hd, top] = STALL_POSTS[Math.floor(t.variation * 37) % STALL_POSTS.length] as readonly [number, number, number];
@@ -317,3 +374,4 @@ export function fenceMeetsStall(p: { x: number; y: number }, q: { x: number; y: 
     return true;
   });
 }
+

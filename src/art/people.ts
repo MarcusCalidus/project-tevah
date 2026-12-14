@@ -23,7 +23,7 @@ import { worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { settlementLayout } from './placement.ts';
 import { besidePen } from './herds.ts';
-import { heldThing, lineRoundHead, penTopLine, PEOPLE_YAWS, roundBehindHead, stallPosts, uprightBehindHead } from './rounds.ts';
+import { heldThing, lineRoundHead, penTopLine, PEOPLE_YAWS, roundBehindHead, stallPosts, stallPots, uprightBehindHead } from './rounds.ts';
 import type { RoundThing, Upright } from './rounds.ts';
 import type { ThingPlace } from './placement.ts';
 
@@ -54,6 +54,12 @@ const APART = 0.04;
 const STANDING_HEAD = 1.62;
 /** A buyer at a stall: out beyond the table's end, a little forward of its middle (world units at the stall's real size). */
 const BUYER_ASIDE = 0.105;
+/**
+ * How far behind a stall's middle its seller stands (world units: 1.1 m, just behind the row of back
+ * posts, between the two pots under the awning's back edge; under the awning, between the posts, a
+ * corner post would stand behind the head seen from a diagonal).
+ */
+const STALL_SELLER_BACK = 0.055;
 const BUYER_FORWARD = 0.025;
 /** How far the herder keeps from the pen's stones, metres (a body's width and a little). */
 const HERDER_OFF_WALL = 0.6;
@@ -141,8 +147,8 @@ function placeVillage(map: GameMap, hex: number): PersonPlace[] {
   const pieces = settlementPieces(map, hex);
   const placed: Point[] = [];
   const out: PersonPlace[] = [];
-  // The settlement's pieces bring no round thing (rounds.ts `roundThingsAt`): only what people hold.
-  const rounds: RoundThing[] = [];
+  // The stalls' clay pots (rounds.ts `stallPots`), and what people hold (heldBehind).
+  const rounds: RoundThing[] = l.stalls.flatMap((t) => stallPots(map, t));
   const wall = l.pen ? penTopLine(map, l.pen) : [];
   const posts = l.stalls.flatMap((t) => stallPosts(map, t));
   const f = spotFinder(map, hex, 1, pieces, placed, rounds, wall, posts);
@@ -183,14 +189,15 @@ function placeVillage(map: GameMap, hex: number): PersonPlace[] {
   // At each stall: the seller behind it, one or two at the goods in front.
   l.stalls.forEach((t, i) => {
     const fr = frontOf(t);
-    // The seller behind the table; if a corner post would rise behind the head, a step along it.
-    let sx = t.x - fr.x * 0.055;
-    let sy = t.y - fr.y * 0.055;
-    for (const step of [0.01, -0.01, 0.02, -0.02]) {
-      if (!uprightBehindHead(map, sx, sy, STANDING_HEAD, posts)) break;
-      sx = t.x - fr.x * 0.055 + fr.y * step;
-      sy = t.y - fr.y * 0.055 - fr.x * step;
-    }
+    // The seller behind the stall, by its two pots (rounds.ts `stallPots`); if
+    // a corner post would rise behind the head, or a pot lie just behind it, a short step along the
+    // board or to or from it (a few centimetres: the pots stay at the seller's feet).
+    const sellerAt = (along: number, back: number): Point => ({ x: t.x - fr.x * (STALL_SELLER_BACK + back) * t.scale + fr.y * along, y: t.y - fr.y * (STALL_SELLER_BACK + back) * t.scale - fr.x * along });
+    const sellerFree = (p: Point): boolean => !uprightBehindHead(map, p.x, p.y, STANDING_HEAD, posts) && !roundBehindHead(map, p.x, p.y, STANDING_HEAD, rounds, PEOPLE_YAWS);
+    const steps: readonly (readonly [number, number])[] = [[0, 0], [0.002, 0], [-0.002, 0], [0, 0.003], [0, -0.003], [0.002, 0.003], [-0.002, 0.003], [0.002, -0.003], [-0.002, -0.003], [0.004, 0], [-0.004, 0]];
+    const seller = steps.map(([a, b]) => sellerAt(a, b)).find(sellerFree) ?? sellerAt(0, 0);
+    const sx = seller.x;
+    const sy = seller.y;
     put(`seller${i}`, body(), 'sell', sx, sy, Math.atan2(fr.x, fr.y));
     // The buyers at the table's ends, beside the line from the camera to the seller (never on it,
     // and never in front of the goods, which would then lie behind their heads), turned to the goods.

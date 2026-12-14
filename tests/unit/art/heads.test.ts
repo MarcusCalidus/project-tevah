@@ -6,7 +6,7 @@ import { familyLayout } from '../../../src/art/family.ts';
 import { heightAt } from '../../../src/art/ground.ts';
 import { villageLayout } from '../../../src/art/people.ts';
 import { homeLayout, settlementLayout } from '../../../src/art/placement.ts';
-import { PEOPLE_TILTS } from '../../../src/art/rounds.ts';
+import { PEOPLE_TILTS, POT_MIDDLE, POT_R, STALL_POTS, STALL_SIZE } from '../../../src/art/rounds.ts';
 import { pitchAtZoom } from '../../../src/render/camera.ts';
 import { HEIGHT_SCALE } from '../../../src/render/heights.ts';
 import { EMPTY_HANDED, ROUND_PROPS } from '../../../src/render/figures.ts';
@@ -183,9 +183,9 @@ const variantFile = (re: RegExp, variant: number): string => {
 const ground = (x: number, y: number): number => heightAt(map, x, y) * HEIGHT_SCALE * W;
 
 /** Round things of a model placed as objects.ts places it (turn −rotation about the upright, real size × scale): its pieces that are round from above. */
-function placed(file: string, x: number, y: number, rotation: number, scale: number, materials: readonly string[], what: string): Round[] {
+function placed(file: string, x: number, y: number, rotation: number, scale: number, materials: readonly string[], what: string, seat: number | null = null): Round[] {
   const yaw = -rotation;
-  const base = ground(x, y);
+  const base = seat ?? ground(x, y);
   return pieces(file, materials)
     .filter((p) => p.r >= 0.04 && p.round >= ROUND)
     .map((p) => {
@@ -233,7 +233,15 @@ function scenes(fixture: (typeof FIXTURES)[number]): Scene[] {
     const rounds: Round[] = [];
     for (const c of l.clusters) rounds.push(...placed(variantFile(/^settlement_cluster_[a-z]$/, Math.floor(c.variation * 97)), c.x, c.y, c.rotation, c.scale, ['pottery'], 'pot of a house'));
     for (const d of l.dwellings) rounds.push(...placed(variantFile(/^dwelling_[a-z]$/, Math.floor(d.variation * 89)), d.x, d.y, d.rotation, d.scale, ['pottery'], 'pot of a house'));
-    for (const t of l.stalls) rounds.push(...placed(variantFile(/^market_stall_[a-z]$/, Math.floor(t.variation * 37)), t.x, t.y, t.rotation, t.scale, ['pottery'], 'pot on a stall'));
+    for (const t of l.stalls) {
+      // Seated as objects.ts `real` seats a thing of the set: on the lowest ground within 0.35 of its widest extent, 0.002 world units down.
+      const file = variantFile(/^market_stall_[a-z]$/, Math.floor(t.variation * 37));
+      const all = pieces(file, ['pottery', 'thatch', 'wood_hewn', 'cloth', 'rock']);
+      const size = Math.max(Math.max(...all.map((p) => p.hi.x)) - Math.min(...all.map((p) => p.lo.x)), Math.max(...all.map((p) => p.hi.z)) - Math.min(...all.map((p) => p.lo.z)));
+      const r = (size * 0.35 * t.scale) / W;
+      const seat = Math.min(...[[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r * 0.7, r * 0.7], [-r * 0.7, r * 0.7], [r * 0.7, -r * 0.7], [-r * 0.7, -r * 0.7]].map(([dx, dy]) => ground(t.x + (dx as number), t.y + (dy as number)))) - 0.002 * W;
+      rounds.push(...placed(file, t.x, t.y, t.rotation, t.scale, ['pottery'], 'pot on a stall', seat));
+    }
     if (l.smithy) rounds.push(...placed('smithy', l.smithy.x, l.smithy.y, l.smithy.rotation, l.smithy.scale, ['pottery'], 'smithy pot'));
     const people = villageLayout(map, s);
     for (const p of people) rounds.push(...held(p.move, p.x, p.y, p.rotation, p.key));
@@ -265,6 +273,30 @@ function screen(p: Vec, pitch: number, yaw: number): { u: number; v: number; dep
 }
 
 describe('no round thing lies just behind a head (CONTRIBUTING section 3)', () => {
+  it('every stall carries two or three round clay pots (decision 66: pots and baskets), where rounds.ts tells the placement they stand', () => {
+    const files = manifest.filter((n) => /^market_stall_[a-z]$/.test(n));
+    expect(files.length).toBe(STALL_POTS.length);
+    for (const [v, file] of files.entries()) {
+      // Every pottery piece of a stall is a pot, round from above: counted by this file's round test, not exempt from it.
+      const pots = pieces(file, ['pottery']);
+      expect(pots.length, file).toBeGreaterThanOrEqual(2);
+      expect(pots.length, file).toBeLessThanOrEqual(3);
+      for (const p of pots) expect(p.round, file).toBeGreaterThanOrEqual(ROUND);
+      // rounds.ts seats the pots as objects.ts seats the stall, by its widest extent in plan.
+      const all = pieces(file, ['pottery', 'thatch', 'wood_hewn', 'cloth', 'rock']);
+      const wide = Math.max(Math.max(...all.map((p) => p.hi.x)) - Math.min(...all.map((p) => p.lo.x)), Math.max(...all.map((p) => p.hi.z)) - Math.min(...all.map((p) => p.lo.z)));
+      expect(Math.abs((STALL_SIZE[v] as number) - wide), file).toBeLessThan(0.06);
+      const told = STALL_POTS[v] as readonly (readonly [number, number])[];
+      expect(told.length, file).toBe(pots.length);
+      for (const p of pots) {
+        const near = told.find(([x, z]) => Math.hypot(x - p.c.x, z - p.c.z) < 0.03);
+        expect(near, `${file}: pot at ${p.c.x.toFixed(2)}, ${p.c.z.toFixed(2)}`).toBeDefined();
+        expect(Math.abs(p.c.y - POT_MIDDLE), file).toBeLessThan(0.03);
+        expect(p.r, file).toBeLessThanOrEqual(POT_R + 0.01);
+      }
+    }
+  });
+
   it('for every fixture, every head at the settlements (from eight directions), at home and on the building ground, at the closest tilt, the middle zoom’s and one between', () => {
     const tilts = [26, (26 + (pitchAtZoom(0.53) * 180) / Math.PI) / 2, (pitchAtZoom(0.53) * 180) / Math.PI].map((d) => (d * Math.PI) / 180);
     const problems: string[] = [];
@@ -328,9 +360,9 @@ describe('no stall post rises just behind a head (CONTRIBUTING section 3: with t
         for (const h of people.map((p) => headOf(p.key, p.move, p.x, p.y, p.body))) {
           for (const yaw of EIGHT) {
             for (const tilt of PEOPLE_TILTS) {
-              looks++;
               const a = screen(h.at, tilt, yaw);
               for (const p of ps) {
+                looks++;
                 const lo = screen(p.at, tilt, yaw);
                 const hi = screen({ ...p.at, y: p.top }, tilt, yaw);
                 if (hi.v < a.v + 0.15 || lo.v > a.v) continue;
