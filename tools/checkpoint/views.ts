@@ -236,3 +236,91 @@ export function titleShots(): MapShot[] {
     { name: 'credits-scrolled', query: 'fixture=start&screen=credits', everyViewport: true, scroll: 'credits' },
   ];
 }
+
+/**
+ * The checkpoint from all round (`npm run checkpoint -- round`, step 26a; docs/rtwp-plan.md section 5, "All round"): the map's scenes
+ * from eight directions with the view turned (`turn=1&yaw=<degrees>`), to see from behind and from the side what the rules of
+ * CONTRIBUTING section 3 ask for "from every angle the camera can reach". Per fixture and scene at the desktop size one sheet of the
+ * eight pictures, four across and two down, each labelled with its direction (`directionLabel`); and for the tablet and the phone held
+ * sideways the planning view and the middle zoom from the north and from the east as plain pictures.
+ */
+
+/** The eight directions the camera faces, degrees: 0 north, 90 east (clockwise seen from above, as the page's `yaw` hook). */
+export const ROUND_YAWS = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+
+/** The fixtures of the round: part way, nearly done and done. */
+export const ROUND_FIXTURES = ['midgame', 'late', 'complete'] as const;
+
+/** The scenes of a sheet, in the order of the sheets (the names are those of `mapShots` and `homeShots`). */
+export const ROUND_SCENES = ['planning', 'middle', 'close', 'home', 'player', 'settlement', 'forest-edge', 'regions', 'ark', 'ark-work', 'market', 'nephilim'] as const;
+
+/** The scenes that a tablet and a phone held sideways get, from the north and the east only. */
+export const ROUND_PLAIN_SCENES = ['planning', 'middle'] as const;
+export const ROUND_PLAIN_YAWS = [0, 90] as const;
+/** Where the plain pictures are shot (the viewport names of the checkpoint script). */
+export const ROUND_PLAIN_VIEWPORTS = ['tablet', 'phone-landscape'] as const;
+
+const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const;
+
+/** The caption of a picture: "yaw 135° · faces south-east". */
+export function directionLabel(yaw: number): string {
+  return `yaw ${yaw}° · faces ${POINTS[Math.round((((yaw % 360) + 360) % 360) / 45) % 8]}`;
+}
+
+/** The page query of a scene with the view turned, without the language: the scene's own query, then the hooks that turn the view. */
+export function roundQuery(sceneQuery: string, yaw: number): string {
+  return `${sceneQuery}&turn=1&yaw=${yaw}`;
+}
+
+/** One sheet: a scene of a fixture from every direction. */
+export interface RoundSheet {
+  readonly fixture: FixtureName;
+  readonly scene: string;
+  /** The file name, with its extension. */
+  readonly file: string;
+  /** The queries of the pictures in the order of the sheet (left to right, top to bottom), with the yaw each shows. */
+  readonly pictures: readonly { readonly yaw: number; readonly query: string }[];
+}
+
+/** One plain picture of a tablet or a phone held sideways. */
+export interface RoundPlain {
+  readonly viewport: (typeof ROUND_PLAIN_VIEWPORTS)[number];
+  readonly yaw: number;
+  readonly query: string;
+  readonly file: string;
+}
+
+const yawPart = (yaw: number): string => String(yaw).padStart(3, '0');
+
+/** The scenes of a fixture, found as `mapShots` and `homeShots` find them (a scene the fixture has no place for is left out). */
+function roundScenes(fixture: FixtureName): MapShot[] {
+  const pool = [...mapShots(fixture), ...homeShots(fixture).filter((s) => s.name === 'market' || s.name === 'nephilim')];
+  const out: MapShot[] = [];
+  for (const name of ROUND_SCENES) {
+    const shot = pool.find((s) => s.name === name);
+    if (shot) out.push(shot);
+  }
+  return out;
+}
+
+/** The sheets of a fixture at the desktop size: every scene it has, from the eight directions. */
+export function roundSheets(fixture: FixtureName): RoundSheet[] {
+  return roundScenes(fixture).map((s) => ({
+    fixture,
+    scene: s.name,
+    file: `${fixture}-${s.name}-round.png`,
+    pictures: ROUND_YAWS.map((yaw) => ({ yaw, query: roundQuery(s.query, yaw) })),
+  }));
+}
+
+/** The plain pictures of a fixture for the tablet and the phone held sideways: planning and middle, from the north and the east. */
+export function roundPlain(fixture: FixtureName): RoundPlain[] {
+  const scenes = roundScenes(fixture).filter((s) => (ROUND_PLAIN_SCENES as readonly string[]).includes(s.name));
+  const out: RoundPlain[] = [];
+  for (const viewport of ROUND_PLAIN_VIEWPORTS) {
+    for (const s of scenes) {
+      for (const yaw of ROUND_PLAIN_YAWS) out.push({ viewport, yaw, query: roundQuery(s.query, yaw), file: `${fixture}-${s.name}-${viewport}-yaw${yawPart(yaw)}.png` });
+    }
+  }
+  return out;
+}
