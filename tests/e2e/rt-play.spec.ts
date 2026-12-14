@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { SEASON, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, measureStayAsks, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -464,3 +464,17 @@ for (const lang of languages) {
     });
   });
 }
+
+test.describe('decision 204\'s answers off the main thread (step 22k)', () => {
+  test('the built game works them out in its worker: while a long answer is worked out, frames go on on the main thread', async ({ page }) => {
+    // Twelve asks of the rest switch's answer where rest is neglected and the rest alone would wait for Shem's errand (one of the longest
+    // answers), each on a state of its own, the CPU slowed six times (the slow phone).
+    const measured = await measureStayAsks(page, preparedRestErrand(1820), 12, 6);
+    test.info().annotations.push({ type: 'measured', description: JSON.stringify({ ...measured, answers: measured.answers.map(Math.round) }) });
+    await expect(screen(page)).toHaveAttribute('data-rt-stay', 'worker');
+    expect(measured.answers).toHaveLength(12);
+    const longest = measured.answers.indexOf(Math.max(...measured.answers));
+    expect(measured.answers[longest], 'the longest answer took long enough to count frames during it').toBeGreaterThanOrEqual(80);
+    expect(measured.framesDuring[longest], 'frame callbacks ran while the longest answer was being worked out').toBeGreaterThanOrEqual(2);
+  });
+});
