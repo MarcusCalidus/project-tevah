@@ -60,6 +60,19 @@ export const SET_OFF = 0.6 * M;
 /** Half the width of each prop as it lies, and how far round another member's middle its place reaches (for the tests' count), scene units. */
 export const HALF_WIDTH: Readonly<Record<TimberProp, number>> = { log: LOG_RADIUS * M, sledge: (SLEDGE.half + SLEDGE.runnerWidth / 2) * M };
 export const MEMBER_REACH = 0.25 * M;
+/**
+ * A figure that turns back (step 25c, round 3): the rope is slack once the thing lies ahead of it (the
+ * cosine of the angle between its facing and the thing's front end over `SLACK_AHEAD`, and short of a
+ * rope's length by `SLACK_SHORT`), and it walks plainly, the rope on the ground, until the thing is behind
+ * it again (the cosine under `SLACK_BEHIND`) or the rope is taut.
+ */
+const SLACK_AHEAD = -0.3;
+const SLACK_BEHIND = -0.6;
+const SLACK_SHORT = 0.25 * M;
+/** How far from the line a figure walks the thing gives way to it (half its width and this), how far ahead it looks, and how much faster than the figure it moves aside. */
+export const GIVE_CLEAR = 0.35 * M;
+const GIVE_LOOK = TOW_UNITS + 0.5 * M;
+const GIVE_RATE = 1;
 
 /** What one member pulls, where it lies and how far it is faded in, for the drawing (rt-loads-draw.ts) and the tests. */
 export interface TowShown {
@@ -80,6 +93,10 @@ export interface TowShown {
   seen: number;
   /** Whether an end is swinging round to the trail now (a turn back): it is then off the way walked for a moment. */
   swinging: boolean;
+  /** Where its figure is drawn and which way it faces (rt-motion.ts `DrawnMember`), for the rope's way round it. */
+  px: number;
+  py: number;
+  rot: number;
 }
 
 /** A trail of points a figure was drawn at, oldest first, with the length walked to each (scene units). */
@@ -143,6 +160,8 @@ interface Tow {
   /** Whether the front or the back end is off its point on the trail (swinging round, or lying where a swing left it while the rope is slack). */
   frontOff: boolean;
   backOff: boolean;
+  /** Whether the rope is slack with the thing ahead of its figure, which then walks plainly (`SLACK_AHEAD`). */
+  slack: boolean;
   /** How far along the trail the point is that the back end lies towards (NaN: to be found afresh). */
   back: number;
   placed: number;
@@ -274,6 +293,10 @@ export class TimberLoads {
       }
       this.fade(t, d, dt, instant);
       if (t.shown.prop && !t.setOff) this.follow(t, d);
+      this.slackness(t, d);
+      t.shown.px = d.x;
+      t.shown.py = d.y;
+      t.shown.rot = d.rotation;
       t.lastX = d.x;
       t.lastY = d.y;
       t.shown.pulling = t.shown.prop !== null && t.alphaGoal > 0;
@@ -287,11 +310,27 @@ export class TimberLoads {
    */
   moveOf(d: DrawnMember): MotionMove {
     if (d.move !== 'walk' && d.move !== 'drag') return d.move;
-    return this.tows.get(d.key)?.shown.pulling ? 'drag' : 'walk';
+    const t = this.tows.get(d.key);
+    return t?.shown.pulling && !t.slack ? 'drag' : 'walk';
+  }
+
+  /** Whether the rope is slack with the thing ahead of the figure (it turned back): see `SLACK_AHEAD`. */
+  private slackness(t: Tow, d: DrawnMember): void {
+    const sh = t.shown;
+    if (!sh.prop || t.setOff) {
+      t.slack = false;
+      return;
+    }
+    const vx = sh.fx - d.x;
+    const vy = sh.fy - d.y;
+    const r = Math.hypot(vx, vy);
+    const ahead = r > 1e-9 ? (vx * Math.sin(d.rotation) + vy * Math.cos(d.rotation)) / r : 0;
+    if (!t.slack) t.slack = ahead > SLACK_AHEAD && r < TOW_UNITS - SLACK_SHORT;
+    else if (ahead < SLACK_BEHIND || r >= TOW_UNITS - CATCH_LEAST) t.slack = false;
   }
 
   private make(key: string): Tow {
-    return { key, told: { prop: null, laden: false }, pending: null, trail: new Trail(), setOff: null, front: 0, frontOff: false, backOff: false, back: Number.NaN, placed: -1, lastX: Number.NaN, lastY: Number.NaN, shown: { key, prop: null, alpha: 0, laden: 0, fx: 0, fy: 0, bx: 0, by: 0, pulling: false, seen: 1, swinging: false }, alphaGoal: 0, ladenGoal: 0, next: null };
+    return { key, told: { prop: null, laden: false }, pending: null, trail: new Trail(), setOff: null, front: 0, frontOff: false, backOff: false, slack: false, back: Number.NaN, placed: -1, lastX: Number.NaN, lastY: Number.NaN, shown: { key, prop: null, alpha: 0, laden: 0, fx: 0, fy: 0, bx: 0, by: 0, pulling: false, seen: 1, swinging: false, px: 0, py: 0, rot: 0 }, alphaGoal: 0, ladenGoal: 0, next: null };
   }
 
   /** Shows what is told, faded in by `alpha` (at once: 1). */
@@ -517,6 +556,13 @@ export class TimberLoads {
     const f = { x: fx, y: fy };
     const goal = this.seedBack(f, seg(t.front), body, px, py, ps, at);
     at(seg(goal), goal, c);
+    if (t.frontOff && !fresh && this.clearance(d, fx, fy, c.x, c.y, prop) < HALF_WIDTH[prop] + GIVE_CLEAR) {
+      // Pulled straight off the way walked where the way would lay it on its own figure (a turn back
+      // past it): the body trails straight away from the figure instead.
+      const r = Math.hypot(fx - d.x, fy - d.y) || 1;
+      c.x = fx + ((fx - d.x) / r) * body;
+      c.y = fy + ((fy - d.y) / r) * body;
+    }
     let ex = c.x - fx;
     let ey = c.y - fy;
     let el = Math.hypot(ex, ey);
@@ -532,27 +578,39 @@ export class TimberLoads {
     }
     let bx = c.x;
     let by = c.y;
-    if (!fresh && !Number.isNaN(t.back)) {
+    if (!fresh && !Number.isNaN(t.back) && fx === ox && fy === oy) {
+      // The front end lies still (the rope is slack): so does the body, as it lay.
+      bx = sh.bx;
+      by = sh.by;
+    } else if (!fresh && !Number.isNaN(t.back)) {
       const most = CATCH * Math.hypot(fx - ox, fy - oy) + CATCH_LEAST;
       const l = Math.hypot(c.x - sh.bx, c.y - sh.by);
       if (l > most) {
-        // Round a turn back the body swings towards its point, no faster than `most`, a body's length from the front.
+        // Round a turn back the body swings round the front end towards its point, its far end no faster
+        // than `most`: the shorter way round, or the other where that would swing it into a trunk, walled
+        // ground or nearer its own figure than `GIVE_CLEAR`; where both would, it keeps the way it lay.
         this.counts.straight++;
         t.backOff = true;
-        const tx = sh.bx + ((c.x - sh.bx) * most) / l - fx;
-        const ty = sh.by + ((c.y - sh.by) * most) / l - fy;
-        const tl = Math.hypot(tx, ty);
-        bx = fx + (tx * body) / tl;
-        by = fy + (ty * body) / tl;
-        if (this.blocked(fx, fy, bx, by, prop)) {
-          // It would swing into a trunk or a wall: it keeps the way it lay from the front end.
-          this.counts.stopped++;
-          const kx = sh.bx - sh.fx;
-          const ky = sh.by - sh.fy;
-          const kl = Math.hypot(kx, ky) || 1;
-          bx = fx + (kx * body) / kl;
-          by = fy + (ky * body) / kl;
+        const was = Math.atan2(sh.by - sh.fy, sh.bx - sh.fx);
+        let turn = Math.atan2(c.y - fy, c.x - fx) - was;
+        turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+        const most1 = most / body;
+        const ways = [Math.sign(turn) * Math.min(most1, Math.abs(turn)), -Math.sign(turn) * most1];
+        let a = was;
+        let kept = true;
+        const room = Math.min(HALF_WIDTH[prop] + GIVE_CLEAR, this.clearance(d, fx, fy, fx + Math.cos(was) * body, fy + Math.sin(was) * body, prop));
+        for (const way of ways) {
+          const ta = was + way;
+          const tx = fx + Math.cos(ta) * body;
+          const ty = fy + Math.sin(ta) * body;
+          if (this.blocked(fx, fy, tx, ty, prop) || this.clearance(d, fx, fy, tx, ty, prop) < room) continue;
+          a = ta;
+          kept = false;
+          break;
         }
+        if (kept) this.counts.stopped++;
+        bx = fx + Math.cos(a) * body;
+        by = fy + Math.sin(a) * body;
       } else {
         t.back = goal;
         t.backOff = false;
@@ -561,6 +619,15 @@ export class TimberLoads {
       t.back = goal;
       t.backOff = false;
     }
+    // A figure that walks towards it (it turned back): it gives way to the side before the figure comes.
+    const give = fresh || reach > TOW_UNITS - SLACK_SHORT ? null : this.giveWay(t, d, fx, fy, bx, by, prop);
+    if (give) {
+      fx += give.x;
+      fy += give.y;
+      bx += give.x;
+      by += give.y;
+      t.frontOff = true;
+    }
     sh.fx = fx;
     sh.fy = fy;
     sh.bx = bx;
@@ -568,6 +635,57 @@ export class TimberLoads {
     sh.swinging = t.frontOff || t.backOff;
     // What lies behind the back end is no longer needed.
     tr.prune(Math.min(t.front, t.back) - TRAIL_KEEP);
+  }
+
+  /** How far the thing lying from (fx, fy) to (bx, by), as it is drawn, lies from its own figure's middle. */
+  private clearance(d: DrawnMember, fx: number, fy: number, bx: number, by: number, prop: TimberProp): number {
+    const ax = fx - bx;
+    const ay = fy - by;
+    const al = Math.hypot(ax, ay) || 1;
+    const sx = (-ay / al) * PULL_SIDE * M;
+    const sy = (ax / al) * PULL_SIDE * M;
+    // The body from the log's front end, from the runners' tips of a sledge (its bridle is cords only).
+    const lead = prop === 'sledge' ? (SLEDGE.tip * M) / al : 0;
+    const x0 = fx + sx - ax * lead;
+    const y0 = fy + sy - ay * lead;
+    const dx = bx + sx - x0;
+    const dy = by + sy - y0;
+    const u = Math.max(0, Math.min(1, ((d.x - x0) * dx + (d.y - y0) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(d.x - (x0 + dx * u), d.y - (y0 + dy * u));
+  }
+
+  /**
+   * How far the thing lying from (fx, fy) to (bx, by) moves aside this frame so that the figure, walking
+   * the way it faces, passes it at `GIVE_CLEAR` beyond its half width (where it is drawn: PULL_SIDE to the
+   * right of its line): to the side it lies on, no faster than `GIVE_RATE` times the figure, never onto a
+   * trunk or walled ground and never further than a rope's length from the figure. Null: it stays.
+   */
+  private giveWay(t: Tow, d: DrawnMember, fx: number, fy: number, bx: number, by: number, prop: TimberProp): { x: number; y: number } | null {
+    const step = Math.hypot(d.x - t.lastX, d.y - t.lastY);
+    if (!(step > 0)) return null;
+    const ux = Math.sin(d.rotation);
+    const uy = Math.cos(d.rotation);
+    const ax = fx - bx;
+    const ay = fy - by;
+    const al = Math.hypot(ax, ay) || 1;
+    const sx = (-ay / al) * PULL_SIDE * M;
+    const sy = (ax / al) * PULL_SIDE * M;
+    const clear = HALF_WIDTH[prop] + GIVE_CLEAR;
+    const aF = (fx + sx - d.x) * ux + (fy + sy - d.y) * uy;
+    const aB = (bx + sx - d.x) * ux + (by + sy - d.y) * uy;
+    if (Math.max(aF, aB) < -clear || Math.min(aF, aB) > GIVE_LOOK) return null;
+    // Across the figure's way (its right is +): to the side the thing lies on.
+    const eF = (fx + sx - d.x) * -uy + (fy + sy - d.y) * ux;
+    const eB = (bx + sx - d.x) * -uy + (by + sy - d.y) * ux;
+    const side = eF + eB >= 0 ? 1 : -1;
+    const need = clear - Math.min(side * eF, side * eB);
+    if (need <= 0) return null;
+    const move = Math.min(need, GIVE_RATE * step);
+    const gx = -uy * side * move;
+    const gy = ux * side * move;
+    if (Math.hypot(fx + gx - d.x, fy + gy - d.y) > TOW_UNITS) return null;
+    if (this.blocked(fx + gx, fy + gy, bx + gx, by + gy, prop)) return null;
+    return { x: gx, y: gy };
   }
 
   /** From arc `from` on along the trail: the first point within `r` of (x, y), as an arc length (the trail's end if none). */

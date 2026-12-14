@@ -10,7 +10,7 @@ import { getMap, MEMBERS } from '../../../src/sim/index.ts';
 import type { GameMap, RtView } from '../../../src/sim/index.ts';
 import { mmOfScene } from '../../../src/render/coords.ts';
 import { shownHex } from '../../../src/render/explored.ts';
-import { dragFromWalk, dragWeight, ropeOnBody } from '../../../src/render/figures.ts';
+import { BLEND_S, dragFromWalk, dragWeight, ropeOnBody } from '../../../src/render/figures.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { standInLibrary } from '../../../src/render/models.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
@@ -81,7 +81,7 @@ describe('the pulling movement, made from the walk (figures.ts dragFromWalk)', a
         const layer = new RtLoadsLayer(new HeightGrid({ x0: -2, z0: -2, x1: 2, z1: 2 }, 0.05), QUALITIES.high);
         layer.useLog(standInLibrary(), [member]);
         const built = layer.counts.builds;
-        const tow: TowShown = { key: member, prop: 'log', alpha: 1, laden: 1, fx: 0, fy: -TOW, bx: 0, by: -TOW - LOG_LENGTH, pulling: true, seen: 1, swinging: false };
+        const tow: TowShown = { key: member, prop: 'log', alpha: 1, laden: 1, fx: 0, fy: -TOW, bx: 0, by: -TOW - LOG_LENGTH, pulling: true, seen: 1, swinging: false, px: 0, py: 0, rot: 0 };
         const hold = { hand: new Vector3(), over: new Vector3(), off: new Vector3() };
         for (let k = 0; k < FRAMES; k++) {
           action.time = (k / FRAMES) * drag.duration;
@@ -248,7 +248,7 @@ describe('what is pulled follows the figure as drawn (rt-loads.ts)', () => {
     });
   }
 
-  it('lies still while the rope is slack: a figure that stops or turns back does not push it', () => {
+  it('lies still while the rope is slack: a figure that turns back towards it does not push it, and it only gives way to the side before the figure comes (round 3)', () => {
     const w = walker(TWO_BENDS);
     const loads = new TimberLoads(open);
     loads.setView(viewOf(true, false, w.at(0)), true);
@@ -266,9 +266,18 @@ describe('what is pulled follows the figure as drawn (rt-loads.ts)', () => {
       loads.advance(dt, [d], w.behind(s), false);
     }
     const after = loads.shown()[0] as TowShown;
-    expect(after.fx).toBe(before.fx);
-    expect(after.fy).toBe(before.fy);
-    expect(after.bx).toBe(before.bx);
+    // Moved as one, across the way the figure came and never along it.
+    const gx = after.fx - before.fx;
+    const gy = after.fy - before.fy;
+    expect(after.bx - before.bx).toBeCloseTo(gx, 12);
+    expect(after.by - before.by).toBeCloseTo(gy, 12);
+    const d = w.at(s);
+    const facing = d.rotation + Math.PI;
+    expect(Math.abs(gx * Math.sin(facing) + gy * Math.cos(facing))).toBeLessThan(1e-9);
+    // Then the figure stands: it lies still.
+    for (let k = 0; k < 30; k++) loads.advance(dt, [{ ...d, rotation: facing }], w.behind(s), false);
+    const still = loads.shown()[0] as TowShown;
+    expect([still.fx, still.fy, still.bx, still.by]).toEqual([after.fx, after.fy, after.bx, after.by]);
   });
 
   for (const [sledge, lane] of [
@@ -415,13 +424,16 @@ function nearPolyline(w: Walked, x: number, y: number, from: number): number {
 }
 
 describe('over played campaigns: on the way walked, never in a house or the ark (rt-loads.ts)', () => {
-  // The bounds measured after round 2's cure (the swing stops at a trunk), a little over: the share of
-  // frames pulled in which a trunk the map draws reaches the thing's body, the frames of those in which
-  // it is swinging round, and the share in which it lies over another member's place. What is left: the
-  // ways of the figures themselves pass trunks closely in a wood (the figure itself within 35 cm of a
-  // trunk's middle now and then), and a member standing at work beside the way is passed by the thing as
-  // by its figure; the thing trails to the right of the way only (to the left the rope would run across
-  // the back), and the rope does not stretch, so it neither steps round nor holds back.
+  // KNOWN FAULTS, HELD TO THEIR SIZE, NOT CURED. These shares are the size measured after round 2 (a
+  // little over), so that the faults cannot grow unseen; they do not say the faults are gone:
+  // - a thing pulled lies at a tree's trunk the map draws (`trunkShare` of the frames pulled; of those,
+  //   `swingTrunk` frames while it swings round, where round 2 stops the swing at a trunk): the figures'
+  //   own ways pass trunks closely in a wood (the figure itself within 35 cm of a trunk's middle now and
+  //   then), and the thing follows the way its figure walked;
+  // - a thing pulled lies over another member's place (`memberShare`): the members' own ways pass there
+  //   (two the engine sends the same way, one standing at work beside it), and the thing trails to the
+  //   right of the way only (to the left its rope would run across the back) and, as the rope does not
+  //   stretch, cannot hold back.
   for (const [seed, seasons, sledges, trunkShare, swingTrunk, memberShare] of [
     [1, 6, false, 0.02, 0, 0.011],
     [3, 6, true, 0.036, 4, 0.009],
@@ -619,7 +631,7 @@ function pullerLayer(): RtLoadsLayer {
   return layer;
 }
 
-const towBehind = (prop: 'log' | 'sledge'): TowShown => ({ key: 'ham', prop, alpha: 1, laden: 1, fx: 0, fy: -TOW * M, bx: 0, by: -TOW * M - BODY_UNITS[prop], pulling: true, seen: 1, swinging: false });
+const towBehind = (prop: 'log' | 'sledge'): TowShown => ({ key: 'ham', prop, alpha: 1, laden: 1, fx: 0, fy: -TOW * M, bx: 0, by: -TOW * M - BODY_UNITS[prop], pulling: true, seen: 1, swinging: false, px: 0, py: 0, rot: 0 });
 
 /** The middles of the rope's rings as drawn, world units, from its upper end. */
 function ropeRings(layer: RtLoadsLayer): Vector3[] {
@@ -724,6 +736,85 @@ describe("the rope's ends (rt-loads-draw.ts)", () => {
   });
 });
 
+// ----- A turn back -----
+
+/** Half the width of a figure's body, its depth from its middle, and the height of its knees, metres: the rope never passes inside this above the knees. */
+const BODY_HALF = 0.15;
+const KNEE = 0.5;
+
+describe('a figure that turns back towards what it pulls (rt-loads.ts, rt-loads-draw.ts)', () => {
+  for (const prop of ['log', 'sledge'] as const) {
+    for (const lane of [0, 0.5, 1, 2]) {
+      it(`a ${prop}, back along a lane ${lane} m to the side: the figure never walks over it, the rope never runs through the body while the ${prop} lies ahead, it never leaps and the rope never stretches`, () => {
+        const route = [{ x: 0, y: 0 }, { x: 15 * M, y: 0 }, ...(lane > 0 ? [{ x: 15 * M, y: lane * M }] : []), { x: -10 * M, y: lane * M }];
+        const w = walker(route);
+        const loads = new TimberLoads({ cost: () => 1 });
+        loads.setView(viewOf(true, prop === 'sledge', w.at(0)), true);
+        const layer = pullerLayer();
+        const dt = 1 / 30;
+        const step = 0.045 * M;
+        let weight = 1;
+        let last: TowShown | null = null;
+        let ahead = 0;
+        let let_go = 0;
+        const through: string[] = [];
+        const half = HALF_WIDTH[prop];
+        for (let s = 0; s <= w.length; s += step) {
+          const d = w.at(s);
+          loads.advance(dt, [d], w.behind(s), false);
+          const t = { ...(loads.shown()[0] as TowShown) };
+          // The pulling movement as the figure blends into it and out of it (figures.ts BLEND_S).
+          const want = loads.moveOf(d) === 'drag' ? 1 : 0;
+          weight = want > weight ? Math.min(1, weight + dt / BLEND_S) : Math.max(0, weight - dt / BLEND_S);
+          const ux = Math.sin(d.rotation);
+          const uy = Math.cos(d.rotation);
+          // The rope's hold on the body where the figure is, facing its way (the figure's left is +x in its own frame).
+          const place = (v: Vector3): Vector3 => new Vector3(d.x + (v.x * uy + v.z * ux) * M, v.y * M, d.y + (-v.x * ux + v.z * uy) * M);
+          layer.frame([{ ...t, key: 'ham' }], { ropeHold: (_k, out) => (out.hand.copy(place(PULLER.hand)), out.over.copy(place(PULLER.over)), out.off.copy(place(PULLER.off)), true), drivenNear: () => true, dragWeight: () => weight }, 4000);
+          const label = `at ${(s / M).toFixed(2)} m`;
+          // Where it is drawn (PULL_SIDE to the right of its line), its body from the runners' tips of a sledge.
+          const al = Math.hypot(t.fx - t.bx, t.fy - t.by);
+          expect(t.prop, label).toBe(prop);
+          expect(al / M, label).toBeCloseTo(BODY_UNITS[prop] / M, 2);
+          const sx = (-(t.fy - t.by) / al) * PULL_SIDE * M;
+          const sy = ((t.fx - t.bx) / al) * PULL_SIDE * M;
+          const lead = prop === 'sledge' ? (SLEDGE.tip * M) / al : 0;
+          const f0 = { x: t.fx + sx + (t.bx - t.fx) * lead, y: t.fy + sy + (t.by - t.fy) * lead };
+          const b0 = { x: t.bx + sx, y: t.by + sy };
+          const dx = b0.x - f0.x;
+          const dy = b0.y - f0.y;
+          const u = Math.max(0, Math.min(1, ((d.x - f0.x) * dx + (d.y - f0.y) * dy) / (dx * dx + dy * dy)));
+          // The figure never stands on it: its middle stays its own half width off the thing's.
+          expect(Math.hypot(d.x - (f0.x + dx * u), d.y - (f0.y + dy * u)) / M, label).toBeGreaterThanOrEqual(half / M + BODY_HALF);
+          expect(Math.hypot(t.fx - d.x, t.fy - d.y), label).toBeLessThanOrEqual(TOW_UNITS + STRETCH);
+          if (last) {
+            const df = Math.hypot(t.fx - last.fx, t.fy - last.fy);
+            expect(df, label).toBeLessThanOrEqual(FRONT_MOST(step));
+            expect(Math.hypot(t.bx - last.bx, t.by - last.by), label).toBeLessThanOrEqual(BACK_MOST(df));
+          }
+          last = t;
+          if ((t.fx - d.x) * ux + (t.fy - d.y) * uy <= 0) continue;
+          ahead++;
+          if (want === 0) let_go++;
+          // While its front end lies ahead: no part of the rope inside the body above the knees.
+          for (const c of ropeRings(layer)) {
+            const vx = (c.x - d.x) / M;
+            const vz = (c.z - d.y) / M;
+            const across = vx * uy - vz * ux;
+            const along = vx * ux + vz * uy;
+            if (c.y / M > KNEE && Math.abs(across) < BODY_HALF && Math.abs(along) < BODY_HALF) through.push(`${label}: ${across.toFixed(2)}, ${(c.y / M).toFixed(2)}, ${along.toFixed(2)} m`);
+          }
+        }
+        expect(through, 'the rope through the body').toEqual([]);
+        // It did turn back with the thing ahead, and walked plainly while the rope lay slack.
+        expect(ahead).toBeGreaterThan(10);
+        expect(let_go).toBeGreaterThan(ahead / 2);
+        layer.dispose();
+      });
+    }
+  }
+});
+
 // ----- Over the land -----
 
 describe('the log and the sledge lie over the land (rt-loads-draw.ts)', () => {
@@ -735,7 +826,7 @@ describe('the log and the sledge lie over the land (rt-loads-draw.ts)', () => {
     it(`no rise of the land shows through a ${prop} (a pale band across it)`, () => {
       const layer = new RtLoadsLayer(new HeightGrid({ x0: -1, z0: -1, x1: 1, z1: 1 }, 0.005, undefined, ridge), QUALITIES.high);
       layer.useLog(standInLibrary(), ['ham']);
-      const tow: TowShown = { key: 'ham', prop, alpha: 1, laden: 1, fx: 0, fy: -TOW * M, bx: 0, by: -TOW * M - BODY_UNITS[prop], pulling: false, seen: 1, swinging: false };
+      const tow: TowShown = { key: 'ham', prop, alpha: 1, laden: 1, fx: 0, fy: -TOW * M, bx: 0, by: -TOW * M - BODY_UNITS[prop], pulling: false, seen: 1, swinging: false, px: 0, py: 0, rot: 0 };
       layer.frame([tow], { ropeHold: () => false, drivenNear: () => true, dragWeight: () => 1 }, 4000);
       // A place's things are its log, its sledge and its rope, in that order.
       const shown = layer.group.children[prop === 'log' ? 0 : 1];

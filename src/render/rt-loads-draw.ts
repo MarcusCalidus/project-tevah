@@ -159,6 +159,7 @@ export class RtLoadsLayer {
   private readonly a = new Vector3();
   private readonly b = new Vector3();
   private readonly lie = new Vector3();
+  private readonly side = new Vector3();
 
   constructor(heights: HeightGrid, quality: Quality) {
     this.heights = heights;
@@ -296,7 +297,7 @@ export class RtLoadsLayer {
       // The rope is at the hand only as far as the figure is in the pulling movement over a half: a hand
       // that has let go (laid down) or not yet taken hold (taken up) holds none, and the rope lies on the
       // ground from the thing towards the figure, its upper end coming down from the hand or going up to it.
-      if (held) this.rope(p, tie, pxPerUnit, Math.min(1, Math.max(0, (figures.dragWeight(t.key) - 0.5) / 0.5)));
+      if (held) this.rope(p, t, tie, pxPerUnit, Math.min(1, Math.max(0, (figures.dragWeight(t.key) - 0.5) / 0.5)));
     }
   }
 
@@ -318,14 +319,25 @@ export class RtLoadsLayer {
   /**
    * The rope: the hand, over the shoulder, off its back, then down with a little sag to the tie, never
    * below the land; with `grip` under 1 its upper end comes down towards where it lies on the ground
-   * (`lying`), all of it there at 0.
+   * (`lying`), all of it there at 0. Where the tie lies ahead of the figure (it turned back towards what
+   * it pulls), the rope runs down its right side to the ground (`SIDE_DROP`) and on along the ground to
+   * the tie, never through the body; the way bends over from the one to the other as the tie comes round.
    */
-  private rope(p: Place, tie: Vector3, pxPerUnit: number, grip: number): void {
+  private rope(p: Place, t: TowShown, tie: Vector3, pxPerUnit: number, grip: number): void {
     const { hand, over, off } = this.hold;
     const radius = Math.max(ROPE_RADIUS * M, (ROPE_MIN_PX / Math.max(1e-6, pxPerUnit)) / 2);
     const pts = p.ropePts;
+    // The figure's facing and its right, and how far the tie lies ahead of it (0: well behind, 1: ahead).
+    const ux = Math.sin(t.rot);
+    const uz = Math.cos(t.rot);
+    const ahead = (tie.x - t.px) * ux + (tie.z - t.py) * uz;
+    const round = Math.min(1, Math.max(0, (ahead - AHEAD_FROM * M) / ((AHEAD_TO - AHEAD_FROM) * M)));
+    const side = this.side;
+    side.set(t.px - uz * SIDE_DROP[0] * M + ux * SIDE_DROP[1] * M, 0, t.py + ux * SIDE_DROP[0] * M + uz * SIDE_DROP[1] * M);
+    side.y = this.heights.at(side.x, side.z) + radius;
     if (grip < 1) {
-      // Where the rope's upper end lies on the ground: from the tie towards the figure, short of its feet.
+      // Where the rope's upper end lies on the ground: from the tie towards the figure, short of its feet;
+      // beside its right foot where the tie lies ahead.
       const lie = this.lie;
       lie.set(hand.x - tie.x, 0, hand.z - tie.z);
       const reach = lie.length();
@@ -334,6 +346,7 @@ export class RtLoadsLayer {
       else lie.set(0, 0, l);
       lie.add(tie);
       lie.y = this.heights.at(lie.x, lie.z) + radius;
+      lie.lerp(side, round);
       for (const [i, from] of [hand, over, off].entries()) (pts[i] as Vector3).lerpVectors(lie, from, grip);
     } else {
       (pts[0] as Vector3).copy(hand);
@@ -344,11 +357,20 @@ export class RtLoadsLayer {
     const span = top.distanceTo(tie);
     // Taut at a rope's length, sagging more as it slackens (the thing lies still while the figure comes back towards it).
     const slack = Math.min(1, Math.max(0, 1 - span / ((TOW + 0.3) * M)));
-    const sag = (0.03 + (ROPE_SAG - 0.03) * slack) * M;
+    const sag = (0.03 + (ROPE_SAG - 0.03) * slack) * M * (1 - round);
+    // Round the right side: down to `side`, then along the ground to the tie, split by length.
+    const down = top.distanceTo(side);
+    const split = down / Math.max(1e-9, down + side.distanceTo(tie));
+    const via = this.b;
     for (let i = 1; i <= ROPE_RUN; i++) {
       const s = i / ROPE_RUN;
       const q = (pts[2 + i] as Vector3).lerpVectors(top, tie, s);
       q.y -= sag * Math.sin(Math.PI * s);
+      if (round > 0) {
+        if (s <= split) via.lerpVectors(top, side, split > 0 ? s / split : 1);
+        else via.lerpVectors(side, tie, (s - split) / (1 - split));
+        q.lerp(via, round);
+      }
       const ground = this.heights.at(q.x, q.z) + radius;
       if (q.y < ground) q.y = ground;
     }
@@ -395,6 +417,15 @@ export class RtLoadsLayer {
     this.kit = null;
   }
 }
+
+/**
+ * The rope's way round a figure that turned back towards what it pulls: from how far behind the figure's
+ * middle (metres, negative) to how far ahead the tie lies the way bends over from straight to round its
+ * right side, and the point on the ground it runs down to (metres to the figure's right, and forward).
+ */
+const AHEAD_FROM = -0.45;
+const AHEAD_TO = -0.05;
+const SIDE_DROP = [0.4, -0.13] as const;
 
 /** A material of a member's own, made from a shared one with its shader's additions (figures.ts does the same to fade a figure). */
 function ownOf(material: Material): MeshStandardMaterial | null {
