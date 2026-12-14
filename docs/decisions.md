@@ -803,6 +803,35 @@ The lead's notes, none of them decided:
 | The decision of 2026-12-07 on CI in parts | CI's check named `gate` is green only when every job has succeeded | Unchanged; it is still what `main` requires |
 | 165, 222 | Nothing is merged into `main` by the lead during the refactor | Unchanged |
 
+## 2026-12-14: six open readings of the refactor, answered
+
+Asked with the question tool on 2026-12-14 in the session of the refactor, after he asked: **"are all questions complete already?"** Each question said what the game does today and where the reading came from; his answers are the labels of the options he chose, whole. Four more readings that need pictures (the hair of decision 218, the title picture of decision 219, the ark's room walls seen from above, the grass tufts turned) and the looks at a playtest were not asked here.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 233 | The line of decision 204 names a harvest and a sowing. A stay in the growing season was measured to lose 33 to 50 % of the coming harvest because the fields go untended, and the lead had let the line name tending too (progress, U70, reading 12). Should tending stay in the line? | **"Keep tending (Recommended)"**: the line names a harvest, a sowing or the tending, whichever the stay costs | "Harvest and sowing only": as decision 204 literally says |
+| 234 | Switching the rest days on while rest has been neglected also calls the whole family home at once, and shows no cost line today, because decision 204 covers only the evening and comfort. Should it get one? | **"Yes, same line (Recommended)"**: one sentence above the switch says what the stay costs, in the same wording as for the evening | "No line" |
+| 235 | Late in a sowing or a harvest, a farmer who waits at a finished field while work is left on a field he cannot reach before the season ends still shows "the fields need nothing" for about 5 seconds (progress, U75). What should he show? | **"New true line (Recommended)"**: a new line in English and German that says work is left on a field he cannot reach this season | "Show no reason": only that he waits. "Leave as is" |
+| 236 | Decision 115 gives devices with under 4 GB of memory the synthesized music. It was made when the unpacked music took about 190 MiB; the album's player holds about 40 MiB at most, and no real tablet has been measured. Should the rule stay? | **"Keep until measured (Recommended)"**: the rule stays until a real tablet has been measured, which is owed when the music files are added | "Lower to 2 GB now". "Drop the rule" |
+| 237 | The ark's open holds show feeding troughs with hay and tether posts, which the account does not describe and which have no notes entry of their own. Should they get one? | **"Add a notes entry (Recommended)"**: one short entry in English and German that says they are the game's assumption, marked `needs-check` | "Widen the existing entry". "Take them out of the ark" |
+| 238 | Four scratch copies of the repository that the session made for reviews were still on disk (worktrees `rtwp-25b-review`, `rtwp-26a-review`, `rtwp-22g-review`, `rtwp-29d-review`). May the lead remove these four? | **"Yes, remove the four (Recommended)"** | "Yes, all merged review copies". "Leave them" |
+
+The lead's notes, none of them decided:
+
+- **233** makes the lead's reading of step 22g his decision; the code and `docs/rtwp-rules.md` section 7 already do it. The line still names no amount (U70).
+- **234 and 235** are a step of their own: the engine's answer for the rest days beside the evening's and comfort's, the line above the switch, a new reason for the waiting farmer with its text in both languages. The exact wording of 235's line is the lead's and the translator's; it is interface text, not a text about scripture.
+- **236** changes nothing in the code. The measurement on a real tablet stays owed with the music files (decisions 115 c and 228).
+- **237:** the entry is written by the `content` agent, reviewed before it is pushed, marked `needs-check` and listed in `docs/content-check.md`; only he clears it. The title screen's longer sentence comes back with it, as section 1 says for a text that is not yet checked.
+- **238** was done the same day: the four worktrees were removed with `git worktree remove`; each was clean and its head was on the remote. The older review copies of earlier steps were not asked about and stay.
+
+### What decisions 233 to 238 do to earlier decisions
+
+| Earlier | What it said | Changed by |
+| --- | --- | --- |
+| 204 | Before the choice of a worship evening or of comfort the player is told what the stay costs: a harvest or a sowing | 233: the tending too. 234: the switch of the rest days gets the same line |
+| 115, reading b | Devices with less than 4 GB of memory keep the synthesized music | 236: kept until a real tablet is measured |
+| 151 | With every item cleared, the title says only that the game is an unfinished prototype | Unchanged; 237 adds an item that is `needs-check` until he clears it |
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
