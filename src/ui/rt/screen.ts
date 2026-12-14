@@ -15,6 +15,7 @@ import type { MemberId, RegionId, RtView, SectionId } from '../../sim/index.ts';
 import { h, redraw } from '../dom.ts';
 import { layoutFor } from '../play/logic.ts';
 import type { Layout } from '../play/logic.ts';
+import { compassFor } from '../play/compass.ts';
 import { noMap } from './ctx.ts';
 import type { RtCtx, RtMapPort, RtUiState } from './ctx.ts';
 import { buildDrawer, drawerKey } from './drawer.ts';
@@ -130,6 +131,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   live.dataset['live'] = 'rt';
   root.append(stage, hud, overlay, live);
   host.append(root);
+  // The map lies in the stage, under the interface (step 29b); the compass stands over it only where the view may turn.
+  map.mount?.(stage);
+  const compass = compassFor(map);
+  if (compass) root.append(compass.node);
 
   const ui: RtUiState = {
     side: null,
@@ -478,7 +483,12 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     if (full) {
       // A list that closes, by whatever way (its own buttons, Escape, another tile, the drawer, a notice), ends a picking it started.
       const list = ui.side?.kind === 'member' && ui.side.list ? JSON.stringify([ui.side.member, ui.side.list]) : '';
-      if (listShown !== '' && list !== listShown) map.cancelPick();
+      if (listShown !== '' && list !== listShown) {
+        map.cancelPick();
+        // Its marks go with it (a list that opens sets its own).
+        map.markAim(null);
+        map.markZone(null);
+      }
       listShown = list;
     }
     // The member whose panel was opened last, by whatever way (a tile, a notice, the keyboard, a list): the worn tools' notice opens
@@ -590,6 +600,11 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   stripWatch?.observe(head);
 
   const stops = [
+    // A tap on one of the eight on the map opens that member's panel, as a tap on their tile does (never while something covers the screen).
+    map.onMemberTapped?.((member) => {
+      if (!active || underClosing || panelShown !== '' || (ui.side?.kind === 'member' && ui.side.member === member)) return;
+      ctx.open(() => (ui.side = { kind: 'member', member, list: null }));
+    }) ?? (() => undefined),
     controller.subscribe(() => update(true)),
     controller.subscribeTime(() => update(false)),
     controller.subscribeEvents((events: readonly TickedEvent[]) => {
@@ -628,6 +643,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       stripWatch?.unobserve(head);
       ({ strip, roster, notices, side, timebar, head } = buildParts());
       stripWatch?.observe(head);
+      compass?.refresh();
       panelShown = '';
       update(true);
       fitUnderStrip();
@@ -651,6 +667,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     texts: () => shownTexts,
     dispose: () => {
       for (const stop of stops) stop();
+      compass?.dispose();
       stripWatch?.disconnect();
       document.removeEventListener('keydown', holdOnce, true);
       document.removeEventListener('keydown', onKey);

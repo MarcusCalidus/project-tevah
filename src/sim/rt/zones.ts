@@ -202,6 +202,15 @@ export function zoneLand(
 const REACH: Readonly<Record<ZoneKind, number>> = { wood: WOOD_ZONE_REACH_MM, tar: TAR_ZONE_REACH_MM, fields: FIELD_ZONE_REACH_MM, piles: HAUL_ZONE_REACH_MM };
 
 /**
+ * Step 29b (read only): the reach of a role's zone in millimetres, as the zones of this file take land in, or null for a role without a
+ * zone; on the `rt` object, so that the map's outline of a zone is drawn with the simulation's own reach and nobody keeps a table of it.
+ */
+export function zoneReachOf(role: RoleId): number | null {
+  const kind = zoneKindOf(role);
+  return kind === null ? null : REACH[kind];
+}
+
+/**
  * Step 22c (rules section 17, the review's F1): the fitting land of a zone as the player can know it,
  * from explored land alone: `fittingLand` on explored land, except that a group of tar pits is joined
  * only through explored pits and counts when one of its explored pits lies within reach. It is never

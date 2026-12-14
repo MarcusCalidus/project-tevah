@@ -339,9 +339,16 @@ function buildList(ctx: RtCtx, view: RtView, m: RtViewMember, list: SideList, bo
             order: list.order === 'warn' ? { kind: 'warn' as const, settlement: place.settlement } : { kind: 'visit_smith' as const, settlement: place.settlement, sets: list.sets },
           }));
 
-  if (ctx.map.canPick) {
+  // On the map (step 29b): where the list takes a point (a role's zone, exploring); a settlement is chosen from the list. While the
+  // place is being chosen, a line says how (`hint`), and the zone and the aim show where the list's entry or the keyboard aims.
+  const marks = listMarks(ctx, m, list);
+  marks.rest();
+  if (ctx.map.canPick && (list.kind === 'role' || list.order === 'explore')) {
+    const hint = h('p', 'rt-pick-hint', `${t('ui.plan.picking', { member: t(memberKey(member)) })} ${t('ui.rt.pick.keys')}`);
+    hint.hidden = true;
     body.append(
-      button(t('ui.plan.choose_on_map'), () => void pickOnMap(ctx, m, list), { className: 'btn rt-pick', focus: 'list-pick' }),
+      button(t('ui.plan.choose_on_map'), () => void pickOnMap(ctx, m, list, hint, marks), { className: 'btn rt-pick', focus: 'list-pick' }),
+      hint,
     );
   }
 
@@ -355,6 +362,14 @@ function buildList(ctx: RtCtx, view: RtView, m: RtViewMember, list: SideList, bo
     const row = choice(say(place.label), '', () => choosePlace(place), `place:${place.id}`, list.kind === 'role');
     rows.push({ place, ...row });
     choices.append(row.node);
+    // An entry that has the focus or is pointed at shows on the map where it aims (the settlement's own point for an errand).
+    const at = place.point ?? ('settlement' in place && typeof place.settlement === 'number' ? rt.centreOf(place.settlement) : null);
+    if (at) {
+      row.node.addEventListener('focus', () => marks.aim(at));
+      row.node.addEventListener('pointerenter', () => marks.aim(at));
+      row.node.addEventListener('blur', () => marks.rest());
+      row.node.addEventListener('pointerleave', () => marks.rest());
+    }
   }
   if (places.length === 0) body.append(h('p', 'rt-none', t('ui.rt.member.places_none')));
   body.append(choices);
@@ -414,15 +429,50 @@ function buildList(ctx: RtCtx, view: RtView, m: RtViewMember, list: SideList, bo
   });
 }
 
+/** The marks of a list on the map (decision 176): the aim's diamond where an entry or a point aims, and for a role its zone's outline. */
+interface ListMarks {
+  /** Aims at a point: the diamond there, and for a role the zone it would take in. */
+  aim(point: RtPoint): void;
+  /** Nothing aimed at: for a role, the zone the member works now (where it is this role's), else nothing. */
+  rest(): void;
+}
+
+function listMarks(ctx: RtCtx, m: RtViewMember, list: SideList): ListMarks {
+  return {
+    aim: (point) => {
+      ctx.map.markAim(point);
+      if (list.kind === 'role') ctx.map.markZone({ point, role: list.role });
+    },
+    rest: () => {
+      ctx.map.markAim(null);
+      ctx.map.markZone(list.kind === 'role' && m.role === list.role && m.zone ? { point: m.zone, role: list.role } : null);
+    },
+  };
+}
+
+/** What the simulation's check answers for a point being aimed at from the keyboard, in words: it fits (and where a yes is asked), or why not. */
+function aimedLine(ctx: RtCtx, member: MemberId, list: SideList, point: RtPoint): string {
+  const check = list.kind === 'role' ? ctx.host.checkRole(member, list.role, point) : ctx.host.checkOrder(member, { kind: 'explore', x: point.x, y: point.y });
+  if (!check) return '';
+  if (!check.ok) return t(list.kind === 'role' ? rtRoleRefusalKey(check.reason as Parameters<typeof rtRoleRefusalKey>[0]) : rtOrderRefusalKey(check.reason as Parameters<typeof rtOrderRefusalKey>[0]));
+  const threat = check.consentFor.map((region) => t('ui.rt.confirm.region_under_threat', { region_in: t(regionInKey(region)) }));
+  return [t('ui.rt.pick.fits'), ...threat].join(' ');
+}
+
 /** The place picked on the map, when the map can pick (step 29b): sent as the list's choice would be. */
-async function pickOnMap(ctx: RtCtx, m: RtViewMember, list: SideList): Promise<void> {
-  const point = await ctx.map.pickPoint();
-  if (!point) return;
+async function pickOnMap(ctx: RtCtx, m: RtViewMember, list: SideList, hint: HTMLElement, marks: ListMarks): Promise<void> {
   const member = m.id;
+  hint.hidden = false;
+  ctx.announce?.(hint.textContent ?? '');
+  const point = await ctx.map.pickPoint({ aimed: (at) => ctx.announce?.(aimedLine(ctx, member, list, at)) });
+  hint.hidden = true;
+  if (!point) return;
   // A pick that comes after its list has closed (another tile, the drawer, a notice) gives nothing (the screen also ends the picking).
   const side = ctx.ui.side;
   if (side?.kind !== 'member' || side.member !== member || JSON.stringify(side.list) !== JSON.stringify(list)) return;
   const back = (): void => ctx.close(() => (ctx.ui.side = { kind: 'member', member, list: null }));
+  // The point stays marked while its question stands or its refusal is said.
+  marks.aim(point);
   if (list.kind === 'role') {
     const action: RtControllerAction = m.role === list.role ? { type: 'set_zone', member, zone: point } : { type: 'set_role', member, role: list.role, zone: point };
     askOrSend(ctx, member, () => askOf(ctx.host.checkRole(member, list.role, point)), action, back);
