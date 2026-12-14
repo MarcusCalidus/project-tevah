@@ -280,6 +280,12 @@ export interface RtController {
   eveningCost(rotation: readonly RtWorship[]): RtStayCost | null;
   /** Decision 204: the same for comforting one another after Lamech's death (`rtEngine.comfortCost`); null where comfort cannot be taken. */
   comfortCost(): RtStayCost | null;
+  /**
+   * Decision 234 (step 22i): the same for switching the rest days on while rest has been neglected (`rtEngine.restCost`): null while they
+   * are on, where the switch would call nobody home (rest kept, or not yet judged before the first date; a coming home already under way),
+   * or where the stay costs none of the three; null without a campaign. Kept with the other two answers for the state.
+   */
+  restCost(): RtStayCost | null;
 
   /** Called after anything changed but time alone (an action, a pause, the saving status, a notice, a loaded game). */
   subscribe(listener: () => void): () => void;

@@ -138,7 +138,8 @@ export { skillStatus, stageStatus } from './api.ts';
  * checkRole(state, member, role, zone), view(state); step 22c: outlook(state, member, role, zone),
  * what a role would bring in a season (RtRoleOutlook, RtOutlookAmount, RtOutlookResult), and in the
  * view the food forecast (RtFoodForecast) and each member's `brings`; decision 204: eveningCost(state,
- * rotation) and comfortCost(state), what a stay at home would cost of a harvest, a sowing or tending
+ * rotation), comfortCost(state) and (decision 234) restCost(state), what a stay at home would cost of
+ * a harvest, a sowing or tending
  * (RtStayCost, RtStayLoss: ids and numbers, no hidden value); step 21: newRtCampaign(seed),
  * tickCampaign(campaign), actCampaign(campaign, action), returnTo(campaign, point),
  * returnYears(campaign). RtView, the view, holds no hidden value and may be read by every layer; it

@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { SEASON, checkOutlookLines, checkStayLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -295,6 +295,11 @@ for (const lang of languages) {
       await expect(side(page).locator('.rt-recall')).toBeVisible();
     });
 
+    test('the longest reason fits where the game shows it: a farmer waiting while field work is out of reach, his tile and his panel (decision 235)', async ({ page }) => {
+      await checkFieldsOutOfReach(page, lang);
+      await expect(side(page).locator('.rt-now-why')).toHaveText(text(lang, 'ui.rt.why.fields_out_of_reach'));
+    });
+
     test('the food forecast and what a season of a role brings are said, and fit: the notice and the card, a member\'s lines, the rows of both lists', async ({ page }) => {
       await checkOutlookLines(page, lang);
       // The notice still stands (nothing but the player's dismissal puts it away while the food does not last).
@@ -304,6 +309,18 @@ for (const lang of languages) {
     test('what a stay at home would keep the family from is said before the choice, in the four places, and fits (decision 204)', async ({ page }) => {
       await checkStayLines(page, lang);
       await expect(panel(page, 'event').locator('.sheet-foot .rt-stay-line')).toBeVisible();
+    });
+
+    test('what switching the rest days on would keep the family from is said directly above the switch while it is off, and goes when it is switched on (decision 234)', async ({ page }) => {
+      // Fails on 3276759a: no line stands above the rest switch.
+      await checkRestLine(page, lang);
+      await expect(side(page).locator('.rt-rest [data-focus="rest"]')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('both lines of decision 204 at once, the evening\'s and the rest switch\'s, each read with its own controls, fit in the overview (decision 234)', async ({ page }) => {
+      const lines = await checkBothStayLines(page, lang);
+      test.info().annotations.push({ type: 'lines', description: JSON.stringify(lines) });
+      expect(Math.min(lines.evening, lines.rest)).toBeGreaterThanOrEqual(1);
     });
 
     test('with the switch set, the season ends in a few lines, and closing them does not start time', async ({ page }) => {
