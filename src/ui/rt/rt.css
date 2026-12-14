@@ -41,6 +41,12 @@
   font-size: 0.875rem;
 }
 
+/* Where the open list leaves too little of the map free to choose on (src/ui/rt/map-free.ts), the list is the only way. */
+.rt-play[data-map-free='0'] .rt-side .rt-pick,
+.rt-play[data-map-free='0'] .rt-side .rt-pick-hint {
+  display: none;
+}
+
 /* The compass, only where the view may turn (`?turn=1`): at the bottom edge, in the middle, clear of the family and the time bar. */
 .rt-play > .hud-compass {
   position: absolute;
@@ -477,7 +483,8 @@
   margin: 0 0 6px;
 }
 
-.rt-warning {
+/* Its padding must outweigh the play screen's reset of every paragraph (play.css: `.play-screen :is(h1, h2, h3, p, ul)`), which took it away. */
+.play-screen .rt-warning {
   padding: 4px 8px;
   background: var(--tevah-parchment-pale);
   border-left: 6px solid var(--tevah-household-shade);
@@ -487,9 +494,9 @@
 /*
  * Decision 204: what a stay at home would keep the family from, under the choice. The same quiet kind of line as what a role brings: plain
  * text, no border, fill, mark, colour or weight of its own, nothing that reads as a warning. It is hidden (and takes no room) until the
- * answer is there, stands before the choice (under the evening's switches, directly above the button that comforts), comes in with its
- * text and so with its final height, and fades in by its opacity only (below, where the device allows movement), so that it moves nothing
- * a second time. While the player is on its button, a change keeps its box (stay.ts): it does not overflow it, being empty.
+ * answer is there, stands before the choice (under the evening's switches, directly above the button that comforts and the rest switch),
+ * comes in with its text and so with its final height, and fades in by its opacity only (below, where the device allows movement), so
+ * that it moves nothing a second time. While the player is on its button, a change keeps its box (stay.ts): it does not overflow it, being empty.
  */
 .rt-stay-line {
   margin: 0;
@@ -509,9 +516,11 @@
 
 /*
  * Comfort's line and its button read as one block, set off from what stands above (the rest switch in the overview, the errands in a
- * member's panel): the group's gap and a little more above the line, and almost none between the line and its button.
+ * member's panel): the group's gap and a little more above the line, and almost none between the line and its button. The rest switch's
+ * line (decision 234) and the switch read as one block in the same way, set off from the heading of the rest days.
  */
-.rt-together .rt-stay-line {
+.rt-together .rt-stay-line,
+.rt-rest .rt-stay-line {
   margin: 6px 0 -4px;
 }
 

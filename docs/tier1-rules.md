@@ -337,6 +337,8 @@ Each line below becomes one entry in the notes view, written by the `content` ag
 36. The order of building: that the ark is built in a fixed order of stages, with the entrance planned together with the hull and built right after the hull's frame, so that the walls go up with the opening left out (decision 91). The account names the entrance among the ark's parts (Genesis 6:16) and gives no order of building.
 37. Heavier timbers at the ark's corners, and the timber blocks its hull rests on while it is built (decision 134). The account gives the ark's material, size and parts (Genesis 6:14-16) and describes neither. The entrance's frame and the ramp of earth and timber up to it are told in the entrance's own entry, `note.assumption.entrance`.
 38. The music's instruments (decision 120). The account names the harp and the pipe for the time before the Flood (Genesis 4:21); that the game's music also uses drums, wordless voices, strings and horns is the game's own choice. The music was written for the game.
+39. The feeding troughs with hay and the posts to tie an animal to, drawn in the open holds (decision 237). The account does not say how the inside of the ark was fitted out or how the animals were kept and fed there (Genesis 6:14, 19-21).
+40. The low stone pens at the settlements and the look of the herd animals in and beside them (step 26e of the refactor to real time). The account speaks of herders before the Flood (Genesis 4:2, 20) and does not say how herds were kept in Noah's time or what the animals looked like; the pens are drawn after those of much later times.
 
 ## 18. Randomness
 

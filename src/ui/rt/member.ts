@@ -346,7 +346,9 @@ function buildList(ctx: RtCtx, view: RtView, m: RtViewMember, list: SideList, bo
   const marks = listMarks(ctx, m, list);
   marks.rest();
   if (ctx.map.canPick && (list.kind === 'role' || list.order === 'explore')) {
-    const hint = h('p', 'rt-pick-hint', `${t('ui.plan.picking', { member: t(memberKey(member)) })} ${t('ui.rt.pick.keys')}`);
+    // The way with the arrow keys is told only where a keyboard can be expected (`keyboardLikely`); it works everywhere.
+    const how = t('ui.plan.picking', { member: t(memberKey(member)) });
+    const hint = h('p', 'rt-pick-hint', keyboardLikely() ? `${how} ${t('ui.rt.pick.keys')}` : how);
     hint.hidden = true;
     body.append(
       button(t('ui.plan.choose_on_map'), () => void pickOnMap(ctx, m, list, hint, marks), { className: 'btn rt-pick', focus: 'list-pick' }),
@@ -452,6 +454,16 @@ function listMarks(ctx: RtCtx, m: RtViewMember, list: SideList): ListMarks {
   };
 }
 
+/**
+ * Whether a keyboard can be expected: not where the main pointer is a finger that cannot hover, the interface's own test for touch
+ * (`(pointer: coarse) and (hover: none)`, src/app/style.css), unless a fine pointer is at hand as well (`(any-pointer: fine)`: a tablet
+ * with a trackpad, which comes with a keyboard). Where it cannot be asked, a keyboard is expected.
+ */
+function keyboardLikely(): boolean {
+  if (typeof matchMedia !== 'function') return true;
+  return !matchMedia('(pointer: coarse) and (hover: none)').matches || matchMedia('(any-pointer: fine)').matches;
+}
+
 /** What the simulation's check answers for a point being aimed at from the keyboard, in words: it fits (and where a yes is asked), or why not. */
 function aimedLine(ctx: RtCtx, member: MemberId, list: SideList, point: RtPoint): string {
   const check = list.kind === 'role' ? ctx.host.checkRole(member, list.role, point) : ctx.host.checkOrder(member, { kind: 'explore', x: point.x, y: point.y });
@@ -466,7 +478,16 @@ async function pickOnMap(ctx: RtCtx, m: RtViewMember, list: SideList, hint: HTML
   const member = m.id;
   hint.hidden = false;
   ctx.announce?.(hint.textContent ?? '');
-  const point = await ctx.map.pickPoint({ aimed: (at) => ctx.announce?.(aimedLine(ctx, member, list, at)) });
+  // The check's answer is said when it changes (it fits, or another reason not to), not on every step that keeps it.
+  let said: string | null = null;
+  const point = await ctx.map.pickPoint({
+    aimed: (at) => {
+      const line = aimedLine(ctx, member, list, at);
+      if (line === said) return;
+      said = line;
+      if (line) ctx.announce?.(line);
+    },
+  });
   hint.hidden = true;
   if (!point) return;
   // A pick that comes after its list has closed (another tile, the drawer, a notice) gives nothing (the screen also ends the picking).

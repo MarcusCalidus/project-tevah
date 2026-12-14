@@ -91,9 +91,10 @@ function fakeContainer(): RtMapContainer {
 }
 
 /** A key press, with what the adapter did to it. */
-function key(name: string): RtMapKey & { prevented: boolean; stopped: boolean } {
+function key(name: string, target?: unknown): RtMapKey & { prevented: boolean; stopped: boolean } {
   const k = {
     key: name,
+    target,
     altKey: false,
     ctrlKey: false,
     metaKey: false,
@@ -105,7 +106,12 @@ function key(name: string): RtMapKey & { prevented: boolean; stopped: boolean } 
   return k;
 }
 
-async function setup(): Promise<{ controller: RtController; map: FakeMap; press: (name: string) => RtMapKey & { prevented: boolean; stopped: boolean }; adapter: ReturnType<typeof rtMapAdapter<RtMapContainer>> }> {
+async function setup(): Promise<{
+  controller: RtController;
+  map: FakeMap;
+  press: (name: string, target?: unknown) => RtMapKey & { prevented: boolean; stopped: boolean };
+  adapter: ReturnType<typeof rtMapAdapter<RtMapContainer>>;
+}> {
   const controller = await started(harness(), 12);
   const map = fakeMap();
   let onKey: ((event: RtMapKey) => void) | null = null;
@@ -119,8 +125,8 @@ async function setup(): Promise<{ controller: RtController; map: FakeMap; press:
     },
     shown: () => true,
   });
-  const press = (name: string): RtMapKey & { prevented: boolean; stopped: boolean } => {
-    const k = key(name);
+  const press = (name: string, target?: unknown): RtMapKey & { prevented: boolean; stopped: boolean } => {
+    const k = key(name, target);
     onKey?.(k);
     return k;
   };
@@ -128,6 +134,23 @@ async function setup(): Promise<{ controller: RtController; map: FakeMap; press:
 }
 
 const home = (): RtPoint => rt.centreOf(getMap().home);
+
+/** A focused element as a key event names it: `closest` answers for the selectors it matches (a stand-in for the DOM's). */
+function focused(matches: (selector: string) => boolean, editable = false): { closest(selector: string): object | null; isContentEditable: boolean } {
+  const node = { closest: (selector: string) => (matches(selector) ? node : null), isContentEditable: editable };
+  return node;
+}
+/** A button: no control of its own for the arrows. */
+const aButton = focused(() => false);
+
+/** Whether a picking has ended (its promise settled) by now. */
+async function settled(pick: Promise<RtPoint | null>): Promise<{ done: boolean; point: RtPoint | null }> {
+  let out: { done: boolean; point: RtPoint | null } = { done: false, point: null };
+  void pick.then((point) => (out = { done: true, point }));
+  await Promise.resolve();
+  await Promise.resolve();
+  return out;
+}
 
 describe('the map behind the play screen of the game in real time (step 29b)', () => {
   it('feeds the map the view and the time at once, on every change and on every tick with nothing else changed; the screen’s own setView adds nothing', async () => {
@@ -256,6 +279,108 @@ describe('the map behind the play screen of the game in real time (step 29b)', (
     expect(map.aim).toBeNull();
     const after = press('ArrowUp');
     expect(after.prevented).toBe(false);
+  });
+
+  it('Enter before an arrow has set an aim is not the map’s: the focused button keeps it, and the picking goes on', async () => {
+    const { map, adapter, press } = await setup();
+    const picked = adapter.port.pickPoint();
+    const enter = press('Enter', aButton);
+    expect(enter.prevented || enter.stopped).toBe(false);
+    expect(await settled(picked)).toEqual({ done: false, point: null });
+    expect(map.aim).toBeNull();
+    // Once an arrow has set an aim, Enter takes it.
+    press('ArrowUp', aButton);
+    const take = press('Enter', aButton);
+    expect(take.prevented && take.stopped).toBe(true);
+    expect(await picked).toEqual(home());
+  });
+
+  it('under a panel over the screen the map takes no arrow and no Enter; the picking and its aim stay, and go on when the panel closes', async () => {
+    const { map, adapter, press } = await setup();
+    let cover = false;
+    adapter.port.coveredBy(() => cover);
+    const told: RtPoint[] = [];
+    const picked = adapter.port.pickPoint({ aimed: (p) => told.push(p) });
+    press('ArrowUp');
+    const start = home();
+    expect(map.aim).toEqual(start);
+    // A pause's panel opens over the picking: its buttons keep the arrows and Enter.
+    cover = true;
+    for (const name of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']) {
+      const k = press(name, aButton);
+      expect(k.prevented || k.stopped, name).toBe(false);
+    }
+    expect(map.aim).toEqual(start);
+    expect(told).toHaveLength(1);
+    expect(await settled(picked)).toEqual({ done: false, point: null });
+    // The panel closes: the arrows go on from the aim that was kept, and Enter takes it.
+    cover = false;
+    press('ArrowRight');
+    const step = stepAt(map, start, 0);
+    expect(map.aim).toEqual({ x: start.x + step, y: start.y });
+    press('Enter');
+    expect(await picked).toEqual({ x: start.x + step, y: start.y });
+  });
+
+  it('a field, a list box, a slider or a select that has the focus keeps its arrows, and its Enter with or without an aim', async () => {
+    const { map, adapter, press } = await setup();
+    const picked = adapter.port.pickPoint();
+    const controls = [
+      focused((s) => s.includes('input')),
+      focused((s) => s.includes('textarea')),
+      focused((s) => s.includes('select')),
+      focused((s) => s.includes('[role="listbox"]')),
+      focused((s) => s.includes('[role="slider"]')),
+      focused(() => false, true),
+    ];
+    for (const control of controls) {
+      for (const name of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter']) {
+        const k = press(name, control);
+        expect(k.prevented || k.stopped, name).toBe(false);
+      }
+    }
+    expect(map.aim).toBeNull();
+    expect(await settled(picked)).toEqual({ done: false, point: null });
+    // On a plain button the arrows are the map's.
+    expect(press('ArrowUp', aButton).prevented).toBe(true);
+    expect(map.aim).toEqual(home());
+    // With an aim set, Enter in a field or a list box is still the control's, and the picking goes on.
+    for (const control of controls) {
+      const enter = press('Enter', control);
+      expect(enter.prevented || enter.stopped).toBe(false);
+    }
+    expect(await settled(picked)).toEqual({ done: false, point: null });
+    adapter.port.cancelPick();
+  });
+
+  it('Escape always ends a picking: with no aim, with an aim, from a field, and under a panel; it is left to the screen and the panel', async () => {
+    const { map, adapter, press } = await setup();
+    let cover = false;
+    adapter.port.coveredBy(() => cover);
+    const cases: { readonly name: string; readonly before: () => void; readonly target?: unknown }[] = [
+      { name: 'no aim', before: () => undefined },
+      { name: 'an aim', before: () => void press('ArrowUp') },
+      { name: 'a field', before: () => void press('ArrowUp'), target: focused((s) => s.includes('input')) },
+      {
+        name: 'under a panel',
+        before: () => {
+          press('ArrowUp');
+          cover = true;
+        },
+      },
+    ];
+    for (const c of cases) {
+      cover = false;
+      const picked = adapter.port.pickPoint();
+      c.before();
+      const escape = press('Escape', c.target);
+      expect(escape.prevented || escape.stopped, c.name).toBe(false);
+      expect(await settled(picked), c.name).toEqual({ done: true, point: null });
+      expect(map.aim, c.name).toBeNull();
+    }
+    // Without a picking, Escape is not the map's at all.
+    const idle = press('Escape');
+    expect(idle.prevented || idle.stopped).toBe(false);
   });
 
   it('the keyboard’s steps follow the screen after a turn: up is the way the view faces', () => {

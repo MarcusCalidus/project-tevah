@@ -16,8 +16,13 @@ import { rt, STAGES } from '../../../src/sim/index.ts';
  * against a stand-in engine that writes down every call, on a page whose clock the test moves by hand.
  */
 
-function stand(): { readonly audio: Engine; readonly calls: string[] } {
+/**
+ * A stand-in engine. `lengths` is what it says a piece in between lasts as it was begun (its recording or its score);
+ * a piece it says nothing of is as long as the catalogue's score.
+ */
+function stand(): { readonly audio: Engine; readonly calls: string[]; readonly lengths: Map<string, number> } {
   const calls: string[] = [];
+  const lengths = new Map<string, number>();
   const note = (name: string) => (...args: unknown[]): void => {
     calls.push(args.length > 0 ? `${name} ${args.map((a) => JSON.stringify(a) ?? 'undefined').join(' ')}` : name);
   };
@@ -29,17 +34,20 @@ function stand(): { readonly audio: Engine; readonly calls: string[] } {
     playSound: note('playSound'),
     playInterlude: note('playInterlude'),
     endInterlude: note('endInterlude'),
+    interludeMs: (id) => lengths.get(id),
     setScene: note('setScene'),
     hold: note('hold'),
     release: note('release'),
     prepare: note('prepare'),
+    useRecorded: (files) => void calls.push(files ? 'useRecorded' : 'useRecorded none'),
+    expectRecordings: () => void calls.push('expectRecordings'),
     recorded: () => 'off',
     useAmbience: (recordings) => void calls.push(recordings ? 'useAmbience' : 'useAmbience none'),
     setVolume: note('setVolume'),
     pause: () => (calls.push('pause'), Promise.resolve()),
     resume: () => (calls.push('resume'), Promise.resolve()),
   };
-  return { audio, calls };
+  return { audio, calls, lengths };
 }
 
 /** A page with a clock the test moves by hand. */
@@ -340,6 +348,52 @@ describe('time: the game\'s speed and pauses never touch the sound', () => {
     t.advance(pieceMs(PIECES.danger) + ASIDE_MARGIN_S * 1000 - 20_000);
     t.sound.realTime({ ...at(2860, h('alert', 19), h('warned', 59), h('smith', 859), h('evening', 2859)) });
     expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.danger}"`, `playInterlude "${PIECES.worship}"`]);
+  });
+
+  it('times a piece in between by its recording where the recording plays it: what comes before the recording has rung out is dropped', () => {
+    const t = playing();
+    t.sound.realTime(at(20, h('evening', 19)));
+    // The engine began the recording, two and a half minutes long, far longer than the synthesized score.
+    const recording = 158_000;
+    expect(recording).toBeGreaterThan(pieceMs(PIECES.worship) + 30_000);
+    t.lengths.set(PIECES.worship, recording);
+    t.advance(pieceMs(PIECES.worship) + ASIDE_MARGIN_S * 1000);
+    t.sound.realTime(at(21, h('warned', 21)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.worship}"`]);
+    // Once the recording has rung out, the next happening is heard.
+    t.advance(recording - pieceMs(PIECES.worship));
+    t.sound.realTime(at(22, h('warned', 21), h('smith', 22)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.worship}"`, `playInterlude "${PIECES.market}"`]);
+  });
+
+  it('times a piece in between by its score where the score plays it (its recording came too late), and by the score while that is not known yet', () => {
+    const t = playing();
+    t.sound.realTime(at(20, h('alert', 19)));
+    // While the engine waits for the recording it says nothing: the score's length holds, and the piece counts as sounding.
+    t.advance(1_000);
+    t.sound.realTime(at(21, h('warned', 21)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.danger}"`]);
+    // The recording did not come in time: the engine began the score, and says its length.
+    t.lengths.set(PIECES.danger, pieceMs(PIECES.danger));
+    t.advance(pieceMs(PIECES.danger) + ASIDE_MARGIN_S * 1000 - 1_000);
+    t.sound.realTime(at(22, h('warned', 21), h('smith', 22)));
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.danger}"`, `playInterlude "${PIECES.market}"`]);
+  });
+
+  it('ends a piece in between that the recording plays at its end, as one the score plays: only while it still sounds', () => {
+    const t = playing();
+    t.sound.realTime(at(20, h('evening', 19)));
+    t.lengths.set(PIECES.worship, 158_000);
+    // Leaving the building music while the recording sounds ends it; after its end nothing is ended.
+    t.advance(100_000);
+    t.sound.realTime({ ...at(21), screen: 'title' });
+    expect(interludes(t.calls)).toEqual([`playInterlude "${PIECES.worship}"`, 'endInterlude']);
+    const late = playing();
+    late.sound.realTime(at(20, h('evening', 19)));
+    late.lengths.set(PIECES.worship, 158_000);
+    late.advance(158_000 + ASIDE_MARGIN_S * 1000);
+    late.sound.realTime({ ...at(21), screen: 'title' });
+    expect(interludes(late.calls)).toEqual([`playInterlude "${PIECES.worship}"`]);
   });
 
   it('counts a piece\'s time only while the sound can be heard: a hold and a hidden page add to it', () => {

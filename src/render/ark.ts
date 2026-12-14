@@ -15,6 +15,11 @@
  * (art/ark.ts `coatEnds`, `trimCoat`): each course of planking ends its coat at one of its own joints,
  * at every level of detail and from every zoom, as a few small meshes of their own beside the batches.
  *
+ * A deck is laid bay by bay (step 26d): the bay at its front shows the floor toward the laid bays, its
+ * first step and the west half of the second, or in a mirrored bay that half of the second alone
+ * (art/ark.ts `HALF_LO`, `HALF_HI`, `shownNodes`). Each deck's second step of the four bay files is also cut
+ * into its two halves once, when the kit loads (`halfGeometry`); they are kit geometry like any node.
+ *
  * The ark grows by what changed (`grow`, step 25a): it takes a plain input (the design and the
  * stages' progress: `ArkInput`, which either engine's view gives through `arkInputOf`), works out the
  * pieces a fresh build would place, and places or takes away only those that differ; everything else
@@ -39,7 +44,7 @@
 import { BatchedMesh, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, MeshDepthMaterial, Quaternion, Vector3, Vector4 } from 'three';
 import type { Camera, Material, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, siteWork, stepNode, trimCoat } from '../art/ark.ts';
+import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, HALF_HI, HALF_LO, halfAt, halved, siteWork, stepNode, trimCoat } from '../art/ark.ts';
 import { siteFor } from '../art/family.ts';
 import { rebound } from './bounds.ts';
 import type { PlannedOrders } from '../art/family.ts';
@@ -284,6 +289,49 @@ export function trimCoatGeometry(geo: BufferGeometry, cuts: CoatCuts, first: num
   return g;
 }
 
+/**
+ * The triangles of a node's geometry (indexed, as `batchable` leaves it) whose middle lies in one half
+ * of the node's own frame (art/ark.ts `halfAt`), as a geometry of their own with only the vertices
+ * they use; null when none does.
+ */
+export function halfGeometry(geo: BufferGeometry, half: string): BufferGeometry | null {
+  const pos = geo.getAttribute('position');
+  const index = geo.index;
+  const count = index ? index.count : pos.count;
+  const at = (k: number): number => (index ? index.getX(k) : k);
+  const keep: number[] = [];
+  for (let t = 0; t + 2 < count; t += 3) {
+    const x = (pos.getX(at(t)) + pos.getX(at(t + 1)) + pos.getX(at(t + 2))) / 3;
+    if (halfAt(x) === half) keep.push(at(t), at(t + 1), at(t + 2));
+  }
+  if (keep.length === 0) return null;
+  const remap = new Map<number, number>();
+  const order: number[] = [];
+  const tris = keep.map((v) => {
+    let n = remap.get(v);
+    if (n === undefined) {
+      n = order.length;
+      remap.set(v, n);
+      order.push(v);
+    }
+    return n;
+  });
+  const g = new BufferGeometry();
+  for (const [name, a] of Object.entries(geo.attributes)) {
+    const src = a as BufferAttribute;
+    const Kind = src.array.constructor as new (n: number) => typeof src.array;
+    const array = new Kind(order.length * src.itemSize);
+    order.forEach((v, i) => {
+      for (let k = 0; k < src.itemSize; k++) array[i * src.itemSize + k] = src.array[v * src.itemSize + k] as number;
+    });
+    g.setAttribute(name, new BufferAttribute(array, src.itemSize, src.normalized));
+  }
+  g.setIndex(new BufferAttribute(new Uint32Array(tris), 1));
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
 /** A node's parts in its own frame (without the node's translation: the plan sets the position). */
 function nodesOf(root: Object3D): NodeParts {
   const out: NodeParts = new Map();
@@ -436,6 +484,18 @@ export class ArkLayer {
             for (const [node, parts] of nodes) {
               const own = share(parts, low === LOW);
               plain.set(node, own);
+              // A deck's second step also as its two halves (art/ark.ts `HALF_LO`, `HALF_HI`).
+              if (halved(node)) {
+                for (const half of [HALF_LO, HALF_HI]) {
+                  const cut = own.flatMap((p) => {
+                    const geometry = halfGeometry(p.geometry, half);
+                    return geometry ? [{ geometry, material: p.material }] : [];
+                  });
+                  if (cut.length > 0) plain.set(node + half, cut);
+                }
+              }
+            }
+            for (const [node, own] of plain) {
               mirror.set(
                 node,
                 own.map((p) => ({ geometry: mirrorGeometry(p.geometry), material: p.material })),

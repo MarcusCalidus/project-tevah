@@ -38,6 +38,35 @@ test.describe.configure({ timeout: 120_000 });
 
 const touch = (): boolean => test.info().project.use.hasTouch === true;
 
+/**
+ * Where an open list leaves the map free to choose on (src/ui/rt/map-free.ts: a free square of 240 px a side), by project: the side of
+ * the largest free square, measured with Shem's list of woods open at the start of seed 12, in English / German (step 29b, round 4):
+ * desktop 496 / 496, tablet 400 / 400, upright tablet 544 / 544, Slide Over 304 / 288; phone 144 / 144, narrow window 64 / 64.
+ */
+const FREE_BESIDE_LIST: Readonly<Record<string, boolean>> = {
+  desktop: true,
+  tablet: true,
+  'tablet-portrait': true,
+  'tablet-slide-over': true,
+  'phone-landscape': false,
+  'desktop-narrow': false,
+};
+/**
+ * The same at the alert of seed 12 with Japheth's list of woods open, where the alert's notice and card stand too (measured likewise):
+ * desktop 416 / 416, tablet 288 / 288, upright tablet 336 / 336; Slide Over 16 / 16, phone 144 / 144, narrow window 16 / 16.
+ */
+const FREE_AT_ALERT: Readonly<Record<string, boolean>> = {
+  desktop: true,
+  tablet: true,
+  'tablet-portrait': true,
+  'tablet-slide-over': false,
+  'phone-landscape': false,
+  'desktop-narrow': false,
+};
+const pickOffered = (): boolean => FREE_BESIDE_LIST[test.info().project.name] === true;
+/** Whether the line on how to choose tells of the arrow keys: only where a keyboard can be expected (no touch-only device). */
+const keysTold = (): boolean => !touch();
+
 /** A tap where a finger or the mouse would make it. */
 async function tapAt(page: Page, x: number, y: number): Promise<void> {
   if (touch()) await page.touchscreen.tap(x, y);
@@ -171,10 +200,25 @@ for (const lang of languages) {
       await start(page, lang, `&hex=${HOME_WOOD}&zoom=0.62`);
       await tile(page, 'shem').click();
       await side(page).locator('[data-focus="role:feller"]').click();
+      if (pickOffered()) await pickByTap(page, lang);
+      else await expect(side(page).locator('[data-focus="list-pick"]')).toBeHidden();
+      // A list's entry with the focus shows on the map where it aims, and the zone it would take in.
+      const first = side(page).locator('.rt-places .rt-choice').first();
+      await first.focus();
+      await expect.poll(() => page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow().aim)).not.toBeNull();
+      const marks = await page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow());
+      expect(marks?.zone?.reachMm).toBe(rt.zoneReachOf('feller'));
+      expect(marks?.zone?.centre).toEqual(marks?.aim);
+      await expectTargets(page, `${lang}: a list with the map`);
+    });
+
+    /** Shem's list of woods is open: a refused point by a tap gives nothing and says why; a wood by a tap becomes his zone; his list of places opens again. */
+    async function pickByTap(page: Page, lang: 'en' | 'de'): Promise<void> {
       // Choosing on the map: the line says how, and a refused point gives no role.
       await side(page).locator('[data-focus="list-pick"]').click();
       await expect(side(page).locator('.rt-pick-hint')).toBeVisible();
-      await expect(side(page).locator('.rt-pick-hint')).toContainText(text(lang, 'ui.rt.pick.keys'));
+      if (keysTold()) await expect(side(page).locator('.rt-pick-hint')).toContainText(text(lang, 'ui.rt.pick.keys'));
+      else await expect(side(page).locator('.rt-pick-hint')).not.toContainText(text(lang, 'ui.rt.pick.keys'));
       await expectLayout(page, `${lang}: choosing a place on the map`);
       const refused = await spot(page, { member: 'shem', role: 'feller', answer: 'refused' });
       expect(refused, 'ground the check refuses in view').not.toBeNull();
@@ -193,21 +237,75 @@ for (const lang of languages) {
       expect((await memberOf(page, 'shem'))?.zone).toEqual(wood.point);
       // The list closed: its marks went with it.
       await expect.poll(() => page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow().zone)).toBeNull();
-      // A list's entry with the focus shows on the map where it aims, and the zone it would take in.
       await side(page).locator('[data-focus="member-place"]').click();
-      const first = side(page).locator('.rt-places .rt-choice').first();
-      await first.focus();
-      await expect.poll(() => page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow().aim)).not.toBeNull();
-      const marks = await page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow());
-      expect(marks?.zone?.reachMm).toBe(rt.zoneReachOf('feller'));
-      expect(marks?.zone?.centre).toEqual(marks?.aim);
-      await expectTargets(page, `${lang}: a list with the map`);
+    }
+
+    test('a list offers choosing on the map only where the map lies free beside it, and tells of the arrow keys only where a keyboard is likely', async ({ page }) => {
+      await start(page, lang, '');
+      await tile(page, 'shem').click();
+      await side(page).locator('[data-focus="role:feller"]').click();
+      const pick = side(page).locator('[data-focus="list-pick"]');
+      const offered = pickOffered();
+      await expect(play(page)).toHaveAttribute('data-map-free', offered ? '1' : '0');
+      if (offered) {
+        await expect(pick).toBeVisible();
+        await pick.click();
+        const hint = side(page).locator('.rt-pick-hint');
+        await expect(hint).toBeVisible();
+        await expect(hint).toContainText(text(lang, 'ui.plan.picking').split('{member}')[0] ?? '');
+        if (keysTold()) await expect(hint).toContainText(text(lang, 'ui.rt.pick.keys'));
+        else await expect(hint).not.toContainText(text(lang, 'ui.rt.pick.keys'));
+        await page.keyboard.press('Escape');
+        await expect(hint).toHaveCount(0);
+      } else {
+        await expect(pick).toBeHidden();
+        await expect(side(page).locator('.rt-pick-hint')).toBeHidden();
+        // The list itself is there to choose from.
+        await expect(side(page).locator('.rt-places .rt-choice').first()).toBeVisible();
+      }
+      if (test.info().project.name !== 'desktop') return;
+      // On the desktop the window changes: a low laptop window (compact) and a small mid one leave no square of 240 px free, a full and a
+      // larger mid one do; the measure follows the window, and a picking under way ends where the button goes.
+      await side(page).locator('[data-focus="role:feller"]').click();
+      await expect(pick).toBeVisible();
+      await pick.click();
+      // (The largest free square with the list open, in English and German alike: 1100 by 600 (compact) 192 px; 1100 by 740 (full)
+      // 320; 760 by 560 (mid) 48; 1000 by 700 (mid) 288; 1440 by 900 496.)
+      for (const [width, height, free] of [
+        [1100, 600, false],
+        [1100, 740, true],
+        [760, 560, false],
+        [1000, 700, true],
+        [1440, 900, true],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await expect(play(page), `${width}x${height}`).toHaveAttribute('data-map-free', free ? '1' : '0');
+        if (free) await expect(pick, `${width}x${height}`).toBeVisible();
+        else await expect(pick, `${width}x${height}`).toBeHidden();
+      }
+      // The picking under way ended when the button went (at the first size), and nothing was given.
+      await expect(side(page).locator('.rt-pick-hint')).toBeHidden();
+      expect((await memberOf(page, 'shem'))?.role).toBeNull();
     });
 
     test('a zone is chosen from the keyboard: the arrows move the aim, the live region says what the check answers, Enter takes it', async ({ page }) => {
       await start(page, lang, `&hex=${HOME_WOOD}&zoom=0.3`);
       await tile(page, 'ham').click();
       await side(page).locator('[data-focus="role:feller"]').click();
+      // The keyboard's way is offered wherever choosing on the map is (the button); where it is not, the list is the only way, and an
+      // arrow and Enter with the list's button in focus choose nothing on the map.
+      if (!pickOffered()) {
+        await expect(side(page).locator('[data-focus="list-pick"]')).toBeHidden();
+        await side(page).locator('[data-focus="list-back"]').focus();
+        const before = await aimNow(page);
+        await page.keyboard.press('ArrowUp');
+        // The arrow moved no aim; Enter presses the focused button (back to the member's panel), and no role is given.
+        expect(await aimNow(page)).toEqual(before);
+        await page.keyboard.press('Enter');
+        await expect(side(page).locator('[data-focus="list-back"]')).toHaveCount(0);
+        expect((await memberOf(page, 'ham'))?.role).toBeNull();
+        return;
+      }
       await side(page).locator('[data-focus="list-pick"]').focus();
       await page.keyboard.press('Enter');
       await expect(side(page).locator('.rt-pick-hint')).toBeVisible();
@@ -252,14 +350,29 @@ for (const lang of languages) {
       await stepToAlert(page);
       await closeEvents(page);
       const question = panel(page, 'question');
-      // By a tap.
+      // By a tap, where the open list leaves the map free to choose on (elsewhere the list is the only way, and only the recall is tested).
       await tile(page, 'japheth').click();
       await side(page).locator('[data-focus="role:feller"]').click();
+      // Where the alert leaves the map free beside the list (FREE_AT_ALERT, measured), the screen's own measure must say so, and the pick is run.
+      const atAlert = FREE_AT_ALERT[test.info().project.name] === true;
+      await expect(play(page)).toHaveAttribute('data-map-free', atAlert ? '1' : '0');
+      if (atAlert) await threatByPick(page, lang, question);
+      else await expect(side(page).locator('[data-focus="list-pick"]')).toBeHidden();
+      // The alert's recall from its notice, with the map shown: everybody it names is called home.
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await expect(side(page)).toBeHidden();
+      const notice = page.locator('.rt-notice[data-notice="alert:lower_river"]');
+      await notice.locator('.btn-primary').click();
+      await expect.poll(async () => (await memberOf(page, 'shem'))?.recalled).toBe(true);
+      await mapReady(page);
+    });
+
+    /** Japheth's list of woods is open at the alert: a wood under threat asks first, by a tap and from the keyboard, and No gives nothing. */
+    async function threatByPick(page: Page, lang: 'en' | 'de', question: ReturnType<typeof panel>): Promise<void> {
       await side(page).locator('[data-focus="list-pick"]').click();
       const threatened = await spot(page, { member: 'japheth', role: 'feller', answer: 'consent' });
-      // Where the window is a narrow strip (an iPad's Slide Over), the panels leave no land of the map free to tap while a list is open:
-      // there the keyboard's way is the one tested, and the report of step 29b names it.
-      if (!['tablet-slide-over'].includes(test.info().project.name)) expect(threatened, 'a wood under threat in view').not.toBeNull();
+      expect(threatened, 'a wood under threat in view').not.toBeNull();
       if (threatened) {
         await tapAt(page, threatened.x, threatened.y);
         await expect(question).toBeVisible();
@@ -285,15 +398,7 @@ for (const lang of languages) {
       await question.locator('[data-focus="question-no"]').click();
       await expect(question).toBeHidden();
       expect((await memberOf(page, 'japheth'))?.role).toBeNull();
-      // The alert's recall from its notice, with the map shown: everybody it names is called home.
-      await page.keyboard.press('Escape');
-      await page.keyboard.press('Escape');
-      await expect(side(page)).toBeHidden();
-      const notice = page.locator('.rt-notice[data-notice="alert:lower_river"]');
-      await notice.locator('.btn-primary').click();
-      await expect.poll(async () => (await memberOf(page, 'shem'))?.recalled).toBe(true);
-      await mapReady(page);
-    });
+    }
 
     test('a covering screen leaves the one map alive under it, hidden, and it is there again on the way back', async ({ page }) => {
       await start(page, lang, '');

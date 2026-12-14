@@ -17,7 +17,9 @@ import { narrationIsOn, readOptions, soundIsOn, writeOptions } from '../options.
 import type { OptionsStorage } from '../options.ts';
 import { createAudio } from '../../audio/index.ts';
 import { createAmbienceFiles } from '../sound/ambience.ts';
-import { browserHost, isPhone } from '../sound/browser.ts';
+import { browserHost, deviceMemoryGb, isPhone } from '../sound/browser.ts';
+import { MUSIC_IN_BUILD } from '../sound/music-build.ts';
+import { musicSource } from '../sound/recorded.ts';
 import { createSound } from '../sound/index.ts';
 import type { RtSoundSituation, Sound } from '../sound/index.ts';
 import { loadBytes } from '../sound/load.ts';
@@ -119,6 +121,7 @@ function rtSound(storage: () => OptionsStorage | undefined, scene: SceneSource):
     store: (on) => writeOptions(storage(), { sound: on }),
     phone: isPhone(),
     ambience: () => createAmbienceFiles(loadBytes),
+    music: musicSource(MUSIC_IN_BUILD, deviceMemoryGb(), loadBytes),
     scene,
   });
   const narration = createNarration({
@@ -260,7 +263,8 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
             map,
             controller,
             container,
-            // Every key press, before anything else on the page sees it: while a place is picked, the arrows and Enter are the map's.
+            // Every key press, before anything else on the page sees it: while a place is picked and nothing covers the map, the arrows (and
+            // Enter, once they have set an aim) are the map's; Escape ends the picking.
             keys: (fn) => {
               const listener = (event: KeyboardEvent): void => fn(event);
               window.addEventListener('keydown', listener, true);

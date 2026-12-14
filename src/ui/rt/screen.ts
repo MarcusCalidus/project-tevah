@@ -23,6 +23,7 @@ import { rtControllerRefusalKey, said, say } from './keys.ts';
 import type { Said } from './keys.ts';
 import { foodLines, foodNotice, seasonId } from './food.ts';
 import { eventLine, pauseLine } from './logic.ts';
+import { MAP_FREE_GRID_PX, MAP_FREE_SETTLE_MS, mapFreeEnough, mapFreeOf } from './map-free.ts';
 import { buildMemberPanel, memberPanelKey } from './member.ts';
 import { buildNotices, eventNoticeId, eventNotices, EVENT_NOTICES } from './notices.ts';
 import type { NoticeAction, NoticeModel } from './notices.ts';
@@ -517,8 +518,78 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     }
     if (panelShown !== '') syncPanelTime(dialog, controller.clock());
     if (full) announceClock();
+    if (full) measureMapFree(false);
     stay.update(view);
     deps.onUpdate?.();
+  }
+
+  /** Something covers the screen: another screen, the closing, or a panel over the game. The map takes no tap and no key under it. */
+  function covered(): boolean {
+    return !active || underClosing || panelShown !== '';
+  }
+
+  // ---- Whether the map is free beside an open list of places (step 29b, map-free.ts): measured when such a list opens and when the
+  // window changes, never while something covers the screen. Where it is not, the list offers no choosing on the map (rt.css), and a
+  // picking under way ends.
+  let freeMeasured = '';
+  function measureMapFree(again: boolean): void {
+    const open = ui.side?.kind === 'member' ? ui.side.list : null;
+    if (!map.canPick || !open || (open.kind !== 'role' && open.order !== 'explore')) {
+      freeMeasured = '';
+      delete root.dataset['mapFree'];
+      delete root.dataset['mapFreeSide'];
+      delete root.dataset['mapFreeShare'];
+      return;
+    }
+    if (typeof document.elementFromPoint !== 'function') return;
+    // Under a panel nothing is measured (it covers the map): a change asked for then is measured once the panel has gone.
+    if (covered()) {
+      if (again) freeMeasured = '';
+      return;
+    }
+    // Once for each list that opens; again when the window changes (`onResize`) or the language does (`refresh`).
+    if (!again && listShown === freeMeasured) return;
+    freeMeasured = listShown;
+    // Measured with the list as it is drawn with its button, so that the answer does not depend on the one before.
+    const was = root.dataset['mapFree'];
+    delete root.dataset['mapFree'];
+    const box = stage.getBoundingClientRect();
+    const cell = MAP_FREE_GRID_PX;
+    const cols = Math.floor(box.width / cell);
+    const rows = Math.floor(box.height / cell);
+    const free: boolean[] = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const hit = document.elementFromPoint(box.left + (c + 0.5) * cell, box.top + (r + 0.5) * cell);
+        free.push(hit !== null && hit !== stage && stage.contains(hit));
+      }
+    }
+    const measured = mapFreeOf(free, cols, rows, cell);
+    const enough = mapFreeEnough(measured);
+    root.dataset['mapFree'] = enough ? '1' : '0';
+    // What was measured, for tests and reports: the side of the largest free square and the share free.
+    root.dataset['mapFreeSide'] = String(measured.side);
+    root.dataset['mapFreeShare'] = measured.share.toFixed(3);
+    if (!enough && was === '1') {
+      // A picking under way (its line is shown) ends, and the player hears why, once.
+      const picking = root.querySelector('.rt-pick-hint:not([hidden])') !== null;
+      map.cancelPick();
+      if (picking) announce(t('ui.rt.pick.ended'), 'state');
+    }
+  }
+  /**
+   * The measure after a change of the window, once it has settled: MAP_FREE_SETTLE_MS after the last resize event, and only while a list
+   * of places is open (a drag of the window's edge sends many events, and each measure tries thousands of points).
+   */
+  let freeAfterResize: ReturnType<typeof setTimeout> | null = null;
+  function measureMapFreeSoon(): void {
+    if (freeAfterResize !== null) clearTimeout(freeAfterResize);
+    freeAfterResize = null;
+    if (!(ui.side?.kind === 'member' && ui.side.list)) return;
+    freeAfterResize = setTimeout(() => {
+      freeAfterResize = null;
+      measureMapFree(true);
+    }, MAP_FREE_SETTLE_MS);
   }
 
   // ---- Keys: Space pauses and resumes, 1, 2 and 3 choose a speed, Escape closes what is open.
@@ -586,6 +657,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   const onResize = (): void => {
     update(true);
     fitUnderStrip();
+    measureMapFreeSoon();
   };
   window.addEventListener('resize', onResize);
 
@@ -607,9 +679,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   const stops = [
     // A tap on one of the eight on the map opens that member's panel, as a tap on their tile does (never while something covers the screen).
     map.onMemberTapped?.((member) => {
-      if (!active || underClosing || panelShown !== '' || (ui.side?.kind === 'member' && ui.side.member === member)) return;
+      if (covered() || (ui.side?.kind === 'member' && ui.side.member === member)) return;
       ctx.open(() => (ui.side = { kind: 'member', member, list: null }));
     }) ?? (() => undefined),
+    map.coveredBy?.(covered) ?? (() => undefined),
     controller.subscribe(() => update(true)),
     controller.subscribeTime(() => update(false)),
     controller.subscribeEvents((events: readonly TickedEvent[]) => {
@@ -652,6 +725,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       panelShown = '';
       update(true);
       fitUnderStrip();
+      measureMapFree(true);
       focusOn(focused);
     },
     setActive: (next) => {
@@ -678,6 +752,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       document.removeEventListener('keydown', holdOnce, true);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
+      if (freeAfterResize !== null) clearTimeout(freeAfterResize);
       map.dispose();
       root.remove();
     },

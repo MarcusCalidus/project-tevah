@@ -15,7 +15,8 @@ import type { RtAction, RtEvent, RtState, RtWorship } from './types.ts';
 
 /*
  * Decision 204 (rules section 7): what a stay at home will cost, before the player chooses. Two choices
- * bring the whole family home outside the calendar's dates: arranging the worship evening after a
+ * bring the whole family home outside the calendar's dates (and a third, decision 234, step 22i:
+ * switching the rest days on while rest is neglected, `restCost`, answered the same way): arranging the worship evening after a
  * coming home was due (it calls the family home at once, the evening is held when all eight are there,
  * with its rest), and comforting one another after Lamech's death (everybody home for two seasons,
  * counted from when the last one is home). Neither rule changes; this is the answer to "what would this
@@ -94,9 +95,9 @@ export interface RtStayCost {
  * what they carry and walk for, the errand under way, the recall, the routine, the gatherings, the
  * season of Lamech's death, and the window of each `threatened` region (its alert tells the season at
  * whose end it becomes `unsafe`, view.ts `unsafeAfter`), which decides whether a recalled member's way
- * home may cross it (escape.ts).
+ * home may cross it (escape.ts). Exported for the tests' plain reference of the play (step 22i).
  */
-function knownState(state: RtState): RtState {
+export function knownState(state: RtState): RtState {
   const seen = seenState(state);
   return deepFreeze({
     ...seen,
@@ -157,9 +158,9 @@ const NO_EVENTS: readonly RtEvent[] = deepFreeze([]);
  * up by identity are sealed (the explored land and the regions, for the ways: draft.ts `networkOf`; the
  * design, for its facts: stages.ts `factsOf`), so that what is worked out once is found again. Freezing
  * the rest (the timber and the piles are new arrays on most ticks) took about half of the time; what a
- * tick gives does not depend on it.
+ * tick gives does not depend on it. Exported for the tests' plain reference of the play (step 22i).
  */
-function quietTick(state: RtState): RtState {
+export function quietTick(state: RtState): RtState {
   const routed = routineStep(state);
   const worked = membersStep(routed.state);
   const closed = closeTick(state, worked.state);
@@ -233,11 +234,13 @@ function playOn(play: Play, until: number): void {
  * where it stopped. It is a pure function of the sealed state (which cannot change), so an answer is the
  * same whether it is found here or played anew; it is found only through that very state object, so it
  * cannot reach another state or another game, and it goes when the state goes (a WeakMap). Nothing is
- * kept for a state the caller made (not sealed: it may still be changed).
+ * kept for a state the caller made (not sealed: it may still be changed). Step 22i: beside it, the play
+ * with no coming home at all (`bareState`), made only where the rest days' answer needs it.
  */
 interface Kept {
   readonly known: RtState;
   readonly without: Play;
+  bare: Play | null;
 }
 const keptBeside = new WeakMap<RtState, Kept>();
 
@@ -245,9 +248,22 @@ function keptFor(input: RtState): Kept {
   const found = keptBeside.get(input);
   if (found) return found;
   const known = knownState(owned(input));
-  const kept: Kept = { known, without: { state: known, ends: new Map() } };
+  const kept: Kept = { known, without: { state: known, ends: new Map() }, bare: null };
   if (isSealed(input)) keptBeside.set(input, kept);
   return kept;
+}
+
+/**
+ * Step 22i (decision 234, the lead's reading of the review): the state as the player knows it with no
+ * coming home under way, waiting or to come: the routine with no evening arranged, the rest days off,
+ * nothing called and no date before the play ends. The ground the stay of a coming home under way is
+ * measured from, with its rest and without it (`restCost`); a talk or a comfort is left as it stands.
+ * Exported for the tests' plain reference.
+ */
+export function bareState(known: RtState): RtState {
+  const r = known.routine;
+  const routine = { ...r, rotation: [], rest: false, dueSeason: Number.MAX_SAFE_INTEGER, stay: 'none' as const, callDue: -1, offCalendar: false, ends: -1, evening: null, withRest: false, restAlone: false, atOnce: false };
+  return deepFreeze({ ...known, routine });
 }
 
 /** The ticks by which the judged seasons from `first` up to the tick `until` that are not `fallow` have ended (0 for none): `fallow` is not judged. */
@@ -257,25 +273,22 @@ function judgedEnd(first: number, until: number): number {
   return last;
 }
 
+/** The play with a choice taken: where it stopped, the tick the last member is home (−1: none), the tick everybody is back at work, and the tick before which the seasons judged begin. */
+interface Chosen {
+  readonly play: Play;
+  readonly home: number;
+  readonly back: number;
+  readonly until: number;
+}
+
 /**
- * Plays the stay that `action` brings about, and the same ticks without it, and compares what was
- * reaped, sown and tended (see the head of this file). Null where the action is refused, or where the
- * stay costs none of the harvest, the sowing and tending.
- *
- * Step 22h: the same answer as before, with less played. The play with the stay stops as soon as
- * nothing it tells can change any more: everybody is back at work, the last one's coming home is known,
- * and every judged season that is not `fallow` has ended (until step 22h it went on to the end of the
- * season in which everybody was back at work, a `fallow` one too, which is not judged). The play
- * without it goes only as far as the fields it is compared on, and is kept (`keptFor`).
+ * Plays from the state `chosen` (a choice just taken at the tick of `input`) until everybody is back at
+ * work after the stay, and on to the end of the season that holds that moment (see `stayCost`).
  */
-function stayCost(input: RtState, action: RtAction): RtStayCost | null {
-  const kept = keptFor(input);
-  const chosen = act(kept.known, action);
-  if (!chosen.ok) return null;
+function playChosen(input: RtState, chosen: RtState): Chosen {
   const first = seasonIndexOf(input.tick);
   const horizon = (first + 1 + STAY_HORIZON_SEASONS) * SEASON_TICKS;
-  // With the choice: until everybody is back at work after the stay, and on to the end of the season that holds that moment.
-  const a: Play = { state: chosen.state, ends: new Map() };
+  const a: Play = { state: chosen, ends: new Map() };
   let home = -1;
   let back = -1;
   let held = stayOf(a.state);
@@ -297,16 +310,20 @@ function stayCost(input: RtState, action: RtAction): RtStayCost | null {
   }
   if (back < 0) back = a.state.tick;
   // The seasons judged: those that begin before the play would have ended (at `end`, or where the ark was completed).
-  const until = a.state.complete ? a.state.tick : end;
-  // Without it, over the same ticks, as far as the fields compared.
-  playOn(kept.without, Math.min(until, judgedEnd(first, until)));
-  const without = kept.without.ends;
-  const found: { harvest: RtStayLoss | null; sowing: RtStayLoss | null; growing: RtStayLoss | null } = { harvest: null, sowing: null, growing: null };
+  return { play: a, home, back, until: a.state.complete ? a.state.tick : end };
+}
+
+/** What a stay costs of each kind of work, by the index of each judged season in which it costs it. */
+type Losses = Readonly<Record<'harvest' | 'sowing' | 'growing', ReadonlyMap<number, RtStayLoss>>>;
+
+/** The losses of a play `withEnds` against a play `withoutEnds`, season by season from `first` up to the tick `until`. */
+function lossesOf(first: number, until: number, withEnds: ReadonlyMap<number, Snapshot>, withoutEnds: ReadonlyMap<number, Snapshot>): Losses {
+  const found = { harvest: new Map<number, RtStayLoss>(), sowing: new Map<number, RtStayLoss>(), growing: new Map<number, RtStayLoss>() };
   for (let k = first; k * SEASON_TICKS < until; k++) {
     const season = seasonOfTick(k * SEASON_TICKS);
-    if (season === 'fallow' || found[season]) continue;
-    const withStay = a.ends.get(k);
-    const withoutStay = without.get(k);
+    if (season === 'fallow') continue;
+    const withStay = withEnds.get(k);
+    const withoutStay = withoutEnds.get(k);
     if (!withStay || !withoutStay) continue;
     let fields = 0;
     let amount = 0;
@@ -319,11 +336,45 @@ function stayCost(input: RtState, action: RtAction): RtStayCost | null {
         amount += lost;
       }
     }
-    if (fields > 0) found[season] = { when: k === first ? 'this' : 'next', season, year: yearOfTick(k * SEASON_TICKS), fields, amount };
+    if (fields > 0) found[season].set(k, { when: k === first ? 'this' : 'next', season, year: yearOfTick(k * SEASON_TICKS), fields, amount });
   }
-  const { harvest, sowing, growing: tending } = found;
+  return found;
+}
+
+/** The answer from the losses of each kind (the first season of each that is not left out), or null where none is left. */
+function answerOf(losses: Losses, home: number, back: number, leftOut: (kind: 'harvest' | 'sowing' | 'growing', k: number) => boolean = () => false): RtStayCost | null {
+  const first = (kind: 'harvest' | 'sowing' | 'growing'): RtStayLoss | null => {
+    for (const [k, loss] of [...losses[kind]].sort((x, y) => x[0] - y[0])) if (!leftOut(kind, k)) return loss;
+    return null;
+  };
+  const harvest = first('harvest');
+  const sowing = first('sowing');
+  const tending = first('growing');
   if (!harvest && !sowing && !tending) return null;
   return deepFreeze({ harvest, sowing, tending, home, back });
+}
+
+/**
+ * Plays the stay that `action` brings about, and the same ticks without it, and compares what was
+ * reaped, sown and tended (see the head of this file). Null where the action is refused, where `calls`
+ * says that the action as taken calls nobody home (step 22i), or where the stay costs none of the
+ * harvest, the sowing and tending.
+ *
+ * Step 22h: the same answer as before, with less played. The play with the stay stops as soon as
+ * nothing it tells can change any more: everybody is back at work, the last one's coming home is known,
+ * and every judged season that is not `fallow` has ended (until step 22h it went on to the end of the
+ * season in which everybody was back at work, a `fallow` one too, which is not judged). The play
+ * without it goes only as far as the fields it is compared on, and is kept (`keptFor`).
+ */
+function stayCost(input: RtState, action: RtAction, calls: (chosen: RtState) => boolean = () => true): RtStayCost | null {
+  const kept = keptFor(input);
+  const chosen = act(kept.known, action);
+  if (!chosen.ok || !calls(chosen.state)) return null;
+  const first = seasonIndexOf(input.tick);
+  const a = playChosen(input, chosen.state);
+  // Without it, over the same ticks, as far as the fields compared.
+  playOn(kept.without, Math.min(a.until, judgedEnd(first, a.until)));
+  return answerOf(lossesOf(first, a.until, a.play.ends, kept.without.ends), a.home, a.back);
 }
 
 /**
@@ -343,4 +394,51 @@ export function eveningCost(state: RtState, rotation: readonly RtWorship[]): RtS
  */
 export function comfortCost(state: RtState): RtStayCost | null {
   return stayCost(state, { type: 'comfort' });
+}
+
+/** Whether a coming home is under way or waiting, to which the rest days switched on would add their rest (routine.ts `setRest`, `callHome`). */
+function comingHomeHeld(r: RtState['routine']): boolean {
+  if (r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off' || r.stay === 'evening') return true;
+  // Waiting: an evening put off to its `fallow` (kept with nothing called), or a call at once waiting for an errand.
+  return r.stay === 'none' && (r.evening !== null || r.atOnce);
+}
+
+/**
+ * Decision 234 (step 22i): what switching the rest days on would cost now (the action `set_rest` with
+ * `on`), in the same answer as the evening's, wherever switching them on changes who is at home when.
+ * - Rules section 7: turning the rest days on while rest counts as neglected calls the family home at
+ *   once for a rest alone (routine.ts `setRest`: with no stay under way, no evening put off and no call
+ *   at once waiting; while a member's errand is under way the call waits until it is over). The answer
+ *   is that stay's cost, as for the evening and comfort, against the play without it that they share.
+ * - The lead's reading of the review (on decision 220's word): where a coming home is under way or
+ *   waiting (called, gathered, put off, at the evening, an evening put off, a call at once waiting),
+ *   switching the rest days on adds the rest to it. The answer is what that stay with its rest costs
+ *   beyond what the same stay without it costs: both are judged against the play with no coming home at
+ *   all (`bareState`), and a harvest, a sowing or a tending is told only in a season in which the stay
+ *   without its rest does not already cost the same kind of work (a set difference by kind and season:
+ *   what the stay without the rest costs, the evening's line has told). The first such season of each
+ *   kind is told, with its fields and amount against no coming home.
+ * Pure; null where the rest days are on already, where switching them on changes nothing (no stay
+ * under way or waiting and rest not neglected, or a stay that keeps no rest, as the first evening of a
+ * campaign), or where the rest costs none of a harvest, a sowing and tending beyond the stay.
+ */
+export function restCost(state: RtState): RtStayCost | null {
+  if (state.routine.rest) return null;
+  const kept = keptFor(state);
+  const chosen = act(kept.known, { type: 'set_rest', on: true });
+  if (!chosen.ok) return null;
+  if (chosen.state.routine.restAlone) return stayCost(state, { type: 'set_rest', on: true });
+  const r = kept.known.routine;
+  if (!comingHomeHeld(r)) return null;
+  // A stay under way that keeps no rest whatever the switch (the first evening, at tick 0) is not changed.
+  if (r.stay !== 'none' && chosen.state.routine.withRest === r.withRest) return null;
+  const first = seasonIndexOf(state.tick);
+  const a = playChosen(state, chosen.state);
+  const to = Math.min(a.until, judgedEnd(first, a.until));
+  playOn(kept.without, to);
+  kept.bare ??= { state: bareState(kept.known), ends: new Map() };
+  playOn(kept.bare, to);
+  const withRest = lossesOf(first, a.until, a.play.ends, kept.bare.ends);
+  const without = lossesOf(first, a.until, kept.without.ends, kept.bare.ends);
+  return answerOf(withRest, a.home, a.back, (kind, k) => without[kind].has(k));
 }

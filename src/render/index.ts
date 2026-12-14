@@ -1630,7 +1630,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     onTap(fn: (tap: MapTap) => void): () => void {
       if (disposed) return () => undefined;
       tappedAt.add(fn);
-      return () => tappedAt.delete(fn);
+      // Where the page reads the map's taps itself, a finger's tap makes no click after it (input.ts); the turn-based page has none.
+      input.cancelTouchClicks(true);
+      return () => {
+        tappedAt.delete(fn);
+        input.cancelTouchClicks(tappedAt.size > 0);
+      };
     },
     onGroundTapped(fn: (pick: GroundPick) => void): () => void {
       if (disposed) return () => undefined;

@@ -73,7 +73,7 @@ function carefulStates(seed: number, every: number, until: number, windowEvery: 
 }
 
 /** Runs `count` ticks of the engine itself; null where a tick fails. */
-function ticks(s: RtState, count: number): RtState | null {
+export function ticks(s: RtState, count: number): RtState | null {
   let x = s;
   for (let i = 0; i < count; i++) {
     const r = tick(x);
@@ -84,7 +84,7 @@ function ticks(s: RtState, count: number): RtState | null {
 }
 
 /** A prepared start (as storekeeper.test.ts prepares it): the compartments passed, food_drying learned, everything explored. */
-function prepared(seed: number, farmers: boolean, coming: boolean): RtState {
+export function prepared(seed: number, farmers: boolean, coming: boolean): RtState {
   const late = atStage(newGame(seed), 'coating');
   const s0 = allExplored(fedGame(seed, 400));
   let s = patchRt(s0, { design: late.design, built: late.built, passed: late.passed, learned: ['carpentry', 'tar_boiling', 'hull_coating', 'field_care', 'food_drying'], stock: { ...s0.stock, larder: 400, stores: 0 } });
