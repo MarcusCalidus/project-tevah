@@ -6,6 +6,7 @@ import { CLOSING_PANEL, PIECES, STAGE_LINE, cueOf } from './situation.ts';
 import type { ShortSound } from './situation.ts';
 import type { SoundSituation } from './situation.ts';
 import { createSeam } from './recorded.ts';
+import type { MusicSource } from './recorded.ts';
 import type { SceneSource } from './scene.ts';
 import { ASIDE_MARGIN_S, DANGER_REST_MS, MOURNING_TEXT, asideOf, cueDue, happeningKey, isFresh, pieceMs, turnSituationOf } from './realtime.ts';
 import type { Happening, RtSoundSituation } from './realtime.ts';
@@ -46,6 +47,11 @@ export interface SoundOptions {
   readonly phone: boolean;
   /** Makes the ambient recordings and starts their fetch; called once, at once, and never on a phone. */
   readonly ambience: () => AmbientFiles;
+  /**
+   * Where the album's recordings of the music come from (step 33): only where the build has them, and never on a phone
+   * or a device that reports little memory (`musicSource` in recorded.ts). Without it the music is synthesized.
+   */
+  readonly music?: MusicSource | undefined;
   /** What the map has in view, read a few times a second while it is. */
   readonly scene: SceneSource;
 }
@@ -64,7 +70,7 @@ export interface Sound {
   setEnabled(on: boolean): void;
   /** A short sound for something that happened (an id per happening, never text). Nothing while the sound is off. */
   sound(id: ShortSound): void;
-  /** Whether recorded instruments are in use (for a switch for them, when there is one). */
+  /** Whether the album's recordings are in use (for a switch for them, when there is one). */
   recorded(): RecordedState;
   dispose(): void;
 }
@@ -100,7 +106,7 @@ export function createSound(options: SoundOptions): Sound {
   audio.setVolume(on ? 1 : 0);
 
   if (!options.phone) audio.useAmbience(options.ambience());
-  const seam = createSeam(audio);
+  const seam = createSeam(audio, options.phone ? undefined : options.music);
   seam.start();
 
   // ------------------------------------------------------------ The gesture, the page's visibility
@@ -362,8 +368,8 @@ export function createSound(options: SoundOptions): Sound {
 
     if (situation.season !== undefined) lastSeason = situation.season;
 
-    // What the buttons of this screen lead to: the title's "New game" leads to the opening (it does nothing until
-    // recorded instruments exist; the long intro plays nowhere and is prepared nowhere).
+    // What the buttons of this screen lead to: the title's "New game" leads to the opening (it does nothing without
+    // the album's recordings; the long intro plays nowhere and is prepared nowhere).
     const title = cue.base === PIECES.title;
     if (title !== prepared) {
       prepared = title;
@@ -379,8 +385,8 @@ export function createSound(options: SoundOptions): Sound {
   let seen = new Set<string>();
   /** The tick of the report before, to see the game go back (a return to a restore point, a failure, a new game). */
   let lastTick: number | undefined;
-  /** The piece in between that sounds (the cue among them), and when it will have rung out on the sound's clock. */
-  let aside: { readonly id: string; readonly until: number } | null = null;
+  /** The piece in between that sounds (the cue among them), and when it was begun on the sound's clock. */
+  let aside: { readonly id: string; readonly at: number } | null = null;
   /**
    * Mourning (decision 146: under Lamech's text): `sounding` while it plays; `covered` where a screen over the game took its text away
    * and the text still stands behind it, so that it sounds again from its start on the return (as in the turn-based game).
@@ -407,10 +413,12 @@ export function createSound(options: SoundOptions): Sound {
     change();
     tickClock();
   };
-  const asideSounds = (): boolean => aside !== null && soundMs < aside.until;
+  // A piece in between lasts as long as what plays it: its recording or its score, as the engine says once it knows; until
+  // then (the wait for a recording) the score's length from the catalogue.
+  const asideSounds = (): boolean => aside !== null && soundMs < aside.at + (audio.interludeMs(aside.id) ?? pieceMs(aside.id)) + ASIDE_MARGIN_S * 1000;
   const playAside = (id: string): void => {
     audio.playInterlude(id);
-    aside = { id, until: soundMs + pieceMs(id) + ASIDE_MARGIN_S * 1000 };
+    aside = { id, at: soundMs };
   };
   const endAside = (): void => {
     if (aside !== null && asideSounds()) audio.endInterlude();
