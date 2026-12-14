@@ -53,7 +53,7 @@ const simRestrictedGlobals = [
 }));
 
 export default tseslint.config(
-  { ignores: ['.claude/worktrees/**', 'dist/**', 'dist-e2e/**', 'node_modules/**', 'coverage/**', 'playwright-report/**', 'test-results/**', 'docs/**'] },
+  { ignores: ['.claude/worktrees/**', 'dist/**', 'dist-e2e/**', 'node_modules/**', 'coverage/**', 'playwright-report/**', 'test-results/**', 'docs/**', 'local/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
