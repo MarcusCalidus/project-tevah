@@ -10,9 +10,10 @@ import { describe, expect, it } from 'vitest';
  * Read from the built files: the top faces of each deck's floor lie within a small band of tone inside a
  * middle bay and east of the entrance's ramp in the end bay (the plank's own variation, about 7 % either
  * way, and the shade baked in), and in a middle bay the west strip's mean tone is within 8 % of the
- * rest's. What is left is the shade that tools/blender/ark_build.py `bake` puts on a floor's corners at a
- * bay border (pulled 1 cm off the wall there, a rule made for the walls' own corners): those corners are
- * not counted in the band.
+ * rest's. Round 2: tools/blender/ark_build.py `bake` pulled a floor's corners at a bay border only 1 cm
+ * off the wall (a rule made for the walls' own corners), and they came out dark, a line across the deck
+ * at every border; the floors are left out of that rule now, and the corners on a border lie in the same
+ * band as the bay's middle third, their mean within 8 % of it.
  */
 
 interface Glb {
@@ -22,8 +23,8 @@ interface Glb {
   bufferViews: { byteOffset?: number; byteStride?: number }[];
 }
 
-/** The top faces' corners of each node whose name starts with `deck`: x (along the bay) and the colour's luma, per node. */
-function deckTops(file: string): Map<string, { x: number; luma: number }[]> {
+/** The top faces' corners of each node whose name starts with `deck`: x (along the bay), z (across) and the colour's luma, per node. */
+function deckTops(file: string): Map<string, { x: number; z: number; luma: number }[]> {
   const b = readFileSync(join('assets', 'models', `${file}.glb`));
   const len = b.readUInt32LE(12);
   const json = JSON.parse(b.subarray(20, 20 + len).toString()) as Glb;
@@ -46,10 +47,10 @@ function deckTops(file: string): Map<string, { x: number; luma: number }[]> {
     const at = (json.bufferViews[a.bufferView]?.byteOffset ?? 0) + (a.byteOffset ?? 0);
     return a.componentType === 5125 ? bin.readUInt32LE(at + i * 4) : bin.readUInt16LE(at + i * 2);
   };
-  const out = new Map<string, { x: number; luma: number }[]>();
+  const out = new Map<string, { x: number; z: number; luma: number }[]>();
   for (const node of json.nodes) {
     if (node.mesh === undefined || !node.name.startsWith('deck')) continue;
-    const list: { x: number; luma: number }[] = [];
+    const list: { x: number; z: number; luma: number }[] = [];
     for (const prim of json.meshes[node.mesh]?.primitives ?? []) {
       const P = prim.attributes.POSITION as number;
       const C = prim.attributes.COLOR_0;
@@ -66,7 +67,7 @@ function deckTops(file: string): Map<string, { x: number; luma: number }[]> {
         if (nl < 1e-9 || ny / nl < 0.99) continue;
         for (const i of v) {
           const luma = 0.2126 * read(C, i, 0) + 0.7152 * read(C, i, 1) + 0.0722 * read(C, i, 2);
-          list.push({ x: read(P, i, 0), luma });
+          list.push({ x: read(P, i, 0), z: read(P, i, 2), luma });
         }
       }
     }
@@ -80,7 +81,9 @@ const mean = (l: readonly number[]): number => l.reduce((a, b) => a + b, 0) / Ma
 /** Half a bay (metres): a bay border lies at ±BAY_HALF in a bay's frame. */
 const BAY_HALF = 11.125 / 2;
 /** A vertex on a bay border (or, in the end bay, by the end wall): the bake's shade there is ark_build.py's, not the tone's. */
-const onBorder = (file: string, x: number): boolean => Math.abs(Math.abs(x) - BAY_HALF) < 0.01 || (file.includes('end') && x < -BAY_HALF + 1);
+const onBorder = (x: number): boolean => Math.abs(Math.abs(x) - BAY_HALF) < 0.01;
+/** In the end bay only east of its middle counts: the ramp's opening (decks 2 to 4) and the end wall shade the rest. */
+const counted = (file: string, x: number): boolean => !file.includes('end') || x > 0.5;
 
 describe('the low-detail decks are one tone across a bay (models_ark_lod.py)', () => {
   const files = ['ark_bay_mid_lod1', 'ark_bay_end_lod1'];
@@ -91,8 +94,7 @@ describe('the low-detail decks are one tone across a bay (models_ark_lod.py)', (
       for (const [file, t] of tops) {
         for (const [name, list] of t) {
           if (!name.startsWith(`deck${k}_`)) continue;
-          // In the end bay only east of its middle: the ramp's opening (decks 2 to 4) and the end wall shade the rest.
-          for (const q of list) if (!onBorder(file, q.x) && (!file.includes('end') || q.x > 0.5)) inner.push(q.luma);
+          for (const q of list) if (counted(file, q.x)) inner.push(q.luma);
         }
       }
       expect(inner.length).toBeGreaterThan(0);
@@ -105,6 +107,16 @@ describe('the low-detail decks are one tone across a bay (models_ark_lod.py)', (
       const rest = [...(mid.get(`deck${k}_1`) ?? []), ...(mid.get(`deck${k}_2`) ?? []).filter((q) => q.x >= 0)].map((q) => q.luma);
       expect(strip.length).toBeGreaterThan(0);
       expect(1 - mean(strip) / mean(rest), `deck ${k}: west strip ${mean(strip).toFixed(3)}, rest ${mean(rest).toFixed(3)}`).toBeLessThanOrEqual(0.08);
+      // Across a bay border: the floor's corners on the border (by the walls too) against the bay's middle third, in both files.
+      for (const [file, t] of tops) {
+        const all = [...t].filter(([name]) => name.startsWith(`deck${k}_`)).flatMap(([, list]) => list).filter((q) => counted(file, q.x));
+        const border = all.filter((q) => onBorder(q.x)).map((q) => q.luma);
+        const middle = all.filter((q) => Math.abs(q.x) < BAY_HALF / 3).map((q) => q.luma);
+        if (file.includes('mid')) expect(border.length).toBeGreaterThan(0);
+        if (border.length === 0) continue;
+        expect(Math.max(...middle, ...border) / Math.min(...middle, ...border), `deck ${k}, ${file}: border ${Math.min(...border).toFixed(3)} to ${Math.max(...border).toFixed(3)}, middle ${Math.min(...middle).toFixed(3)} to ${Math.max(...middle).toFixed(3)}`).toBeLessThanOrEqual(1.1);
+        expect(Math.abs(1 - mean(border) / mean(middle)), `deck ${k}, ${file}: border ${mean(border).toFixed(3)}, middle ${mean(middle).toFixed(3)}`).toBeLessThanOrEqual(0.08);
+      }
     });
   }
 });

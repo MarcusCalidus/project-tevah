@@ -99,7 +99,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "6d2ca2d134129be0e8e61ba0badcc157253fc9a4892ede9e3fd5cc2382ca8793"
+      "sha256": "b59ea4e71c6725d21d1e8fe060c438247587fdc552b362d5202b56a40f16b118"
     },
     {
       "path": "assets/models/ark_bay_end_lod1.glb",
@@ -109,7 +109,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "e38b1da134b31db3b7c8d556c60087b188dabaeeebf02b8b4c4c1c32e0ac5ed6"
+      "sha256": "d6027475baeb8d065aaac4551889437884383aed163bc152bdadeba58c9bd293"
     },
     {
       "path": "assets/models/ark_bay_mid.glb",
@@ -119,7 +119,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "d74efdc2e5f85724e8d6db0c2e56f18e84e9db087c708eb974e2f70596f5ec94"
+      "sha256": "be5df2a42dba29ebb909b20340f03b37eb21127e8e4e62045ba1a1fa8a2577b7"
     },
     {
       "path": "assets/models/ark_bay_mid_lod1.glb",
@@ -129,7 +129,7 @@
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "fc2f0413c935343f1f508f43c17bebcbb2a07790f6f4ebdc257618a67b26d4a1"
+      "sha256": "0ac81031be21851e7ced2492ff2e532ebe0a81da89f785fd931322b6e4ecfb22"
     },
     {
       "path": "assets/models/ark_beam_stack.glb",
@@ -1510,8 +1510,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "74403b4d39ccfa4bad1a378a83a8d5546d5cb54a8a988eedc40893fe1e74fbaa"
+      "date": "2026-12-14",
+      "sha256": "b9066bbf11cbed1c83591a1071ae9bda0827f7ec95c3b6e57d50c8bbabe55431"
     },
     {
       "path": "assets/models/home_courtyard_lod1.glb",
@@ -1520,8 +1520,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "deee3e3b7b13414d78b561dd2a43138cec1d894ccbfbf2d44820895cf481773e"
+      "date": "2026-12-14",
+      "sha256": "34cd3053c42a60fc80a9d4753ae6e17f3ade6c18ae521f5b4c1fb4888b1fc198"
     },
     {
       "path": "assets/models/log_pile.glb",

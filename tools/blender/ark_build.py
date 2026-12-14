@@ -219,7 +219,10 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
                 # into it (the neighbour taken as the bay's mirror), so the shade under the lip above
                 # stays and both sides of the border see alike.
                 border = abs(abs(p.x) - A.BAY / 2) < 1e-4 and abs(p.y) > A.Y_POST - 0.06 and not (kit.end and p.x < 0)
-                if border:
+                # A deck's floor is pulled as any face (step 26f): pulled only 1 cm off the wall, its corners
+                # on a border came out dark, a line across the floor at every bay border. Its rays over the
+                # border are turned back all the same, so the corner sees the neighbour's floor and wall.
+                if border and not name.startswith("deck"):
                     # a fixed pull (1 cm) toward the face's middle, whatever its size (the opening splits faces)
                     pull = Vector((0.0, pull.y, pull.z))
                     pull = pull.normalized() * 0.25 if pull.length > 1e-6 else pull
