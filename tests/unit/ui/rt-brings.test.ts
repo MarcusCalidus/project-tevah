@@ -178,7 +178,7 @@ describe('the food forecast, as words', () => {
     expect(withCrop[1]).toBe("Even with the crop the fields are expected to give, the meal at the end of this season isn't covered.");
     for (const line of [...zero, ...withCrop]) expect(line).not.toMatch(/: 0|\b0\b/);
     setLanguage('de');
-    expect(lines({ foodLastsToHarvest: false, foodSeasons: 0, seasonsToHarvest: 1 })[0]).toBe('Die Nahrung reicht nicht bis zur nächsten Ernte. Sie reicht nicht einmal für die Mahlzeit am Ende dieser Jahreszeit.');
+    expect(lines({ foodLastsToHarvest: false, foodSeasons: 0, seasonsToHarvest: 1 })[0]).toBe('Die Nahrung reicht nicht bis zur nächsten Ernte. Sie deckt die Mahlzeit am Ende dieser Jahreszeit nicht.');
   });
 
   it('never rounds towards "it lasts": the line follows the simulation\'s flag, whatever the seasons say', () => {
