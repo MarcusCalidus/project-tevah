@@ -212,6 +212,8 @@ function spoilage(sight: Sight): { readonly larder: number; readonly stores: num
  * hands, where the larder had held 85 and the comfort was taken before the storekeeper walked.
  */
 function foodForTheStores(sight: Sight): number {
+  // Before food may go into the ark, nobody carries any there (a crop carried home past the ark is not for the stores).
+  if (!storingAllowed(sight)) return 0;
   const ark = sight.map.ark;
   const forTheStores = (m: RtViewMember) => m.role === 'storekeeper' || m.doing === 'store' || m.place === ark || m.heading?.to === ark;
   return sum(sight.view.members.map((m) => (m.load?.cargo === 'food' && forTheStores(m) ? m.load.amount : 0)));
