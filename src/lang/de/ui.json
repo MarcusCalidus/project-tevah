@@ -502,6 +502,7 @@
   "ui.rt.why.not_timber_stage": ["Gerade gibt es nichts zu verbinden.", "0b33802f"],
   "ui.rt.why.not_coating_stage": ["Gerade gibt es nichts zu teeren.", "16ca28d2"],
   "ui.rt.why.fields_need_nothing": ["Die Felder brauchen gerade nichts.", "42a1cbbe"],
+  "ui.rt.why.fields_out_of_reach": ["Auf einem Feld ist noch Arbeit, aber es ist in dieser Jahreszeit nicht mehr zu erreichen.", "3d672a9b"],
   "ui.rt.why.stores_full": ["Der Archenvorrat ist voll.", "ee06a53b"],
   "ui.rt.why.larder_low": ["Zu Hause ist zu wenig Nahrung.", "f8731f71"],
   "ui.rt.why.called_home": ["Die Familie wird nach Hause gerufen.", "0abba8ae"],

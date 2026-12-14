@@ -2,9 +2,15 @@ import { FOOD_PER_SEASON, LARDER_SPOILAGE, LARDER_SPOILAGE_KEPT, STORES_SPOILAGE
 import { membersStep } from '../../../../src/sim/rt/members.ts';
 import { routineStep } from '../../../../src/sim/rt/routine.ts';
 import { endsSeason, seasonOfTick } from '../../../../src/sim/rt/time.ts';
-import { fieldsNeed, storesLoad } from '../../../../src/sim/rt/loops.ts';
+import { SOWN_MAX } from '../../../../src/sim/data/food.ts';
+import { PRODUCED_MIN } from '../../../../src/sim/data/household.ts';
+import { CROP_LOAD } from '../../../../src/sim/data/rt.ts';
+import { cropLeft, fieldsNeed, storesLoad } from '../../../../src/sim/rt/loops.ts';
 import { working } from '../../../../src/sim/rt/draft.ts';
-import { hexOfMember } from '../../../../src/sim/rt/zones.ts';
+import type { Working, WorkingMember } from '../../../../src/sim/rt/draft.ts';
+import type { WhyId } from '../../../../src/sim/ids.ts';
+import { openFor } from '../../../../src/sim/rt/walk.ts';
+import { hexOfMember, zoneLand } from '../../../../src/sim/rt/zones.ts';
 import type { RtEvent, RtState } from '../../../../src/sim/rt/types.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 
@@ -99,4 +105,66 @@ export function viewWhyFaults(s: RtState): string[] {
   if (wrong.length === 0) return [];
   const told = view(s).members;
   return wrong.filter((m) => told.find((x) => x.id === m.id)?.why === 'fields_need_nothing').map((m) => `${m.id} at ${s.tick}: ${m.doing}`);
+}
+
+/**
+ * Step 22i (decision 235): whether the season's work is left on a field of a farmer's zone, wherever the
+ * farmer is (rules sections 5 and 8, written out here, not taken from loops.ts): in `sowing` a field not
+ * sown in full, in `growing` one not tended as far as it is sown, in `harvest` crop left to reap or a
+ * full crop load lying bundled; none in `fallow`. The zone's fields are its explored land (zones.ts).
+ */
+export function workLeftFor(s: RtState, id: RtState['members'][number]['id']): boolean {
+  const w = working(s);
+  const m = w.members.find((x) => x.id === id);
+  if (!m || m.role !== 'farmer' || !m.zone) return false;
+  const zone = zoneLand({ timber: w.timber, piles: w.piles, explored: w.explored, regions: s.regions }, 'fields', m.zone, openFor(w, m));
+  const fields = s.fields.filter((f) => zone.land.includes(f.hex));
+  const season = seasonOfTick(s.tick);
+  if (season === 'sowing') return fields.some((f) => f.sown < SOWN_MAX - PRODUCED_MIN);
+  if (season === 'growing') return fields.some((f) => f.tended < f.sown - PRODUCED_MIN);
+  if (season === 'harvest') return fields.some((f) => f.bundled >= CROP_LOAD - PRODUCED_MIN || cropLeft({ base: s }, f) > PRODUCED_MIN);
+  return false;
+}
+
+/** The field work a farmer may have been at when it came to nothing. */
+const WORKED = new Set(['sow', 'tend', 'reap']);
+
+/**
+ * Step 22i (decision 235): the farmers' reasons over one tick, `before` → `after`. A farmer who waits in
+ * `after` with one of the two field reasons tells `fields_out_of_reach` exactly where, in the state the
+ * step was decided on (`before`), the season's work was left on a field of the zone (`workLeftFor`) and
+ * the farmer's own loop would not have him at the fields (`fieldsNeed`), and `fields_need_nothing`
+ * exactly where no work was left. A farmer who works or walks never tells `fields_out_of_reach`, nor
+ * `fields_need_nothing` while work is left. Where the farmer's work at a field came to nothing in the
+ * tick (`was` working), the fields are read after it (members.ts `workAll`).
+ * The faults, and how many waiting ticks told each reason.
+ */
+export function fieldReasonFaults(before: RtState, after: RtState): { readonly faults: string[]; readonly outOfReach: number; readonly needNothing: number } {
+  const faults: string[] = [];
+  let outOfReach = 0;
+  let needNothing = 0;
+  const w = working(before);
+  for (const m of after.members) {
+    if (m.role !== 'farmer') continue;
+    const told = m.why;
+    if (told !== 'fields_out_of_reach' && told !== 'fields_need_nothing') continue;
+    if (m.doing !== 'idle') {
+      // Working or walking: never `fields_out_of_reach`, and `fields_need_nothing` only where no work is left (step 22h).
+      if (told === 'fields_out_of_reach' || workLeftFor(before, m.id)) faults.push(`${m.id} at ${before.tick}: ${m.doing} tells ${told}`);
+      continue;
+    }
+    const was = w.members.find((x) => x.id === m.id);
+    if (!was) continue;
+    const truth = (s: RtState, x: WorkingMember, wx: Working): WhyId | null => (!workLeftFor(s, m.id) ? 'fields_need_nothing' : fieldsNeed(wx, x, hexOfMember(x)) ? null : 'fields_out_of_reach');
+    const want = truth(before, was, w);
+    // Work at a field that came to nothing in the tick (the team did the last of it): read after the tick's work.
+    const worked = { ...after, tick: before.tick };
+    const wa = working(worked);
+    const now = wa.members.find((x) => x.id === m.id) as WorkingMember;
+    const cameToNothing = WORKED.has(was.doing) && hexOfMember(was) === hexOfMember(now) && truth(worked, now, wa) === told;
+    if (told !== want && !cameToNothing) faults.push(`${m.id} at ${before.tick}: ${m.doing} tells ${told}, ${want ?? 'no field reason'} is true`);
+    if (told === 'fields_out_of_reach') outOfReach++;
+    else needNothing++;
+  }
+  return { faults, outOfReach, needNothing };
 }

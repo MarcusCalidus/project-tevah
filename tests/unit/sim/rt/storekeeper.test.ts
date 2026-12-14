@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CAREFUL } from '../../../../tools/campaign/rt-policy.ts';
 import { tickRunDriver } from '../../../../tools/campaign/tick-driver.ts';
@@ -13,7 +14,10 @@ import { tick } from '../../../../src/sim/rt/tick.ts';
 import { invalidRtStateField } from '../../../../src/sim/rt/validate.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import { atStage } from '../helpers.ts';
-import { checkTick, ledger, viewWhyFaults, whyFaults } from './food-ledger.ts';
+import { working } from '../../../../src/sim/rt/draft.ts';
+import { fieldsNeed } from '../../../../src/sim/rt/loops.ts';
+import { checkTick, fieldReasonFaults, ledger, viewWhyFaults, whyFaults, workLeftFor } from './food-ledger.ts';
+import { playReasons, REASON_SEEDS, reasonPlays } from './reason-cases.ts';
 import type { LedgerFault } from './food-ledger.ts';
 import { ACCOUNT, acting, allExplored, asInPlay, at, fedGame, LONG_PLAY_MS, member, patchRt, play, run, runUntil, withMembers, withRegions } from './helpers.ts';
 
@@ -410,6 +414,106 @@ describe('step 22h (the review of step 22g): the reason a farmer is shown with i
     }
     expect(cases).toBe(80);
     expect(faults).toEqual([]);
+  });
+});
+
+describe('step 22i (decision 235): a farmer who waits while work is left out of reach tells it', () => {
+  const [far, , , , , , , other] = map.householdFields as [number, number, number, number, number, number, number, number];
+  const japheth = (s: RtState) => view(s).members.find((m) => m.id === 'japheth');
+  /** Japheth made a farmer at `start` at `tick` (seed 1, U75's prepared start), every field of his zone done for the season but `needing` (−1: none), no logs, the larder at its reserve; one tick played. */
+  function waiting(t: number, start: number, needing: number): RtState {
+    const season = Math.floor(t / SEASON_TICKS) % 4;
+    const s = storing(STORE_RESERVE);
+    const fields = s.fields.map((f) => {
+      if (!map.householdFields.includes(f.hex)) return f;
+      if (season === 0) return { ...f, sown: f.hex === needing ? 0 : SOWN_MAX, tended: 0, reaped: 0, bundled: 0 };
+      if (season === 1) return { ...f, sown: SOWN_MAX, tended: f.hex === needing ? 0 : SOWN_MAX, reaped: 0, bundled: 0 };
+      return { ...f, sown: f.hex === needing ? SOWN_MAX : 0, tended: f.hex === needing ? SOWN_MAX : 0, reaped: 0, bundled: 0 };
+    });
+    const placed = withMembers(patchRt(s, { tick: t, fields, stock: { ...s.stock, logs: 0 } }), { japheth: { where: at(start), route: [] } });
+    return run(acting(placed, { type: 'set_role', member: 'japheth', role: 'farmer' }), 1);
+  }
+  const told = (s: RtState) => [member(s, 'japheth').doing, member(s, 'japheth').why, japheth(s)?.why];
+
+  for (const [season, name] of [
+    [4, 'sowing'],
+    [5, 'growing'],
+  ] as const) {
+    it(`in ${name}, at a done field with the work left only on a field out of reach, he waits and tells fields_out_of_reach to the season's end; then the view tells what is true`, () => {
+      const end = (season + 1) * SEASON_TICKS;
+      let s = waiting(end - 200, other, far);
+      let ticks = 0;
+      while (s.tick < end) {
+        expect(told(s), `${s.tick}`).toEqual(['idle', 'fields_out_of_reach', 'fields_out_of_reach']);
+        ticks++;
+        s = run(s, 1);
+      }
+      // About as long as U75 measured the untrue line.
+      expect(ticks).toBeGreaterThanOrEqual(150);
+      // The season's first tick: the state still holds the last season's reason; the view does not tell
+      // it, the fields need him now (growing's tending, harvest's reaping), and his step in it works them.
+      expect(member(s, 'japheth').why).toBe('fields_out_of_reach');
+      expect(japheth(s)?.why).toBeNull();
+      expect(told(run(s, 1))).toEqual([season === 4 ? 'tend' : 'reap', null, null]);
+    });
+  }
+
+  it('in harvest, from a done field, he walks home telling no reason and waits there telling fields_out_of_reach; at fallow’s first tick the view tells fields_need_nothing', () => {
+    const end = 7 * SEASON_TICKS;
+    let s = waiting(end - 200, other, far);
+    expect(told(s)).toEqual(['walk_home', null, null]);
+    s = runUntil(s, (x) => member(x, 'japheth').doing !== 'walk_home', 200);
+    let ticks = 0;
+    while (s.tick < end) {
+      expect(told(s), `${s.tick}`).toEqual(['idle', 'fields_out_of_reach', 'fields_out_of_reach']);
+      ticks++;
+      s = run(s, 1);
+    }
+    expect(ticks).toBeGreaterThan(50);
+    expect(japheth(s)?.why).toBe('fields_need_nothing');
+  });
+
+  it('with every field done he tells fields_need_nothing, as before, in sowing, growing and harvest', () => {
+    expect([4, 5, 6].map((season) => told(waiting((season + 1) * SEASON_TICKS - 200, other, -1)))).toEqual([
+      ['idle', 'fields_need_nothing', 'fields_need_nothing'],
+      ['idle', 'fields_need_nothing', 'fields_need_nothing'],
+      ['walk_home', 'fields_need_nothing', 'fields_need_nothing'],
+    ]);
+  });
+
+  it('over whole seasons on U75’s prepared start (seed 1) and seeds 2, 5 and 12, and the review’s grid: the reason stands exactly where it is true, in the state and at each season’s first tick in the view', { timeout: LONG_PLAY_MS }, () => {
+    const faults: string[] = [];
+    const outBySeed = new Map<string, number>();
+    let needNothing = 0;
+    for (const play of reasonPlays()) {
+      const key = play.name.replace(/ season.*$/, '');
+      playReasons(play, (before, after) => {
+        const r = fieldReasonFaults(before, after);
+        for (const f of r.faults) if (faults.length < 8) faults.push(`${play.name}: ${f}`);
+        outBySeed.set(key, (outBySeed.get(key) ?? 0) + r.outOfReach);
+        needNothing += r.needNothing;
+        if (after.tick % SEASON_TICKS !== 0) return;
+        // The view at a season's first tick: a farmer who waits is told with the reason this season makes true.
+        const w = working(after);
+        for (const m of view(after).members) {
+          const x = w.members.find((y) => y.id === m.id);
+          if (!x || x.role !== 'farmer' || m.doing !== 'idle') continue;
+          const want = !workLeftFor(after, m.id) ? 'fields_need_nothing' : fieldsNeed(w, x, hexOfMember(x)) ? null : 'fields_out_of_reach';
+          if (m.why !== want && faults.length < 8) faults.push(`${play.name}: view of ${m.id} at ${after.tick} tells ${m.why}, ${want} is true`);
+        }
+      });
+    }
+    expect(faults).toEqual([]);
+    // The new reason is told on every seed's whole seasons, and the old one where it is true.
+    for (const seed of REASON_SEEDS) expect(outBySeed.get(`seed ${seed}`), `seed ${seed}`).toBeGreaterThan(0);
+    expect(needNothing).toBeGreaterThan(0);
+  });
+
+  it('changes no rule: every play steps, walks and yields as on the code before step 22i (reason-pinned.json, the reasons left out)', { timeout: LONG_PLAY_MS }, () => {
+    const pinned = JSON.parse(readFileSync(new URL('./reason-pinned.json', import.meta.url), 'utf8')) as { name: string; print: string }[];
+    const plays = reasonPlays();
+    expect(plays.map((p) => p.name)).toEqual(pinned.map((p) => p.name));
+    plays.forEach((p, i) => expect(playReasons(p), p.name).toBe(pinned[i]?.print));
   });
 });
 
