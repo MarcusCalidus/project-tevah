@@ -19,6 +19,11 @@ export interface MapHooks {
   readonly yaw: number | undefined;
   /** The new marks at fixed places (`marks=demo|water|mist`), for pictures and tests; none by default. */
   readonly marks: MarksDemo | undefined;
+  /**
+   * `rtmap=1` (step 25b, a test hook): the map alone, fed by the game in real time on memory stores
+   * (src/app/rt-map-page.ts), with the same `window.__tevahRt` as `?rt=1`. Never reads or writes a save.
+   */
+  readonly rtmap: boolean;
 }
 
 export function parseMapHooks(search: string): MapHooks {
@@ -38,5 +43,6 @@ export function parseMapHooks(search: string): MapHooks {
     zoom: zoom !== null && /^(0|1|0?\.\d{1,4})$/.test(zoom) ? Number(zoom) : undefined,
     yaw: yaw !== null && /^-?\d{1,5}(\.\d{1,4})?$/.test(yaw) ? (((Number(yaw) % 360) + 360) % 360) : undefined,
     marks: isMarksDemo(marks) ? marks : undefined,
+    rtmap: params.get('rtmap') === '1',
   };
 }
