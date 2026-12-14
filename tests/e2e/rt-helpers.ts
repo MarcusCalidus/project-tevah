@@ -509,13 +509,15 @@ export async function checkStayLines(page: Page, lang: Lang): Promise<void> {
   // Before any switch is thrown: the line stands under the switches, and each switch is read with it.
   await expect(side(page).locator('.rt-worship .rt-toggle[aria-pressed="true"]')).toHaveCount(0);
   await expectStayLine(page, evening, side(page).locator('.rt-worship .rt-toggle').first(), harvest, `${lang}: the evening's line in the overview`);
-  // Into the fallow season: arranging the evening keeps the family from nothing, and no line stands.
+  // Into the fallow season, with the focus on a switch (a keyboard user stays there): arranging the evening keeps the family from nothing,
+  // and the line and the description go at once; the focus holds nothing.
+  const firstSwitch = side(page).locator('.rt-worship .rt-toggle').first();
+  await firstSwitch.focus();
   await stepUntil(page, 1800, 700);
-  await closeEvents(page);
-  if ((await side(page).getAttribute('data-kind')) !== 'drawer') await openDrawer(page);
-  await expect(side(page).locator('.rt-worship .rt-toggle').first()).toBeVisible();
+  await expect(side(page)).toHaveAttribute('data-kind', 'drawer');
+  await expect(firstSwitch).toBeFocused();
   await expect(evening).toBeHidden();
-  await expect(side(page).locator('.rt-worship .rt-toggle').first()).toHaveAccessibleDescription('');
+  await expect(firstSwitch).toHaveAccessibleDescription('');
 
   // Comfort, in a prepared game where it can be taken at the start of the harvest: two seasons at home keep the family from the harvest
   // under way and from the sowing after the fallow season.

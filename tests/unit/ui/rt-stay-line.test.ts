@@ -4,6 +4,7 @@ import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { PREPARE_TOPICS, rt, rtEngine, WORSHIP_FORMATS } from '../../../src/sim/index.ts';
 import type { MemberId, RtCampaign, RtView, RtWorship } from '../../../src/sim/index.ts';
 import { keysOf, say } from '../../../src/ui/rt/keys.ts';
+import { schedule } from '../../../src/ui/rt/budget.ts';
 import { EVENING_ASKED, stayLine } from '../../../src/ui/rt/stay-line.ts';
 import type { StayChoice, StayHost } from '../../../src/ui/rt/stay-line.ts';
 import { harness, started } from '../app/rt/helpers.ts';
@@ -93,6 +94,7 @@ describe('the line, for every answer', () => {
 
 /** The screen's parts are loaded by name, as the other tests of the screen do: they need the DOM's types, which the tests are checked without. */
 interface StayModule {
+  REASK_MS: number;
   stayLines(host: StayHost, later: (run: () => void) => void): {
     line(choice: StayChoice, describes: readonly unknown[]): FakeElement;
     update(view: RtView): void;
@@ -104,20 +106,25 @@ interface ScreenModule {
 const STAY_MODULE = '../../../src/ui/rt/stay.ts';
 const MODULE = '../../../src/ui/rt/screen.ts';
 let stayLines: StayModule['stayLines'];
+let REASK_MS: number;
 let mountRtScreen: ScreenModule['mountRtScreen'];
 beforeAll(async () => {
   installFakeDom();
-  ({ stayLines } = (await import(/* @vite-ignore */ STAY_MODULE)) as StayModule);
+  ({ stayLines, REASK_MS } = (await import(/* @vite-ignore */ STAY_MODULE)) as StayModule);
   ({ mountRtScreen } = (await import(/* @vite-ignore */ MODULE)) as ScreenModule);
   removeFakeDom();
 });
 
 /** A host that counts its questions and answers with what the test sets. */
-function countingHost(answer: () => RtStayCost | null): StayHost & { evening: number; comfort: number; rotations: (readonly RtWorship[])[] } {
+function countingHost(answer: () => RtStayCost | null): StayHost & { evening: number; comfort: number; rotations: (readonly RtWorship[])[]; time: { running: boolean; speed: number } } {
   const host = {
     evening: 0,
     comfort: 0,
     rotations: [] as (readonly RtWorship[])[],
+    time: { running: true, speed: 1 },
+    clock() {
+      return host.time;
+    },
     eveningCost(rotation: readonly RtWorship[]) {
       host.evening++;
       host.rotations.push(rotation);
@@ -136,8 +143,18 @@ const viewAt = (tick: number, arranged: boolean, comfortPossible: boolean, roles
   ({ tick, routine: { arranged }, comfortPossible, members: roles.map((role) => ({ role, zone: null })) }) as unknown as RtView;
 
 describe('the lines ask once when the choice comes into view', () => {
-  beforeEach(() => installFakeDom());
-  afterEach(() => removeFakeDom());
+  // Time runs (the stand-in's clock) and the real time stands still unless a test moves it.
+  let clockNow = 0;
+  const realNow = schedule.now;
+  beforeEach(() => {
+    installFakeDom();
+    clockNow = 0;
+    schedule.now = () => clockNow;
+  });
+  afterEach(() => {
+    schedule.now = realNow;
+    removeFakeDom();
+  });
 
   function setup(answer: () => RtStayCost | null = () => cost({ harvest: 'this' })) {
     const host = countingHost(answer);
@@ -232,7 +249,7 @@ describe('the lines ask once when the choice comes into view', () => {
     expect(host.evening).toBe(2);
   });
 
-  it('changes nothing while the player is on the button: a line that would change keeps its box, empty; one that would come waits until they leave', async () => {
+  it('changes nothing while the player is on the button: a line that would change keeps its box, empty; one that would come waits until they leave', () => {
     let answer: RtStayCost | null = cost({ harvest: 'this' });
     const { lines, toggle, node, run } = setup(() => answer);
     const said = (): string => t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_this') });
@@ -260,17 +277,129 @@ describe('the lines ask once when the choice comes into view', () => {
     leave();
     expect(node.hidden).toBe(true);
     expect(height()).toBe('');
-    // The focus on the button holds it the same way.
-    answer = cost({ harvest: 'this' });
-    toggle.focus();
-    lines.update(viewAt(2400, false, false));
+  });
+
+  for (const choice of ['evening', 'comfort'] as const) {
+    it(`holds nothing for the focus alone (${choice}): with the focus on the button, the text and the description follow the answer at once`, () => {
+      let answer: RtStayCost | null = cost({ harvest: 'this' });
+      const host = countingHost(() => answer);
+      const waiting: (() => void)[] = [];
+      const lines = stayLines(host, (job) => waiting.push(job));
+      const run = (): void => {
+        for (const job of waiting.splice(0)) job();
+      };
+      const group = fakeDocument.createElement('div');
+      fakeDocument.body.append(group);
+      const button = fakeDocument.createElement('button');
+      const node = lines.line(choice, [button]);
+      group.append(node, button);
+      const id = (node as unknown as { id: string }).id;
+      // The focus is on the button before the answer comes (a keyboard, or a click that left it there): the line comes all the same.
+      button.focus();
+      lines.update(viewAt(1200, false, true));
+      run();
+      expect(node.hidden).toBe(false);
+      expect(node.textContent).toBe(t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_this') }));
+      expect(button.getAttribute('aria-describedby')).toBe(id);
+      // Another answer at a new season: the text and the description follow while the focus stays.
+      answer = cost({ sowing: 'next' });
+      lines.update(viewAt(1800, false, true));
+      run();
+      expect(node.textContent).toBe(t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.sowing_next') }));
+      expect(button.getAttribute('aria-describedby')).toBe(id);
+      // None: the line and the description go at once.
+      answer = null;
+      lines.update(viewAt(2400, false, true));
+      run();
+      expect(node.hidden).toBe(true);
+      expect(button.getAttribute('aria-describedby')).toBeNull();
+    });
+  }
+
+  it('while time runs, asks again once every six seconds of real time, on a change of speed, and not between', () => {
+    const { host, lines, run } = setup();
+    lines.update(viewAt(1200, false, false));
     run();
-    expect(node.hidden).toBe(true);
-    toggle.blur();
-    toggle.dispatchEvent(new FakeEvent('focusout'));
-    await new Promise((done) => setTimeout(done, 0));
-    expect(node.hidden).toBe(false);
-    expect(node.textContent).toBe(said());
+    expect(host.evening).toBe(1);
+    clockNow = REASK_MS - 1;
+    lines.update(viewAt(1260, false, false));
+    run();
+    expect(host.evening).toBe(1);
+    clockNow = REASK_MS;
+    lines.update(viewAt(1261, false, false));
+    run();
+    expect(host.evening).toBe(2);
+    host.time = { running: true, speed: 4 };
+    lines.update(viewAt(1262, false, false));
+    run();
+    expect(host.evening).toBe(3);
+    lines.update(viewAt(1263, false, false));
+    run();
+    expect(host.evening).toBe(3);
+  });
+
+  it('while the clock stands, asks again for every other state it stands on, and never for the same one', () => {
+    const { host, lines, run } = setup();
+    host.time = { running: false, speed: 1 };
+    const view = viewAt(1200, false, false);
+    lines.update(view);
+    run();
+    lines.update(view);
+    run();
+    expect(host.evening).toBe(1);
+    // A refresh with the same state, however much real time passes: nothing.
+    clockNow = 10 * REASK_MS;
+    lines.update(view);
+    run();
+    expect(host.evening).toBe(1);
+    // The clock stopped a tick later, or the player changed something while it stands: another state, asked again.
+    lines.update(viewAt(1200, false, false));
+    run();
+    expect(host.evening).toBe(2);
+  });
+
+  it('never asks two questions in one task, none while a pointer is pressed on the page, and none for a place a panel covers', () => {
+    const host = countingHost(() => cost({ harvest: 'this' }));
+    const waiting: (() => void)[] = [];
+    const lines = stayLines(host, (job) => waiting.push(job));
+    const runOne = (): void => waiting.shift()?.();
+    const group = fakeDocument.createElement('div');
+    fakeDocument.body.append(group);
+    group.append(lines.line('evening', []), lines.line('comfort', []));
+    lines.update(viewAt(1200, false, true));
+    expect(waiting).toHaveLength(1);
+    runOne();
+    expect(host.evening + host.comfort).toBe(1);
+    // The second waits for a task of its own, after another frame.
+    expect(waiting).toHaveLength(1);
+    runOne();
+    expect([host.evening, host.comfort]).toEqual([1, 1]);
+    // A pointer pressed on the page (the map, a panel): nothing is asked until it lifts.
+    clockNow = REASK_MS;
+    fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerdown'), { pointerId: 1 }));
+    lines.update(viewAt(1201, false, true));
+    runOne();
+    expect([host.evening, host.comfort]).toEqual([1, 1]);
+    expect(waiting).toHaveLength(0);
+    fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerup'), { pointerId: 1 }));
+    runOne();
+    runOne();
+    expect([host.evening, host.comfort]).toEqual([2, 2]);
+    // A panel of the game over the places: nothing asked while it covers them; asked when it is gone.
+    const overlay = fakeDocument.createElement('div');
+    overlay.className = 'rt-overlay';
+    const dialog = fakeDocument.createElement('div');
+    dialog.setAttribute('aria-modal', 'true');
+    overlay.append(dialog);
+    fakeDocument.body.append(overlay);
+    clockNow = 2 * REASK_MS;
+    lines.update(viewAt(1202, false, true));
+    while (waiting.length > 0) runOne();
+    expect([host.evening, host.comfort]).toEqual([2, 2]);
+    overlay.hidden = true;
+    lines.update(viewAt(1203, false, true));
+    while (waiting.length > 0) runOne();
+    expect([host.evening, host.comfort]).toEqual([3, 3]);
   });
 
   it('shows nothing, and describes nothing, where the answer is null', () => {
@@ -371,7 +500,7 @@ describe('the line in the four places, on the real controller', () => {
     await settle();
   }
 
-  it('under the evening\'s switches: the harvest under way, read with each switch; and asked once over the rest of the season, once more in the next', { timeout: 60_000 }, async () => {
+  it('under the evening\'s switches: the harvest under way, read with each switch; paused, asked again for each moment the game stands on and not for a refresh', { timeout: 60_000 }, async () => {
     await open(prepared(1200));
     expect(controller.view()?.season).toBe('harvest');
     expect(asked.evening).toBe(0);
@@ -384,21 +513,118 @@ describe('the line in the four places, on the real controller', () => {
     const toggles = q('.rt-worship').querySelectorAll('.rt-toggle');
     expect(toggles.length).toBe(WORSHIP_FORMATS.length - 1 + PREPARE_TOPICS.length);
     for (const toggle of toggles) expect(toggle.getAttribute('aria-describedby')).toBe((node as unknown as { id: string }).id);
-    // 599 ticks with the overview open, at every speed of refresh: no question more.
-    await stepTo(1799);
-    expect(controller.view()?.tick).toBe(1799);
+    // Refreshes of the screen with the game where it stands (a change of speed while paused): no question more.
+    for (const speed of [2, 4, 1] as const) await controller.dispatch({ type: 'set_speed', speed });
+    await settle();
     expect(asked.evening).toBe(1);
+    // Stepped on while paused: each moment it stands on is asked; the last of the harvest still keeps the family from nothing more.
+    await controller.step(599);
+    await settle();
+    expect(controller.view()?.tick).toBe(1799);
+    expect(asked.evening).toBe(2);
     // The fallow season begins: asked once more, and it keeps the family from nothing: no line.
     await controller.step(1);
     await settle();
-    expect(asked.evening).toBe(2);
+    expect(asked.evening).toBe(3);
     expect(shown(lineIn('.rt-worship'))).toBeNull();
     // The evening arranged: no question, no line.
     await controller.dispatch({ type: 'set_worship', rotation: [...EVENING_ASKED] });
     await settle();
-    expect(asked.evening).toBe(2);
+    expect(asked.evening).toBe(3);
     expect(shown(lineIn('.rt-worship'))).toBeNull();
   });
+
+  it('follows the rest switch while the game is paused: rest on keeps the family from the harvest about to begin, rest off from nothing (seed 12, tick 1150)', { timeout: 60_000 }, async () => {
+    await open(prepared(1150));
+    expect(controller.view()?.routine.rest).toBe(true);
+    expect(controller.clock().running).toBe(false);
+    await openDrawer();
+    const harvestNext = t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_next') });
+    expect(shown(lineIn('.rt-worship'))).toBe(harvestNext);
+    q('[data-focus="rest"]').click();
+    await settle();
+    expect(controller.view()?.routine.rest).toBe(false);
+    expect(controller.view()?.tick).toBe(1150);
+    expect(shown(lineIn('.rt-worship'))).toBeNull();
+    for (const toggle of q('.rt-worship').querySelectorAll('.rt-toggle')) expect(toggle.getAttribute('aria-describedby')).toBeNull();
+    // And back on: the line again.
+    q('[data-focus="rest"]').click();
+    await settle();
+    expect(shown(lineIn('.rt-worship'))).toBe(harvestNext);
+  });
+
+  /** The line of the engine's own answer now, as the screen would put it (the controller keeps its answer for the state: no work twice). */
+  const truth = (): string | null => {
+    const line = stayLine(controller.eveningCost(EVENING_ASKED));
+    return line ? say(line) : null;
+  };
+  const one = (item: string): string => t('ui.rt.stay_fields.one', { first: t(`ui.rt.stay_fields.${item}`) });
+  const two = (a: string, b: string): string => t('ui.rt.stay_fields.two', { first: t(`ui.rt.stay_fields.${a}`), second: t(`ui.rt.stay_fields.${b}`) });
+
+  it('a paused game shows the answer of the moment it stands on, over the season the review measured (seed 12, four farmers)', { timeout: 120_000 }, async () => {
+    await open(prepared(600));
+    await openDrawer();
+    const measured: [number, string | null][] = [
+      [600, one('tending_this')],
+      [1100, two('harvest_next', 'tending_this')],
+      [1150, one('harvest_next')],
+      [1500, one('harvest_this')],
+      [1700, null],
+    ];
+    for (const [tick, said] of measured) {
+      await stepTo(tick);
+      await settle();
+      expect(controller.view()?.tick).toBe(tick);
+      expect(shown(lineIn('.rt-worship')), `tick ${String(tick)}`).toBe(said);
+      expect(truth(), `tick ${String(tick)}`).toBe(said);
+    }
+  });
+
+  for (const speed of [1, 4] as const) {
+    it(`while time runs at ${String(speed)}x, no line outlives its truth by more than six seconds of real time (seed 12, ticks 600 to 1800)`, { timeout: 180_000 }, async () => {
+      await open(prepared(600));
+      const realNow = schedule.now;
+      let now = 0;
+      schedule.now = () => now;
+      try {
+        const real = controller.clock.bind(controller);
+        (controller as { clock: RtController['clock'] }).clock = () => ({ ...real(), running: true, speed });
+        // Each question is of the tick the game stands on when it is asked.
+        const askedAt: { tick: number; said: string | null }[] = [];
+        const evening = controller.eveningCost.bind(controller);
+        (controller as { eveningCost: RtController['eveningCost'] }).eveningCost = (rotation) => {
+          const answer = evening(rotation);
+          const line = stayLine(answer);
+          askedAt.push({ tick: controller.view()?.tick ?? -1, said: line ? say(line) : null });
+          return answer;
+        };
+        await openDrawer();
+        // A real second at a time: TICKS_PER_SECOND ticks at 1x, four times as many at 4x.
+        const perSecond = rt.TICKS_PER_SECOND * speed;
+        let seconds = 0;
+        while ((controller.view()?.tick ?? 1800) + perSecond <= 1800) {
+          await controller.step(perSecond);
+          now += 1000;
+          seconds++;
+          await settle();
+          const tick = controller.view()?.tick ?? 0;
+          const last = askedAt.at(-1);
+          // The answer that stands is of a moment at most six real seconds ago, and says what the engine said at that moment.
+          expect(tick - (last?.tick ?? -1), `tick ${String(tick)}`).toBeLessThanOrEqual((REASK_MS / 1000) * perSecond);
+          expect(shown(lineIn('.rt-worship')), `tick ${String(tick)}`).toBe(last?.said ?? null);
+        }
+        // Not asked on every tick: about once every six seconds, and at the season's change.
+        expect(askedAt.length).toBeLessThanOrEqual(Math.ceil(seconds / (REASK_MS / 1000)) + 3);
+        // Stopped at the end: the answer of the moment it stands on.
+        (controller as { clock: RtController['clock'] }).clock = () => ({ ...real(), running: false, speed });
+        await controller.dispatch({ type: 'set_speed', speed });
+        await settle();
+        expect(shown(lineIn('.rt-worship'))).toBe(truth());
+      } finally {
+        schedule.now = realNow;
+      }
+    });
+  }
 
   it('in German, under the switches', { timeout: 60_000 }, async () => {
     await open(prepared(1200), 'de');

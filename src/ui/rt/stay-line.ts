@@ -53,4 +53,6 @@ export const offered = (choice: StayChoice, view: RtView): boolean => (choice ==
 export interface StayHost {
   eveningCost(rotation: readonly RtWorship[]): RtStayCost | null;
   comfortCost(): RtStayCost | null;
+  /** Whether time runs, and at what speed (the controller's clock): an answer held while time runs is asked again (stay.ts). */
+  clock(): { readonly running: boolean; readonly speed: number };
 }

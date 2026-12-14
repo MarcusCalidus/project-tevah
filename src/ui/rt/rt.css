@@ -518,12 +518,14 @@
 }
 
 /*
- * A column cut at its lower edge says that it scrolls: its lower edge fades out while there is more below (`data-more`, more.ts). The mask
- * takes only the alpha of its colour; the palette's text colour stands in as an opaque one. No arrow, nothing that moves.
+ * A column cut at its lower edge says that it scrolls: its last few pixels fade out while there is more below (`data-more`, more.ts), a
+ * soft edge that reads as "more below" and leaves what stands above it, a button cut by the edge too, at its full colour, so that nothing
+ * looks disabled. The mask takes only the alpha of its colour; the palette's text colour stands in as an opaque one. No arrow, nothing that
+ * moves.
  */
 .rt-notice-list[data-more='true'],
 .rt-roster-list[data-more='true'] {
-  mask-image: linear-gradient(to bottom, var(--ui-text) calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, var(--ui-text) calc(100% - 12px), transparent);
 }
 
 .rt-notice {
