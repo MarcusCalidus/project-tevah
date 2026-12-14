@@ -26,6 +26,7 @@ import { said, say } from './keys.ts';
 import type { Said } from './keys.ts';
 import { foodLines, foodNotice } from './food.ts';
 import { eventLine, isTextEvent } from './logic.ts';
+import { watchMore } from './more.ts';
 
 /** Events told in a notice of their own: those that pause nothing and are not shown otherwise (an alert has its own notice). */
 export const EVENT_NOTICES: ReadonlySet<string> = new Set([
@@ -248,6 +249,8 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
   const list = h('div', 'rt-notice-list');
   list.dataset['scroll'] = 'notices';
   box.append(refusal, list);
+  // Where the column is cut at its lower edge, a soft fade says that it scrolls (more.ts).
+  const more = watchMore(list);
   const sideAlerts = h('div', 'rt-side-alerts');
   sideAlerts.hidden = true;
   const shown = new Map<string, { node: HTMLElement; key: string }>();
@@ -331,6 +334,7 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
     }
     const models = noticeModels(input);
     reconcile(list, shown, models, 'notice:');
+    more.check();
     const named = models.filter((m) => m.kind === 'alert' && m.named.length > 0);
     reconcile(sideAlerts, shownSide, named, 'side-alert:');
     sideAlerts.hidden = named.length === 0;

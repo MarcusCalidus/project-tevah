@@ -515,6 +515,15 @@
   pointer-events: auto;
 }
 
+/*
+ * A column cut at its lower edge says that it scrolls: its lower edge fades out while there is more below (`data-more`, more.ts). The mask
+ * takes only the alpha of its colour; the palette's text colour stands in as an opaque one. No arrow, nothing that moves.
+ */
+.rt-notice-list[data-more='true'],
+.rt-roster-list[data-more='true'] {
+  mask-image: linear-gradient(to bottom, var(--ui-text) calc(100% - 28px), transparent);
+}
+
 .rt-notice {
   display: flex;
   flex: 0 0 auto;
