@@ -473,8 +473,11 @@ test.describe('decision 204\'s answers off the main thread (step 22k)', () => {
     test.info().annotations.push({ type: 'measured', description: JSON.stringify({ ...measured, answers: measured.answers.map(Math.round) }) });
     await expect(screen(page)).toHaveAttribute('data-rt-stay', 'worker');
     expect(measured.answers).toHaveLength(12);
-    const longest = measured.answers.indexOf(Math.max(...measured.answers));
-    expect(measured.answers[longest], 'the longest answer took long enough to count frames during it').toBeGreaterThanOrEqual(80);
-    expect(measured.framesDuring[longest], 'frame callbacks ran while the longest answer was being worked out').toBeGreaterThanOrEqual(2);
+    // While the answers were worked out the page painted at 30 frames a second or more: on the main thread (before step 22k, or the
+    // fallback) an answer is one long task with no frame in it. Measured against the answers' own time, so that a faster machine, whose
+    // answers come sooner, is held to as much as a slower one (the worker is not slowed by the CPU throttling).
+    const answering = measured.answers.reduce((sum, ms) => sum + ms, 0);
+    const frames = measured.framesDuring.reduce((sum, n) => sum + n, 0);
+    expect(frames, `frames painted during ${String(Math.round(answering))} ms of answers`).toBeGreaterThanOrEqual(Math.floor(answering / 34));
   });
 });
