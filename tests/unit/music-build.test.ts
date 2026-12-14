@@ -51,6 +51,22 @@ describe('the music of a build', () => {
     expect(readFileSync(join(copied, 'seasons.aac'), 'utf8')).toBe('a');
   });
 
+  it('serves the recordings on the development server as audio/aac, the index as JSON, and passes everything else on', () => {
+    const root = repo({ [`${LOCAL_MUSIC}/index.json`]: '{"format":2}', [`${LOCAL_MUSIC}/seasons.aac`]: 'a', [`${LOCAL_MUSIC}/notes.txt`]: 'c' });
+    const plugin = musicBuild(root, 'local').plugin as unknown as { configureServer(server: unknown): void };
+    let handle: ((request: { url?: string }, response: unknown, next: () => void) => void) | undefined;
+    plugin.configureServer({ middlewares: { use: (one: typeof handle) => (handle = one) } });
+    const ask = (url: string) => {
+      const answer = { type: '', body: '', passed: false };
+      handle?.({ url }, { setHeader: (_name: string, value: string) => (answer.type = value), end: (bytes: Buffer) => (answer.body = bytes.toString()) }, () => (answer.passed = true));
+      return answer;
+    };
+    expect(ask(`/${MUSIC_ADDRESS}/seasons.aac`)).toEqual({ type: 'audio/aac', body: 'a', passed: false });
+    expect(ask(`/${MUSIC_ADDRESS}/index.json?t=1`)).toEqual({ type: 'application/json', body: '{"format":2}', passed: false });
+    expect(ask(`/${MUSIC_ADDRESS}/notes.txt`).passed).toBe(true);
+    expect(ask(`/${MUSIC_ADDRESS}/window.aac`).passed).toBe(true);
+  });
+
   it('takes the local recordings from another folder where one is named, as a second playtest does', () => {
     const root = repo({ 'local/round2/music/index.json': '{"format":2}', 'local/round2/music/window.aac': 'w' });
     const build = musicBuild(root, 'local', 'local/round2/music');

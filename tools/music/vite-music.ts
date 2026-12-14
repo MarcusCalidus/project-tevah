@@ -52,7 +52,8 @@ export function musicBuild(root: string, asked: string | undefined, folder?: str
           next();
           return;
         }
-        response.setHeader('Content-Type', name.endsWith('.json') ? 'application/json' : 'audio/mp4');
+        // As Vite's preview server and GitHub Pages send it: by the extension, `.aac` as audio/aac.
+        response.setHeader('Content-Type', name.endsWith('.json') ? 'application/json' : 'audio/aac');
         response.end(readFileSync(join(from, name)));
       });
     },
