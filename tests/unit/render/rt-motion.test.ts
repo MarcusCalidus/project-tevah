@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { WALLED } from '../../../src/render/rt-paths.ts';
-import { APART, CATCH_UP, FamilyMotion, FADE_S, WALK_PACE } from '../../../src/render/rt-motion.ts';
+import { APART, CATCH_UP, FamilyMotion, FADE_S, PUSH_EASE, WALK_PACE } from '../../../src/render/rt-motion.ts';
+import { HURRY_PACE, SEASON_TICKS } from '../../../src/sim/data/rt.ts';
 import type { MemberTarget, MotionGround } from '../../../src/render/rt-motion.ts';
+import { sideAt } from '../../../src/render/rt-motion.ts';
+import { pointAt } from '../../../src/render/rt-paths.ts';
+import { sceneOfMm } from '../../../src/render/coords.ts';
+import type { RtView } from '../../../src/sim/index.ts';
+import { centreOf } from '../../../src/sim/rt/geometry.ts';
 import { pathOf } from '../../../src/render/rt-paths.ts';
 import { leaveLineState, playMap, playMapFrom, walkHomeUnexploredState } from './rt-harness.ts';
 import type { Frame, Map25b } from './rt-harness.ts';
@@ -11,7 +17,9 @@ import type { Frame, Map25b } from './rt-harness.ts';
  * from a campaign the careful player plays (tools/campaign), with frames between the ticks as the map
  * runs them. Every frame is checked:
  * - never a jump: no figure is drawn further from where it was in the last frame than the fastest it
- *   may walk (catching up with the game's point on a hurried way) plus the push that keeps two apart;
+ *   may walk in a frame (catching up with the game's point on a hurried way) plus the most the push
+ *   that keeps two apart may change in a frame (its slope, `PUSH_EASE` times a walk): never a whole
+ *   push at once;
  * - nobody stands in another: no two figures nearer than 0.5 m while both stand, and two who pass each
  *   other on their ways are nearer only for a moment (`PASSING_S`);
  * - nobody walks into a house, the hull, a thing that stands, tar or a field's rows (`cost` of the
@@ -26,6 +34,7 @@ const PASSING_S = 0.25;
 
 interface Tally {
   frames: number;
+  ticks: number;
   jumps: string[];
   standing: string[];
   longPass: string[];
@@ -36,13 +45,17 @@ interface Tally {
 
 /** What every frame is checked for (above), into a tally. */
 function watcher(speed: 1 | 2 | 4): { readonly t: Tally; readonly onFrame: (f: Frame, parts: Map25b) => void } {
-  const t: Tally = { frames: 0, jumps: [], standing: [], longPass: [], entries: [], farmerOnRows: [], unshown: [] };
+  const t: Tally = { frames: 0, ticks: 0, jumps: [], standing: [], longPass: [], entries: [], farmerOnRows: [], unshown: [] };
   const last = new Map<string, { x: number; y: number }>();
   const close = new Map<string, number>();
+  let tickNow = -1;
   const onFrame = (f: Frame, parts: Map25b): void => {
     t.frames++;
-    // The fastest a figure may be drawn moving: catching up on a hurried way with a load, and a push.
-    const most = WALK_PACE * speed * 1.5 * CATCH_UP * 1.5 * f.dt + APART;
+    if (f.tick !== tickNow) t.ticks++;
+    tickNow = f.tick;
+    // The fastest a figure may be drawn moving in a frame: catching up (CATCH_UP) on a hurried way (the
+    // engine's hurry, HURRY_PACE times a walk), and the push aside easing in or out at its slope.
+    const most = (WALK_PACE * speed * HURRY_PACE * CATCH_UP + WALK_PACE * Math.max(speed, 1) * PUSH_EASE) * f.dt * (1 + 1e-9);
     const cost = (x: number, y: number) => parts.poses.cost(x, y);
     for (const d of f.family) {
       const p = last.get(d.key);
@@ -74,10 +87,108 @@ function watcher(speed: 1 | 2 | 4): { readonly t: Tally; readonly onFrame: (f: F
   return { t, onFrame };
 }
 
-function check(seed: number, units: number, speed: 1 | 2 | 4, frames: number): Tally {
+/** How far behind the game's point a figure on a way may be once it has walked 10 s of game time, where it began within FOLLOW_NEAR (step 25b, round 4). */
+const FOLLOW_GAP = 25;
+/** A start nearer than this to the game's point counts as near (metres); a figure further off is one that leaves its work spot far across the building ground. */
+const FOLLOW_NEAR = 30;
+/** The longest a figure on a way may stand while the game's point walks on (game seconds). */
+const STAND_S = 2;
+
+/** How the drawn figures follow the game's points on their ways (rt-motion.ts `intercept`, rt-poses.ts `approachAlong`). */
+interface Follow {
+  /** Walks that began within FOLLOW_NEAR and were further than FOLLOW_GAP behind 10 s in. */
+  late: string[];
+  /** Walks that began further off and were further behind at their end than at their start. */
+  grew: string[];
+  /** Figures that stood on a way longer than STAND_S while the game's point walked on. */
+  stood: string[];
+  walks: number;
+  most: number;
+  mostLate: number;
+  mostStood: number;
+}
+
+/**
+ * Per member on a way (not cut off, not held): the game's point, put on the drawn line as the map puts
+ * it (stepped aside to the way's right as `sideAt` says), against the drawn figure, frame by frame.
+ */
+function follower(speed: 1 | 2 | 4): { readonly f: Follow; readonly onView: (view: RtView, parts: Map25b) => void; readonly onFrame: (frame: Frame) => void } {
+  const f: Follow = { late: [], grew: [], stood: [], walks: 0, most: 0, mostLate: 0, mostStood: 0 };
+  const line = new Map<string, { x: number; y: number }>();
+  const walk = new Map<string, { since: number; gap0: number; gap: number; late: number }>();
+  const prev = new Map<string, { x: number; y: number }>();
+  const still = new Map<string, number>();
+  const end = (key: string): void => {
+    const w = walk.get(key);
+    if (w && w.gap0 > FOLLOW_NEAR && w.gap > w.gap0) f.grew.push(`${key} from ${w.since}: ${w.gap0.toFixed(1)} m to ${w.gap.toFixed(1)} m`);
+    walk.delete(key);
+  };
+  const onView = (view: RtView, parts: Map25b): void => {
+    const targets = parts.poses.targets(view);
+    for (const m of view.members) {
+      const t = targets.find((x) => x.key === m.id);
+      if (!t || m.place !== null || m.why === 'cut_off' || !t.onWay || !t.way || t.held) {
+        line.delete(m.id);
+        end(m.id);
+        continue;
+      }
+      const way = t.way;
+      const p = sceneOfMm(m.point);
+      const raw = Math.min(way.s1, Math.max(way.s0, (p.x - (way.path.xs[0] ?? 0)) * t.dx + (p.z - (way.path.ys[0] ?? 0)) * t.dy));
+      const at = { x: 0, y: 0, dx: 0, dy: 0 };
+      pointAt(way.path, raw, at);
+      const o = sideAt(way, raw);
+      line.set(m.id, { x: at.x - at.dy * o, y: at.y + at.dx * o });
+      if (!walk.has(m.id)) walk.set(m.id, { since: view.tick, gap0: -1, gap: 0, late: 0 });
+    }
+  };
+  const onFrame = (fr: Frame): void => {
+    for (const d of fr.family) {
+      const p0 = prev.get(d.key);
+      prev.set(d.key, { x: d.x, y: d.y });
+      const e = line.get(d.key);
+      const w = walk.get(d.key);
+      if (!e || !w) {
+        still.delete(d.key);
+        continue;
+      }
+      const gap = Math.hypot(d.x - e.x, d.y - e.y) / M;
+      if (w.gap0 < 0) {
+        w.gap0 = gap;
+        f.walks++;
+      }
+      w.gap = gap;
+      f.most = Math.max(f.most, gap);
+      // Game seconds into the walk: a tick is a tenth of a second.
+      if ((fr.tick - w.since) / 10 >= 10 && w.gap0 <= FOLLOW_NEAR) {
+        f.mostLate = Math.max(f.mostLate, gap);
+        if (gap > FOLLOW_GAP && w.late <= FOLLOW_GAP) f.late.push(`${fr.tick} ${d.key} ${gap.toFixed(1)} m behind, ${w.gap0.toFixed(1)} m at the start`);
+        w.late = Math.max(w.late, gap);
+      }
+      // Standing while the game's point walks: the figure did not move in the frame.
+      const moved = p0 ? Math.hypot(d.x - p0.x, d.y - p0.y) : 1;
+      const game = fr.dt * speed;
+      const run = moved < 1e-7 ? (still.get(d.key) ?? 0) + game : 0;
+      still.set(d.key, run);
+      if (run > f.mostStood) f.mostStood = run;
+      if (run > STAND_S && run - game <= STAND_S) f.stood.push(`${fr.tick} ${d.key}`);
+    }
+  };
+  return { f, onView, onFrame };
+}
+
+function check(seed: number, units: number, speed: 1 | 2 | 4, frames: number): { t: Tally; follow: Follow } {
   const w = watcher(speed);
-  playMap({ seed, units, speed, frames }, w.onFrame);
-  return w.t;
+  const follow = follower(speed);
+  playMap(
+    { seed, units, speed, frames },
+    (f, parts) => {
+      w.onFrame(f, parts);
+      follow.onFrame(f);
+    },
+    follow.onView,
+  );
+  return { t: w.t, follow: follow.f };
 }
 
 describe('the eight between the ticks (rt-motion.ts), tick by tick from the engine', () => {
@@ -86,16 +197,24 @@ describe('the eight between the ticks (rt-motion.ts), tick by tick from the engi
     [3, 16, 2, 3],
     [5, 20, 4, 2],
   ] as const) {
-    it(`seed ${seed}, ${units} seasons (${units * 300} ticks) at ${speed}× with ${frames} frames a tick: no jump, nobody in another, nobody into a wall or onto the rows, nobody on hidden land`, () => {
-      const t = check(seed, units, speed, frames);
-      expect(t.frames).toBeGreaterThan(units * 300 * frames * 0.9);
+    it(`seed ${seed}, ${units} seasons (${units * SEASON_TICKS} ticks) at ${speed}× with ${frames} frames a tick: no jump, nobody in another, nobody into a wall or onto the rows, nobody on hidden land`, () => {
+      const { t, follow } = check(seed, units, speed, frames);
+      // Every tick of every season was played and drawn (a campaign that ended early would draw less).
+      expect(t.ticks).toBe(units * SEASON_TICKS);
+      expect(t.frames).toBe(t.ticks * frames);
       expect(t.jumps).toEqual([]);
       expect(t.standing).toEqual([]);
       expect(t.longPass).toEqual([]);
       expect(t.entries).toEqual([]);
       expect(t.farmerOnRows).toEqual([]);
       expect(t.unshown).toEqual([]);
-    }, 120_000);
+      // Following the game's point on the ways (round 4, C.2 and D.6): within FOLLOW_GAP 10 s into a
+      // walk begun near it; nearer at the end of a walk begun far off; never standing longer than STAND_S.
+      expect(follow.walks).toBeGreaterThan(100);
+      expect(follow.late).toEqual([]);
+      expect(follow.grew).toEqual([]);
+      expect(follow.stood).toEqual([]);
+    }, 240_000);
   }
 });
 
@@ -151,6 +270,52 @@ describe('the eight on the walks the engine tells since steps 22b and 22e (step 
     expect(w.t.entries).toEqual([]);
     expect(w.t.unshown).toEqual([]);
   }, 120_000);
+});
+
+describe('the hull begins to stand beside a walker (step 25b, round 4: the reviewer\'s probe 10)', () => {
+  for (const speed of [1, 4] as const) {
+    it(`seed 1 at ${speed}×: Ham walks 201>200 by the hull's frame; three ticks later the frame's first step stands in every bay: no jump, no wall entered, and a wall risen round him is left within 12 m`, () => {
+      const frames = speed === 1 ? 6 : 2;
+      const w = watcher(speed);
+      let found = -1;
+      let who = '';
+      let inside = 0;
+      let insideMost = 0;
+      let checked = 0;
+      let last: { x: number; y: number } | null = null;
+      const alter = (view: RtView): RtView => {
+        if (found < 0 && view.stages.some((st) => st.stage === 'frame' && st.built > 0)) {
+          const m = view.members.find((x) => x.heading?.from === 201 && x.heading.to === 200 && x.point.x !== centreOf(201).x);
+          if (m) {
+            found = view.tick;
+            who = m.id;
+          }
+        }
+        if (found < 0 || view.tick < found + 3) return view;
+        return { ...view, stages: view.stages.map((st) => (st.stage === 'frame' ? { ...st, built: Math.max(st.built, ((st.amount ?? 0) * 12) / 48) } : st)) };
+      };
+      playMap({ seed: 1, units: 11, speed, frames, alter }, (f, parts) => {
+        if (found < 0 || f.tick > found + 400) return;
+        w.onFrame(f, parts);
+        const d = f.family.find((x) => x.key === who);
+        if (!d) return;
+        checked++;
+        // How far he walks inside walled ground once the wall has risen round him (he only ever leaves it).
+        const step = last ? Math.hypot(d.x - last.x, d.y - last.y) : 0;
+        last = { x: d.x, y: d.y };
+        inside = parts.poses.cost(d.x, d.y) >= WALLED ? inside + step : 0;
+        insideMost = Math.max(insideMost, inside);
+      });
+      expect(found).toBeGreaterThan(0);
+      expect(who).not.toBe('');
+      expect(checked).toBeGreaterThan(300 * frames);
+      expect(w.t.jumps).toEqual([]);
+      expect(w.t.entries).toEqual([]);
+      // Out of the bay by a short way, never along inside the hull's walls.
+      expect(inside).toBe(0);
+      expect(insideMost / M).toBeLessThan(12);
+    }, 120_000);
+  }
 });
 
 describe('the motion\'s own rules', () => {

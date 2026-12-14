@@ -69,6 +69,33 @@ const HULL_KEEP = 0.02;
 const SEARCH_PAD = 0.0125;
 
 /**
+ * Where the figure is drawn on a walk for the engine's point at `raw` along it (rules section 3: the
+ * drawn way follows the engine's walk). Between the open ends (`s0`, `s1`) it is the engine's point;
+ * where a walk's end is cut back (it starts or ends in a house, on a field's rows), the engine's point
+ * walks through the cut part while the figure cannot, and would stand at the open end waiting. So the
+ * engine's progress over the cut part and an approach twice as long beside it is drawn over the
+ * approach alone, two thirds as fast: the figure walks on slowly into the open end (or out of it)
+ * instead of standing, never ahead of where the engine has got, and is at the engine's point again
+ * past the approach. Continuous and never going back as the engine's point goes on.
+ */
+export function approachAlong(way: Pick<WayLine, 's0' | 's1' | 'path'>, raw: number): number {
+  const length = way.path.length;
+  const c0 = Math.max(0, way.s0);
+  const c1 = Math.max(0, length - way.s1);
+  let a0 = 2 * c0;
+  let a1 = 2 * c1;
+  const room = Math.max(0, way.s1 - way.s0);
+  if (a0 + a1 > room) {
+    const k = a0 + a1 > 0 ? room / (a0 + a1) : 0;
+    a0 *= k;
+    a1 *= k;
+  }
+  if (c0 > 0 && raw < way.s0 + a0) return way.s0 + (Math.max(0, raw) * a0) / (c0 + a0);
+  if (c1 > 0 && raw > way.s1 - a1) return way.s1 - a1 + ((Math.min(length, raw) - (way.s1 - a1)) * a1) / (a1 + c1);
+  return Math.min(way.s1, Math.max(way.s0, raw));
+}
+
+/**
  * The part of the hull that stands: the hull's box cut to the bays in which the ark draws a piece
  * (art/ark.ts `arkPlan`), or null while none is drawn. The frame goes up from the west end bay by bay,
  * so a figure walks round what it sees standing, and over the outline where nothing stands yet.
@@ -434,8 +461,9 @@ export class RtPoses {
           dy = (b.z - a.z) / d;
         }
         way = this.wayFor(key, a.x, a.z, b.x, b.z);
-        // How far along the walk the engine's point is (it lies on the line, to a millimetre).
-        along = Math.min(way.s1, Math.max(way.s0, (p.x - a.x) * dx + (p.z - a.z) * dy));
+        // How far along the walk the engine's point is (it lies on the line, to a millimetre), drawn
+        // slower through the approach to a cut end, never standing (`approachAlong`).
+        along = approachAlong(way, (p.x - a.x) * dx + (p.z - a.z) * dy);
       } else {
         // A straight walk inside a zone (decision 193): the direction from the points.
         const last = this.lastPoint.get(m.id);

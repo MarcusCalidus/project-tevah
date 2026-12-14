@@ -48,7 +48,14 @@ export interface Map25b {
   readonly nephilim: NephilimMotion;
 }
 
-type Options = { speed: 1 | 2 | 4; frames: number; running?: (tick: number) => boolean; map?: GameMap };
+type Options = {
+  speed: 1 | 2 | 4;
+  frames: number;
+  running?: (tick: number) => boolean;
+  map?: GameMap;
+  /** The view as the map is given it, changed by the test (the engine plays on unchanged). */
+  alter?: (view: RtView) => RtView;
+};
 
 /** The map's parts for the figures on `map`, and what feeds them a state after each tick (the view, then the frames). */
 function mapFor(options: Options, onFrame: (frame: Frame, map: Map25b) => void, onView?: (view: RtView, map: Map25b) => void): { parts: Map25b; onTick: (after: RtState) => void } {
@@ -61,7 +68,7 @@ function mapFor(options: Options, onFrame: (frame: Frame, map: Map25b) => void, 
   const parts: Map25b = { sync, poses, motion, nephilim };
   let last = -1;
   const onTick = (after: RtState): void => {
-    const view = rtEngine.view(after);
+    const view = options.alter ? options.alter(rtEngine.view(after)) : rtEngine.view(after);
     const running = options.running?.(view.tick) ?? true;
     const time: MotionTime = { running, speed: options.speed };
     const reset = last < 0 || view.tick < last;

@@ -13,7 +13,9 @@ import type { Path } from './rt-paths.ts';
  * - **Never a jump.** Where a target moves by more than a walk (a member reaches a place and the
  *   figure goes to its spot there, leaves its spot for the way, or changes its spot), the figure walks
  *   there at the walking pace of the game's speed; on a way it catches up with the game's point at
- *   most `CATCH_UP` times the way's own pace. Only `reset` (the first view, a return to a restore
+ *   most `CATCH_UP` times the way's own pace; a figure leaving its spot for a way walks straight to the
+ *   point of the way's line where it meets the game's point (`intercept`), never back to the way's
+ *   beginning. Only `reset` (the first view, a return to a restore
  *   point, a loaded game), a view while the game is paused and reduced motion place a figure at once.
  * - **On a way** (a stretch of a way, a line across a zone, the walk off a line: every walk the engine
  *   tells is straight) a figure is drawn at the engine's point on the walk's own line (rt-poses.ts
@@ -36,8 +38,12 @@ import type { Path } from './rt-paths.ts';
 const M = 1 / 20;
 /** The walking pace of the game at 1×, scene units a real second (4 m a second: rules section 3). */
 export const WALK_PACE = 4 * M;
-/** How much faster than the way's own pace a figure that lags behind the game's point catches up. */
-export const CATCH_UP = 1.6;
+/**
+ * How much faster than the way's own pace a figure that lags behind the game's point catches up: the
+ * hurry's pace (the simulation's `HURRY_PACE`, 1.5: a member hurrying home after a recall), with the
+ * walk's clip played faster by as much, so that the feet slide no more than in an ordinary walk.
+ */
+export const CATCH_UP = 1.5;
 /** Least distance between two figures' middles, scene units (60 cm: two bodies side by side). */
 export const APART = 0.6 * M;
 /** The lane of the first member to the right of a way's line, and the step between two lanes, scene units. */
@@ -56,7 +62,7 @@ export const FADE_S = 0.45;
 export const RATE_MIN = 0.6;
 export const RATE_MAX = 2.2;
 /** How much faster than walking a push aside eases in (two figures that come together part before they overlap). */
-const PUSH_EASE = 4;
+export const PUSH_EASE = 4;
 /** Below this distance from its goal a figure counts as there, scene units (4 cm). */
 const THERE = 0.04 * M;
 /** How far ahead on a way's line a lane is checked for open land, scene units (5 m: more than the widest lane, so that a lane narrows before it is needed). */
@@ -198,8 +204,10 @@ interface Mover {
   fromS: number;
   toS: number;
   t0: number;
-  /** The way's pace at this tick, scene units a real second. */
+  /** The way's pace at this tick, scene units a real second (never below a quarter of a walk). */
   pace: number;
+  /** The game's own pace on its way when last known (the first tick of a stretch tells none), scene units a real second. */
+  game: number;
   /** The lane it keeps now (eased to the lane the land allows). */
   lane: number;
   /** The line it walks to its spot or onto the way, and how far along it is. */
@@ -247,6 +255,8 @@ function sameTarget(a: MemberTarget, b: MemberTarget): boolean {
 /** The eight figures' motion between the views. */
 export class FamilyMotion {
   private readonly movers = new Map<string, Mover>();
+  /** The way two near each other are pushed apart, by pair (`settle`), kept while they are near. */
+  private readonly pairs = new Map<string, { dir: { x: number; y: number } }>();
   /** The motion's own clock, real seconds while the game runs. */
   private clock = 0;
   private time: MotionTime = { running: false, speed: 1 };
@@ -323,9 +333,11 @@ export class FamilyMotion {
         m.toS = t.along;
         m.t0 = this.clock;
         m.pace = Math.max(WALK_PACE * time.speed * 0.25, Math.abs(m.toS - m.fromS) / this.tickSeconds());
+        if (m.toS > m.fromS) m.game = (m.toS - m.fromS) / this.tickSeconds();
+        else if (m.game <= 0) m.game = WALK_PACE * time.speed * 0.25;
         if (!same) {
-          // Onto a new stretch: the figure walks onto its line where the game's point is now.
-          m.joinS = Math.min(t.way.s1, Math.max(t.way.s0, t.along));
+          // Onto a new stretch: the figure walks onto its line where it meets the game's point (`intercept`).
+          m.joinS = this.intercept(m, t.way, t.along, t.index);
           m.joinLane = this.laneFor(t.way, m.joinS, t.index);
           this.routeTo(m, this.wayPoint(t.way, m.joinS, m.joinLane, t.index));
         }
@@ -369,8 +381,7 @@ export class FamilyMotion {
       const t = m.target;
       const bx = m.x;
       const by = m.y;
-      let speedNow = 0;
-      if (running) speedNow = this.step(m, dt);
+      if (running) this.step(m, dt);
       const dx = m.x - bx;
       const dy = m.y - by;
       const step = Math.hypot(dx, dy);
@@ -389,7 +400,11 @@ export class FamilyMotion {
       if (walking) {
         const move = onRoute ? t.move : t.onWay ? t.walkMove : 'walk';
         d.move = move;
-        d.rate = onRoute ? 1 : clipRate(Math.max(speedNow, step / Math.max(dt, 1e-6)) / M, this.clipSpeed[move] ?? 0.6);
+        // The clip at the rate of an ordinary walk at the way's pace, faster or slower by as much as the
+        // figure goes faster (catching up) or slower (through a cut end's approach) than that pace.
+        const normal = t.onWay ? Math.max(m.pace, WALK_PACE * this.time.speed) : WALK_PACE * this.time.speed;
+        const ground = step / Math.max(dt, 1e-6);
+        d.rate = onRoute ? 1 : Math.min(RATE_MAX * CATCH_UP, Math.max(RATE_MIN, (clipRate(normal / M, this.clipSpeed[move] ?? 0.6) * ground) / normal));
       } else if (!running) {
         // Paused: each figure keeps its movement and eases into its calm frame (figures.ts); nothing changes clip.
         d.rate = 1;
@@ -425,8 +440,21 @@ export class FamilyMotion {
     const t = m.target;
     const walkPace = WALK_PACE * this.time.speed;
     if (m.mode === 'route' && m.route) {
-      // Onto a way the figure catches up with the game's point; to a spot it walks.
-      const pace = t.onWay ? Math.max(m.pace, walkPace) * CATCH_UP : walkPace;
+      // Onto a way the figure catches up with the game's point, but comes no sooner than the game's
+      // point to where it joins the way (it would have to wait there): no slower than two thirds of the
+      // way's pace; to a spot it walks.
+      let pace = walkPace;
+      if (t.onWay) {
+        const most = Math.max(m.pace, walkPace) * CATCH_UP;
+        pace = most;
+        // The game's own pace on the way (m.pace is never below a quarter of a walk).
+        const game = m.game;
+        if (t.way && game > 0) {
+          const goal = m.fromS + (m.toS - m.fromS) * this.share(m);
+          const left = (m.joinS - goal) / game;
+          if (left > 0) pace = Math.min(most, Math.max((game * 2) / 3, (m.route.length - m.routeS) / left));
+        }
+      }
       m.routeS = Math.min(m.route.length, m.routeS + pace * dt);
       pointAt(m.route, m.routeS, scratch);
       m.x = scratch.x;
@@ -456,7 +484,8 @@ export class FamilyMotion {
       const pace = Math.max(m.pace, walkPace) * CATCH_UP;
       const most = pace * dt;
       const was = m.s;
-      m.s = m.s < goal ? Math.min(goal, m.s + most) : Math.max(goal, m.s - most);
+      // Never back along the way: a figure that met the way a little ahead of the game's point waits for it.
+      if (m.s < goal) m.s = Math.min(goal, m.s + most);
       // The lane the land allows here and a little ahead, eased: never more sideways than forwards.
       const want = this.laneFor(t.way, m.s, t.index);
       const laneStep = Math.max(walkPace * dt, Math.abs(m.s - was));
@@ -493,6 +522,35 @@ export class FamilyMotion {
       m.x += (dx / d) * most;
       m.y += (dy / d) * most;
     }
+  }
+
+  /**
+   * Where a figure at its own point meets the game's point on a way's line (`along` now), straight
+   * across (the line it walks there may be a little longer: it then catches up along the way): the
+   * first point it reaches at the way's own pace no later than the game's point does; else the first
+   * it reaches so at `CATCH_UP` times that pace; where it cannot meet it on this walk, the point it
+   * reaches least late after the game's point.
+   */
+  private intercept(m: Mover, way: WayLine, along: number, index: number): number {
+    const start = Math.min(way.s1, Math.max(way.s0, along));
+    let best = start;
+    let least = Infinity;
+    let quick = -1;
+    for (let s = start; s <= way.s1 + 1e-9; s += ROOM_STEP) {
+      const p = this.wayPoint(way, s, laneOf(index), index);
+      const d = Math.hypot(p.x - m.x, p.y - m.y);
+      // At the way's own pace: there when the game's point is (it walks at about its pace, never waits long).
+      if (d <= s - along) return s;
+      // How much later than the game's point the figure gets there at CATCH_UP (negative: sooner).
+      const late = d / CATCH_UP - (s - along);
+      if (late <= 0 && quick < 0) quick = s;
+      if (late < least) {
+        least = late;
+        best = s;
+      }
+    }
+    // Only by hurrying: the first point it meets it at; too far off to meet it on this walk: the point it reaches least late.
+    return quick >= 0 ? quick : best;
   }
 
   /** The lane a member keeps at a point of a way's line: its own where the land beside the line is open here and a little ahead, else less, else none. */
@@ -572,7 +630,7 @@ export class FamilyMotion {
 
   private make(t: MemberTarget): Mover {
     const drawn: DrawnMember = { key: t.key, x: t.x, y: t.y, rotation: 0, move: 'stand', rate: 1, calm: !this.time.running || this.reduced, alpha: 1, phase: t.phase, goalX: t.x, goalY: t.y };
-    const m: Mover = { target: t, mode: 'spot', x: t.x, y: t.y, s: 0, fromX: t.x, fromY: t.y, toX: t.x, toY: t.y, fromS: 0, toS: 0, t0: this.clock, pace: 0, lane: 0, route: null, routeS: 0, joinS: 0, joinLane: 0, walked: 0, walking: false, ox: 0, oy: 0, drawn, alphaGoal: 1 };
+    const m: Mover = { target: t, mode: 'spot', x: t.x, y: t.y, s: 0, fromX: t.x, fromY: t.y, toX: t.x, toY: t.y, fromS: 0, toS: 0, t0: this.clock, pace: 0, game: 0, lane: 0, route: null, routeS: 0, joinS: 0, joinLane: 0, walked: 0, walking: false, ox: 0, oy: 0, drawn, alphaGoal: 1 };
     this.place(m, t);
     // A figure that comes on land the map does not show is not drawn there (first view: at once).
     drawn.alpha = this.ground.shown(m.x, m.y) ? 1 : 0;
@@ -631,6 +689,7 @@ export class FamilyMotion {
     const list = [...this.movers.values()].sort((a, b) => a.target.index - b.target.index);
     const pts = list.map((m) => ({ x: m.x, y: m.y, w: m.walking ? 1 : 0.35 }));
     const cost = (x: number, y: number): number => this.ground.cost(x, y);
+    const near = new Set<string>();
     for (let round = 0; round < 6; round++) {
       for (let i = 0; i < pts.length; i++) {
         for (let j = i + 1; j < pts.length; j++) {
@@ -642,11 +701,23 @@ export class FamilyMotion {
           if (d0 >= APART) continue;
           const mi = list[i] as Mover;
           const along = this.directionOf(mi);
-          // Apart along the line between them, or across the way they go; where the land there is not
-          // open, along it instead (one behind the other, as two walk on a narrow bound).
+          // Apart along the line between them (the side each was first pushed to, kept while they are
+          // near: two who pass each other never swap sides in the push), or across the way they go;
+          // where the land there is not open, along it instead (one behind the other, as on a narrow bound).
+          const pair = `${mi.target.key}+${(list[j] as Mover).target.key}`;
           const dirs: { x: number; y: number }[] = [];
-          if (d0 > 1e-9) dirs.push({ x: dx0 / d0, y: dy0 / d0 });
-          dirs.push({ x: -along.y, y: along.x }, along);
+          const kept = this.pairs.get(pair);
+          if (kept) dirs.push(kept.dir);
+          else {
+            // Across the way the first goes, to the side the second already is; else the line between them.
+            const ax = -along.y;
+            const ay = along.x;
+            const side = dx0 * ax + dy0 * ay >= 0 ? 1 : -1;
+            dirs.push({ x: ax * side, y: ay * side });
+            if (d0 > 1e-9) dirs.push({ x: dx0 / d0, y: dy0 / d0 });
+          }
+          dirs.push(along);
+          near.add(pair);
           // Each pushed half way, else one of them the whole way: where neither lands on walled
           // ground, a field's rows or tar.
           const ok = (x: number, y: number, from: { x: number; y: number }): boolean => {
@@ -656,8 +727,9 @@ export class FamilyMotion {
           let moved = false;
           for (const dir of dirs) {
             const proj = dx0 * dir.x + dy0 * dir.y;
-            const sign = proj >= 0 ? 1 : -1;
-            const push = APART - Math.min(Math.abs(proj), APART);
+            // A kept side holds: the second is pushed to it even where it has drifted past the first.
+            const sign = kept && dir === kept.dir ? 1 : proj >= 0 ? 1 : -1;
+            const push = APART - Math.min(Math.max(sign * proj, -APART), APART);
             const wa = a.w / (a.w + b.w);
             for (const share of [wa, 1, 0]) {
               const ax = a.x - dir.x * sign * push * share;
@@ -672,10 +744,20 @@ export class FamilyMotion {
               moved = true;
               break;
             }
-            if (moved) break;
+            if (moved) {
+              if (!kept && dir !== along) this.pairs.set(pair, { dir: { x: dir.x * sign, y: dir.y * sign } });
+              break;
+            }
           }
         }
       }
+    }
+    // A pair kept while the two stay near (twice APART); forgotten once they are apart.
+    for (const [key, p] of this.pairs) {
+      if (near.has(key)) continue;
+      const [a, b] = key.split('+').map((k) => this.movers.get(k as string));
+      if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > 2 * APART) this.pairs.delete(key);
+      void p;
     }
     // The push eases in and out (never a jump): at most as far a frame as a figure walks in it, at least a little.
     const most = Math.max(WALK_PACE * this.time.speed, WALK_PACE) * dt * PUSH_EASE;
