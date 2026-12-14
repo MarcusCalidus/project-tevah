@@ -20,8 +20,8 @@ import { clipLength, HEAD_POINT, MEMBER_FIGURES, nodeAt } from '../art/figure-po
  * projected as the map's camera sees it, from eight directions (yaw 0, 45, …, 315 degrees) and at every
  * tilt where people show (art/rounds.ts `PEOPLE_TILTS`, 26 to 50 degrees).
  *
- * The bar: the logs (each its round half 0.27 m across the half, its hewn half 0.38 m square, axis 0.27 m
- * up, 7.2 m long: models_ark_gear.py `hewing`, lying low on the ground since step 26f so that its hewn
+ * The bar: the logs (each hewn on its top and sides, 0.38 m wide and 0.46 m high, 7.2 m long, since
+ * round 3 of step 26f; before, half round: models_ark_gear.py `hewing`, lying low on the ground since step 26f so that its hewn
  * top is where the adze comes down, 0.46 m up) against the upright body, from the feet to the top of the
  * head, 0.22 m to either side, forward as far as a head comes in the hewing clip and a hand before it (the
  * eight members' heads read from the figure files over the clip: tests/unit/art/figure-pose.ts). Until
@@ -34,8 +34,9 @@ import { clipLength, HEAD_POINT, MEMBER_FIGURES, nodeAt } from '../art/figure-po
  * side of the body; past both, by no more than a hand's breadth each. (The measure is seen to catch the
  * log as it lay before step 26f, at round 3's spot.)
  *
- * The rounds: the round end of every log in reach (a disc 0.27 m across the half, upright, across the
- * log) must not lie just behind the hewer's head (each of the eight over the hewing clip, from the files): seen from
+ * The rounds: each end of the round part of every log in reach (a disc 0.27 m across the half, upright,
+ * across the log: until round 3 of step 26f its round west end, which the test is seen to catch; since,
+ * the log is hewn square along its length and has none) must not lie just behind the hewer's head (each of the eight over the hewing clip, from the files): seen from
  * where the camera is, the head stays `ROUND_CLEAR` (art/rounds.ts) clear of each outline that lies
  * deeper than it and shows round (its narrow extent on the screen at least a quarter of its wide one: a
  * log's end seen edge on is a short upright line, not a ring), from all eight directions. Until step 26f
@@ -52,14 +53,26 @@ const map = getMap();
 /** Metres per scene unit. */
 const W = 20;
 const HAND = 0.1;
-/** The log as models_ark_gear.py `hewing` builds it since step 26f, and as it lay on its trestles before: axis height, the round half's radius, half the hewn square. */
+/**
+ * The log as models_ark_gear.py `hewing` builds it since step 26f, and as it lay on its trestles before:
+ * axis height, the round part's radius, half the hewn square, and where a round part runs along it
+ * (from `from` to `to`, metres from the middle; none where they are equal). Since round 3 of step 26f it
+ * is hewn square along its whole length; until then its west half was round to its end. (A round middle
+ * between hewn ends was tried in round 3: seen along the log from behind a hewer, its shoulder lay round
+ * the head at tilt 26, 0.27 m clear with a middle 0.6 m long, inside it with one 2.4 m long.)
+ */
 interface LogShape {
   readonly z: number;
   readonly round: number;
   readonly half: number;
+  readonly from: number;
+  readonly to: number;
+  /** The hewn part's underside. */
+  readonly foot: number;
 }
-const LOG: LogShape = { z: 0.27, round: 0.27, half: 0.19 };
-const OLD_LOG: LogShape = { z: 1.17, round: 0.32, half: 0.27 };
+const LOG: LogShape = { z: 0.27, round: 0.27, half: 0.19, from: 0, to: 0, foot: 0 };
+const ROUND3_LOG: LogShape = { ...LOG, from: -3.6, to: 0, foot: 0.08 };
+const OLD_LOG: LogShape = { z: 1.17, round: 0.32, half: 0.27, from: -3.6, to: 0, foot: 0.9 };
 const LOG_HALF = 3.6;
 /** The eight members' heads over the hewing clip, in the figure's frame (x to its left, y up, z forward), metres. */
 const HEADS: [number, number, number][] = MEMBER_FIGURES.flatMap((m) => Array.from({ length: 12 }, (_, i) => nodeAt(`figure_${m}`, 'hew', (i / 12) * clipLength('hew'), 'head', HEAD_POINT)));
@@ -107,10 +120,10 @@ function world(t: Trestle, lx: number, lz: number, up: number): P3 {
 function logPoints(t: Trestle, log: LogShape = LOG): P3[] {
   const out: P3[] = [];
   for (let lx = -LOG_HALF; lx <= LOG_HALF + 1e-9; lx += 0.1) {
-    // Across the log (local z) and up: a round on the west half, a square on the east.
+    // Across the log (local z) and up: a round where it is still round, a square where it is hewn.
     const ring: [number, number][] = [];
-    if (lx < 0) for (let k = 0; k < 16; k++) ring.push([Math.cos((k / 16) * 2 * Math.PI) * log.round, Math.sin((k / 16) * 2 * Math.PI) * log.round]);
-    else for (const a of [-log.half, 0, log.half]) for (const b of [-log.half, 0, log.half]) ring.push([a, b]);
+    if (lx >= log.from && lx < log.to) for (let k = 0; k < 16; k++) ring.push([Math.cos((k / 16) * 2 * Math.PI) * log.round, Math.sin((k / 16) * 2 * Math.PI) * log.round]);
+    else for (const a of [-log.half, 0, log.half]) for (const b of [log.foot - log.z, 0, log.half]) ring.push([a, b]);
     for (const [lz, up] of ring) out.push(world(t, lx, lz, log.z + up));
   }
   return out;
@@ -185,16 +198,19 @@ function bothSides(spot: Spot, trestles: readonly Trestle[], log: LogShape = LOG
   return { most, ...at };
 }
 
-/** The round outlines in reach: each log's round end. */
-function rounds(seen: Seen): P3[][] {
+/** The round outlines in reach: each end of every log's round part, if it has one. */
+function rounds(seen: Seen, log: LogShape = LOG): P3[][] {
   const out: P3[][] = [];
+  if (log.to <= log.from) return out;
   for (const t of seen.trestles) {
-    const disc: P3[] = [];
-    for (let k = 0; k < 24; k++) {
-      const a = (k / 24) * 2 * Math.PI;
-      disc.push(world(t, -LOG_HALF, Math.cos(a) * LOG.round, LOG.z + Math.sin(a) * LOG.round));
+    for (const at of [log.from, log.to]) {
+      const disc: P3[] = [];
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * 2 * Math.PI;
+        disc.push(world(t, at, Math.cos(a) * log.round, log.z + Math.sin(a) * log.round));
+      }
+      out.push(disc);
     }
-    out.push(disc);
   }
   return out;
 }
@@ -216,13 +232,13 @@ function outside(px: number, py: number, poly: readonly { u: number; v: number }
 }
 
 /** The nearest that a round outline deeper than the head comes to it on the screen, over every view (metres; negative: round it). */
-function roundsBehind(seen: Seen, yaws: readonly number[]): { least: number; yaw: number; tilt: number } {
+function roundsBehind(seen: Seen, yaws: readonly number[], log: LogShape = LOG): { least: number; yaw: number; tilt: number } {
   const p = seen.spot;
   const fx = Math.sin(p.rotation);
   const fz = Math.cos(p.rotation);
   // Each head in the world: forward along the facing, to the figure's left (x of its own frame).
   const heads: P3[] = HEADS.map(([l, up, f]) => [p.x * W + f * fx + l * fz, up, p.y * W + f * fz - l * fx]);
-  const outlines = rounds(seen);
+  const outlines = rounds(seen, log);
   let least = Infinity;
   let at = { yaw: 0, tilt: 0 };
   for (const yaw of yaws) {
@@ -307,6 +323,7 @@ describe('a hewer, the logs and the rounds round them (rt-spots.ts `hewSpot`)', 
       expect(seen.size).toBeGreaterThan(0);
       let worst = -Infinity;
       let worstOld = Infinity;
+      let roundEnd = Infinity;
       let nearest = Infinity;
       let crowded = 0;
       const doings = new Set<string>();
@@ -318,6 +335,8 @@ describe('a hewer, the logs and the rounds round them (rt-spots.ts `hewSpot`)', 
         expect(now.most, `a hewer (${s.doing}) at ${s.spot.x.toFixed(3)},${s.spot.y.toFixed(3)}: logs past both sides at yaw ${deg(now.yaw)}, tilt ${deg(now.tilt)}`).toBeLessThanOrEqual(HAND);
         const turned = roundsBehind(s, YAWS);
         nearest = Math.min(nearest, turned.least);
+        // The measure catches the log as rounds 1 and 2 had it, round to its west end.
+        roundEnd = Math.min(roundEnd, roundsBehind(s, YAWS, ROUND3_LOG).least);
         expect(turned.least, `a hewer (${s.doing}) at ${s.spot.x.toFixed(3)},${s.spot.y.toFixed(3)}: a round behind the head at yaw ${deg(turned.yaw)}, tilt ${deg(turned.tilt)}`).toBeGreaterThanOrEqual(ROUND_CLEAR);
         // The measure catches round 3's spot at the hewer's own trestle, with the log as it lay before step 26f.
         const own = s.trestles.reduce((a, b) => (Math.hypot(a.x - s.spot.x, a.y - s.spot.y) <= Math.hypot(b.x - s.spot.x, b.y - s.spot.y) ? a : b));
@@ -326,11 +345,12 @@ describe('a hewer, the logs and the rounds round them (rt-spots.ts `hewSpot`)', 
         worstOld = Math.min(worstOld, old.most);
         expect(old.most).toBeGreaterThan(HAND);
       }
+      expect(roundEnd).toBeLessThan(ROUND_CLEAR);
       // A joiner standing in at a trestle is among the measured.
       expect([...doings]).toContain('join');
       // The four stations end to end were measured, each hewer with a neighbour's log in reach.
       expect(crowded).toBeGreaterThanOrEqual(8);
-      console.log(`seed ${seed}: ${seen.size} hewing spots (${[...doings].join(', ')}), ${crowded} with more than one log in reach; logs past both sides by at most ${worst.toFixed(3)} m (round 3's spots: at least ${worstOld.toFixed(3)} m); rounds behind a head no nearer than ${nearest.toFixed(3)} m from all eight directions`);
+      console.log(`seed ${seed}: ${seen.size} hewing spots (${[...doings].join(', ')}), ${crowded} with more than one log in reach; logs past both sides by at most ${worst.toFixed(3)} m (round 3's spots: at least ${worstOld.toFixed(3)} m); rounds behind a head no nearer than ${nearest.toFixed(3)} m from all eight directions (the log round to its west end: ${roundEnd.toFixed(3)} m)`);
     }, 240_000);
   }
 });
@@ -361,7 +381,7 @@ describe('the chips at the hewing and on the building ground lie flat (models_ar
     });
   }
 
-  it('ark_hewing: the hewn top lies where the hewing clip’s adze comes down (0.46 m) and the log no higher than its round', () => {
+  it('ark_hewing: the hewn top lies where the hewing clip’s adze comes down (0.46 m), nothing higher, and no bark left round', () => {
     let hewnTop = -Infinity;
     let top = -Infinity;
     for (const t of glbNodes('ark_hewing').values()) {
@@ -369,14 +389,16 @@ describe('the chips at the hewing and on the building ground lie flat (models_ar
         for (let k = 0; k < 3; k++) {
           const y = t.pos[i * 9 + k * 3 + 1] as number;
           top = Math.max(top, y);
-          // The hewn half (of the ark's adzed timber, east of the middle).
+          // The hewn log (of the ark's adzed timber), away from its middle.
           if (t.material[i] === 'wood_adzed' && (t.pos[i * 9 + k * 3] as number) > 0.5) hewnTop = Math.max(hewnTop, y);
         }
       }
     }
     expect(hewnTop).toBeCloseTo(LOG.z + LOG.half, 2);
     expect(hewnTop).toBeCloseTo(0.46, 2);
-    expect(top).toBeLessThanOrEqual(LOG.z + LOG.round + 0.03);
+    expect(top).toBeLessThanOrEqual(LOG.z + LOG.half + 0.03);
+    // No bark left on it: nothing round to lie behind a hewer's head (round 3).
+    expect([...glbNodes('ark_hewing').values()].some((t) => t.material.includes('bark_conifer'))).toBe(false);
   });
 });
 

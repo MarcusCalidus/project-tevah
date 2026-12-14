@@ -174,12 +174,12 @@
     {
       "path": "assets/models/ark_hewing.glb",
       "kind": "model",
-      "title": "A log lying low on the ground, half hewn square, chips scattered beside it",
+      "title": "A log lying low on the ground, hewn square, chips scattered beside it",
       "source": "tools/blender/models_ark_gear.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
       "date": "2026-12-14",
-      "sha256": "c15a3574dda33b0426dad4e16874112b1dbbf9e892f00bf64da3565b3d0c42fb"
+      "sha256": "ff8219f6626b91ec9d0850401a34128bafc88650d188fcc5c868d05d888bd564"
     },
     {
       "path": "assets/models/ark_plank_stack.glb",

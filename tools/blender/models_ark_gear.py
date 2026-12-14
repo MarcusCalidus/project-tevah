@@ -158,9 +158,7 @@ def tar_pot():
 # so the log lies low on the ground, not on trestles (on them its top was 1.49 m up and
 # the adze swung under it).
 HEW_TOP = 0.46
-HEW_HALF = 0.19  # half the hewn square
-LOG_R = 0.27  # the round half's radius: its foot on the ground (the axis LOG_Z up); the hewn square (0.38 m) fits inside its round (0.54 m across)
-LOG_Z = HEW_TOP - HEW_HALF  # the log's axis
+HEW_HALF = 0.19  # half the hewn log's width
 LOG_HALF = 3.6  # half its length
 
 
@@ -206,20 +204,19 @@ def chips():
 
 
 def hewing():
-    """A log lying low on the ground, its west half still round in its bark, its east half hewn square to
-    the height where the adze comes down, its flat underside keeping it from rolling; chips scattered flat
-    beside the hewn half. No chock or block beside it: a short block against a long log is a T from above
-    and two opposite each other a cross (CONTRIBUTING section 3)."""
+    """A log lying low on the ground, hewn square along its length to the height where the adze comes
+    down, the two hewers at its ends dressing its top; chips scattered flat beside it. Until round 3 of
+    step 26f its west half was round in its bark to its end, and from the turned views that round end lay
+    just behind a hewer's head (CONTRIBUTING section 3); a round middle between hewn ends did the same
+    with its shoulder, seen along the log. No chock or block beside it: a short block against a long log
+    is a T from above and two opposite each other a cross."""
     rng = rng_for("ark_hewing")
     b = Builder()
-    # round half
-    pts = path_line((-LOG_HALF, 0, LOG_Z), (0.0, 0, LOG_Z), 6)
-    b.sweep(pts, ring_profile(lambda i, s: LOG_R, 9, 1.0, rough=0.06), "bark_conifer", linear("bark"), cap0=True, cap1=False, cap_mat="wood_end", cap_col=linear("wood_end"))
-    # hewn half: square, its end showing the grain
-    A.abox(b, (0.0, -HEW_HALF, LOG_Z - HEW_HALF), (LOG_HALF, HEW_HALF, HEW_TOP), 0, A.wood_col(A.fresh_wood(rng), 3, ground=False))
-    # chips: flat, scattered along both flanks of the hewn half, none past the log's ends (where the
-    # hewers stand) and none under it
-    scatter_chips(b, rng, 70, lambda x, y: 0.2 < x < LOG_HALF - 0.4 and LOG_R + 0.05 < abs(y) < 1.1 and rng.random() < 1.2 - abs(y), 3.0)
+    # the log, hewn on its top and sides, its foot on the ground, each end showing the grain
+    A.abox(b, (-LOG_HALF, -HEW_HALF, 0.0), (LOG_HALF, HEW_HALF, HEW_TOP), 0, A.wood_col(A.fresh_wood(rng), 3, ground=False))
+    # chips: flat, scattered along both flanks, none past the log's ends (where the hewers stand) and
+    # none under it
+    scatter_chips(b, rng, 70, lambda x, y: 0.4 < abs(x) < LOG_HALF - 0.4 and HEW_HALF + 0.1 < abs(y) < 1.1 and rng.random() < 1.2 - abs(y), 3.0)
     return b
 
 
@@ -233,7 +230,7 @@ MODELS = [
     ("ark_plank_stack", "Long planks stacked flat on two bearers", plank_stack),
     ("ark_tar_pot", "A pot of tar over a fire pit", tar_pot),
     ("ark_chips", "Chips from hewing, scattered flat on the ground", chips),
-    ("ark_hewing", "A log lying low on the ground, half hewn square, chips scattered beside it", hewing),
+    ("ark_hewing", "A log lying low on the ground, hewn square, chips scattered beside it", hewing),
 ]
 
 CATEGORY = {name: "ark_gear" for name, _d, _f in MODELS}

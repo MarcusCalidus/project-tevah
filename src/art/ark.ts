@@ -824,14 +824,17 @@ const OFF_WALL = 0.8;
  * Where a hewer stands at the end of a log (step 26f, rounds 2 and 3): HEW_STAND past its end along its
  * axis and HEW_SIDE off the axis, the axis on the right, looking along it, so that the hewing clip's adze
  * (0.62 m in front of the feet, 0.08 m right of the middle: tools/blender/figures_moves.py `hew`) comes
- * down on the log's top, 0.22 m inside its end and 0.02 m from its axis. The same place as the
- * real-time one (render/rt-spots.ts `HEW_END`, `HEW_ASIDE`; tests/unit/render/rt-hew-cross.test.ts holds
- * them equal). Until round 2 a hewer stood AT_END past the end on the axis, and the adze came down
- * 0.28 m short of it; in round 2 0.5 m past and 0.2 m aside, and the log's round end lay 0.20 m from a
- * head on the screen (from yaw 225).
+ * down on the log's hewn top, 0.12 m inside its end. The same place as the real-time one
+ * (render/rt-spots.ts `HEW_END`, `HEW_ASIDE`; tests/unit/render/rt-hew-cross.test.ts holds them equal).
+ * Until round 2 a hewer stood AT_END past the end on the axis, and the adze came down 0.28 m short of it.
+ * In round 3 the log's west end, round, lay 0.20 m from a head on the screen from yaw 225: the log is
+ * hewn along its whole length since (models_ark_gear.py `hewing`). Standing nearer (0.4 m past, 0.1 m
+ * aside) would have cleared it too, but puts the hewer inside the round the walkers keep from the log's
+ * end (render/rt-spots.ts TRESTLE_KEEP), and the routes cost more than their bound
+ * (tests/unit/render/rt-work.test.ts).
  */
-export const HEW_STAND = 0.4;
-export const HEW_SIDE = 0.1;
+export const HEW_STAND = 0.5;
+export const HEW_SIDE = 0.2;
 
 /** A pile of logs from the forest, waiting to be hewn (drawn by the map's objects, as every log pile). */
 export interface LogsPlace {

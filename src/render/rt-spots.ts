@@ -40,22 +40,21 @@ const M = 1 / 20;
  * How far past the end of a trestle's log a hewer stands, along its axis, metres. The hewing clip
  * (tools/blender/figures_moves.py `hew`) brings the adze's edge down 0.62 m in front of the feet, the
  * head 0.21 to 0.31 m in front of them, 1.27 to 1.48 m up (the eight members' figure files): standing
- * 0.4 m past the end (0.5 m until round 3 of step 26f), the edge comes down 0.22 m inside the log's end,
- * the toes stay 0.2 m short of it, and the round end keeps ROUND_CLEAR from the head on the screen
- * (tests/unit/render/rt-hew-cross.test.ts). The clip strikes at knee height, 0.46 m, and since step 26f the log lies low on the ground
+ * 0.5 m past the end, the edge comes down 0.12 m inside the log's end, just outside the round the
+ * walkers keep from it (TRESTLE_KEEP). The log is hewn along its whole length since round 3 of step 26f,
+ * so no round end lies behind a hewer's head (tests/unit/render/rt-hew-cross.test.ts). The clip strikes at knee height, 0.46 m, and since step 26f the log lies low on the ground
  * with its hewn top at that height (tools/blender/models_ark_gear.py `hewing`: axis 0.27 m up, the hewn
  * half 0.38 m square, the round half 0.27 m across the half, its foot on the ground), so the edge comes down on its top; before,
  * the log lay on trestles from 0.85 to 1.49 m up and the edge came down under it.
  */
-export const HEW_END = 0.4;
+export const HEW_END = 0.5;
 /**
  * How far to the side of the log's axis a hewer stands, metres, the axis on the hewer's right (the adze
- * is in the right hand, its edge 0.08 m right of the middle): the edge comes down 0.02 m beside the
- * axis, on the log's top, and the log seen end on reaches past one side of the body only. 0.2 m until
- * round 3 of step 26f: the nearer the axis, the further the log's round end lies from the head on the
- * screen from the turned views.
+ * is in the right hand, its edge 0.08 m right of the middle): the edge comes down 0.12 m beside the
+ * axis, on the log's hewn top (0.19 m to either side), and the log seen end on reaches past one side of
+ * the body only.
  */
-export const HEW_ASIDE = 0.1;
+export const HEW_ASIDE = 0.2;
 
 /** A place to work: where, facing which way (it looks along (sin, cos) in x and y). */
 export interface WorkPlace {
@@ -116,7 +115,7 @@ export function hewSpot(site: SiteWork, x: number, y: number): WorkPlace | null 
   return { x: px, y: py, rotation: Math.atan2(fx, fy) };
 }
 
-/** The round a figure keeps from a trestle's log, at every half metre along it, metres (the log is 0.54 m thick and lies on the ground). */
+/** The round a figure keeps from a trestle's log, at every half metre along it, metres (the log is 0.38 m wide and lies on the ground). */
 export const TRESTLE_KEEP = 0.5;
 
 /**
