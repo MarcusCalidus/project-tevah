@@ -1,3 +1,4 @@
+import type { WalkMove } from '../art/rt-family.ts';
 import { directionAt, pointAt, WALLED } from './rt-paths.ts';
 import type { Path } from './rt-paths.ts';
 
@@ -70,7 +71,7 @@ const LANE_AHEAD = 5 * M;
 /** How long one tick lasts at 1×, real seconds (10 ticks a second). */
 const TICK_S = 0.1;
 
-export type MotionMove = 'stand' | 'walk' | 'carry' | 'fell' | 'hew' | 'stoop' | 'sit_a' | 'sit_b';
+export type MotionMove = 'stand' | 'walk' | 'carry' | 'drag' | 'fell' | 'hew' | 'stoop' | 'sit_a' | 'sit_b';
 
 /**
  * One walk the engine tells (rt-poses.ts `wayOf`): a stretch of a way, a line across a zone, or the
@@ -138,8 +139,8 @@ export interface MemberTarget {
   readonly rotation: number;
   /** At a place: the movement of its work there; on a way: the walk with its load. */
   readonly move: MotionMove;
-  /** The movement while it walks (`walk`, or `carry` with a load the figures can show). */
-  readonly walkMove: 'walk' | 'carry';
+  /** The movement while it walks (`walk`, `carry` with the crop or raw tar, `drag` pulling a log or a sledge: art/rt-family.ts `walkMoveOf`). */
+  readonly walkMove: WalkMove;
   /** At a place: the stretch it walks to and fro along (the carrier's), or null. */
   readonly route: readonly { readonly x: number; readonly y: number }[] | null;
   /** On a way but standing (the view holds the member where they are). */
@@ -166,6 +167,8 @@ export interface DrawnMember {
   /** Where it walks to now (its point on the way's line, or its spot), for the tests. */
   goalX: number;
   goalY: number;
+  /** How often it was placed at once (`FamilyMotion.place`: a reset, a view while paused, reduced motion): what trails it starts afresh then (rt-loads.ts). */
+  placed: number;
 }
 
 /** The game's time as the map is told it (MapView.setRtView). */
@@ -262,7 +265,7 @@ export class FamilyMotion {
   private time: MotionTime = { running: false, speed: 1 };
   private reduced = false;
   /** The walk clips' own speeds, metres a second at rate 1 (figure_moves.glb `extras.walkSpeed`). */
-  private clipSpeed: Readonly<Record<string, number>> = { walk: 0.63, carry: 0.44 };
+  private clipSpeed: Readonly<Record<string, number>> = { walk: 0.63, carry: 0.44, drag: 0.63 };
   /** For the tests and the numbers: how often a figure was placed at once, and why. */
   readonly placed = { reset: 0, paused: 0, reduced: 0 };
   /** For the tests and the numbers: how often a line onto a way or to a spot was sought. */
@@ -291,6 +294,38 @@ export class FamilyMotion {
   /** Every figure as it is drawn now, in the household's order. */
   drawn(): DrawnMember[] {
     return [...this.movers.values()].sort((a, b) => a.target.index - b.target.index).map((m) => m.drawn);
+  }
+
+  /**
+   * Points behind a figure where it is drawn now, `step` apart up to `length` back, nearest first, scene
+   * units (for what it pulls when it was placed at once: rt-loads.ts). On a way, along the way's line in
+   * its lane (stepped aside as the figure is), and straight on from the line's open start; elsewhere
+   * straight behind the way it faces. Empty for a member the motion does not know.
+   */
+  behind(key: string, length: number, step: number): { x: number; y: number }[] {
+    const m = this.movers.get(key);
+    if (!m) return [];
+    const out: { x: number; y: number }[] = [];
+    const n = Math.max(1, Math.ceil(length / step));
+    const way = m.mode === 'way' ? m.target.way : null;
+    if (way) {
+      const start = this.wayPoint(way, way.s0, m.lane, m.target.index);
+      directionAt(way.path, way.s0, TURN_HALF, scratch);
+      const bx = scratch.dx;
+      const by = scratch.dy;
+      for (let k = 1; k <= n; k++) {
+        const s = m.s - k * step;
+        if (s >= way.s0) {
+          const p = this.wayPoint(way, s, m.lane, m.target.index);
+          out.push({ x: p.x + m.ox, y: p.y + m.oy });
+        } else out.push({ x: start.x - bx * (way.s0 - s) + m.ox, y: start.y - by * (way.s0 - s) + m.oy });
+      }
+      return out;
+    }
+    const fx = Math.sin(m.drawn.rotation);
+    const fy = Math.cos(m.drawn.rotation);
+    for (let k = 1; k <= n; k++) out.push({ x: m.drawn.x - fx * k * step, y: m.drawn.y - fy * k * step });
+    return out;
   }
 
   /**
@@ -629,7 +664,7 @@ export class FamilyMotion {
   }
 
   private make(t: MemberTarget): Mover {
-    const drawn: DrawnMember = { key: t.key, x: t.x, y: t.y, rotation: 0, move: 'stand', rate: 1, calm: !this.time.running || this.reduced, alpha: 1, phase: t.phase, goalX: t.x, goalY: t.y };
+    const drawn: DrawnMember = { key: t.key, x: t.x, y: t.y, rotation: 0, move: 'stand', rate: 1, calm: !this.time.running || this.reduced, alpha: 1, phase: t.phase, goalX: t.x, goalY: t.y, placed: 0 };
     const m: Mover = { target: t, mode: 'spot', x: t.x, y: t.y, s: 0, fromX: t.x, fromY: t.y, toX: t.x, toY: t.y, fromS: 0, toS: 0, t0: this.clock, pace: 0, game: 0, lane: 0, route: null, routeS: 0, joinS: 0, joinLane: 0, walked: 0, walking: false, ox: 0, oy: 0, drawn, alphaGoal: 1 };
     this.place(m, t);
     // A figure that comes on land the map does not show is not drawn there (first view: at once).
@@ -648,6 +683,7 @@ export class FamilyMotion {
     m.walking = false;
     m.walked = 0;
     const d = m.drawn;
+    d.placed++;
     if (t.onWay && t.way) {
       m.mode = 'way';
       m.s = m.fromS = m.toS = t.along;

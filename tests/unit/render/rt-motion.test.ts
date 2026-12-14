@@ -77,7 +77,8 @@ function watcher(speed: 1 | 2 | 4): { readonly t: Tally; readonly onFrame: (f: F
         const near = Math.hypot(a.x - b.x, a.y - b.y) < 0.5 * M;
         const run = near ? (close.get(key) ?? 0) + f.dt : 0;
         close.set(key, run);
-        const walks = (m: string) => m === 'walk' || m === 'carry';
+        // The walks: plain, with a sack, and pulling a log or a sledge (step 25c).
+        const walks = (m: string) => m === 'walk' || m === 'carry' || m === 'drag';
         if (near && !walks(a.move) && !walks(b.move) && !f.view.members.some((m) => m.id === a.key && m.place === null)) t.standing.push(`${f.tick} ${key}`);
         if (run > PASSING_S) t.longPass.push(`${f.tick} ${key}`);
       }
