@@ -404,8 +404,10 @@ export class ObjectLayer {
       const len = Math.hypot(b.x - a.x, b.y - a.y);
       const yaw = Math.atan2(-(b.y - a.y), b.x - a.x);
       const n = Math.max(1, Math.round(len / (model.size.x * M)));
-      // Only stretches that face the view: a wattle fence seen along its length shows its stakes
-      // against its rods, a row of small crosses (CONTRIBUTING section 3).
+      // Only stretches that run within 30 degrees of east and west. Since step 26e the fence is one
+      // woven band with its stakes inside, no row of crosses from any side (tests/unit/art/fence.test.ts),
+      // but the steep stretches at a settlement's ends stay out: the family's places there (family.ts)
+      // do not keep off a fence's line, and one warning at settlement 187 would stand in it.
       if (Math.abs(Math.sin(yaw)) > Math.sin((30 * Math.PI) / 180)) {
         piece += n;
         continue;
