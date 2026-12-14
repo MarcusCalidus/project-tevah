@@ -1,0 +1,568 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { AnimationMixer, Vector3 } from 'three';
+import type { AnimationClip, Object3D } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { siteWork } from '../../../src/art/ark.ts';
+import { LOG_LENGTH, SLEDGE, TOW } from '../../../src/art/rt-timber.ts';
+import { getMap, MEMBERS } from '../../../src/sim/index.ts';
+import type { GameMap, RtView } from '../../../src/sim/index.ts';
+import { mmOfScene } from '../../../src/render/coords.ts';
+import { shownHex } from '../../../src/render/explored.ts';
+import { dragFromWalk, ropeOnBody } from '../../../src/render/figures.ts';
+import { HeightGrid } from '../../../src/render/heights.ts';
+import { standInLibrary } from '../../../src/render/models.ts';
+import { QUALITIES } from '../../../src/render/quality.ts';
+import { homeFootprints, inFootprint } from '../../../src/render/rt-home.ts';
+import { logFrom, ROPE_SIDES, RtLoadsLayer } from '../../../src/render/rt-loads-draw.ts';
+import { BODY_UNITS, CATCH, CATCH_LEAST, SET_OFF, TimberLoads, TOW_UNITS } from '../../../src/render/rt-loads.ts';
+import type { TowShown } from '../../../src/render/rt-loads.ts';
+import type { DrawnMember } from '../../../src/render/rt-motion.ts';
+import { FADE_S } from '../../../src/render/rt-motion.ts';
+import { standingHull } from '../../../src/render/rt-poses.ts';
+import { playMap } from './rt-harness.ts';
+
+/**
+ * Step 25c (decision 130): timber moved by hand on the map in real time. The pulling movement made in
+ * code from the walk, the rope from the hand, the log and the sledge following the figure as drawn
+ * along the way it walked, taking up and laying down where the figure is, and nothing of hidden land.
+ */
+
+const M = 1 / 20;
+const map = getMap();
+
+// ----- The pulling movement -----
+
+async function glb(name: string): Promise<{ scene: Object3D; animations: AnimationClip[] }> {
+  const b = readFileSync(`assets/models/${name}.glb`);
+  return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, '');
+}
+
+const world = (root: Object3D, name: string): Vector3 => {
+  const o = root.getObjectByName(name);
+  if (!o) throw new Error(name);
+  o.updateWorldMatrix(true, false);
+  return new Vector3().setFromMatrixPosition(o.matrixWorld);
+};
+
+/** Frames across one stride of `drag`. */
+const FRAMES = 24;
+/** How near the rope's upper end lies to the hand's grip, metres (the rope starts at the grip, read from the skeleton in the same frame). */
+const HAND_NEAR = 0.002;
+/** How far an arm may point out to the side of the body, degrees (CONTRIBUTING section 3: never stretched out). */
+const SIDE_MOST = 20;
+
+describe('the pulling movement, made from the walk (figures.ts dragFromWalk)', async () => {
+  const moves = await glb('figure_moves');
+  const walk = moves.animations.find((a) => a.name === 'walk') as AnimationClip;
+  const drag = dragFromWalk(walk);
+
+  it('keeps the walk\'s legs, hips and root and its length', () => {
+    expect(drag.duration).toBe(walk.duration);
+    for (const name of ['thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r', 'hips']) {
+      const a = walk.tracks.find((t) => t.name === `${name}.quaternion`);
+      const b = drag.tracks.find((t) => t.name === `${name}.quaternion`);
+      expect(b && [...b.values], name).toEqual(a && [...a.values]);
+    }
+    expect([...(drag.tracks.find((t) => t.name === 'root.position')?.values ?? [])]).toEqual([...(walk.tracks.find((t) => t.name === 'root.position')?.values ?? [])]);
+  });
+
+  for (const member of MEMBERS) {
+    for (const file of [`figure_${member}`, `figure_${member}_lod1`]) {
+      it(`${file}: in each of ${FRAMES} frames of the stride the rope starts at the hand (within ${HAND_NEAR * 1000} mm), no wrist is above the head, no arm points more than ${SIDE_MOST}° out to the side, and the legs never cross`, async () => {
+        const root = clone((await glb(file)).scene);
+        const mixer = new AnimationMixer(root);
+        const action = mixer.clipAction(drag);
+        action.play();
+        // The layer that draws the rope, on flat land, with a log pulled behind the figure.
+        const layer = new RtLoadsLayer(new HeightGrid({ x0: -2, z0: -2, x1: 2, z1: 2 }, 0.05), QUALITIES.high);
+        layer.useLog(standInLibrary(), [member]);
+        const tow: TowShown = { key: member, prop: 'log', alpha: 1, laden: 1, fx: 0, fy: -TOW, bx: 0, by: -TOW - LOG_LENGTH, pulling: true, seen: 1, swinging: false };
+        const hold = { hand: new Vector3(), over: new Vector3(), off: new Vector3() };
+        for (let k = 0; k < FRAMES; k++) {
+          action.time = (k / FRAMES) * drag.duration;
+          mixer.update(0);
+          root.updateMatrixWorld(true);
+          expect(ropeOnBody(root, hold)).toBe(true);
+          const grip = world(root, 'grip_r');
+          expect(hold.hand.distanceTo(grip)).toBeLessThanOrEqual(1e-6);
+          // The rope as the layer draws it, the figure in metres (the layer works in scene units: a figure there is scaled by 1/20, so is this).
+          const scaled = { hand: hold.hand.clone().multiplyScalar(M), over: hold.over.clone().multiplyScalar(M), off: hold.off.clone().multiplyScalar(M) };
+          layer.frame([{ ...tow, fx: 0, fy: -TOW * M, bx: 0, by: -(TOW + LOG_LENGTH) * M }], { ropeHold: (_k, out) => (out.hand.copy(scaled.hand), out.over.copy(scaled.over), out.off.copy(scaled.off), true), drivenNear: () => true }, 4000);
+          const rope = layer.group.children.find((c) => c.type === 'Mesh' && c.visible);
+          expect(rope).toBeDefined();
+          const pos = (rope as unknown as { geometry: { getAttribute(n: string): { getX(i: number): number; getY(i: number): number; getZ(i: number): number } } }).geometry.getAttribute('position');
+          const first = new Vector3();
+          for (let i = 0; i < ROPE_SIDES; i++) first.add(new Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).multiplyScalar(1 / ROPE_SIDES));
+          expect(first.divideScalar(M).distanceTo(grip), `frame ${k}`).toBeLessThanOrEqual(HAND_NEAR);
+          // No wrist above the head; no arm out to the side; the rope over the shoulder runs back, never across.
+          const head = world(root, 'head');
+          for (const side of ['l', 'r'] as const) {
+            expect(world(root, `hand_${side}`).y, `frame ${k}, wrist ${side}`).toBeLessThan(head.y);
+            const out = side === 'l' ? 1 : -1;
+            const shoulder = world(root, `upper_arm_${side}`);
+            const elbow = world(root, `forearm_${side}`);
+            const wrist = world(root, `hand_${side}`);
+            for (const [a, b] of [
+              [shoulder, elbow],
+              [elbow, wrist],
+            ] as const) {
+              const d = new Vector3().subVectors(b, a).normalize();
+              expect((Math.asin(Math.max(-1, Math.min(1, d.x * out))) * 180) / Math.PI, `frame ${k}, arm ${side}`).toBeLessThanOrEqual(SIDE_MOST);
+            }
+          }
+          expect(hold.off.z, `frame ${k}: the rope leaves the shoulder backwards`).toBeLessThan(hold.over.z);
+          // Off the right shoulder on its outer side (the figure's right is -x), so that it runs back beside the body, never across its back.
+          expect(hold.off.x, `frame ${k}: off the right shoulder's outer side`).toBeLessThan(world(root, 'upper_arm_r').x);
+          expect(hold.off.x, `frame ${k}`).toBeGreaterThan(world(root, 'upper_arm_r').x - 0.12);
+          // The legs keep apart: the left foot and knee stay left of the right ones.
+          expect(world(root, 'foot_l').x, `frame ${k}`).toBeGreaterThan(world(root, 'foot_r').x);
+          expect(world(root, 'shin_l').x, `frame ${k}`).toBeGreaterThan(world(root, 'shin_r').x);
+        }
+        layer.dispose();
+      });
+    }
+  }
+});
+
+// ----- Following the figure as drawn -----
+
+/** A fake view: one member with or without a load of logs, with or without log sledges learned. */
+function viewOf(load: boolean, sledges: boolean, at: { x: number; y: number }, doing: 'carry' | 'walk_to_pile' = 'carry'): RtView {
+  const p = mmOfScene(at.x, at.y);
+  return {
+    members: [{ id: 'shem', point: p, place: null, heading: null, role: 'hauler', zone: null, doing, why: null, load: load ? { cargo: 'logs', amount: 45 } : null }],
+    skills: [{ skill: 'log_sledges', learned: sledges }],
+  } as unknown as RtView;
+}
+
+/** A walk along a polyline (scene units) at a pace, with what the motion would say of the figure. */
+function walker(route: readonly { x: number; y: number }[]): { at: (s: number) => DrawnMember; length: number; behind: (s: number) => (key: string, length: number, step: number) => { x: number; y: number }[]; dist: (x: number, y: number, upTo: number) => number } {
+  const lens: number[] = [0];
+  for (let i = 1; i < route.length; i++) lens.push((lens[i - 1] as number) + Math.hypot((route[i] as { x: number }).x - (route[i - 1] as { x: number }).x, (route[i] as { y: number }).y - (route[i - 1] as { y: number }).y));
+  const length = lens[lens.length - 1] as number;
+  const point = (s: number): { x: number; y: number; dx: number; dy: number } => {
+    if (s <= 0) {
+      const a = route[0] as { x: number; y: number };
+      const b = route[1] as { x: number; y: number };
+      const l = Math.hypot(b.x - a.x, b.y - a.y);
+      return { x: a.x + ((b.x - a.x) / l) * s, y: a.y + ((b.y - a.y) / l) * s, dx: (b.x - a.x) / l, dy: (b.y - a.y) / l };
+    }
+    let i = 1;
+    while (i < route.length - 1 && (lens[i] as number) < s) i++;
+    const a = route[i - 1] as { x: number; y: number };
+    const b = route[i] as { x: number; y: number };
+    const l = (lens[i] as number) - (lens[i - 1] as number);
+    const k = Math.min(1, (s - (lens[i - 1] as number)) / l);
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, dx: (b.x - a.x) / l, dy: (b.y - a.y) / l };
+  };
+  const at = (s: number): DrawnMember => {
+    const p = point(s);
+    const g = point(s + 0.05);
+    return { key: 'shem', x: p.x, y: p.y, rotation: Math.atan2(p.dx, p.dy), move: 'drag', rate: 1, calm: false, alpha: 1, phase: 0, goalX: g.x, goalY: g.y, placed: 0 };
+  };
+  // Points walked before the start lie on the route's first line, straight back.
+  const behind = (s: number) => (_key: string, len: number, step: number) => Array.from({ length: Math.ceil(len / step) }, (_, k) => point(s - (k + 1) * step));
+  // Distance from a point to the route walked up to `upTo` (and before its start).
+  const dist = (x: number, y: number, upTo: number): number => {
+    let best = Infinity;
+    const pts = [point(-1), ...route.filter((_, i) => (lens[i] as number) < upTo), point(upTo)];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1] as { x: number; y: number };
+      const b = pts[i] as { x: number; y: number };
+      const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / l2)) : 0;
+      best = Math.min(best, Math.hypot(x - (a.x + (b.x - a.x) * t), y - (a.y + (b.y - a.y) * t)));
+    }
+    return best;
+  };
+  return { at, length, behind, dist };
+}
+
+/** A route with two bends (a right angle, then a turn of about 60 degrees), scene units. */
+/** How far an end of the thing pulled may lie off the way walked, metres: half a segment of the trail (20 cm, and up to one frame's walk more), a chord across a bend. */
+const OFF_WAY = 0.15;
+
+/** The most the back end moves in a frame in which the front moved `df`: towards its point no more than CATCH times that, kept a body's length from the front that moved too. */
+const BACK_MOST = (df: number): number => 2 * (CATCH * df + CATCH_LEAST) + df + 1e-9;
+
+/** How much longer than its length the rope may be drawn for a moment round a turn back, scene units (1 m). */
+const STRETCH = 1 * M;
+
+const TWO_BENDS = [
+  { x: 0, y: 0 },
+  { x: 20 * M, y: 0 },
+  { x: 20 * M, y: 15 * M },
+  { x: 5 * M, y: 30 * M },
+].map((p) => ({ x: p.x + map.hexes.length * 0, y: p.y }));
+
+describe('what is pulled follows the figure as drawn (rt-loads.ts)', () => {
+  const open = { cost: () => 1 };
+  for (const sledge of [false, true]) {
+    it(`a ${sledge ? 'sledge' : 'log'} on a route with two bends lies on the way already walked at every step, its front end at most a rope's length behind`, () => {
+      const w = walker(TWO_BENDS);
+      const loads = new TimberLoads(open);
+      loads.setView(viewOf(true, sledge, w.at(0)), true);
+      const pace = 4 * M * 0.9;
+      const dt = 1 / 30;
+      let frames = 0;
+      let worstEnds = 0;
+      let worstMiddle = 0;
+      let longest = 0;
+      for (let s = 0; s <= w.length; s += pace * dt) {
+        const d = w.at(s);
+        loads.advance(dt, [d], w.behind(s), false);
+        const t = loads.shown()[0] as TowShown;
+        expect(t.prop).toBe(sledge ? 'sledge' : 'log');
+        expect(t.alpha).toBe(1);
+        // Both ends on the way walked (the trail's points are 20 cm apart: a chord across a bend leaves it by at most half that).
+        worstEnds = Math.max(worstEnds, w.dist(t.fx, t.fy, s), w.dist(t.bx, t.by, s));
+        // Never further from the figure than the rope reaches, never nearer than it once taut; a body's length long.
+        const reach = Math.hypot(t.fx - d.x, t.fy - d.y);
+        longest = Math.max(longest, reach);
+        expect(Math.abs(Math.hypot(t.bx - t.fx, t.by - t.fy) - BODY_UNITS[sledge ? 'sledge' : 'log']) / M, 'body length, metres').toBeLessThan(0.002);
+        // The middle of the body cuts a bend only as a chord does.
+        for (const k of [0.25, 0.5, 0.75]) worstMiddle = Math.max(worstMiddle, w.dist(t.fx + (t.bx - t.fx) * k, t.fy + (t.by - t.fy) * k, s));
+        frames++;
+      }
+      expect(frames).toBeGreaterThan(200);
+      expect(worstEnds / M, 'metres off the way at either end').toBeLessThanOrEqual(OFF_WAY);
+      // A straight body across a right-angled bend: its middle lies off the corner by at most half its length times sin 45°.
+      expect(worstMiddle, 'off the way along the body').toBeLessThanOrEqual((BODY_UNITS[sledge ? 'sledge' : 'log'] / 2) * Math.SQRT1_2 + OFF_WAY * M);
+      // A rope's length, and round a bend no longer than STRETCH more for a moment (rt-loads.ts CATCH).
+      expect(longest).toBeLessThanOrEqual(TOW_UNITS + STRETCH);
+    });
+  }
+
+  it('lies still while the rope is slack: a figure that stops or turns back does not push it', () => {
+    const w = walker(TWO_BENDS);
+    const loads = new TimberLoads(open);
+    loads.setView(viewOf(true, false, w.at(0)), true);
+    const dt = 1 / 30;
+    let s = 0;
+    for (let k = 0; k < 100; k++) {
+      s += 0.12 * M;
+      loads.advance(dt, [w.at(s)], w.behind(s), false);
+    }
+    const before = { ...(loads.shown()[0] as TowShown) };
+    // Back towards it for 3 m, then standing.
+    for (let k = 0; k < 30; k++) {
+      s -= 0.1 * M;
+      const d = { ...w.at(s), rotation: w.at(s).rotation + Math.PI };
+      loads.advance(dt, [d], w.behind(s), false);
+    }
+    const after = loads.shown()[0] as TowShown;
+    expect(after.fx).toBe(before.fx);
+    expect(after.fy).toBe(before.fy);
+    expect(after.bx).toBe(before.bx);
+  });
+
+  for (const sledge of [false, true]) {
+    it(`a ${sledge ? 'sledge' : 'log'} pulled by a figure that turns right round swings round and never leaps; then it is on the way again`, () => {
+      // Out 15 m east, back 15 m west along the same line, 0.5 m to the side (a lane), and on.
+      const w = walker([
+        { x: 0, y: 0 },
+        { x: 15 * M, y: 0 },
+        { x: 15 * M, y: 0.5 * M },
+        { x: -10 * M, y: 0.5 * M },
+      ]);
+      const loads = new TimberLoads(open);
+      loads.setView(viewOf(true, sledge, w.at(0)), true);
+      const dt = 1 / 30;
+      const step = 0.1 * M;
+      let last: TowShown | null = null;
+      let swung = 0;
+      let longest = 0;
+      let s = 0;
+      for (; s <= w.length; s += step) {
+        const d = w.at(s);
+        loads.advance(dt, [d], w.behind(s), false);
+        const t = { ...(loads.shown()[0] as TowShown) };
+        if (t.swinging) swung++;
+        longest = Math.max(longest, Math.hypot(t.fx - d.x, t.fy - d.y));
+        expect(Math.abs(Math.hypot(t.bx - t.fx, t.by - t.fy) - BODY_UNITS[t.prop as 'log' | 'sledge']) / M).toBeLessThan(0.002);
+        if (last) {
+          const df = Math.hypot(t.fx - last.fx, t.fy - last.fy);
+          const db = Math.hypot(t.bx - last.bx, t.by - last.by);
+          expect(df, `front at ${(s / M).toFixed(1)} m`).toBeLessThanOrEqual(CATCH * step + CATCH_LEAST + 1e-9);
+          expect(db, `back at ${(s / M).toFixed(1)} m`).toBeLessThanOrEqual(BACK_MOST(df));
+        }
+        last = t;
+      }
+      expect(swung).toBeGreaterThan(0);
+      expect(longest).toBeLessThanOrEqual(TOW_UNITS + STRETCH);
+      // At the end, 10 m past the start on the way back, both ends lie on the way again and the swing is over.
+      const t = loads.shown()[0] as TowShown;
+      expect(t.swinging).toBe(false);
+      expect(Math.abs(t.fy - 0.5 * M) / M).toBeLessThanOrEqual(OFF_WAY);
+      expect(Math.abs(t.by - 0.5 * M) / M).toBeLessThanOrEqual(OFF_WAY);
+      expect(t.bx).toBeGreaterThan(t.fx);
+    });
+  }
+
+  it('takes a load up where the figure as drawn comes, fading in over FADE_S, and lays it down where it comes to the site, fading away', () => {
+    const w = walker(TWO_BENDS);
+    const loads = new TimberLoads(open);
+    const dt = 1 / 30;
+    loads.setView(viewOf(false, false, w.at(0)), true);
+    loads.advance(dt, [w.at(0)], w.behind(0), false);
+    // The engine says the load is taken at a point 20 m along; the figure as drawn is only at the start.
+    const pile = w.at(20 * M);
+    loads.setView(viewOf(true, false, pile), false);
+    let s = 0;
+    let seen = -1;
+    let alpha = 0;
+    for (; s < w.length; s += 0.12 * M) {
+      const d = w.at(s);
+      loads.advance(dt, [d], w.behind(s), false);
+      const t = loads.shown()[0] as TowShown;
+      expect(t.alpha - alpha).toBeLessThanOrEqual(dt / FADE_S + 1e-9);
+      alpha = t.alpha;
+      if (t.alpha > 0 && seen < 0) {
+        seen = s;
+        // It comes where the figure is, not before: taken up within 3 m of the place the engine took it up,
+        // and shown lying there once the figure has set off from it (SET_OFF and one step on).
+        expect(Math.hypot(d.x - pile.x, d.y - pile.y) / M).toBeLessThanOrEqual(3.01 + SET_OFF / M + 0.12);
+        expect(Math.hypot(t.fx - d.x, t.fy - d.y)).toBeLessThanOrEqual(SET_OFF + 0.12 * M + 1e-9);
+        // Behind the figure, along the way it sets off.
+        expect((d.x - t.fx) * (t.fx - t.bx) + (d.y - t.fy) * (t.fy - t.by)).toBeGreaterThan(0);
+      }
+      if (seen >= 0 && s > seen + 30 * M) break;
+    }
+    expect(seen).toBeGreaterThan(0);
+    expect(alpha).toBe(1);
+    // Laid down: the engine is at the site 30 m on, the figure as drawn comes there later.
+    const site = w.at(s + 10 * M);
+    loads.setView(viewOf(false, false, site), false);
+    let gone = -1;
+    for (let k = 0; k < 400; k++) {
+      s += 0.12 * M;
+      loads.advance(dt, [w.at(Math.min(s, w.length))], w.behind(s), false);
+      const t = loads.shown()[0] as TowShown;
+      expect(alpha - t.alpha).toBeLessThanOrEqual(dt / FADE_S + 1e-9);
+      alpha = t.alpha;
+      if (t.prop === null) {
+        gone = s;
+        break;
+      }
+    }
+    expect(gone).toBeGreaterThan(0);
+    // Not before the figure came within 3 m of the site.
+    expect(gone).toBeGreaterThanOrEqual(s - (FADE_S / dt + 2) * 0.12 * M);
+  });
+});
+
+// ----- Over played campaigns -----
+
+/** Where each figure was drawn, every frame (its own record, beside the loads' trails). */
+interface Walked {
+  xs: number[];
+  ys: number[];
+}
+
+function nearPolyline(w: Walked, x: number, y: number, from: number): number {
+  let best = Infinity;
+  for (let i = Math.max(1, from); i < w.xs.length; i++) {
+    const ax = w.xs[i - 1] as number;
+    const ay = w.ys[i - 1] as number;
+    const bx = w.xs[i] as number;
+    const by = w.ys[i] as number;
+    const l2 = (bx - ax) ** 2 + (by - ay) ** 2;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l2)) : 0;
+    best = Math.min(best, Math.hypot(x - (ax + (bx - ax) * t), y - (ay + (by - ay) * t)));
+  }
+  return best;
+}
+
+describe('over played campaigns: on the way walked, never in a house or the ark (rt-loads.ts)', () => {
+  for (const [seed, seasons, sledges] of [
+    [1, 6, false],
+    [3, 6, true],
+  ] as const) {
+    it(`seed ${seed}, ${seasons} seasons at 2× with 3 frames a tick${sledges ? ', log sledges learned in the view' : ''}: both ends on the way the figure was drawn along; no part in a house's footprint or the hull that stands`, () => {
+      const houses = homeFootprints(map);
+      let loads: TimberLoads | null = null;
+      const walked = new Map<string, Walked>();
+      const since = new Map<string, number>();
+      const prev = new Map<string, { prop: string | null; alpha: number; fx: number; fy: number; bx: number; by: number; x: number; y: number; placed: number }>();
+      const tally = { shown: 0, frames: 0, laid: 0, off: [] as string[], inHouse: [] as string[], inHull: [] as string[], nearOther: 0, worst: 0, swing: 0, swinging: 0, leaps: [] as string[] };
+      let hull: { x0: number; x1: number; y0: number; y1: number } | null = null;
+      const alter = sledges ? (v: RtView): RtView => ({ ...v, skills: v.skills.map((s) => (s.skill === 'log_sledges' ? { ...s, learned: true } : s)) }) : undefined;
+      playMap(
+        { seed, units: seasons, speed: 2, frames: 3, ...(alter ? { alter } : {}) },
+        (f, parts) => {
+          const l = loads as TimberLoads;
+          l.advance(f.dt, f.family, (k, len, step) => parts.motion.behind(k, len, step), false);
+          tally.frames++;
+          for (const d of f.family) {
+            const w = walked.get(d.key) ?? { xs: [], ys: [] };
+            walked.set(d.key, w);
+            const n = w.xs.length;
+            if (n === 0 || Math.hypot(d.x - (w.xs[n - 1] as number), d.y - (w.ys[n - 1] as number)) > 0.05 * M) {
+              w.xs.push(d.x);
+              w.ys.push(d.y);
+            }
+          }
+          for (const t of l.shown()) {
+            if (!t.prop || t.alpha <= 0) {
+              since.delete(t.key);
+              prev.delete(t.key);
+              continue;
+            }
+            tally.shown++;
+            const w = walked.get(t.key) as Walked;
+            if (!since.has(t.key)) since.set(t.key, Math.max(0, w.xs.length - 2));
+            // Once the figure has drawn the thing a rope's and a body's length from where it was taken up, both its ends lie on the way it walked.
+            const start = since.get(t.key) as number;
+            let walkedSince = 0;
+            for (let i = start + 1; i < w.xs.length; i++) walkedSince += Math.hypot((w.xs[i] as number) - (w.xs[i - 1] as number), (w.ys[i] as number) - (w.ys[i - 1] as number));
+            if (t.swinging) tally.swinging++;
+            const was = prev.get(t.key);
+            const fig = f.family.find((d) => d.key === t.key) as DrawnMember;
+            if (was && was.prop === t.prop && was.alpha === 1 && t.alpha === 1 && was.placed === fig.placed) {
+              const figStep = Math.hypot(fig.x - was.x, fig.y - was.y);
+              const df = Math.hypot(t.fx - was.fx, t.fy - was.fy);
+              const db = Math.hypot(t.bx - was.bx, t.by - was.by);
+              if (df > CATCH * figStep + CATCH_LEAST + 1e-9 || db > BACK_MOST(df)) tally.leaps.push(`${f.tick} ${t.key} ${(df / M).toFixed(2)} ${(db / M).toFixed(2)} m`);
+            }
+            prev.set(t.key, { prop: t.prop, alpha: t.alpha, fx: t.fx, fy: t.fy, bx: t.bx, by: t.by, x: fig.x, y: fig.y, placed: fig.placed });
+            if (!t.swinging && walkedSince > TOW_UNITS + BODY_UNITS[t.prop] + 0.5 * M) {
+              const off = nearPolyline(w, t.fx, t.fy, start);
+              const swing = nearPolyline(w, t.bx, t.by, start);
+              tally.worst = Math.max(tally.worst, off);
+              tally.swing = Math.max(tally.swing, swing);
+              if (off > OFF_WAY * M) tally.off.push(`${f.tick} ${t.key} front ${(off / M).toFixed(2)} m`);
+              if (swing > OFF_WAY * M) tally.off.push(`${f.tick} ${t.key} back ${(swing / M).toFixed(2)} m`);
+            } else tally.laid++;
+            for (let k = 0; k <= 10; k++) {
+              const x = t.fx + ((t.bx - t.fx) * k) / 10;
+              const y = t.fy + ((t.by - t.fy) * k) / 10;
+              if (houses.some((h) => inFootprint(h, x, y, 0))) tally.inHouse.push(`${f.tick} ${t.key}`);
+              if (hull && x > hull.x0 && x < hull.x1 && y > hull.y0 && y < hull.y1) tally.inHull.push(`${f.tick} ${t.key}`);
+            }
+            for (const d of f.family) {
+              if (d.key === t.key) continue;
+              const dx = t.bx - t.fx;
+              const dy = t.by - t.fy;
+              const l2 = dx * dx + dy * dy;
+              const u = Math.max(0, Math.min(1, ((d.x - t.fx) * dx + (d.y - t.fy) * dy) / l2));
+              if (Math.hypot(d.x - (t.fx + dx * u), d.y - (t.fy + dy * u)) < 0.3 * M) tally.nearOther++;
+            }
+          }
+        },
+        (view, parts) => {
+          loads ??= new TimberLoads(parts.poses.motionGround);
+          loads.setView(view, tally.frames === 0);
+          const ground = parts.sync.ground;
+          const site = ground ? siteWork(map, ground) : null;
+          hull = site?.hull && ground ? standingHull(map, ground, site.hull) : null;
+        },
+      );
+      expect(tally.shown, 'frames with something pulled').toBeGreaterThan(1000);
+      if (tally.off.length > 0) console.info(tally.off.join('\n'));
+      expect(tally.off, `off the way walked (worst ${(tally.worst / M).toFixed(3)} m at the front, ${(tally.swing / M).toFixed(3)} m at the back)`).toEqual([]);
+      expect(tally.leaps, 'an end that moved further in a frame than CATCH times its puller').toEqual([]);
+      // Swinging round a turn back is the exception, not the rule.
+      expect(tally.swinging / tally.shown).toBeLessThan(0.05);
+      expect(tally.inHouse).toEqual([]);
+      expect(tally.inHull).toEqual([]);
+      // Reported: how often another figure stood within 30 cm of the thing's axis (two who walk the same way).
+      console.info(`seed ${seed}: ${tally.swinging} frames swinging round a turn back; front off the way at most ${(tally.worst / M).toFixed(3)} m, back ${(tally.swing / M).toFixed(3)} m; ${tally.shown} frames pulled, ${tally.laid} still lying where taken up, another figure within 30 cm of it in ${tally.nearOther}`);
+    }, 300_000);
+  }
+});
+
+// ----- Hidden land -----
+
+function turned(hexes: ReadonlySet<number>, terrain: string): GameMap {
+  const copy = JSON.parse(JSON.stringify(map)) as { hexes: { index: number; terrain: string }[]; fields: number[]; settlements: number[] };
+  for (const h of copy.hexes) if (hexes.has(h.index)) h.terrain = terrain;
+  copy.fields = copy.hexes.filter((h) => h.terrain === 'field').map((h) => h.index);
+  copy.settlements = copy.hexes.filter((h) => h.terrain === 'settlement').map((h) => h.index);
+  return copy as unknown as GameMap;
+}
+
+describe('what is pulled tells nothing of hidden land (rt-loads.ts)', () => {
+  it('seed 1, 3 seasons: with the land hidden all through turned into forest or water, no prop, place or turn changes', () => {
+    const SEASONS = 3;
+    const run = (m?: GameMap): { shapes: string[]; end: RtView | null } => {
+      let loads: TimberLoads | null = null;
+      const shapes: string[] = [];
+      let end: RtView | null = null;
+      playMap(
+        { seed: 1, units: SEASONS, speed: 2, frames: 2, ...(m ? { map: m } : {}) },
+        (f, parts) => {
+          (loads as TimberLoads).advance(f.dt, f.family, (k, len, step) => parts.motion.behind(k, len, step), false);
+          shapes.push(JSON.stringify((loads as TimberLoads).shown().map((t) => [t.key, t.prop, t.alpha, t.laden, t.fx, t.fy, t.bx, t.by, t.seen, t.swinging])));
+        },
+        (view, parts) => {
+          loads ??= new TimberLoads(parts.poses.motionGround);
+          loads.setView(view, shapes.length === 0);
+          end = view;
+        },
+      );
+      return { shapes, end };
+    };
+    const own = run();
+    const last = own.end as RtView | null;
+    expect(last).not.toBeNull();
+    if (!last) return;
+    const hidden = new Set(map.hexes.filter((h) => !shownHex(map, last, h.index)).map((h) => h.index));
+    expect(hidden.size).toBeGreaterThan(50);
+    const pulled = own.shapes.filter((s) => s.includes('"log"')).length;
+    expect(pulled).toBeGreaterThan(100);
+    for (const terrain of ['forest', 'water']) {
+      const other = run(turned(hidden, terrain));
+      expect(other.shapes.length).toBe(own.shapes.length);
+      const differ = other.shapes.findIndex((s, i) => s !== own.shapes[i]);
+      expect(differ, `hidden land as ${terrain}: frame ${differ}`).toBe(-1);
+    }
+  }, 300_000);
+});
+
+// ----- The log is the piles' log -----
+
+describe('the dragged log (rt-loads-draw.ts logFrom)', () => {
+  it('is one log of the pile\'s model with its bark and its cut ends, its front end at the origin and lying along +z', async () => {
+    const pile = await glb('log_pile');
+    const parts: { geometry: never; material: never }[] = [];
+    pile.scene.traverse((o) => {
+      const mesh = o as unknown as { isMesh?: boolean; geometry: never; material: never };
+      if (mesh.isMesh) parts.push({ geometry: mesh.geometry, material: mesh.material });
+    });
+    const { Box3: B } = await import('three');
+    const box = new B();
+    for (const p of parts) {
+      (p.geometry as { computeBoundingBox(): void }).computeBoundingBox();
+      box.union((p.geometry as { boundingBox: never }).boundingBox);
+    }
+    const library = { get: () => ({ parts, metric: true, size: box.getSize(new Vector3()), min: box.min.clone() }) } as never;
+    const log = logFrom(library);
+    expect(log).not.toBeNull();
+    if (!log) return;
+    expect(log.parts.length).toBe(2);
+    const all = new B();
+    for (const p of log.parts) {
+      p.geometry.computeBoundingBox();
+      if (p.geometry.boundingBox) all.union(p.geometry.boundingBox);
+    }
+    const size = all.getSize(new Vector3());
+    // One log of 4 m and about 0.4 m across (the pile's bottom row's front log), its front end at the origin.
+    expect(size.z).toBeGreaterThan(3.7);
+    expect(size.z).toBeLessThan(4.5);
+    expect(size.x).toBeLessThan(0.5);
+    expect(size.y).toBeLessThan(0.5);
+    expect(all.min.z).toBeCloseTo(0, 3);
+    // One log, not two: every corner within its radius (and the bark's unevenness) of one axis, and it is as wide as one log.
+    expect(size.x).toBeGreaterThan(0.36);
+    expect(size.x).toBeLessThan(0.47);
+    for (const p of log.parts) {
+      const pos = p.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) expect(Math.hypot(pos.getX(i) - (all.min.x + all.max.x) / 2, pos.getY(i) - (all.min.y + all.max.y) / 2)).toBeLessThan(0.2 + 0.04);
+    }
+    // Both parts are there: the bark and the cut ends.
+    for (const p of log.parts) expect(p.geometry.getAttribute('position').count).toBeGreaterThan(30);
+    void SLEDGE;
+  });
+});
