@@ -97,6 +97,7 @@ without gear, at most 70,000 triangles; in low detail at most 7,000; every ark f
 """
 
 import json
+import math
 import os
 
 import bpy
@@ -217,10 +218,16 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
                     pull = Vector((0.0, pull.y, pull.z))
                     pull = pull.normalized() * 0.25 if pull.length > 1e-6 else pull
                 origin = p + pull * 0.04 + nrm * 0.01
+                if border and abs(nrm.x) < 0.9:
+                    # a hair inside the bay, off the border's plane, where the ends of courses and of the
+                    # plate lie: a ray turned back into the bay never grazes them, on either side
+                    origin.x -= math.copysign(1e-3, p.x)
                 hit = 0.0
                 for d in dirs:
                     w = basis @ d
-                    if border and w.x * p.x > 0:
+                    # (the end face of a course at the border faces over it, where the neighbour, when
+                    # it shows, lacks the step: its rays go on, and both bays' end faces see only the ground)
+                    if border and abs(nrm.x) < 0.9 and w.x * p.x > 0:
                         w = Vector((-w.x, w.y, w.z))
                     loc, _n, _i, dist = (tree_last if upright and tree_last is not None else tree).ray_cast(origin, w, max_dist)
                     if loc is not None:
