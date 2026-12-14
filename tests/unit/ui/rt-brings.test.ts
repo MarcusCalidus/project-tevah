@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import type { RtFoodForecast, RtOutlookAmount, RtRoleOutlook } from '../../../src/app/rt-interface.ts';
 import { english } from '../../../src/i18n/catalog.ts';
 import { setLanguage } from '../../../src/i18n/index.ts';
@@ -279,5 +280,18 @@ describe('the notice for food that will not last', () => {
   it('carries the same two lines as the card, and no word of advice: no choice of work is named in them', () => {
     const lines = foodLines(view(false, 'harvest').food).map((line) => line.key);
     expect(lines).toEqual(['ui.forecast.food_short']);
+  });
+});
+
+describe('the style sheet makes no separator between the lines of what a role brings', () => {
+  it('no rule for the lines (an item, a group, a label, the box) puts content of its own before or after them: no comma, bullet or rule made in CSS', () => {
+    const css = readFileSync(new URL('../../../src/ui/rt/rt.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // Each innermost block with its selector (a rule inside a media query is found as well).
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] ?? '').trim(), body: m[2] ?? '' }));
+    const brings = rules.filter((rule) => rule.selector.includes('.rt-brings'));
+    expect(brings.some((rule) => rule.selector.includes('.rt-brings-item'))).toBe(true);
+    for (const rule of brings) expect(rule.body, rule.selector).not.toMatch(/(^|[;\s])content\s*:/);
+    // Nor through a pseudo-element on the box's children by another name.
+    for (const rule of rules) if (/::?(before|after|marker)/.test(rule.selector) && /rt-brings/.test(rule.selector)) throw new Error(`a pseudo-element on ${rule.selector}`);
   });
 });

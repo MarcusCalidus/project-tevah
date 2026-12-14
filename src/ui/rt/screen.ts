@@ -31,6 +31,7 @@ import { buildRoster } from './roster.ts';
 import { buildSide } from './side.ts';
 import { orderStroke, panelTexts } from './sound.ts';
 import { buildStrip } from './strip.ts';
+import { stayLines } from './stay.ts';
 import { buildTimeBar } from './timebar.ts';
 import type { RtScreenName } from './shell-logic.ts';
 
@@ -170,8 +171,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   /** The list of places that stood at the last full update: whatever closes it ends a picking on the map that it started (step 29b). */
   let listShown = '';
 
+  const stay = stayLines(controller);
   const ctx: RtCtx = {
     host: controller,
+    stay,
     map,
     ui,
     layout: () => layout,
@@ -449,6 +452,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       ui.question = null;
       ui.refusal = null;
       spokenPauses = new Set();
+      stay.forget();
       return;
     }
     if (tick >= lastTick) return;
@@ -513,6 +517,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     }
     if (panelShown !== '') syncPanelTime(dialog, controller.clock());
     if (full) announceClock();
+    stay.update(view);
     deps.onUpdate?.();
   }
 
@@ -666,6 +671,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     },
     texts: () => shownTexts,
     dispose: () => {
+      stay.dispose();
       for (const stop of stops) stop();
       compass?.dispose();
       stripWatch?.disconnect();

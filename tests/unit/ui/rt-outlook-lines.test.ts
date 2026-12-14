@@ -285,6 +285,50 @@ describe('the notice for food that will not last', () => {
     expect(noticeOf()).toBeNull();
   });
 
+  it('at the edge of going back: a dismissal made at the very tick the game goes back to is forgotten, one made a tick before it is kept', async () => {
+    await ready();
+    // The season and the year are held still over the view, so that only going back in time can bring the notice again.
+    overrideView(() => ({ food: forecast({ foodLastsToHarvest: false, foodSeasons: 1 }), season: 'harvest', year: 1 }));
+    const season = rt.SEASON_TICKS;
+    const stepTo = async (tick: number): Promise<void> => {
+      await stepThrough(controller, tick - (controller.view()?.tick ?? tick));
+      await settle();
+      await closePanels();
+    };
+    const dismiss = async (): Promise<void> => {
+      noticeOf()?.querySelector('button')?.click();
+      await settle();
+      expect(noticeOf()).toBeNull();
+    };
+    const back = async (): Promise<void> => {
+      expect((await controller.dispatch({ type: 'return_to', point: { kind: 'season' } })).ok).toBe(true);
+      await settle();
+      await closePanels();
+      expect(controller.view()?.tick).toBe(season);
+    };
+    // Dismissed at the last tick of the first season; the game goes back to the start of the second: the dismissal lies before it, and stays.
+    await stepTo(season - 1);
+    expect(noticeOf()).not.toBeNull();
+    await dismiss();
+    await stepTo(season + 20);
+    await back();
+    expect(noticeOf()).toBeNull();
+    // Dismissed at the start of the second season, the very tick the game then goes back to: forgotten, and the notice stands again. (It is
+    // brought back at that tick by the forecast saying "lasts" in between, as the player would see it, and dismissed there.)
+    overrideView(() => ({ food: forecast({}), season: 'harvest', year: 1 }));
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    overrideView(() => ({ food: forecast({ foodLastsToHarvest: false, foodSeasons: 1 }), season: 'harvest', year: 1 }));
+    await controller.dispatch({ type: 'set_speed', speed: 1 });
+    await settle();
+    expect(controller.view()?.tick).toBe(season);
+    expect(noticeOf()).not.toBeNull();
+    await dismiss();
+    await stepTo(season + 20);
+    await back();
+    expect(noticeOf()).not.toBeNull();
+  });
+
   it('is said once in the live region when it comes, not on every refresh, and again when it comes again', async () => {
     await ready();
     let food = forecast({});
@@ -429,6 +473,12 @@ describe('the list of roles: what a season of each would bring for this member',
     expect(roleRow('joiner').getAttribute('aria-disabled')).toBe('true');
     expect(roleRow('joiner').querySelector('.rt-choice-note')?.textContent).toBe(t('ui.refusal.skill_missing'));
     expect(rowBrings('joiner').hidden).toBe(true);
+    // So does the tar boiler (tar boiling is not learned at the start): its row says why, and no line stands either.
+    expect(controller.outlook('ham', 'pitch_worker', null)).toMatchObject({ ok: false, reason: 'skill_missing' });
+    expect(roleRow('pitch_worker').getAttribute('aria-disabled')).toBe('true');
+    expect(roleRow('pitch_worker').querySelector('.rt-choice-note')?.textContent).toBe(t('ui.refusal.skill_missing'));
+    expect(rowBrings('pitch_worker').hidden).toBe(true);
+    expect(words(rowBrings('pitch_worker'))).toEqual({ tasks: [], gives: [], takes: [], none: [] });
     // A feller needs a place: no line in this list, but the hint stays.
     expect(rowBrings('feller').hidden).toBe(true);
     expect(roleRow('feller').querySelector('.rt-choice-note')?.textContent).toBe(t('ui.rt.role_hint.feller'));
@@ -656,6 +706,29 @@ describe('a game with a hull to build: the lines of a season that builds into a 
     const german = words(q('.rt-side .rt-brings-now'));
     expect(german.gives[0]).toMatch(/^Teerschicht: etwa \d+(,\d)? verbaut$/);
     expect(german.takes[0]).toMatch(/^Teer \(gekocht\): etwa \d+(,\d)?$/);
+    // One who boils: a game whose coating is not the stage yet (the fixture `midgame`), where the tar boiler's work is boiling.
+    setLanguage('en');
+    await useFixture('midgame');
+    const boiling = controller.outlook('noah', 'pitch_worker', null);
+    expect(boiling?.ok ? boiling.outlook?.tasks : null).toEqual(['boil_tar']);
+    await openPanel('noah');
+    await controller.dispatch({ type: 'set_role', member: 'noah', role: 'pitch_worker', zone: null });
+    await settle();
+    const boils = words(q('.rt-side .rt-brings-now'));
+    // Boiling is the tar boiler's own work: no line names it; what it gives and takes does.
+    expect(boils.tasks).toEqual([]);
+    expect(boils.gives).toHaveLength(1);
+    expect(boils.gives[0]).toMatch(/^Prepared tar: about \d+(\.\d)?$/);
+    expect(boils.takes).toHaveLength(1);
+    expect(boils.takes[0]).toMatch(/^Raw tar: about \d+(\.\d)?$/);
+    setLanguage('de');
+    dispose();
+    mount();
+    await ready();
+    await openPanel('noah');
+    const germanBoils = words(q('.rt-side .rt-brings-now'));
+    expect(germanBoils.gives[0]).toMatch(/^Teer \(gekocht\): etwa \d+(,\d)?$/);
+    expect(germanBoils.takes[0]).toMatch(/^Teer \(roh\): etwa \d+(,\d)?$/);
   });
 
   it('a button of the list of work reads as separate lines, in its text and in its name: the role, the hint, what it gives, what it takes', async () => {

@@ -51,7 +51,9 @@ export function seenState(state: RtState): RtState {
       ...m,
       practice: Object.fromEntries(PRACTICE_GROUPS.map((g) => [g, practiceOf(m.practice[g])])) as Record<PracticeGroup, number>,
       route: [],
-      job: { claim: null, walkTicks: 0, field: -1 },
+      // Decision 203: whether a load of food is the crop going home or food from the larder going to the
+      // ark is kept (`storesLoad`): the player saw where it was taken up and sees where it goes.
+      job: { claim: null, walkTicks: 0, field: m.load?.cargo === 'food' ? m.job.field : -1 },
       order: m.order ? { ...m.order, target: -1, until: -1 } : null,
       lastWarnSeason: -1,
       recall: m.recall ? { from: [] } : null,

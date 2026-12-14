@@ -89,7 +89,8 @@ describe('rules section 10: the ark’s progress and its checks at once', () => 
     const built = Object.fromEntries(stageList(design).map((st) => [st, stageAmount(design, st) ?? 0])) as RtState['built'];
     const g = newGame(1);
     const done = patchRt(fedGame(1), { design, built: { ...g.built, ...built }, passed: [...DESIGN_SECTIONS] as SectionId[], learned: ALL_SKILLS, stock: { ...fedGame(1).stock, larder: 100, stores: STORES_TARGET - 0.01 } });
-    const keeper = withMembers(done, { japheth: { where: at(map.home), role: 'storekeeper' } });
+    // Decision 203: the storekeeper at the ark with the last of a load in hand.
+    const keeper = withMembers(done, { japheth: { where: at(map.ark), role: 'storekeeper', load: { cargo: 'food', amount: 0.01 } } });
     const r = tick(keeper);
     expect(r.ok).toBe(true);
     if (!r.ok) return;

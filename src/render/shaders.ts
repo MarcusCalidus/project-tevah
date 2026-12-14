@@ -14,7 +14,7 @@
  * Colours come in as uniforms from `sceneColours()`; none is written here.
  */
 
-import { Color, Vector2, Vector4 } from 'three';
+import { Color, ShaderChunk, Vector2, Vector4 } from 'three';
 import { HEX_RADIUS } from '../art/hex.ts';
 import { PLANNING_WASH_BOOST, UNSAFE_DARKEN, UNSAFE_GREY, UNSAFE_STRENGTH } from '../art/washes.ts';
 import { PLANNING_WATER_ALPHA } from '../art/ground.ts';
@@ -203,8 +203,45 @@ const VERTEX_STAND = /* glsl */ `
   #endif
 }`;
 
+/**
+ * The define of a double-sided material whose two faces are lit with the one normal the model gives
+ * (assets.ts `ONE_NORMAL_CARDS`): three.js's own beginning of the normal, with its turn of the normal on
+ * a back face left out under this define. Only the shading normal: nothing else of the chunk changes.
+ */
+export const ONE_NORMAL = 'TEVAH_ONE_NORMAL';
+/** three.js's line that turns a double-sided face's normal round on its back. */
+export const FACE_FLIP = 'normal *= faceDirection;';
+
+/** three.js's `normal_fragment_begin` with its back-face flip of the normal guarded by ONE_NORMAL. */
+export function oneNormalBegin(chunk: string): string {
+  const at = chunk.indexOf(FACE_FLIP);
+  if (at < 0 || chunk.indexOf(FACE_FLIP, at + 1) >= 0) throw new Error('three.js normal_fragment_begin changed: the back-face flip is not one line');
+  return chunk.replace(FACE_FLIP, `#ifndef ${ONE_NORMAL}\n\t\t${FACE_FLIP}\n\t\t#endif`);
+}
+
+/**
+ * The define of a material whose normals stay as the model gives them whatever way a placed copy is turned (cards.ts
+ * `STILL_NORMAL_CARDS`): the normal is taken into the view without the batch's or instance's own turn. For cards whose
+ * normal is the model's own light, not their face: a tuft turned all round is lit as one facing south.
+ */
+export const STILL_NORMAL = 'TEVAH_STILL_NORMAL';
+
+/** three.js's `defaultnormal_vertex`, but under STILL_NORMAL without the turn of the batch or the instance. */
+export const STILL_NORMAL_VERTEX = /* glsl */ `#ifdef ${STILL_NORMAL}
+  vec3 transformedNormal = normalMatrix * objectNormal;
+  #ifdef FLIP_SIDED
+    transformedNormal = - transformedNormal;
+  #endif
+  #ifdef USE_TANGENT
+    vec3 transformedTangent = ( modelViewMatrix * vec4( objectTangent, 0.0 ) ).xyz;
+  #endif
+#else
+  #include <defaultnormal_vertex>
+#endif`;
+
 function patchObjectVertex(shader: WebGLProgramParametersWithUniforms): void {
   shader.vertexShader = shader.vertexShader
+    .replace('#include <defaultnormal_vertex>', STILL_NORMAL_VERTEX)
     .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\nvarying float vStandMist;\nvarying float vStandUnsafe;\nvarying float vStandThreat;\n${NOISE}\n${FIELD}`)
     .replace('#include <project_vertex>', `${VERTEX_WORLD}\n${VERTEX_STAND}`);
 }
@@ -425,6 +462,8 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
     patchObjectVertex(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}\nuniform vec3 uUnsafe;\nuniform vec3 uMist;\nuniform float uMeanLum;\nvarying float vStandMist;\nvarying float vStandUnsafe;\nvarying float vStandThreat;`)
+      // The ground's plant cards: both faces lit with the model's own normal (ONE_NORMAL).
+      .replace('#include <normal_fragment_begin>', oneNormalBegin(ShaderChunk.normal_fragment_begin))
       .replace(
         '#include <map_fragment>',
         /* glsl */ `${map}

@@ -66,7 +66,8 @@ function backBy(w: Working, m: WorkingMember, step: Step, due: number): boolean 
  * Coming home (rules section 7): during the evening and the rest, at home; while the family is called,
  * a member sets off when the ticks left are no more than their walk home, and until then goes on with
  * the role, but begins no walk that could not be back by then (they go home instead); at home they
- * wait for the others (going on with work at home itself, the storekeeper's, until the moment is due).
+ * wait for the others (going on with work at home itself until the moment is due; since decision 203
+ * no role's work is done at home: the storekeeper stores at the ark and waits at home with no load).
  * Before the family is called, as far ahead of the due moment as a walk out and back can reach, a
  * walk that could not be back by the due moment is not begun either: the member goes home. Null while
  * the routine does not concern this member.

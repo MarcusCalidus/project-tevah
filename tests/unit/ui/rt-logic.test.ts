@@ -269,9 +269,12 @@ describe('where a member works, and the heading of a list', () => {
       // The hewer and the joiner both work at the ark site; a feller and a hauler in one wood both name it.
       expect(new Set(lines).size).toBe(lines.length - 2);
     }
-    // The storekeeper works at home, as the engine has it.
-    expect(workLine('storekeeper', null).key).toBe('ui.rt.member.works_home');
-    expect(workPlace('storekeeper', null).key).toBe('ui.rt.place.home');
+    // The storekeeper's work begins at home, as the engine has it, and is carried to the ark (step 22g): between home and the ark site.
+    expect(rt.workPlaceOf('storekeeper')).toBe(getMap().home);
+    expect(workLine('storekeeper', null).key).toBe('ui.rt.member.works_home_and_ark');
+    expect(workPlace('storekeeper', null).key).toBe('ui.rt.place.home_and_ark');
+    // A member with no role is at home.
+    expect(workPlace(null, null).key).toBe('ui.rt.place.home');
     expect(workLine('hewer', null).key).toBe('ui.rt.member.works_ark');
   });
 
@@ -296,8 +299,9 @@ describe('what a role takes is the simulation\'s answer', () => {
     };
     expect([roleHasZone('feller', fake), roleHasZone('hewer', fake), zoneOptional('storekeeper', fake)]).toEqual([false, true, true]);
     expect(zonePlaces(view, 'feller', fake)).toEqual([]);
-    expect(workLine('feller', null, fake).key).toBe('ui.rt.member.works_home');
-    expect(workPlace('feller', null, fake).key).toBe('ui.rt.place.home');
+    // A role whose work the queries put at home works between home and the ark site (the storekeeper's loop, step 22g).
+    expect(workLine('feller', null, fake).key).toBe('ui.rt.member.works_home_and_ark');
+    expect(workPlace('feller', null, fake).key).toBe('ui.rt.place.home_and_ark');
     expect(listHeading({ kind: 'role', role: 'hewer' }, fake).key).toBe('ui.rt.member.list_tar_gatherer');
     expect(zonePlaces(view, 'hewer', fake)).toEqual(zonePlaces(view, 'tar_gatherer'));
     expect(zonePlaces(view, 'storekeeper', fake)[0]?.label.key).toBe('ui.rt.place.any_pile');

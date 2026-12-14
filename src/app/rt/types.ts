@@ -12,7 +12,9 @@ import type {
   RtRestorePoint,
   RtRoleCheck,
   RtRoleId,
+  RtStayCost,
   RtView,
+  RtWorship,
   SeasonId,
 } from '../../sim/index.ts';
 import type { RaisedNotice } from '../controller/types.ts';
@@ -268,6 +270,16 @@ export interface RtController {
    * gives; null without a campaign.
    */
   outlook(member: MemberId, role: RtRoleId | null, zone: RtPoint | null): RtOutlookResult | null;
+  /**
+   * Decision 204: what arranging the worship evening with `rotation` would cost now of a harvest, a sowing and tending
+   * (`rtEngine.eveningCost`), or null where it costs none of them or nothing would call the family home; null without a campaign.
+   * The engine plays the stay forward and takes some tenths of a second: the answer is kept for the state it was asked on, so a
+   * second place that asks in the same tick gets it without working it out again. The interface asks only when the choice comes
+   * into view, never on a tick.
+   */
+  eveningCost(rotation: readonly RtWorship[]): RtStayCost | null;
+  /** Decision 204: the same for comforting one another after Lamech's death (`rtEngine.comfortCost`); null where comfort cannot be taken. */
+  comfortCost(): RtStayCost | null;
 
   /** Called after anything changed but time alone (an action, a pause, the saving status, a notice, a loaded game). */
   subscribe(listener: () => void): () => void;

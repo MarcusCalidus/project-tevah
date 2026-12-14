@@ -484,6 +484,37 @@
   border-radius: 8px 4px 4px 8px;
 }
 
+/*
+ * Decision 204: what a stay at home would keep the family from, under the choice. The same quiet kind of line as what a role brings: plain
+ * text, no border, fill, mark, colour or weight of its own, nothing that reads as a warning. It is hidden (and takes no room) until the
+ * answer is there, stands before the choice (under the evening's switches, directly above the button that comforts), comes in with its
+ * text and so with its final height, and fades in by its opacity only (below, where the device allows movement), so that it moves nothing
+ * a second time. While the player is on its button, a change keeps its box (stay.ts): it does not overflow it, being empty.
+ */
+.rt-stay-line {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+
+.rt-stay-line[hidden] {
+  display: none;
+}
+
+.sheet-foot .rt-stay-line {
+  padding: 0 2px;
+}
+
+/*
+ * Comfort's line and its button read as one block, set off from what stands above (the rest switch in the overview, the errands in a
+ * member's panel): the group's gap and a little more above the line, and almost none between the line and its button.
+ */
+.rt-together .rt-stay-line {
+  margin: 6px 0 -4px;
+}
+
 .rt-worship,
 .rt-rest {
   display: flex;
@@ -514,6 +545,17 @@
   overscroll-behavior: contain;
   /* The gaps between the notices are the map's (step 29b): a tap there reaches the map; a notice takes its own, and scrolls the list. */
   pointer-events: none;
+}
+
+/*
+ * A column cut at its lower edge says that it scrolls: its last few pixels fade out while there is more below (`data-more`, more.ts), a
+ * soft edge that reads as "more below" and leaves what stands above it, a button cut by the edge too, at its full colour, so that nothing
+ * looks disabled. The mask takes only the alpha of its colour; the palette's text colour stands in as an opaque one. No arrow, nothing that
+ * moves.
+ */
+.rt-notice-list[data-more='true'],
+.rt-roster-list[data-more='true'] {
+  mask-image: linear-gradient(to bottom, var(--ui-text) calc(100% - 12px), transparent);
 }
 
 .rt-notice {
@@ -763,6 +805,21 @@
 @media (prefers-reduced-motion: no-preference) {
   .rt-screen:not([data-still='1']) .rt-member {
     transition: background-color 0.4s ease-out;
+  }
+
+  /* The line of decision 204 comes up over 0.45 s when its answer is there (it runs each time the line is shown): no flash. */
+  .rt-screen:not([data-still='1']) .rt-stay-line {
+    animation: rt-stay-in 0.45s ease-out both;
+  }
+
+  @keyframes rt-stay-in {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
   }
 }
 

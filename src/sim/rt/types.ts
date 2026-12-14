@@ -1,5 +1,4 @@
 import type {
-  Cargo,
   DesignRefusal,
   DoingId,
   EventId,
@@ -61,16 +60,25 @@ export type RtWhere =
   | { readonly kind: 'line'; readonly from: number; readonly to: number; readonly mm: number }
   | { readonly kind: 'off_line'; readonly lineFrom: number; readonly lineTo: number; readonly at: number; readonly gone: number };
 
-/** What a member carries (rules sections 5 and 9): logs or raw tar for the site, the crop for home. */
+/**
+ * What a member carries (rules sections 5 and 9): logs or raw tar for the site, the crop for home, and
+ * (decision 203) food from the larder for the ark's stores; the two kinds of food are told apart by
+ * `RtJob.field` (loops.ts `storesLoad`).
+ */
 export interface RtLoad {
   readonly cargo: LoadCargo;
   readonly amount: number;
 }
 
-/** A load a hauler has spoken for on setting out (rules section 5): the pile's hex, the cargo and the amount. */
+/**
+ * A load a hauler has spoken for on setting out (rules section 5): the pile's hex, the cargo and the
+ * amount. Decision 203: a member who stores speaks for a load of food at home (`hex` home, `food`, the
+ * most the trip may take), which they take up at once, in the same step: a claim of food never stands
+ * in a state between two ticks.
+ */
 export interface RtClaim {
   readonly hex: number;
-  readonly cargo: Cargo;
+  readonly cargo: LoadCargo;
   readonly amount: number;
 }
 
@@ -86,7 +94,8 @@ export interface RtJob {
   /**
    * The field whose bundled crop a farmer carries home, or −1 (rules section 8). Written when the
    * crop is picked up; step 21's recall reads it, when a recalled farmer lays the crop back at that
-   * field (rules section 6).
+   * field (rules section 6). Decision 203: a load of food with −1 here was taken from the larder for
+   * the ark's stores.
    */
   readonly field: number;
 }

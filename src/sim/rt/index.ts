@@ -36,6 +36,7 @@ import { centreOf, distanceMm, hexAt } from './geometry.ts';
 import { buildNetwork, wayBetween, wayHome, wayTicks } from './network.ts';
 import { newRtGame } from './newgame.ts';
 import { outlook } from './outlook.ts';
+import { comfortCost, eveningCost } from './staycost.ts';
 import { tick } from './tick.ts';
 import { endsSeason, seasonIndexOf, seasonOfTick, ticksIntoSeason, yearOfTick } from './time.ts';
 import { view } from './view.ts';
@@ -68,6 +69,7 @@ export type {
 export type { RtView, RtViewAlert, RtViewMember, RtViewOrder, RtViewRoutine } from './view.ts';
 export type { RtFoodForecast } from './food.ts';
 export type { RtOutlookAmount, RtOutlookResult, RtRoleOutlook } from './outlook.ts';
+export type { RtStayCost, RtStayLoss } from './staycost.ts';
 export type { RtCampaign, RtCampaignActResult, RtCampaignTickResult, RtRestorePoint, RtSuggestion } from './campaign.ts';
 export type { Point } from './geometry.ts';
 export type { Network, RegionLike } from './network.ts';
@@ -169,6 +171,11 @@ export const rt = Object.freeze({
  *   the role is given; refused as `checkRole` refuses. It reads only what the view shows.
  * - view(state): what the player may see of a state (RtView), without the hidden values. Frozen. Step
  *   22c: with the food forecast (`food`) and each member's `brings`.
+ * - eveningCost(state, rotation), comfortCost(state): pure; decision 204: what the stay that arranging
+ *   the worship evening with that rotation (the action `set_worship`), or taking comfort (`comfort`),
+ *   would bring about now costs of a harvest, a sowing and tending (RtStayCost, RtStayLoss), or null
+ *   where it costs none of them or the action is refused. Played from what the view shows; some tenths of a second
+ *   at most: the controller asks once when the choice is shown and keeps the answer for that tick.
  * Step 21, the campaign with its restore points (rules section 13) and its saves (section 18):
  * - newRtCampaign(seed): a campaign at tick 0 (RtCampaign); the controller holds it.
  * - tickCampaign(campaign): pure; one tick later, a season's and a year's start kept as restore
@@ -189,6 +196,8 @@ export const rtEngine = Object.freeze({
   checkRole,
   outlook,
   view,
+  eveningCost,
+  comfortCost,
   newRtCampaign,
   tickCampaign,
   actCampaign,

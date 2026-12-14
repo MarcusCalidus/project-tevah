@@ -218,7 +218,10 @@ describe('the side walls over the bay borders', () => {
         const x = (mirror ? -1 : 1) * (g.pos[i * 3] as number);
         const z = g.pos[i * 3 + 2] as number;
         if (Math.abs(x - (east ? 1 : -1) * (BAY_M / 2)) > 1e-3 || Math.abs(z) < (50 * 0.445) / 2 - 0.4) continue;
-        const nx = (mirror ? -1 : 1) * (g.nor[i * 3] as number);
+        // The end faces of the courses at the border (drawn for a neighbour one step behind) face along
+        // the ark, one bay's west and the other's east: they pair by the course they close.
+        const sx = (mirror ? -1 : 1) * (g.nor[i * 3] as number);
+        const nx = Math.abs(sx) > 0.9 ? Math.abs(sx) : sx;
         const key = [g.pos[i * 3 + 1], z, nx, g.nor[i * 3 + 1], g.nor[i * 3 + 2]].map((v) => (v as number).toFixed(3)).join(',');
         out.set(key, [g.col[i * 3] as number, g.col[i * 3 + 1] as number, g.col[i * 3 + 2] as number]);
       }
