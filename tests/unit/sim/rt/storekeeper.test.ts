@@ -13,7 +13,7 @@ import { tick } from '../../../../src/sim/rt/tick.ts';
 import { invalidRtStateField } from '../../../../src/sim/rt/validate.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import { atStage } from '../helpers.ts';
-import { checkTick, ledger, whyFaults } from './food-ledger.ts';
+import { checkTick, ledger, viewWhyFaults, whyFaults } from './food-ledger.ts';
 import type { LedgerFault } from './food-ledger.ts';
 import { ACCOUNT, acting, allExplored, asInPlay, at, fedGame, LONG_PLAY_MS, member, patchRt, play, run, runUntil, withRegions } from './helpers.ts';
 
@@ -282,6 +282,67 @@ describe('the review of step 22g: a farmer who holds food from the larder (rules
     const sowing = run(back, FALLOW + SEASON_TICKS - back.tick);
     expect(member(sowing, 'japheth')).toMatchObject({ load: null, where: { kind: 'place' } });
     expect(ticksUntil(sowing, farming)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('step 22h (the review of step 22g): the reason a farmer is shown with is true', () => {
+  const SOWING = 4 * SEASON_TICKS;
+  const FALLOW = 7 * SEASON_TICKS;
+  const japheth = (s: RtState) => view(s).members.find((m) => m.id === 'japheth');
+  const farmer = (s: RtState) => acting(s, { type: 'set_role', member: 'japheth', role: 'farmer' });
+
+  it('made a farmer at home in the last 30 to 40 ticks of a sowing, he walks to the fields for the next season and tells no reason while sowing is left on them', () => {
+    for (const late of [30, 35, 40]) {
+      let s = farmer(patchRt(storing(400), { tick: SOWING + SEASON_TICKS - late }));
+      const faults: string[] = [];
+      let walked = 0;
+      while (s.tick < SOWING + SEASON_TICKS) {
+        s = run(s, 1);
+        faults.push(...whyFaults(s), ...viewWhyFaults(s));
+        const j = japheth(s);
+        if (s.tick < SOWING + SEASON_TICKS && j?.doing === 'walk_to_work') {
+          walked++;
+          // Nothing is sown yet: the fields need sowing, though he cannot reach them before the season ends.
+          expect(j.why, `${late} before the end, at ${s.tick}`).toBeNull();
+        }
+      }
+      expect(walked, `${late}`).toBeGreaterThan(late / 2);
+      expect(faults, `${late}`).toEqual([]);
+    }
+  });
+
+  it('a farmer who waited at the fields through fallow is not shown with fallow’s reason at the first tick of sowing, and sows from his step in it', () => {
+    let s = farmer(patchRt(storing(400), { tick: FALLOW }));
+    s = run(s, SEASON_TICKS);
+    expect(s.tick).toBe(FALLOW + SEASON_TICKS);
+    const held = member(s, 'japheth');
+    // The state still holds the reason of fallow's last step; the view does not tell it, the fields need sowing now.
+    expect([held.doing, held.why]).toEqual(['idle', 'fields_need_nothing']);
+    expect(japheth(s)?.why).toBeNull();
+    expect(viewWhyFaults(s)).toEqual([]);
+    expect(japheth(run(s, 1))).toMatchObject({ doing: 'sow', why: null });
+    // Mid-season, with the fields sown in full, the reason is told as the state has it.
+    const sown = run(patchRt(s, { fields: s.fields.map((f) => ({ ...f, sown: SOWN_MAX })) }), 5);
+    expect(japheth(sown)?.why).toBe('fields_need_nothing');
+  });
+
+  it('over the review’s grid (each season, made a farmer early, late and on the last tick, after 0 to 200 ticks as storekeeper): no reason that is not true, in the state or in the view', () => {
+    const faults: string[] = [];
+    let cases = 0;
+    for (const season of [4, 5, 6, 7]) {
+      for (const at of [0, 1, SEASON_TICKS - 40, SEASON_TICKS - 30, SEASON_TICKS - 1]) {
+        for (const pre of [0, 3, 40, 200]) {
+          let s = farmer(run(acting(patchRt(storing(400), { tick: season * SEASON_TICKS + at - pre }), { type: 'set_role', member: 'japheth', role: 'storekeeper' }), pre));
+          cases++;
+          for (let i = 0; i < SEASON_TICKS + 60; i++) {
+            s = run(s, 1);
+            for (const f of [...whyFaults(s), ...viewWhyFaults(s)]) if (faults.length < 5) faults.push(`${season} ${at} ${pre}: ${f}`);
+          }
+        }
+      }
+    }
+    expect(cases).toBe(80);
+    expect(faults).toEqual([]);
   });
 });
 
