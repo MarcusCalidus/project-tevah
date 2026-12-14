@@ -1252,6 +1252,7 @@ def roof(kit, hatch=False, suffix=""):
     xlip = xlo - LIP if kit.end else xlo  # the covering's end, out over the end's gap
     nc = ROOF_COURSES
     k = 0
+    hole_y = 0.0
     for sgn in (-1, 1):
         for c in range(nc):
             ye = sgn * (YE * (1 - c / nc) + (LIP if c == 0 else 0.0))
@@ -1263,6 +1264,7 @@ def roof(kit, hatch=False, suffix=""):
                 # bay's border otherwise)
                 pieces = [(xlip if abs(s0 + BAY / 2) < 1e-6 else s0, s1, st) for s0, s1, st in pieces]
             if hatch and abs(yr) < hy + 1e-6:
+                hole_y = max(hole_y, abs(ye))
                 if abs(ye) >= hy + 1e-6:
                     # the first course cut by the hatch: the edge of the course below it shows along the
                     # hatch's side (where this course would lie on it)
@@ -1322,6 +1324,21 @@ def roof(kit, hatch=False, suffix=""):
                     ysoff = sgn * YE if c == 0 else yout  # the long side's lip has its own underside
                     poly(b, face([roof_point(xf, ysoff, 0.0), roof_point(xf, yin, 0.0), roof_point(xlo, yin, 0.0), roof_point(xlo, ysoff, 0.0)]), MAT, col_scale(col(roof_point(s0, yout, 0.0) + Vector((0, 0, z0))), 0.85), (0, 0, -1), (1, 0, 0))
             k += 1
+    # Under each laid part, one sheet on the rafters' tops facing down: never seen (every ray of the
+    # camera goes down), it makes the covering cast its shadow (a face that faces the sun casts none),
+    # so that under the roof lies in its shade and the ends of the courses at a bay's border, which
+    # face along the ark, cast no stray line into the light gap.
+    a, b_ = beams[REGION_1[0]], beams[REGION_1[1]]
+    under = {1: [(a, b_)], 2: [(b_, BAY / 2), (xlip if kit.end else -BAY / 2, a)]}
+    ucol = col_scale(wood_col(fresh_wood(rng), 3.0, ground=False)(Vector((0, 0, z0))), 0.7)
+    for step, spans in under.items():
+        b = b1 if step == 1 else b2
+        for sgn in (-1, 1):
+            for x0, x1 in spans:
+                hole = (-OPEN_HALF, OPEN_HALF, 0.0, hole_y) if hatch and hole_y > 0 else None
+                for a0, a1, q0, q1 in rect_minus((x0, x1, 0.0, YE), hole):
+                    pts = [roof_point(a0, sgn * q0, 0.0), roof_point(a1, sgn * q0, 0.0), roof_point(a1, sgn * q1, 0.0), roof_point(a0, sgn * q1, 0.0)]
+                    poly(b, [p + Vector((0, 0, z0)) for p in pts], MAT, ucol, (0, 0, -1), (1, 0, 0))
     # rafters, all in step 1, and the blocks between their ends at the eaves
     xs = list(beams)
     if kit.end:
@@ -1483,8 +1500,8 @@ def leaf(b, frame, rng, seed, height):
     """A door leaf of upright planks laid side by side, pegged edge to edge, with nothing across them.
     frame(a, h, d) -> world point: a across the leaf from the hinge, h up, d out of the face that is
     seen. The leaf stands open at a slant from the wall (LEAF_OPEN), so its upright planks never lie on
-    the hull's level courses. Both faces are bare wood: the leaf is hung in the step after the frame,
-    before any tar is laid. How it is hung is not shown (nothing is drawn across it or at its corners)."""
+    the hull's level courses. It is hung bare in the step after the frame; its coat comes with the
+    wall's (leaf_coat). How it is hung is not shown (nothing is drawn across it or at its corners)."""
     planks = 6
     w = DOOR_W / planks
     t = LEAF_T
@@ -1523,6 +1540,74 @@ def leaf_frame(at, out, along, sill_z):
         return hinge + u * a + up * h + n * (d + LEAF_T / 2)
 
     return frame, height
+
+
+def entrance_leaf_frame(kind):
+    """The open leaf of the entrance in a wall: in the side of a middle bay, in the end of an end bay."""
+    if kind == "mid":
+        return leaf_frame((0.0, -YH - TAR, 0.0), Vector((0, -1, 0)), Vector((1, 0, 0)), Z1)
+    return leaf_frame((X_END - TAR, 0.0, 0.0), Vector((-1, 0, 0)), Vector((0, 1, 0)), Z1)
+
+
+def coat_step(steps, z0, z1):
+    """The coat step (of TAR_OUT_STEPS or TAR_IN_STEPS) whose courses hold the heights z0..z1."""
+    found = [n for n, c0, c1 in steps if course_z(c0)[0] - 1e-6 <= z0 and z1 <= course_z(c1 - 1)[1] + 1e-6]
+    assert len(found) == 1, (z0, z1)
+    return found[0]
+
+
+def leaf_coat(kit, suffix, planks=6, outside_col=None, inside_col=None, wood=(-LEAF_T, 0.0), margin=0.006):
+    """The coat on the open leaf of the entrance in a wall (Genesis 6:14: inside and outside), laid as
+    the wall's is: its outer face, the one that lies against the hull when the leaf is shut, takes the
+    outside coat in the step that coats the wall's courses beside the opening (tar_out_k), its inner
+    face the inside coat in the inside's step (tar_in_k); the renderer trims the outside coat course by
+    course with the wall's beside it. Each is a shell standing off the wood as the wall's coat does,
+    one piece to a plank and no band across (the planks stand upright: a band of tone across them
+    would lie across the door). The leaf's edges (its free and hinge edges and its top) are read with
+    its outer face: the outside coat turns in onto them, as the wall's coat does onto the planks' ends
+    at the opening, all but the inside coat's own thin edge. `planks`: the pieces across the leaf (1 in
+    low detail); `outside_col(k)` / `inside_col`: the coats' colours (the full model's by default);
+    `wood`: where the leaf's outer and inner wood faces lie (low detail: one board in the middle);
+    `margin`: how far in from the leaf's sides its wood begins."""
+    frame, height = entrance_leaf_frame(kit.kind)
+    t = LEAF_T
+    up = frame(0, 1, 0) - frame(0, 0, 0)
+    across = frame(1, 0, 0) - frame(0, 0, 0)
+    seen = frame(0, 0, 1) - frame(0, 0, 0)
+    z_foot = frame(0, 0, 0).z
+    z_top = z_foot + height
+    rng = rng_for(kit.kind + "_leaf_coat")
+    if outside_col is None:
+        def outside_col(k):
+            return tar_coat_col(rng.random() if k >= 0 else 0.5, z_foot, z_top, 11.0)
+    if inside_col is None:
+        inside_col = tar_col(7.0, ground=False)
+    e0, e1, ht = margin - TAR, DOOR_W - margin + TAR, height + TAR
+    w = DOOR_W / planks
+    d_out, d_wood = wood[0] - TAR, wood[1]
+    # the outside: a piece to a plank over the outer face, and the edges
+    b = kit.node(coat_step(TAR_OUT_STEPS, z_foot, z_top) + suffix)
+    for p in range(planks):
+        a0 = e0 if p == 0 else p * w
+        a1 = e1 if p == planks - 1 else (p + 1) * w
+        poly(b, [frame(a0, 0, d_out), frame(a1, 0, d_out), frame(a1, ht, d_out), frame(a0, ht, d_out)], "tar_coat", outside_col(p), -seen, up)
+    col = outside_col(-1)
+    for a, o in ((e0, -across), (e1, across)):
+        poly(b, [frame(a, 0, d_out), frame(a, ht, d_out), frame(a, ht, d_wood), frame(a, 0, d_wood)], "tar_coat", col, o, up)
+    poly(b, [frame(e0, ht, d_out), frame(e1, ht, d_out), frame(e1, ht, d_wood), frame(e0, ht, d_wood)], "tar_coat", col, up, across)
+    # where it stands proud of the wood round the edges, its underside on the inner face's plane
+    lips = [(e0, margin, 0, ht), (DOOR_W - margin, e1, 0, ht), (margin, DOOR_W - margin, height, ht)]
+    for a0, a1, h0, h1 in lips:
+        poly(b, [frame(a0, h0, d_wood), frame(a1, h0, d_wood), frame(a1, h1, d_wood), frame(a0, h1, d_wood)], "tar_coat", col, seen, up)
+    # the inside: one sheet over the inner face, and its own thin edge
+    b = kit.node(coat_step(TAR_IN_STEPS, z_foot, z_top) + suffix)
+    d_in = d_wood + TAR_IN
+    poly(b, [frame(e0, 0, d_in), frame(e1, 0, d_in), frame(e1, ht, d_in), frame(e0, ht, d_in)], "tar_coat", inside_col, seen, up)
+    for a, o in ((e0, -across), (e1, across)):
+        poly(b, [frame(a, 0, d_wood), frame(a, ht, d_wood), frame(a, ht, d_in), frame(a, 0, d_in)], "tar_coat", inside_col, o, up)
+    poly(b, [frame(e0, ht, d_wood), frame(e1, ht, d_wood), frame(e1, ht, d_in), frame(e0, ht, d_in)], "tar_coat", inside_col, up, across)
+    for a0, a1, h0, h1 in lips:
+        poly(b, [frame(a0, h0, d_wood), frame(a1, h0, d_wood), frame(a1, h1, d_wood), frame(a0, h1, d_wood)], "tar_coat", inside_col, -seen, up)
 
 
 def doorway(b, at, out, along, rng, seed, sill_z):
@@ -1723,6 +1808,7 @@ def bay(kind):
     tar_outside(kit, op, DOOR)
     corner_coat(kit, DOOR)
     tar_inside(kit, op, DOOR)
+    leaf_coat(kit, DOOR)
     if kind == "mid":
         roof(kit, True, DOOR)
         roof_tar(kit, True, DOOR)

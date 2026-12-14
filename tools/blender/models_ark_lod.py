@@ -231,6 +231,8 @@ def bay(kind):
     frame_part(op, A.DOOR)
     lod_corners(kit, A.DOOR, False)
     tar_part(op, A.DOOR)
+    # the open leaf's coat, as the full model's (one piece across, the far coat's tones)
+    A.leaf_coat(kit, A.DOOR, planks=1, outside_col=lambda k: far_tar(1), inside_col=dim(far_tar(1), 0.85), wood=(-A.LEAF_T / 2, -A.LEAF_T / 2), margin=0.0)
     lod_corners(kit, A.DOOR, True)
     if kind == "mid":
         # the seam's walls: in low detail the same bands as any middle bay (they draw no joints)
