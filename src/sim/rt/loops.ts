@@ -592,7 +592,10 @@ function farmer(w: Working, m: WorkingMember, here: number): Step {
   const toFields = nearestWithTicks(w, m, here, fieldHexes);
   const backTo = (place: number): number => nearestWithTicks(w, m, place, fieldHexes)?.ticks ?? Infinity;
   const fits = (place: number) => (ticksBetween(w, m, here, place) ?? Infinity) + backTo(place) < left;
-  const toTheFields = (): Step => (toFields === null ? idle('fields_need_nothing', true) : toFields.hex === here ? idle('fields_need_nothing') : go(toFields.hex, 'walk_to_work', 'fields_need_nothing'));
+  // Step 22h (the review of step 22g): a farmer who walks to the fields for the next season while this
+  // season's work is left on them, out of reach before it ends, tells no reason: the fields do need work.
+  const walkWhy = seasonWorkLeft(w, fields).length > 0 ? null : 'fields_need_nothing';
+  const toTheFields = (): Step => (toFields === null ? idle('fields_need_nothing', true) : toFields.hex === here ? idle('fields_need_nothing') : go(toFields.hex, 'walk_to_work', walkWhy));
   if (toFields && toFields.ticks + 1 >= left) return toTheFields();
   // Step 22: a crop that lies bundled is safe, so it is fetched only when the walk to it, home with it
   // at the loaded pace, and back to the fields fits in what is left of the season.
@@ -646,14 +649,22 @@ function fieldWork(w: Working, m: WorkingMember, here: number, fields: readonly 
     return target === null ? null : go(target, 'walk_to_work');
   };
   const season = seasonOfTick(w.base.tick);
-  if (season === 'sowing') return workAt(fields.filter((f) => f.sown < SOWN_MAX - PRODUCED_MIN), 'sow');
-  if (season === 'growing') return workAt(fields.filter((f) => f.tended < f.sown - PRODUCED_MIN), 'tend');
+  if (season === 'sowing') return workAt(seasonWorkLeft(w, fields), 'sow');
+  if (season === 'growing') return workAt(seasonWorkLeft(w, fields), 'tend');
   if (season === 'harvest') {
     const full = cropFetch(w, m, here, fields.filter((f) => f.bundled >= CROP_LOAD - PRODUCED_MIN));
     if (full) return withWhy(full, null);
     return workAt(fields.filter((f) => cropLeft(w, f) > PRODUCED_MIN), 'reap');
   }
   return null;
+}
+
+/** The fields of `fields` that still need the sowing (`sowing`) or the tending (`growing`) of the season under way, wherever the farmer is; none in another season. */
+function seasonWorkLeft(w: Working, fields: readonly RtField[]): readonly RtField[] {
+  const season = seasonOfTick(w.base.tick);
+  if (season === 'sowing') return fields.filter((f) => f.sown < SOWN_MAX - PRODUCED_MIN);
+  if (season === 'growing') return fields.filter((f) => f.tended < f.sown - PRODUCED_MIN);
+  return [];
 }
 
 /**
