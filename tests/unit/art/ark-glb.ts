@@ -149,10 +149,10 @@ export class Bvh {
   /**
    * Whether a ray from o along d (unit) hits a triangle that faces back along it (toward o: one the
    * renderer draws for a camera that looks down the ray at o) at a distance above tMin, other than
-   * triangle `skip` (an index into the sets as given, in order). A triangle that faces away is culled
-   * and hides nothing.
+   * triangle `skip` (an index into the sets as given, in order), and below tMax. A triangle that faces
+   * away is culled and hides nothing.
    */
-  hits(o: readonly number[], d: readonly number[], tMin: number, skip: number): boolean {
+  hits(o: readonly number[], d: readonly number[], tMin: number, skip: number, tMax = Infinity): boolean {
     if (this.first.length === 0) return false;
     const inv = d.map((v) => (Math.abs(v) < 1e-12 ? 1e12 : 1 / v));
     const stack = [0];
@@ -167,7 +167,7 @@ export class Bvh {
         t0 = Math.max(t0, Math.min(a, c));
         t1 = Math.min(t1, Math.max(a, c));
       }
-      if (t1 < Math.max(t0, tMin - 1e-6)) continue;
+      if (t1 < Math.max(t0, tMin - 1e-6) || t0 > tMax) continue;
       const count = this.count[id] as number;
       if (count < 0) {
         stack.push(this.left[id] as number, this.right[id] as number);
@@ -177,13 +177,13 @@ export class Bvh {
       for (let i = first; i < first + count; i++) {
         const t = this.order[i] as number;
         if (t === skip) continue;
-        if (this.ray(t, o, d, tMin)) return true;
+        if (this.ray(t, o, d, tMin, tMax)) return true;
       }
     }
     return false;
   }
 
-  private ray(t: number, o: readonly number[], d: readonly number[], tMin: number): boolean {
+  private ray(t: number, o: readonly number[], d: readonly number[], tMin: number, tMax: number): boolean {
     const p = this.tri;
     const i = t * 9;
     const e1 = [(p[i + 3] as number) - (p[i] as number), (p[i + 4] as number) - (p[i + 1] as number), (p[i + 5] as number) - (p[i + 2] as number)];
@@ -199,7 +199,8 @@ export class Bvh {
     const r = cross(s, e1);
     const v = f * dot(d, r);
     if (v < -1e-9 || u + v > 1 + 1e-9) return false;
-    return f * dot(e2, r) > tMin;
+    const at = f * dot(e2, r);
+    return at > tMin && at < tMax;
   }
 }
 

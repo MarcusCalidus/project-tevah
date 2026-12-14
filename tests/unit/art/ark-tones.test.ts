@@ -16,6 +16,7 @@ import { arkPlan, stepNode } from '../../../src/art/ark.ts';
 import type { ArkPiece } from '../../../src/art/ark.ts';
 import { PALETTE, srgbToLinear } from '../../../src/art/palette.ts';
 import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { Bvh, cross, dot, glbNodes } from './ark-glb.ts';
 
 const map = getMap();
 
@@ -137,6 +138,52 @@ describe('tar drawn where the view has it laid, at the opening and the far zoom,
           if (allOut) expect(drawn.some((p) => stepNode(p.node).startsWith('tar_out') || p.node === 'far_coat')).toBe(true);
         }
       }
+    });
+  }
+});
+
+/**
+ * The entrance's open leaf is coated as the wall beside it (Genesis 6:14, inside and outside): its
+ * outer face (the one against the hull when it is shut, now facing the wall) under the outside coat
+ * of a step of the wall's (tar_out_k, in the entrance's bay), its inner face under the inside coat
+ * (tar_in_k). Read from the files: every leaf face of the entrance's node (its normal within 11 degrees
+ * of the leaf's, either way; 0.05 m² or more) is looked at from points over it, each pulled a tenth of
+ * the way in from a corner and the middle; from each, straight out of the face, a coat face of that
+ * step must stand within 0.1 m. A bare leaf on a coated wall fails.
+ */
+describe("the entrance's leaf takes the coat with its wall", () => {
+  /** The leaf's inner face's normal in each file's frame (glTF; models_ark.py leaf_frame: swung 120 degrees out). */
+  const INNER: Record<string, readonly number[]> = { mid: [-Math.sqrt(3) / 2, 0, 0.5], end: [-0.5, 0, Math.sqrt(3) / 2] };
+  for (const file of ['ark_bay_mid', 'ark_bay_end', 'ark_bay_mid_lod1', 'ark_bay_end_lod1']) {
+    it(`${file}: the outer face under the outside coat, the inner face under the inside coat`, () => {
+      const kind = file.includes('end') ? 'end' : 'mid';
+      const nodes = glbNodes(file);
+      const door = nodes.get(kind === 'mid' ? 'door_side' : 'door_end');
+      if (!door) throw new Error('no entrance');
+      const coat = (prefix: string): Bvh => new Bvh([...nodes].filter(([n]) => n.startsWith(prefix) && n.endsWith('_door')).map(([, t]) => t));
+      const outside = coat('tar_out_');
+      const inside = coat('tar_in_');
+      const inner = INNER[kind] as readonly number[];
+      let faces = { outer: 0, inner: 0 };
+      const bare: string[] = [];
+      for (let i = 0; i < door.pos.length; i += 9) {
+        const c = [0, 1, 2].map((k) => [door.pos[i + k * 3] as number, door.pos[i + k * 3 + 1] as number, door.pos[i + k * 3 + 2] as number]);
+        const n = cross(c[1]!.map((v, k) => v - c[0]![k]!), c[2]!.map((v, k) => v - c[0]![k]!));
+        const area = Math.hypot(...n) / 2;
+        if (area < 0.05) continue;
+        const u = n.map((v) => v / (2 * area));
+        const along = dot(u, inner);
+        if (Math.abs(along) < Math.cos((11 * Math.PI) / 180)) continue;
+        const side = along > 0 ? 'inner' : 'outer';
+        faces = { ...faces, [side]: faces[side] + 1 };
+        const mid = [0, 1, 2].map((k) => (c[0]![k]! + c[1]![k]! + c[2]![k]!) / 3);
+        for (const p of [mid, ...c.map((q) => q.map((v, k) => v + 0.1 * (mid[k]! - v)))]) {
+          if (!(side === 'inner' ? inside : outside).hits(p, u, 1e-4, -1, 0.1)) bare.push(`${side} face at ${p.map((v) => v.toFixed(2)).join(', ')}`);
+        }
+      }
+      expect(faces.outer, 'leaf faces found').toBeGreaterThan(0);
+      expect(faces.inner).toBeGreaterThan(0);
+      expect(bare.slice(0, 6), `${bare.length} bare points`).toEqual([]);
     });
   }
 });
