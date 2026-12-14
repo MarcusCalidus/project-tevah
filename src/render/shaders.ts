@@ -558,6 +558,40 @@ export const PLANNING_MIST_SOFT = 0.18;
 export const PLANNING_RIVER_EASE = 0.4;
 
 /**
+ * The planning view reads the region washes a little off each point, by a still bend of short waves
+ * that each travel within a few degrees of one of the hexes' rows and move the point across it, so
+ * that a wash's outline runs straight along no row (step 26h, round 2). Three sets of three waves:
+ * the waves' lengths, their heights (world units), their angles (radians from east) and phases.
+ * They move a point at most about 0.2 of a hex (the land's own washes bend up to about 0.18,
+ * fields.ts WASH_BEND).
+ */
+export const PLANNING_WASH_BEND = [
+  { length: 1.6, height: 0.055, angles: [0.09, 1.137, 2.184], phases: [0.3, 2.2, 4.0] },
+  { length: 0.8, height: 0.036, angles: [-0.12, 0.927, 1.974], phases: [1.1, 5.0, 2.6] },
+  { length: 0.4, height: 0.022, angles: [0.15, 1.197, 2.244], phases: [3.9, 0.7, 5.5] },
+] as const;
+
+/** Where the planning view reads the washes for ground point (x, z): the point moved by PLANNING_WASH_BEND. */
+export function planningWashPoint(x: number, z: number): [number, number] {
+  let dx = 0;
+  let dz = 0;
+  for (const set of PLANNING_WASH_BEND) {
+    set.angles.forEach((a, i) => {
+      const v = set.height * Math.sin(((2 * Math.PI) / set.length) * (Math.cos(a) * x + Math.sin(a) * z) + (set.phases[i] as number));
+      dx -= Math.sin(a) * v;
+      dz += Math.cos(a) * v;
+    });
+  }
+  return [x + dx, z + dz];
+}
+
+const glslWashPoint = (): string => `vec2 planningWashPoint(vec2 p) {
+  vec2 d = vec2(0.0);
+${PLANNING_WASH_BEND.flatMap((set) => set.angles.map((a, i) => `  d += vec2(${(-Math.sin(a)).toFixed(5)}, ${Math.cos(a).toFixed(5)}) * (${set.height.toFixed(4)} * sin(${((2 * Math.PI) / set.length).toFixed(5)} * dot(p, vec2(${Math.cos(a).toFixed(5)}, ${Math.sin(a).toFixed(5)})) + ${(set.phases[i] as number).toFixed(4)}));`)).join('\n')}
+  return p + d;
+}`;
+
+/**
  * The planning view's fields (planning.ts): the same mist and washes as on the land, in its flat
  * manner, over its picture. `planningFields(p, c, a, reach)` lays them on the colour `c` (linear) at
  * ground point `p`: the washes a little stronger than on the lit land (art/washes.ts
@@ -574,8 +608,11 @@ uniform vec3 uThreat;
 uniform vec3 uUnsafe;
 ${NOISE}
 ${FIELD}
+${glslWashPoint()}
 vec3 planningFields(vec2 p, vec3 c, float a, float reach) {
   vec4 f = fieldAt(p);
+  // The washes read a little off the point (planningWashPoint), the mist at it.
+  vec4 w = fieldAt(planningWashPoint(p));
   // The river (marked in the picture's alpha, art/ground.ts planningColourOf) is neither washed out
   // by the plain on shown land nor tinted by the washes, as on the land, where the washes lie on the
   // ground under the water: it runs on to the hex border, where it ends under the tongue of mist
@@ -584,9 +621,9 @@ vec3 planningFields(vec2 p, vec3 c, float a, float reach) {
   float land = 1.0 - water;
   // At least the land's plain (plainAt), and as far further as the reach takes it.
   c = mix(c, uPlain, max(plainAt(f), 1.0 - smoothstep(${PLAIN_FULL.toFixed(4)}, ${PLAIN_CLEAR.toFixed(4)}, frontierAt(f) - reach)) * land);
-  c = mix(c, ${threatMix('c', 'f.g', PLANNING_WASH_BOOST)}, land);
-  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), min(1.0, f.b * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}) * land);
-  c = mix(c, uUnsafe, min(1.0, f.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}) * land);
+  c = mix(c, ${threatMix('c', 'w.g', PLANNING_WASH_BOOST)}, land);
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), min(1.0, w.b * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}) * land);
+  c = mix(c, uUnsafe, min(1.0, w.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}) * land);
   // The mist's edge softer than on the land (its clear end PLANNING_MIST_SOFT further into shown
   // land; full where the land's is), and the river eased into it over its last stretch, so its band
   // does not end in a cut at the mist.
