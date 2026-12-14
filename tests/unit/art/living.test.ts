@@ -305,6 +305,16 @@ describe('the plan reaches the map: each member works where the order sends them
             expect(siteWork(map, v).spots.some((s) => s.legacy && Math.abs(s.x - (row[4] as number)) < 1e-6 && Math.abs(s.y - (row[5] as number)) < 1e-6)).toBe(true);
             return;
           }
+          if (f === 'midgame' && old[0] === 'shem_wife') {
+            // Step 26d lays a deck bay by bay: with the first deck at three quarters the work is in bay 8,
+            // not in bay 5 (the second step's sixth bay of the old order), and the gear's row with its
+            // trestle, where she joins, stands three bays (33.375 m) further east. All else as before.
+            const work = arkPlan(map, v)?.work;
+            expect(work).toMatchObject({ stage: 'deck_1', step: 1, bay: 8 });
+            expect(row, `${f} ${phase} ${old[0]}`).toEqual([...old.slice(0, 4), +(old[4] + (3 * BAY_M) / 20).toFixed(6), ...old.slice(5)]);
+            compared++;
+            return;
+          }
           if (old[2] === 'farm') {
             // Step 24 made the fields joined plots: a member at work on one stands at its new outline
             // (checked as fair ground by the other tests); who, where and what are as before.
