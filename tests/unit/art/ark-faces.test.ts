@@ -1,0 +1,204 @@
+/**
+ * No face of the ark is missing where the camera can see (CONTRIBUTING section 4: "In 3D a shape is
+ * seen from many angles"; decision 162: the camera turns). The test reads the built kit files and, for
+ * every build step of every kind of bay (the walls with the side entrance, at the seam, an entrance
+ * on top or in the end, compartments or open holds, a fourth deck), puts the step's node where it
+ * stands with what is built before it, in its own bay and in the bays beside it. Then it looks at it
+ * from the eight directions the camera can face, at tilts from 11 degrees (the shallowest ray of the
+ * closest zoom: its tilt of 26 degrees less half the field of view) to straight down: wherever a
+ * triangle shows its back (it faces away from that camera) and a ray from it toward the camera meets
+ * no triangle that faces the camera (one that faces away is not drawn and hides nothing), the camera
+ * would look through the model at a face that is not there.
+ *
+ * The full-detail bays are seen beside bays that are one step behind (a step goes on bay by bay, so
+ * the end of a wall's course at a bay border is open to the camera while the next bay lacks it); the
+ * low-detail bays beside bays of the same step (at their zoom a plank's end is below a pixel), and the
+ * far stand-ins are the whole ark. Downward faces are never seen (every ray of the camera goes down)
+ * and are not asked for.
+ */
+import { describe, expect, it } from 'vitest';
+import { Bvh, cross, dot, glbNodes, moved } from './ark-glb.ts';
+import type { NodeTris } from './ark-glb.ts';
+
+const BAY = 25 * 0.445;
+const HW = 30 * 0.445 - 0.445;
+const Z1 = 0.88;
+const STOREY = (HW - Z1) / 3;
+
+const DECKS = ['deck1_1', 'deck1_2', 'deck2_1', 'deck2_2', 'deck3_1', 'deck3_2'];
+const FRAME = ['frame_1', 'frame_2', 'frame_3', 'frame_4'];
+const ROOMS = ['rooms_a_1', 'rooms_a_2', 'rooms_a_3'];
+const COAT = ['tar_out_1', 'tar_out_2', 'tar_out_3', 'tar_in_1', 'tar_in_2'];
+const ROOF = ['roof_1', 'roof_2', 'roof_3', 'roof_tar'];
+/** The steps of a bay in the order of the stages (frame, entrance, decks, compartments, coating, window). */
+const PLAIN = [...FRAME, ...DECKS, ...ROOMS, ...COAT, ...ROOF];
+const v = (names: string[], suffix: string, which: string[]): string[] => names.map((n) => (which.includes(n) ? n + suffix : n));
+const WALLS = ['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3', 'tar_in_1', 'tar_in_2'];
+const SEAMS = ['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3'];
+
+interface Path {
+  readonly name: string;
+  readonly nodes: readonly string[];
+}
+
+function paths(kind: 'mid' | 'end'): Path[] {
+  const holds = PLAIN.map((n) => (n === 'rooms_a_1' ? 'rooms_b_1' : n)).filter((n) => !n.startsWith('rooms_a'));
+  const decks4 = [...FRAME, ...DECKS, 'deck4_1', 'deck4_2'];
+  const out: Path[] = [
+    { name: 'plain', nodes: PLAIN },
+    { name: 'open holds', nodes: holds },
+    { name: 'four decks', nodes: decks4 },
+  ];
+  if (kind === 'mid') {
+    const side = v(PLAIN, '_door', WALLS);
+    side.splice(4, 0, 'door_side');
+    out.push({ name: 'side entrance', nodes: side });
+    const top = v(v(PLAIN, '_seam', SEAMS), '_door', ['roof_2', 'roof_3', 'roof_tar']);
+    out.push({ name: 'seam, entrance on top', nodes: [...top, 'door_top'] });
+  } else {
+    const end = v(PLAIN, '_door', WALLS);
+    end.splice(4, 0, 'door_end');
+    out.push({ name: 'end entrance', nodes: end });
+  }
+  return out;
+}
+
+/** The node's base step (without `_door`, `_seam`). */
+const base = (n: string): string => n.replace(/_(door|seam)$/, '');
+
+/** A node as it stands: the rooms on every storey of three. */
+function placed(file: string, node: string): NodeTris[] {
+  const t = glbNodes(file).get(node);
+  if (!t) throw new Error(`no node ${node} in ${file}`);
+  if (node.startsWith('rooms_')) return [0, 1, 2].map((j) => moved(t, 0, j * STOREY));
+  return [t];
+}
+
+/** The camera's rays back toward it: eight directions, tilts from 11 degrees to straight down. */
+const TOWARD: number[][] = (() => {
+  const out: number[][] = [];
+  for (let yaw = 0; yaw < 360; yaw += 45) {
+    for (const tilt of [11, 26, 45, 65, 80]) {
+      const y = (yaw * Math.PI) / 180;
+      const p = (tilt * Math.PI) / 180;
+      // The camera looks along (sin yaw, -, -cos yaw) in glTF's frame (z south); the ray back is the opposite.
+      out.push([-Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)]);
+    }
+  }
+  out.push([0, 1, 0]);
+  return out;
+})();
+
+const SAMPLES = [
+  [1 / 3, 1 / 3, 1 / 3],
+  [0.7, 0.15, 0.15],
+  [0.15, 0.7, 0.15],
+  [0.15, 0.15, 0.7],
+];
+
+interface Hole {
+  node: string;
+  at: number[];
+  toward: number[];
+  corners: number[];
+}
+
+/** The triangles of `node` that show their back to a camera with nothing in front of them. */
+function holes(node: string, own: readonly NodeTris[], scene: Bvh, offset: number, limit = 5): { count: number; first: Hole[] } {
+  let count = 0;
+  const first: Hole[] = [];
+  let index = offset;
+  for (const set of own) {
+    const p = set.pos;
+    for (let i = 0; i < p.length; i += 9, index++) {
+      const a = [p[i] as number, p[i + 1] as number, p[i + 2] as number];
+      const e1 = [(p[i + 3] as number) - (a[0] as number), (p[i + 4] as number) - (a[1] as number), (p[i + 5] as number) - (a[2] as number)];
+      const e2 = [(p[i + 6] as number) - (a[0] as number), (p[i + 7] as number) - (a[1] as number), (p[i + 8] as number) - (a[2] as number)];
+      const n = cross(e1, e2);
+      const area = Math.hypot(n[0] as number, n[1] as number, n[2] as number);
+      if (area < 1e-6) continue;
+      const nn = n.map((x) => x / area);
+      for (const r of TOWARD) {
+        if (dot(nn, r) > -0.02) continue; // faces the camera, or edge on
+        let open = false;
+        let at: number[] = [];
+        for (const s of SAMPLES) {
+          at = [0, 1, 2].map((k) => (s[0] as number) * (p[i + k] as number) + (s[1] as number) * (p[i + 3 + k] as number) + (s[2] as number) * (p[i + 6 + k] as number));
+          // From a hair behind the face, so that a face lying on it (the other side of a board) counts.
+          const o = at.map((x, k) => x - (r[k] as number) * 1e-4);
+          if (!scene.hits(o, r, 0, index)) {
+            open = true;
+            break;
+          }
+        }
+        if (open) {
+          count++;
+          if (first.length < limit) first.push({ node, at: at.map((x) => Math.round(x * 100) / 100), toward: r.map((x) => Math.round(x * 100) / 100), corners: Array.from(p.subarray(i, i + 9), (x) => Math.round(x * 100) / 100) });
+          break;
+        }
+      }
+    }
+  }
+  return { count, first };
+}
+
+/** Checks every step of a file's paths; returns the holes found, by node. */
+function check(file: string, kind: 'mid' | 'end', neighbour: string, behind: boolean): Map<string, { count: number; first: Hole[] }> {
+  const found = new Map<string, { count: number; first: Hole[] }>();
+  const done = new Set<string>();
+  for (const path of paths(kind)) {
+    path.nodes.forEach((node, i) => {
+      const before = path.nodes.slice(0, i);
+      const key = `${node}|${before.join(',')}`;
+      if (done.has(key)) return;
+      done.add(key);
+      // The bays beside it: plain middle bays, one step behind (full detail) or at the same step.
+      const at = PLAIN.indexOf(base(node));
+      const upTo = at >= 0 ? at : PLAIN.indexOf('deck1_1');
+      const theirs = PLAIN.slice(0, behind || at < 0 ? upTo : upTo + 1).filter((n) => n !== 'rooms_b_1');
+      const near: NodeTris[] = [];
+      // three bays each way (a ray at a low tilt runs far inside the hull before it meets a wall)
+      for (const dx of kind === 'mid' ? [-3, -2, -1, 1, 2, 3] : [1, 2, 3]) for (const n of theirs) for (const t of placed(neighbour, n)) near.push(moved(t, dx * BAY));
+      const own = placed(file, node);
+      const rest = before.flatMap((n) => placed(file, n));
+      const scene = new Bvh([...own, ...rest, ...near]);
+      const h = holes(node, own, scene, 0);
+      if (h.count === 0) return;
+      const prev = found.get(`${path.name}: ${node}`);
+      if (!prev) found.set(`${path.name}: ${node}`, h);
+    });
+  }
+  return found;
+}
+
+function report(found: Map<string, { count: number; first: Hole[] }>): string[] {
+  return [...found].map(([k, h]) => `${k}: ${h.count} triangles seen from behind, e.g. ${h.first.map((x) => `at ${x.at.join(' ')} toward ${x.toward.join(' ')}${process.env.ARK_FACES_DEBUG ? ` [${x.corners.join(' ')}]` : ''}`).join('; ')}`);
+}
+
+describe('the ark seen from every side (no face missing where the camera can look)', () => {
+  it('in full detail, a middle bay', () => {
+    expect(report(check('ark_bay_mid', 'mid', 'ark_bay_mid', true))).toEqual([]);
+  }, 300_000);
+  it('in full detail, an end bay', () => {
+    expect(report(check('ark_bay_end', 'end', 'ark_bay_mid', true))).toEqual([]);
+  }, 300_000);
+  it('in low detail, a middle bay', () => {
+    expect(report(check('ark_bay_mid_lod1', 'mid', 'ark_bay_mid_lod1', false))).toEqual([]);
+  }, 300_000);
+  it('in low detail, an end bay', () => {
+    expect(report(check('ark_bay_end_lod1', 'end', 'ark_bay_mid_lod1', false))).toEqual([]);
+  }, 300_000);
+  it('the far stand-ins of the whole ark', () => {
+    const nodes = ['far_shell', 'far_floor', 'far_coat', 'far_gap', 'far_roof', 'far_roof_tar'];
+    const found = new Map<string, { count: number; first: Hole[] }>();
+    nodes.forEach((node, i) => {
+      // the floor is shown only while there is no roof
+      const before = nodes.slice(0, i).filter((n) => !(n === 'far_floor' && node.startsWith('far_roof')));
+      const own = placed('ark_far', node);
+      const scene = new Bvh([...own, ...before.flatMap((n) => placed('ark_far', n))]);
+      const h = holes(node, own, scene, 0);
+      if (h.count > 0) found.set(node, h);
+    });
+    expect(report(found)).toEqual([]);
+  }, 300_000);
+});
