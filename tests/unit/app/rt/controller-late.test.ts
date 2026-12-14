@@ -124,7 +124,8 @@ describe('a write of the game in real time that fails after its time limit (step
  * failed. Until round 2 that answer scheduled the game held over the action's write, and marked the record unknown.
  */
 describe('a late answer of an older write never schedules over what the player asked for since (step 28b)', () => {
-  type Plan = { readonly kind: 'late_written' | 'late_failed' } | { readonly kind: 'answered_after'; readonly ms: number };
+  type Late = 'late_written' | 'late_failed';
+  type Plan = { readonly kind: 'late_written' } | { readonly kind: 'late_failed' } | { readonly kind: 'answered_after'; readonly ms: number };
 
   /** A harness whose campaign record's next writes follow `plans`: late (answered at LIMIT * 3, written or failed), or made at once and answered after `ms`. */
   function inFlightHarness() {
@@ -155,13 +156,13 @@ describe('a late answer of an older write never schedules over what the player a
    * asked at LIMIT * 2.4 and its write answers at LIMIT * 3.2, the older one at LIMIT * 3. Gives the action's result, the text stored
    * before, the writes the action made, and what is stored at the end.
    */
-  async function lateDuring(kind: Plan['kind'], prepare: (c: RtController) => Promise<void>, action: (c: RtController, stored: string) => Promise<unknown>) {
+  async function lateDuring(kind: Late, prepare: (c: RtController) => Promise<void>, action: (c: RtController, stored: string) => Promise<unknown>) {
     const setup = inFlightHarness();
     const c = await started(setup.h);
     await prepare(c);
     await c.flush();
     const stored = setup.campaign.peek() ?? '';
-    setup.plans.push({ kind });
+    setup.plans.push(kind === 'late_written' ? { kind } : { kind });
     setup.h.visibility(true);
     setup.h.visibility(false);
     await vi.advanceTimersByTimeAsync(LIMIT * 2.4);
