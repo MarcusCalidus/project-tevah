@@ -5,7 +5,10 @@
  * `npm run music:import` wrote, and a browser.
  *
  *   npm run music:measure -- [--music local/music] [--out tools/out/step33] [--port 4187] [--only music.seasons,...]
- *                            [--sections scores,pieces,joins,game]
+ *                            [--sections scores,pieces,joins,game,ready]
+ *
+ * `ready` (round 2) is timed in Chromium, Firefox and WebKit: how long a piece that nothing prepared takes until the
+ * segment it begins with is unpacked, from its top and from a bar in its middle.
  *
  * It starts the development server on its port (stopped again by its process id at the end), opens the audition page in
  * Chromium, hands it the files by its file input (the page asks for nothing by itself), and writes each render as a WAV
@@ -15,7 +18,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from '@playwright/test';
+import { chromium, firefox, webkit } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readIndex } from './music-index.ts';
 
@@ -28,8 +31,8 @@ const MUSIC = resolve(option('music') ?? 'local/music');
 const OUT = resolve(option('out') ?? 'tools/out/step33');
 const PORT = Number(option('port') ?? 4187);
 const ONLY = option('only')?.split(',');
-/** Which parts to measure: all of them without `--sections` (scores, pieces, joins, game). */
-const SECTIONS = new Set(option('sections')?.split(',') ?? ['scores', 'pieces', 'joins', 'game']);
+/** Which parts to measure: all of them without `--sections` (scores, pieces, joins, game, ready). */
+const SECTIONS = new Set(option('sections')?.split(',') ?? ['scores', 'pieces', 'joins', 'game', 'ready']);
 /** The pieces the synthesized building music is: what the recordings' level is set against. */
 const BUILDING = ['music.seasons', 'music.clearing', 'music.frame', 'music.decks', 'music.compartments', 'music.coating', 'music.window', 'music.stores'];
 /** The breath between two playings of a looped recording without a loop cut (`REST` in src/audio/engine/tape.ts). */
@@ -102,6 +105,9 @@ interface Rendered {
   readonly reduction: number;
   readonly reductions: number[];
   readonly begun?: string[] | undefined;
+  /** For the game's sound: the joins of a recording that were late, and the most segments unpacked at once. */
+  readonly lateJoins?: number | undefined;
+  readonly mostUnpacked?: readonly string[] | undefined;
   readonly frames: number;
 }
 /** The looks at the limiter before this one are left out (twenty a second: three seconds). */
@@ -110,10 +116,10 @@ const SETTLED = 60;
 /** Runs a render on the page, fetches its samples in pieces, writes them, and measures them. */
 async function render(page: Page, name: string, call: string): Promise<Rendered & Level & { file: string }> {
   const meta = await page.evaluate(async (code) => {
-    const audition = (globalThis as unknown as { tevahAudition: Record<string, (...values: unknown[]) => Promise<{ sampleRate: number; channels: Float32Array[]; reduction: number; reductions: number[]; begun?: string[] }>> }).tevahAudition;
-    const result = await (new Function('audition', `return ${code};`) as (a: unknown) => Promise<{ sampleRate: number; channels: Float32Array[]; reduction: number; reductions: number[]; begun?: string[] }>)(audition);
+    const audition = (globalThis as unknown as { tevahAudition: Record<string, (...values: unknown[]) => Promise<{ sampleRate: number; channels: Float32Array[]; reduction: number; reductions: number[]; begun?: string[]; lateJoins?: number; mostUnpacked?: string[] }>> }).tevahAudition;
+    const result = await (new Function('audition', `return ${code};`) as (a: unknown) => Promise<{ sampleRate: number; channels: Float32Array[]; reduction: number; reductions: number[]; begun?: string[]; lateJoins?: number; mostUnpacked?: string[] }>)(audition);
     (globalThis as unknown as { last: unknown }).last = result;
-    return { sampleRate: result.sampleRate, reductions: result.reductions, begun: result.begun, frames: result.channels[0]?.length ?? 0 };
+    return { sampleRate: result.sampleRate, reductions: result.reductions, begun: result.begun, lateJoins: result.lateJoins, mostUnpacked: result.mostUnpacked, frames: result.channels[0]?.length ?? 0 };
   }, call);
   const reduction = Math.min(0, ...meta.reductions.slice(SETTLED));
   const CHUNK = 1 << 20;
@@ -162,7 +168,7 @@ async function main(): Promise<void> {
     const page = await browser.newPage();
     page.on('pageerror', (error) => console.error(`page: ${error.message}`));
     await page.goto(address);
-    const files = readdirSync(MUSIC).filter((name) => name === 'index.json' || name.endsWith('.m4a')).map((name) => join(MUSIC, name));
+    const files = readdirSync(MUSIC).filter((name) => name === 'index.json' || name.endsWith('.aac')).map((name) => join(MUSIC, name));
     await page.locator('input[data-role="album"]').setInputFiles(files);
     await page.waitForFunction(() => (globalThis as unknown as { tevahAudition: { recordedIds(): string[] } }).tevahAudition.recordedIds().length > 0);
 
@@ -181,10 +187,10 @@ async function main(): Promise<void> {
     const pieces: Record<string, unknown> = {};
     for (const [id, piece] of SECTIONS.has('pieces') ? Object.entries(index.pieces) : []) {
       if (ONLY && !ONLY.includes(id)) continue;
-      const unpack = await page.evaluate((one) => (globalThis as unknown as { tevahAudition: { unpack(id: string): Promise<{ ms: number; megabytes: number }> } }).tevahAudition.unpack(one), id);
+      const unpack = await page.evaluate((one) => (globalThis as unknown as { tevahAudition: { unpack(id: string): Promise<{ ms: number; firstMs: number; mostMs: number; megabytes: number; segmentMegabytes: number; segments: number }> } }).tevahAudition.unpack(one), id);
       const measured = await render(page, `recording-${id.slice(6)}`, `audition.renderRecorded(${JSON.stringify(id)})`);
-      pieces[id] = { seconds: piece.seconds, bytes: piece.bytes, masterLufs: piece.lufs, masterPeak: piece.peak, gain: piece.gain, lufs: measured.lufs, peak: measured.peak, reduction: round(measured.reduction, 2), unpackMs: Math.round(unpack.ms), megabytes: round(unpack.megabytes, 1) };
-      console.log(`recording ${id}: ${measured.lufs} LUFS, ${measured.peak} dBTP, limiter ${measured.reduction.toFixed(2)} dB, unpacked in ${Math.round(unpack.ms)} ms`);
+      pieces[id] = { seconds: piece.seconds, bytes: piece.bytes, masterLufs: piece.lufs, masterPeak: piece.peak, gain: piece.gain, lufs: measured.lufs, peak: measured.peak, reduction: round(measured.reduction, 2), segments: unpack.segments, unpackMs: Math.round(unpack.ms), firstSegmentMs: Math.round(unpack.firstMs), slowestSegmentMs: Math.round(unpack.mostMs), megabytes: round(unpack.megabytes, 1), segmentMegabytes: round(unpack.segmentMegabytes, 1) };
+      console.log(`recording ${id}: ${measured.lufs} LUFS, ${measured.peak} dBTP, limiter ${measured.reduction.toFixed(2)} dB, ${unpack.segments} segments unpacked in ${Math.round(unpack.ms)} ms (first ${Math.round(unpack.firstMs)}, slowest ${Math.round(unpack.mostMs)})`);
     }
     if (SECTIONS.has('pieces')) report['pieces'] = pieces;
     save();
@@ -217,8 +223,8 @@ async function main(): Promise<void> {
       const game: Record<string, unknown> = {};
       const scenario = async (name: string, seconds: number, steps: unknown[], late: Record<string, number> = {}): Promise<void> => {
         const measured = await render(page, `game-${name}`, `audition.renderGame(${seconds}, ${JSON.stringify(steps)}, ${JSON.stringify(late)})`);
-        game[name] = { begun: measured.begun, lufs: measured.lufs, peak: measured.peak, reduction: round(measured.reduction, 2), shortTerm: measured.shortTerm.filter(([t]) => Math.round(t * 10) % 10 === 0) };
-        console.log(`game ${name}: ${JSON.stringify(measured.begun)}, ${measured.lufs} LUFS, ${measured.peak} dBTP, limiter ${measured.reduction.toFixed(2)} dB`);
+        game[name] = { begun: measured.begun, lufs: measured.lufs, peak: measured.peak, reduction: round(measured.reduction, 2), lateJoins: measured.lateJoins ?? 0, mostUnpacked: measured.mostUnpacked ?? [], shortTerm: measured.shortTerm.filter(([t]) => Math.round(t * 10) % 10 === 0) };
+        console.log(`game ${name}: ${JSON.stringify(measured.begun)}, ${measured.lufs} LUFS, ${measured.peak} dBTP, limiter ${measured.reduction.toFixed(2)} dB, late joins ${measured.lateJoins ?? 0}, at most ${measured.mostUnpacked?.length ?? 0} segments unpacked (${(measured.mostUnpacked ?? []).join(', ')})`);
       };
       // A hold in the middle of a piece (an instruction panel), and the release: it goes on from the bar it was in.
       await scenario('hold-release', 50, [{ at: 0, call: 'useRecorded' }, { at: 0.1, call: 'playMusic', args: ['music.seasons', { loop: true }] }, { at: 20.3, call: 'hold' }, { at: 26, call: 'release' }]);
@@ -235,6 +241,30 @@ async function main(): Promise<void> {
       save();
     }
     await browser.close();
+
+    if (SECTIONS.has('ready')) {
+      const ready: Record<string, unknown> = {};
+      for (const [name, type] of Object.entries({ chromium, firefox, webkit })) {
+        const other = await type.launch();
+        const tab = await other.newPage();
+        await tab.goto(address);
+        await tab.locator('input[data-role="album"]').setInputFiles(files);
+        await tab.waitForFunction(() => (globalThis as unknown as { tevahAudition: { recordedIds(): string[] } }).tevahAudition.recordedIds().length > 0);
+        const rows: Record<string, { top: number; middle: number; middleAt: number }> = {};
+        for (const [id, piece] of Object.entries(index.pieces)) {
+          if (ONLY && !ONLY.includes(id)) continue;
+          const middleAt = piece.bars?.[Math.floor(piece.bars.length / 2)] ?? piece.music / 2;
+          const time = (from: number): Promise<number> => tab.evaluate(async ({ id, from }) => (await (globalThis as unknown as { tevahAudition: { readyIn(id: string, from: number): Promise<{ ms: number }> } }).tevahAudition.readyIn(id, from)).ms, { id, from });
+          rows[id] = { top: Math.round(await time(0)), middle: Math.round(await time(middleAt)), middleAt: round(middleAt, 2) };
+        }
+        const all = Object.values(rows).flatMap((row) => [row.top, row.middle]).sort((a, b) => a - b);
+        ready[name] = { median: all[Math.floor(all.length / 2)], most: all.at(-1), pieces: rows };
+        console.log(`ready ${name}: a piece nothing prepared has its first segment unpacked in ${all[0]} to ${all.at(-1)} ms (median ${all[Math.floor(all.length / 2)]})`);
+        await other.close();
+      }
+      report['ready'] = ready;
+      save();
+    }
   } finally {
     if (server.pid !== undefined) process.kill(server.pid);
   }
