@@ -268,15 +268,17 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
       // they can be taken; beside Close, as equals.
       const offer = eventOffer(event, ctx.host.view());
       const close = button(t('ui.rt.panel.close'), done, { className: offer ? 'btn' : 'btn btn-primary', focus: 'panel-close' });
-      const buttons = offer
-        ? [
-            button(t(offer.label), () => {
-              done();
-              void ctx.act({ type: offer.action });
-            }, { className: 'btn rt-offer', focus: `offer:${offer.action}` }),
-            close,
-          ]
-        : [close];
+      const offerButton = offer
+        ? button(t(offer.label), () => {
+            done();
+            void ctx.act({ type: offer.action });
+          }, { className: 'btn rt-offer', focus: `offer:${offer.action}` })
+        : null;
+      const buttons: Node[] = offerButton ? [offerButton, close] : [close];
+      // Decision 204: where comfort is offered, what its stay would keep the family from, after the buttons (stay.ts): it fades in when the
+      // answer is there and moves no button.
+      const stayNode = offer?.action === 'comfort' && offerButton ? ctx.stay?.line('comfort', [offerButton]) : undefined;
+      if (stayNode) buttons.push(stayNode);
       const title = isTextEvent(event) ? t('ui.play.dialog') : t(rtEventTitleKey(event.id));
       return { nodes: [head(title), sheet(body), foot(...buttons)], focus: 'panel-close', escape: done };
     }

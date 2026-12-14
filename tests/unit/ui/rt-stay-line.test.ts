@@ -1,0 +1,429 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { RtController, RtStayCost, RtStayLoss } from '../../../src/app/rt-interface.ts';
+import { setLanguage, t } from '../../../src/i18n/index.ts';
+import { PREPARE_TOPICS, rt, rtEngine, WORSHIP_FORMATS } from '../../../src/sim/index.ts';
+import type { MemberId, RtCampaign, RtView, RtWorship } from '../../../src/sim/index.ts';
+import { keysOf, say } from '../../../src/ui/rt/keys.ts';
+import { EVENING_ASKED, stayLine } from '../../../src/ui/rt/stay-line.ts';
+import type { StayChoice, StayHost } from '../../../src/ui/rt/stay-line.ts';
+import { harness, started } from '../app/rt/helpers.ts';
+import { fakeDocument, installFakeDom, removeFakeDom } from './fake-dom.ts';
+import type { FakeElement } from './fake-dom.ts';
+
+/*
+ * Decision 204 on the play screen: the line that says what a stay at home would keep the family from, before the choice. What the line
+ * says for every answer the engine can give, in both languages; when the screen asks the controller (once when the choice comes into view,
+ * again only for a new season or after going back, never on a tick); and the line in each place where the choice is made: under the
+ * evening's switches in the overview, under comforting in the overview, in a member's panel and in the panel of Lamech's death.
+ */
+
+const KINDS = ['harvest', 'sowing', 'tending'] as const;
+type Kind = (typeof KINDS)[number];
+const SEASON_OF: Readonly<Record<Kind, RtStayLoss['season']>> = { harvest: 'harvest', sowing: 'sowing', tending: 'growing' };
+const loss = (kind: Kind, when: 'this' | 'next'): RtStayLoss => ({ when, season: SEASON_OF[kind], year: 12, fields: 3, amount: 27.4 });
+const cost = (parts: Partial<Record<Kind, 'this' | 'next'>>): RtStayCost => ({
+  harvest: parts.harvest ? loss('harvest', parts.harvest) : null,
+  sowing: parts.sowing ? loss('sowing', parts.sowing) : null,
+  tending: parts.tending ? loss('tending', parts.tending) : null,
+  home: 100,
+  back: 400,
+});
+
+/** Every answer the engine can give that holds something: each kind alone, each pair, all three, with each kind under way or about to begin. */
+function everyAnswer(): RtStayCost[] {
+  const out: RtStayCost[] = [];
+  for (let mask = 1; mask < 8; mask++) {
+    const kinds = KINDS.filter((_, k) => mask & (1 << k));
+    for (let whens = 0; whens < 1 << kinds.length; whens++) {
+      out.push(cost(Object.fromEntries(kinds.map((kind, k) => [kind, whens & (1 << k) ? 'next' : 'this']))));
+    }
+  }
+  return out;
+}
+
+afterEach(() => setLanguage('en'));
+
+describe('the line, for every answer', () => {
+  it('names the harvest, the sowing or the tending, under way or about to begin, and that nobody will be at the fields for it', () => {
+    expect(say(stayLine(cost({ harvest: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('Nobody will be at the fields for the harvest under way while everyone\'s home.');
+    expect(say(stayLine(cost({ harvest: 'next' })) ?? { key: 'ui.rt.panel.close' })).toBe('Nobody will be at the fields for the harvest about to begin while everyone\'s home.');
+    expect(keysOf(stayLine(cost({ sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.one', 'ui.rt.stay_fields.sowing_this']);
+    expect(keysOf(stayLine(cost({ sowing: 'next' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.one', 'ui.rt.stay_fields.sowing_next']);
+    expect(keysOf(stayLine(cost({ tending: 'this' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.one', 'ui.rt.stay_fields.tending_this']);
+    expect(keysOf(stayLine(cost({ tending: 'next' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.one', 'ui.rt.stay_fields.tending_next']);
+    setLanguage('de');
+    expect(say(stayLine(cost({ harvest: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('Solange alle zu Hause sind, ist niemand für die laufende Ernte auf den Feldern.');
+    expect(say(stayLine(cost({ tending: 'next' })) ?? { key: 'ui.rt.panel.close' })).toBe('Solange alle zu Hause sind, ist niemand für die bevorstehende Pflege der Saat auf den Feldern.');
+  });
+
+  it('names two in the order harvest, sowing, tending, as one sentence, and all three by name', () => {
+    expect(keysOf(stayLine(cost({ tending: 'next', sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.two', 'ui.rt.stay_fields.sowing_this', 'ui.rt.stay_fields.tending_next']);
+    expect(keysOf(stayLine(cost({ tending: 'this', harvest: 'next' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.two', 'ui.rt.stay_fields.harvest_next', 'ui.rt.stay_fields.tending_this']);
+    expect(keysOf(stayLine(cost({ harvest: 'next', sowing: 'next' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.two', 'ui.rt.stay_fields.harvest_next', 'ui.rt.stay_fields.sowing_next']);
+    expect(say(stayLine(cost({ harvest: 'next', sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('Nobody will be at the fields for the harvest about to begin or the sowing under way while everyone\'s home.');
+    expect(keysOf(stayLine(cost({ harvest: 'next', sowing: 'this', tending: 'next' })) ?? { key: 'ui.rt.panel.close' })).toEqual(['ui.rt.stay_fields.three']);
+    setLanguage('de');
+    expect(say(stayLine(cost({ harvest: 'next', sowing: 'this' })) ?? { key: 'ui.rt.panel.close' })).toBe('Solange alle zu Hause sind, ist niemand für die bevorstehende Ernte und die laufende Aussaat auf den Feldern.');
+  });
+
+  it('says nothing where the engine answers null: no line that nothing will be lost', () => {
+    expect(stayLine(null)).toBeNull();
+    expect(stayLine(cost({}))).toBeNull();
+  });
+
+  it('holds no digit, no number of fields and no amount, in either language, and stays about twenty words at most', () => {
+    const answers = everyAnswer();
+    expect(answers).toHaveLength(26);
+    for (const lang of ['en', 'de'] as const) {
+      setLanguage(lang);
+      for (const answer of answers) {
+        const line = stayLine(answer);
+        expect(line).not.toBeNull();
+        const text = say(line ?? { key: 'ui.rt.panel.close' });
+        expect(text, text).not.toMatch(/\d/);
+        expect(text.split(/\s+/).length, text).toBeLessThanOrEqual(22);
+        // Nothing that is a word of loss, warning, cost or advice; the worship evening is not named in it.
+        expect(text.toLowerCase(), text).not.toMatch(/lose|lost|loss|cost|warn|should|better|verlier|verlust|kost|warn|solltet|besser|worship|evening|studierabend|abend/);
+      }
+    }
+  });
+});
+
+// ---------------------------------------------------------------- When the controller is asked, on a stand-in host
+
+/** The screen's parts are loaded by name, as the other tests of the screen do: they need the DOM's types, which the tests are checked without. */
+interface StayModule {
+  stayLines(host: StayHost, later: (run: () => void) => void): {
+    line(choice: StayChoice, describes: readonly unknown[]): FakeElement;
+    update(view: RtView): void;
+  };
+}
+interface ScreenModule {
+  mountRtScreen(host: unknown, deps: { controller: RtController; size: () => { width: number; height: number } }): { root: FakeElement; dispose(): void };
+}
+const STAY_MODULE = '../../../src/ui/rt/stay.ts';
+const MODULE = '../../../src/ui/rt/screen.ts';
+let stayLines: StayModule['stayLines'];
+let mountRtScreen: ScreenModule['mountRtScreen'];
+beforeAll(async () => {
+  installFakeDom();
+  ({ stayLines } = (await import(/* @vite-ignore */ STAY_MODULE)) as StayModule);
+  ({ mountRtScreen } = (await import(/* @vite-ignore */ MODULE)) as ScreenModule);
+  removeFakeDom();
+});
+
+/** A host that counts its questions and answers with what the test sets. */
+function countingHost(answer: () => RtStayCost | null): StayHost & { evening: number; comfort: number; rotations: (readonly RtWorship[])[] } {
+  const host = {
+    evening: 0,
+    comfort: 0,
+    rotations: [] as (readonly RtWorship[])[],
+    eveningCost(rotation: readonly RtWorship[]) {
+      host.evening++;
+      host.rotations.push(rotation);
+      return answer();
+    },
+    comfortCost() {
+      host.comfort++;
+      return answer();
+    },
+  };
+  return host;
+}
+
+/** A view with the routine and comfort as a test sets them (the lines read nothing else of it). */
+const viewAt = (tick: number, arranged: boolean, comfortPossible: boolean): RtView => ({ tick, routine: { arranged }, comfortPossible }) as unknown as RtView;
+
+describe('the lines ask once when the choice comes into view', () => {
+  beforeEach(() => installFakeDom());
+  afterEach(() => removeFakeDom());
+
+  function setup(answer: () => RtStayCost | null = () => cost({ harvest: 'this' })) {
+    const host = countingHost(answer);
+    const waiting: (() => void)[] = [];
+    const lines = stayLines(host, (run) => waiting.push(run));
+    const group = fakeDocument.createElement('div');
+    fakeDocument.body.append(group);
+    const toggle = fakeDocument.createElement('button');
+    group.append(toggle);
+    const node = lines.line('evening', [toggle]);
+    group.append(node);
+    const run = (): void => {
+      for (const job of waiting.splice(0)) job();
+    };
+    return { host, lines, group, toggle, node, run };
+  }
+
+  it('asks off the frame that shows it, shows nothing until the answer is there, then the line, described for the switch', () => {
+    const { host, lines, toggle, node, run } = setup();
+    lines.update(viewAt(1200, false, false));
+    expect(host.evening).toBe(0);
+    expect(node.hidden).toBe(true);
+    expect(node.textContent).toBe('');
+    run();
+    expect(host.evening).toBe(1);
+    expect(host.rotations[0]).toEqual(EVENING_ASKED);
+    expect(node.hidden).toBe(false);
+    expect(node.textContent).toBe(t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_this') }));
+    expect(toggle.getAttribute('aria-describedby')).toBe((node as unknown as { id: string }).id);
+  });
+
+  it('is not asked again on the ticks of a season, on refreshes or for a place drawn anew; it is for a new season, after going back, and when the choice comes into view again', () => {
+    const { host, lines, group, node, run } = setup();
+    lines.update(viewAt(1200, false, false));
+    run();
+    for (let tick = 1201; tick < 1800; tick++) {
+      lines.update(viewAt(tick, false, false));
+      run();
+    }
+    expect(host.evening).toBe(1);
+    // The place is drawn anew while the choice stays in view (the overview rebuilt): the answer held is written into the new line.
+    node.remove();
+    const again = lines.line('evening', []);
+    group.append(again);
+    lines.update(viewAt(1799, false, false));
+    run();
+    expect(host.evening).toBe(1);
+    expect(again.hidden).toBe(false);
+    // A new season: asked again; the line before it stands until the new answer is there.
+    lines.update(viewAt(1800, false, false));
+    expect(again.hidden).toBe(false);
+    run();
+    expect(host.evening).toBe(2);
+    // The game went back: asked again, and nothing of the later answer shows meanwhile.
+    lines.update(viewAt(1500, false, false));
+    expect(again.hidden).toBe(true);
+    run();
+    expect(host.evening).toBe(3);
+    // Out of view (the overview closed) and in view again: asked again.
+    group.hidden = true;
+    lines.update(viewAt(1501, false, false));
+    group.hidden = false;
+    lines.update(viewAt(1502, false, false));
+    run();
+    expect(host.evening).toBe(4);
+  });
+
+  it('is not asked while the evening is arranged, and a question that waits is dropped when the choice goes', () => {
+    const { host, lines, node, run } = setup();
+    lines.update(viewAt(1200, true, false));
+    run();
+    expect(host.evening).toBe(0);
+    lines.update(viewAt(1201, false, false));
+    lines.update(viewAt(1202, true, false));
+    run();
+    expect(host.evening).toBe(0);
+    expect(node.hidden).toBe(true);
+  });
+
+  it('shows nothing, and describes nothing, where the answer is null', () => {
+    const { host, lines, toggle, node, run } = setup(() => null);
+    lines.update(viewAt(1200, false, false));
+    run();
+    expect(host.evening).toBe(1);
+    expect(node.hidden).toBe(true);
+    expect(node.textContent).toBe('');
+    expect(toggle.getAttribute('aria-describedby')).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------- On the real controller and the screen
+
+
+const FARMERS: readonly MemberId[] = ['noah', 'noah_wife', 'shem_wife', 'ham_wife'];
+
+/**
+ * Seed 12 with four farmers and no evening arranged, played to `tick` (the start of the harvest of year 1 is 1200: arranging the evening
+ * there calls the family home from it; at 1800 the fallow season begins and it keeps them from nothing). With `comfort`, Lamech's death
+ * is put into the season before, so that comfort can be taken now (the game reaches it only late; the lines need only the choice).
+ */
+function prepared(tick: number, comfort = false): RtCampaign {
+  let c = rtEngine.newRtCampaign(12);
+  for (const member of FARMERS) {
+    const r = rtEngine.actCampaign(c, { type: 'set_role', member, role: 'farmer', zone: null });
+    if (!r.ok) throw new Error(r.reason);
+    c = r.campaign;
+  }
+  while (c.current.tick < tick) {
+    const r = rtEngine.tickCampaign(c);
+    if (!r.ok) throw new Error(`tick ${c.current.tick}`);
+    c = r.campaign;
+  }
+  return comfort ? { ...c, current: { ...c.current, lamechDeathSeason: rt.seasonIndexOf(c.current.tick) - 1 } } : c;
+}
+
+describe('the line in the four places, on the real controller', () => {
+  let controller: RtController;
+  let root: FakeElement;
+  let dispose: () => void;
+  let asked: { evening: number; comfort: number };
+
+  async function open(campaign: RtCampaign, lang: 'en' | 'de' = 'en'): Promise<void> {
+    installFakeDom();
+    setLanguage(lang);
+    controller = await started(harness({ testCampaignOverStoredText: campaign }), 12);
+    asked = { evening: 0, comfort: 0 };
+    const evening = controller.eveningCost.bind(controller);
+    const comfort = controller.comfortCost.bind(controller);
+    (controller as { eveningCost: RtController['eveningCost'] }).eveningCost = (rotation) => (asked.evening++, evening(rotation));
+    (controller as { comfortCost: RtController['comfortCost'] }).comfortCost = () => (asked.comfort++, comfort());
+    const host = fakeDocument.createElement('div');
+    fakeDocument.body.append(host);
+    ({ root, dispose } = mountRtScreen(host, { controller, size: () => ({ width: 1440, height: 900 }) }));
+    await settle();
+    await closePanels();
+  }
+  async function closePanels(): Promise<void> {
+    for (let i = 0; i < 10 && root.dataset['panel']; i++) {
+      q('.rt-overlay [data-focus="panel-close"], .rt-overlay [data-focus="commission-next"]').click();
+      await settle();
+    }
+  }
+  /** Steps to `tick` through every pause, a few ticks at a time, letting the screen update between. */
+  async function stepTo(tick: number): Promise<void> {
+    for (let i = 0; i < 200 && (controller.view()?.tick ?? tick) < tick; i++) {
+      await controller.step(Math.min(50, tick - (controller.view()?.tick ?? tick)));
+      await settle();
+    }
+  }
+  afterEach(() => {
+    dispose();
+    controller.dispose();
+    removeFakeDom();
+  });
+
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const q = (selector: string): FakeElement => {
+    const node = root.querySelector(selector);
+    if (!node) throw new Error(`nothing matches ${selector}`);
+    return node;
+  };
+  const lineIn = (selector: string): FakeElement | null => root.querySelector(`${selector} .rt-stay-line`);
+  const shown = (node: FakeElement | null): string | null => (node && !node.hidden ? node.textContent : null);
+  async function openDrawer(): Promise<void> {
+    q('[data-focus="drawer"]').click();
+    await settle();
+  }
+
+  it('under the evening\'s switches: the harvest under way, read with each switch; and asked once over the rest of the season, once more in the next', { timeout: 60_000 }, async () => {
+    await open(prepared(1200));
+    expect(controller.view()?.season).toBe('harvest');
+    expect(asked.evening).toBe(0);
+    await openDrawer();
+    expect(asked.evening).toBe(1);
+    const node = lineIn('.rt-worship');
+    expect(shown(node)).toBe(t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_this') }));
+    // Last in the group of the evening, after its other lines: nothing in the group moves when it comes.
+    expect(q('.rt-worship').children.at(-1) === node).toBe(true);
+    const toggles = q('.rt-worship').querySelectorAll('.rt-toggle');
+    expect(toggles.length).toBe(WORSHIP_FORMATS.length - 1 + PREPARE_TOPICS.length);
+    for (const toggle of toggles) expect(toggle.getAttribute('aria-describedby')).toBe((node as unknown as { id: string }).id);
+    // 599 ticks with the overview open, at every speed of refresh: no question more.
+    await stepTo(1799);
+    expect(controller.view()?.tick).toBe(1799);
+    expect(asked.evening).toBe(1);
+    // The fallow season begins: asked once more, and it keeps the family from nothing: no line.
+    await controller.step(1);
+    await settle();
+    expect(asked.evening).toBe(2);
+    expect(shown(lineIn('.rt-worship'))).toBeNull();
+    // The evening arranged: no question, no line.
+    await controller.dispatch({ type: 'set_worship', rotation: [...EVENING_ASKED] });
+    await settle();
+    expect(asked.evening).toBe(2);
+    expect(shown(lineIn('.rt-worship'))).toBeNull();
+  });
+
+  it('in German, under the switches', { timeout: 60_000 }, async () => {
+    await open(prepared(1200), 'de');
+    await openDrawer();
+    expect(shown(lineIn('.rt-worship'))).toBe('Solange alle zu Hause sind, ist niemand für die laufende Ernte auf den Feldern.');
+  });
+
+  it('none where arranging the evening keeps the family from nothing (the fallow season)', { timeout: 60_000 }, async () => {
+    await open(prepared(1800));
+    await openDrawer();
+    expect(asked.evening).toBe(1);
+    expect(shown(lineIn('.rt-worship'))).toBeNull();
+    for (const toggle of q('.rt-worship').querySelectorAll('.rt-toggle')) expect(toggle.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('every switch of the evening would cost the same: the one rotation the line is asked with answers for each', { timeout: 60_000 }, async () => {
+    await open(prepared(1200));
+    const options: RtWorship[] = WORSHIP_FORMATS.flatMap<RtWorship>((format) => (format === 'prepare' ? PREPARE_TOPICS.map((topic) => ({ format, topic })) : [{ format, topic: null }]));
+    const first = JSON.stringify(controller.eveningCost(EVENING_ASKED));
+    expect(first).not.toBe('null');
+    for (const option of options) expect(JSON.stringify(controller.eveningCost([option])), JSON.stringify(option)).toBe(first);
+  });
+
+  it('under comforting, in the overview and in a member\'s panel, and in the panel of Lamech\'s death after its buttons', { timeout: 60_000 }, async () => {
+    await open(prepared(1200, true));
+    expect(controller.view()?.comfortPossible).toBe(true);
+    // Two seasons at home from the start of the harvest: the harvest under way and the sowing after the fallow season.
+    const expected = t('ui.rt.stay_fields.two', { first: t('ui.rt.stay_fields.harvest_this'), second: t('ui.rt.stay_fields.sowing_next') });
+    // The overview.
+    await openDrawer();
+    expect(asked.comfort).toBe(1);
+    const inDrawer = lineIn('.rt-together');
+    expect(shown(inDrawer)).toBe(expected);
+    expect(q('.rt-together').children.at(-1) === inDrawer).toBe(true);
+    expect(q('.rt-together [data-focus="drawer-comfort"]').getAttribute('aria-describedby')).toBe((inDrawer as unknown as { id: string }).id);
+    // A member's panel, opened from the overview: comfort stays in view, so the answer held is shown and nothing is asked.
+    q('.rt-member[data-member="shem"]').click();
+    await settle();
+    const inPanel = lineIn('.rt-side .rt-together');
+    expect(shown(inPanel)).toBe(expected);
+    expect(q('[data-focus="member-comfort"]').getAttribute('aria-describedby')).toBe((inPanel as unknown as { id: string }).id);
+    expect(asked.comfort).toBe(1);
+    // The panel closed and opened again: comfort came into view again, and is asked again.
+    q('.rt-side .rt-close').click();
+    await settle();
+    q('.rt-member[data-member="shem"]').click();
+    await settle();
+    expect(asked.comfort).toBe(2);
+    // The panel of Lamech's death (the pause put over the real clock, as the event would bring it).
+    const tick = controller.view()?.tick ?? 0;
+    const real = controller.clock.bind(controller);
+    (controller as { clock: RtController['clock'] }).clock = () => ({ ...real(), running: false, pausedBy: [...real().pausedBy, { cause: 'event', tick, event: { id: 'lamech_death', params: {} } }] });
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    expect(root.dataset['panel']).toBe('event');
+    const foot = q('.rt-overlay .sheet-foot');
+    const inEvent = foot.querySelector('.rt-stay-line');
+    expect(shown(inEvent)).toBe(expected);
+    expect(foot.children.at(-1) === inEvent).toBe(true);
+    expect(q('.rt-overlay [data-focus="offer:comfort"]').getAttribute('aria-describedby')).toBe((inEvent as unknown as { id: string }).id);
+    // The buttons stand first, as before; the line follows them.
+    expect(foot.children.slice(0, 2).map((node) => node.dataset['focus'])).toEqual(['offer:comfort', 'panel-close']);
+  });
+});
+
+describe('the controller answers what the engine answers', () => {
+  it('for the evening and for comfort, once for a state however often it is asked, and null without a campaign', { timeout: 60_000 }, async () => {
+    const campaign = prepared(1200, true);
+    const controller = await started(harness({ testCampaignOverStoredText: campaign }), 12);
+    const evening = controller.eveningCost(EVENING_ASKED);
+    expect(evening).toEqual(rtEngine.eveningCost(campaign.current, EVENING_ASKED));
+    expect(evening?.harvest?.when).toBe('this');
+    // Asked again on the same state, the same answer is handed back without working it out again.
+    expect(controller.eveningCost(EVENING_ASKED)).toBe(evening);
+    const comfort = controller.comfortCost();
+    expect(comfort).toEqual(rtEngine.comfortCost(campaign.current));
+    expect(controller.comfortCost()).toBe(comfort);
+    // A tick later the state is another, and so is the answer's object.
+    await controller.step(1);
+    expect(controller.eveningCost(EVENING_ASKED)).not.toBe(evening);
+    controller.dispose();
+    const none = await createEmpty();
+    expect(none.eveningCost(EVENING_ASKED)).toBeNull();
+    expect(none.comfortCost()).toBeNull();
+    none.dispose();
+  });
+});
+
+async function createEmpty(): Promise<RtController> {
+  const { createRtController } = await import('../../../src/app/rt/index.ts');
+  return createRtController(harness().deps);
+}

@@ -463,6 +463,27 @@
   border-radius: 8px 4px 4px 8px;
 }
 
+/*
+ * Decision 204: what a stay at home would keep the family from, under the choice. The same quiet kind of line as what a role brings: plain
+ * text, no border, fill, mark, colour or weight of its own, nothing that reads as a warning. It is hidden (and takes no room) until the
+ * answer is there, stands last in its group so that nothing after it moves, and fades in (below, where the device allows movement).
+ */
+.rt-stay-line {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+
+.rt-stay-line[hidden] {
+  display: none;
+}
+
+.sheet-foot .rt-stay-line {
+  padding: 2px 2px 0;
+}
+
 .rt-worship,
 .rt-rest {
   display: flex;
@@ -741,6 +762,21 @@
 @media (prefers-reduced-motion: no-preference) {
   .rt-screen:not([data-still='1']) .rt-member {
     transition: background-color 0.4s ease-out;
+  }
+
+  /* The line of decision 204 comes up over 0.45 s when its answer is there (it runs each time the line is shown): no flash. */
+  .rt-screen:not([data-still='1']) .rt-stay-line {
+    animation: rt-stay-in 0.45s ease-out both;
+  }
+
+  @keyframes rt-stay-in {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
   }
 }
 

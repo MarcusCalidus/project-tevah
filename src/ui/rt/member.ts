@@ -253,6 +253,9 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
   const talk = button(t('ui.plan.talk'), () => void ctx.act({ type: 'talk' }), { className: 'btn rt-talk', focus: 'member-talk' });
   const comfort = button(t('ui.plan.comfort'), () => void ctx.act({ type: 'comfort' }), { className: 'btn rt-comfort', focus: 'member-comfort' });
   together.append(talk, comfort);
+  // Decision 204: what the stay of comforting one another would keep the family from, after the button (stay.ts).
+  const comfortStay = ctx.stay?.line('comfort', [comfort]);
+  if (comfortStay) together.append(comfortStay);
   body.append(together);
   live.push((v) => {
     talk.hidden = !v.talkPossible;
