@@ -7,7 +7,7 @@ import { preview } from 'vite';
 import { FIXTURES } from '../../src/sim/index.ts';
 import type { FixtureName } from '../../src/sim/index.ts';
 import { PORT_OFFSETS, portBase } from '../lib/ports.ts';
-import { arkShots, directionLabel, homeShots, mapShots, ROUND_SCENES, roundPlan, RoundError, titleShots } from './views.ts';
+import { arkShots, directionLabel, homeShots, mapShots, ROUND_SCENES, roundOutRoot, roundPlan, RoundError, titleShots } from './views.ts';
 import type { RoundOptions } from './views.ts';
 import type { MapShot } from './views.ts';
 
@@ -60,7 +60,14 @@ import type { MapShot } from './views.ts';
  *   --plain            the plain tablet and phone pictures too (a filtered run has none; an unfiltered run has them anyway).
  *   --single           also write each picture of a sheet as a file of its own at full size, `<fixture>-<scene>-yaw135.png`, for looking
  *                      at enlarged.
- * The run prints each sheet's file and the seconds it took, and the total at the end; the README it writes lists the files.
+ *   --query "<hooks>" may not carry a hook the round mode sets itself (lang, nosave, fixture, still, quality, hex, zoom, panel, turn, yaw): it is refused with the key named.
+ *                      Any other hook gets through (for example `rt=1`, which changes the screen); the README's "Asked for" line says so.
+ * The run prints each sheet's file and the seconds it took, and the total at the end.
+ *
+ * Where the round mode writes: never under docs/. Without TEVAH_CHECKPOINT_DIR it writes to tools/out/checkpoint-round/<date>-<step>/ (ignored by git)
+ * and says so in its first line; a TEVAH_CHECKPOINT_DIR inside docs/ is refused. Its README is written anew on every run and lists this run's
+ * files only (pictures of earlier runs in the folder are left alone; the README says that the folder may hold them). The ordinary modes keep
+ * writing to docs/checkpoints/ and keep an existing README.
  *
  * The title and its credits: `--title` (the step `title` implies it), with no fixture and no --query: the title with nothing stored,
  * with a stored game and with the content as not yet checked, and the credits at their top and scrolled, in every viewport and both
@@ -197,7 +204,19 @@ function slug(query: string): string {
 const now = new Date();
 const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 // TEVAH_CHECKPOINT_DIR moves the checkpoints folder; the unit test of this script uses it.
-const outDir = join(process.env['TEVAH_CHECKPOINT_DIR'] ?? join(process.cwd(), 'docs', 'checkpoints'), `${date}-${step}`);
+// The round mode never writes under docs/ (its sheets of a full run are ~190 MiB): its default is tools/out/checkpoint-round/, and a variable that points into docs/ is refused.
+let outRoot = process.env['TEVAH_CHECKPOINT_DIR'] ?? join(process.cwd(), 'docs', 'checkpoints');
+if (roundView) {
+  try {
+    const where = roundOutRoot(process.env['TEVAH_CHECKPOINT_DIR'], process.cwd());
+    outRoot = where.root;
+    console.log(`checkpoint: the round mode writes to ${join(outRoot, `${date}-${step}`)}${where.fromDefault ? ' (its default; it never writes under docs/)' : ' (TEVAH_CHECKPOINT_DIR)'}.`);
+  } catch (error) {
+    if (error instanceof RoundError) fail(error.message);
+    throw error;
+  }
+}
+const outDir = join(outRoot, `${date}-${step}`);
 
 const build = spawnSync('npm', ['run', 'build'], { stdio: 'inherit' });
 if (build.status !== 0) fail('the build failed.');
@@ -413,7 +432,8 @@ try {
 }
 
 const readmePath = join(outDir, 'README.md');
-if (existsSync(readmePath)) {
+// The round mode writes its README anew on every run (its pictures are for looking at, not the maintainer's checkpoints); the ordinary modes keep theirs.
+if (!roundView && existsSync(readmePath)) {
   console.log(`checkpoint: ${readmePath} exists and was left as it is. New files:\n${files.map((file) => `  ${file}`).join('\n')}`);
   console.log(`checkpoint: ${files.length} screenshots in ${outDir}`);
   process.exit(0);
@@ -425,6 +445,8 @@ const readme = roundView
       `# Checkpoint: ${step}`,
       '',
       `Date: ${date}`,
+      '',
+      'This README lists this run only; the folder may hold pictures of earlier runs.',
       '',
       'The map from all round, with the page opened as `?turn=1&yaw=<degrees>` (yaw 0 north, 45 north-east, ... 315 north-west; the yaw is the way the camera looks). Each sheet holds one scene of one fixture from the directions asked for (all eight unless `--yaw` chose), four pictures across and two down, each under its direction, at 1440×900 in English; each picture in a sheet is shown at 960 pixels wide.',
       '',

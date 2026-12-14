@@ -1,3 +1,4 @@
+import { isAbsolute, relative, resolve } from 'node:path';
 import { nephilimOf } from '../../src/art/people.ts';
 import { hexAtWorld } from '../../src/art/hex.ts';
 import { settlementLayout } from '../../src/art/placement.ts';
@@ -378,6 +379,22 @@ export function wrapYaw(degrees: number): number {
   return wrapped >= 360 ? 0 : wrapped;
 }
 
+/** The page hooks the round mode sets itself on every picture: `--query` may not carry any of them (the first one wins on the page, so the caption would lie). */
+export const ROUND_OWN_HOOKS = ['lang', 'nosave', 'fixture', 'still', 'quality', 'hex', 'zoom', 'panel', 'turn', 'yaw'] as const;
+
+/** Where the round mode writes: `TEVAH_CHECKPOINT_DIR` if set, else `tools/out/checkpoint-round`; never under `docs/` (the sheets of a full run are ~190 MiB). */
+export const ROUND_OUT_DEFAULT = ['tools', 'out', 'checkpoint-round'] as const;
+
+export function roundOutRoot(envDir: string | undefined, cwd: string): { readonly root: string; readonly fromDefault: boolean } {
+  if (envDir === undefined || envDir === '') return { root: resolve(cwd, ...ROUND_OUT_DEFAULT), fromDefault: true };
+  const root = resolve(cwd, envDir);
+  const inDocs = relative(resolve(cwd, 'docs'), root);
+  if (inDocs === '' || (!inDocs.startsWith('..') && !isAbsolute(inDocs))) {
+    throw new RoundError(`the round mode never writes under docs/ (TEVAH_CHECKPOINT_DIR is ${envDir}); leave the variable out to write to tools/out/checkpoint-round/.`);
+  }
+  return { root, fromDefault: false };
+}
+
 /** What the round mode shoots for its options; throws a `RoundError` for what it refuses. */
 export function roundPlan(options: RoundOptions = {}): RoundPlan {
   const fixtures = options.fixtures ?? ROUND_FIXTURES;
@@ -403,6 +420,9 @@ export function roundPlan(options: RoundOptions = {}): RoundPlan {
     if (options.at !== undefined) {
       const zoom = Math.round((options.zoom ?? ZOOM.people) * 10000) / 10000;
       const extra = (options.query ?? '').replace(/^[?&]+/, '');
+      for (const key of new URLSearchParams(extra).keys()) {
+        if ((ROUND_OWN_HOOKS as readonly string[]).includes(key)) throw new RoundError(`--query cannot set "${key}": the round mode sets ${ROUND_OWN_HOOKS.join(', ')} itself (the first one on the page wins, so the captions would lie).`);
+      }
       const base = `fixture=${fixture}&still=1&quality=high&hex=${options.at}&zoom=${zoom}&panel=none`;
       sheets.push(makeSheet(fixture, `at-${options.at}`, extra ? `${base}&${extra}` : base, yaws, allEight));
     }

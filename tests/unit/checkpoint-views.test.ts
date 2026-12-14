@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureState, getMap, playerView } from '../../src/sim/index.ts';
 import { parseMapHooks } from '../../src/app/map-hooks.ts';
-import { arkShots, directionLabel, forestEdgeHex, homeShots, mapShots, regionsHex, ROUND_FIXTURES, ROUND_SCENES, ROUND_YAWS, roundPlain, roundPlan, roundQuery, roundSheets, RoundError, settlementHex, titleShots, wrapYaw } from '../../tools/checkpoint/views.ts';
+import { arkShots, directionLabel, forestEdgeHex, homeShots, mapShots, regionsHex, ROUND_FIXTURES, ROUND_SCENES, ROUND_YAWS, roundPlain, roundOutRoot, ROUND_OWN_HOOKS, roundPlan, roundQuery, roundSheets, RoundError, settlementHex, titleShots, wrapYaw } from '../../tools/checkpoint/views.ts';
 
 describe('the map checkpoint’s views', () => {
   const map = getMap();
@@ -265,5 +265,39 @@ describe('the round mode’s filters (step 26a, second round)', () => {
     expect(new Set(singles).size).toBe(singles.length);
     expect(singles.every((f) => /^[a-z]+-[a-z-]+-yaw\d{3}\.png$/.test(f))).toBe(true);
     expect(singles).toContain('late-ark-work-yaw135.png');
+  });
+});
+
+describe('the round mode’s query and output folder (step 26a, third round)', () => {
+  const home = getMap().home;
+
+  it('refuses in --query every hook the plan sets itself, naming the key, whatever its place or value', () => {
+    expect([...ROUND_OWN_HOOKS].sort()).toEqual(['fixture', 'hex', 'lang', 'nosave', 'panel', 'quality', 'still', 'turn', 'yaw', 'zoom']);
+    for (const key of ROUND_OWN_HOOKS) {
+      for (const query of [`${key}=1`, `rt=1&${key}=0`, `?${key}=x&rt=1`, `&${key}`]) {
+        expect(() => roundPlan({ fixtures: ['late'], at: home, query }), `${query}`).toThrow(new RegExp(`--query cannot set "${key}"`));
+      }
+    }
+  });
+
+  it('lets other hooks through, in the query of every picture, before the turn and the yaw', () => {
+    const plan = roundPlan({ fixtures: ['late'], at: home, query: 'rt=1&marks=demo', yaws: [90] });
+    expect(plan.sheets[0]?.pictures[0]?.query).toBe(`fixture=late&still=1&quality=high&hex=${home}&zoom=0.06&panel=none&rt=1&marks=demo&turn=1&yaw=90`);
+    expect(parseMapHooks(`?${plan.sheets[0]?.pictures[0]?.query}`)).toMatchObject({ turn: true, yaw: 90, marks: 'demo' });
+    // A name that only contains a forbidden one is another hook.
+    expect(() => roundPlan({ fixtures: ['late'], at: home, query: 'yaws=1&turns=2&hexes=3' })).not.toThrow();
+  });
+
+  it('writes the round mode to tools/out/checkpoint-round by default, to a variable outside docs/, and refuses one inside docs/', () => {
+    const cwd = '/work/tevah';
+    expect(roundOutRoot(undefined, cwd)).toEqual({ root: '/work/tevah/tools/out/checkpoint-round', fromDefault: true });
+    expect(roundOutRoot('', cwd)).toEqual({ root: '/work/tevah/tools/out/checkpoint-round', fromDefault: true });
+    expect(roundOutRoot('tools/out/step26a', cwd)).toEqual({ root: '/work/tevah/tools/out/step26a', fromDefault: false });
+    expect(roundOutRoot('/tmp/elsewhere', cwd)).toEqual({ root: '/tmp/elsewhere', fromDefault: false });
+    expect(roundOutRoot('docsx/out', cwd).root).toBe('/work/tevah/docsx/out');
+    expect(roundOutRoot('/work/tevah-docs', cwd).fromDefault).toBe(false);
+    for (const inside of ['docs', 'docs/', './docs/checkpoints', 'docs/checkpoints/x', '/work/tevah/docs', '/work/tevah/docs/checkpoints', 'tools/../docs/checkpoints']) {
+      expect(() => roundOutRoot(inside, cwd), inside).toThrow(/never writes under docs\//);
+    }
   });
 });
