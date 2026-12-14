@@ -73,6 +73,36 @@ export const DOOR_VARIANT = '_door';
 const SEAM_NODES: ReadonlySet<string> = new Set(['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3']);
 export const SEAM_VARIANT = '_seam';
 
+/**
+ * A deck's second step (`deck<k>_2`) laid in two halves (step 26d). The kit lays a floor in two parts
+ * (models_ark.py, REGION_1): the first from beam U[0] to beam U[3], with those four beams, and the
+ * second from U[3] on to the next bay's U[0], with U[4] and U[5]. So the second part's node holds two
+ * pieces of floor: a strip 0.93 m wide at the bay's own west end (x < 0 in the node's frame, planks
+ * that run on from the bay before and rest on this bay's U[0]) and the rest of the bay east of U[3]
+ * (x > 0). No triangle of it crosses x = 0. `HALF_LO` is the piece at negative x of the node's own
+ * frame, `HALF_HI` the piece at positive x (a mirrored bay turns them round on the ground). The
+ * renderer cuts the node in two by the middle of each triangle (`halfAt`).
+ */
+export const HALF_LO = '_lo';
+export const HALF_HI = '_hi';
+const HALVED = /^deck[1-4]_2$/;
+
+/** Whether the kit's node is laid in two halves (a deck's second step). */
+export function halved(node: string): boolean {
+  return HALVED.test(node);
+}
+
+/** The half of a halved node a triangle belongs to, by the x of its middle in the node's own frame. */
+export function halfAt(x: number): typeof HALF_LO | typeof HALF_HI {
+  return x < 0 ? HALF_LO : HALF_HI;
+}
+
+/** A node as placed: the kit's node and the half of it shown, or null when it is shown whole. */
+export function nodeHalf(node: string): { node: string; half: typeof HALF_LO | typeof HALF_HI | null } {
+  for (const h of [HALF_LO, HALF_HI] as const) if (node.endsWith(h) && halved(node.slice(0, -h.length))) return { node: node.slice(0, -h.length), half: h };
+  return { node, half: null };
+}
+
 /** The build step a node stands for (its `_door` or `_seam` variant stands for the same step). */
 export function stepNode(node: string): string {
   for (const v of [DOOR_VARIANT, SEAM_VARIANT]) if (node.endsWith(v)) return node.slice(0, -v.length);
@@ -260,8 +290,11 @@ interface StageSteps {
   readonly steps: readonly (readonly string[])[];
   /** The bays a step stands in (all, or the one with the entrance). */
   readonly bays: readonly number[];
-  /** Order of the units: step by step over all bays, or (the roof) first step everywhere and then bay by bay. */
-  readonly order: 'steps' | 'roof';
+  /**
+   * Order of the units: step by step over all bays; (the roof) first step everywhere and then bay by
+   * bay; or (the decks) bay by bay from the west, every step of a bay before the next bay.
+   */
+  readonly order: 'steps' | 'roof' | 'bays';
 }
 
 function stepsOf(stage: StageId, view: ArkView, shape: ArkShape): StageSteps | null {
@@ -276,7 +309,10 @@ function stepsOf(stage: StageId, view: ArkView, shape: ArkShape): StageSteps | n
     case 'deck_4': {
       const k = Number(stage.slice(5));
       if (shape.decks === null || k > shape.decks) return null;
-      return { steps: [[`deck${k}_1`], [`deck${k}_2`]], bays: all, order: 'steps' };
+      // Bay by bay from the west (decks are laid as the frame, the roof and the coat go): behind the
+      // front every bay is whole, ahead of it every bay is bare, and the one edge is at the front
+      // (`shownNodes`). Step by step over all bays drew an edge in every bay, a ladder (step 26d).
+      return { steps: [[`deck${k}_1`], [`deck${k}_2`]], bays: all, order: 'bays' };
     }
     case 'compartments':
       if (shape.decks === null) return null;
@@ -315,6 +351,7 @@ function unitsDone(info: StageInfo, units: number): number {
 function unitOf(s: StageSteps, step: number, i: number): number {
   const n = s.bays.length;
   if (s.order === 'roof') return step === 0 ? i : n + i * (s.steps.length - 1) + (step - 1);
+  if (s.order === 'bays') return i * s.steps.length + step;
   return step * n + i;
 }
 
@@ -327,6 +364,7 @@ function atUnit(s: StageSteps, u: number): { step: number; i: number } {
     const per = s.steps.length - 1;
     return { step: 1 + (k % per), i: Math.floor(k / per) };
   }
+  if (s.order === 'bays') return { step: u % s.steps.length, i: Math.floor(u / s.steps.length) };
   return { step: Math.floor(u / n), i: u % n };
 }
 
@@ -385,10 +423,20 @@ function shownNodes(view: ArkView, shape: ArkShape): { stage: StageId; node: str
     const done = unitsDone(info, units);
     s.steps.forEach((nodes, step) => {
       s.bays.forEach((bay, i) => {
-        if (unitOf(s, step, i) >= done) return;
+        // A deck's bay at the front (its first step laid, its second not): with the first step, the
+        // half of the second that lies toward the bays behind (its planks run on from the bay before
+        // and rest on this bay's first beam), so the floor runs on unbroken from the laid bays and ends
+        // at the first step's own edge, on a beam (`HALF_LO`). In a mirrored bay that half is HALF_HI.
+        let half = '';
+        if (unitOf(s, step, i) >= done) {
+          const front = s.order === 'bays' && step === s.steps.length - 1 && unitOf(s, 0, i) < done;
+          if (!front) return;
+          half = mirrored(shape, bay) ? HALF_HI : HALF_LO;
+        }
         for (const node of nodes) {
           if (!entrance && node !== 'frame_1') continue;
-          out.push({ stage: info.stage, node: fileNodeOf(node, bay, shape, view), bay });
+          if (half && !halved(node)) continue;
+          out.push({ stage: info.stage, node: fileNodeOf(node, bay, shape, view) + half, bay });
         }
       });
     });
