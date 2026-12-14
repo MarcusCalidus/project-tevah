@@ -7,7 +7,8 @@ import { preview } from 'vite';
 import { FIXTURES } from '../../src/sim/index.ts';
 import type { FixtureName } from '../../src/sim/index.ts';
 import { PORT_OFFSETS, portBase } from '../lib/ports.ts';
-import { arkShots, directionLabel, homeShots, mapShots, ROUND_FIXTURES, roundPlain, roundSheets, titleShots } from './views.ts';
+import { arkShots, directionLabel, homeShots, mapShots, ROUND_SCENES, roundPlan, RoundError, titleShots } from './views.ts';
+import type { RoundOptions } from './views.ts';
 import type { MapShot } from './views.ts';
 
 /**
@@ -37,13 +38,29 @@ import type { MapShot } from './views.ts';
  * The ark alone: `--ark` with a fixture (the step `ark` implies it): the building ground at a middle
  * zoom, the closest zoom at the bay under work, and the home scene beside it (views.ts `arkShots`).
  *
- * From all round: `--round` (the step `round` implies it), with no fixture and no --query (step 26a, docs/rtwp-plan.md section 5): it shoots
- * nothing else. For the fixtures midgame, late and complete, at 1440×900 in English, every scene of the map checkpoint and the market
- * and the Nephilim, each from eight directions (the page's `turn=1&yaw=<degrees>`: 0, 45, ... 315), joined into one sheet of four
- * pictures across and two down with each labelled with its direction (a page laid out by the script and shot by the browser, no other
- * tool; only the sheets are kept); and, for the tablet and the phone held sideways, the planning view and the middle zoom from the
- * north and from the east as plain pictures (views.ts `roundSheets`, `roundPlain`). The pictures of a sheet are set at SHEET_PICTURE
- * of width, at least 960 pixels.
+ * From all round: `npm run checkpoint -- round [--fixture a,b] [--scene a,b] [--yaw 0,90] [--at <hex> [--zoom <0 to 1>] [--query "<hooks>"]]
+ * [--plain] [--single]` (the flag `--round`, or the step `round`; step 26a, docs/rtwp-plan.md section 5). It shoots nothing else, and none of
+ * --map, --home, --ark, --title. With no filter: for the fixtures midgame, late and complete, at 1440×900 in English, every scene of the map
+ * checkpoint and the market and the Nephilim (the twelve of views.ts `ROUND_SCENES`), each from eight directions (the page's
+ * `turn=1&yaw=<degrees>`: 0, 45, ... 315), joined into one sheet of four pictures across and two down with each labelled with its
+ * direction (a page laid out by the script and shot by the browser, no other tool); and, for the tablet and the phone held sideways, the
+ * planning view and the middle zoom from the north and from the east as plain pictures. The pictures of a sheet are set at SHEET_PICTURE
+ * of width, at least 960 pixels. Every query asks, as the ordinary shots do, for `still=1&quality=high` and `panel=none` (the scene
+ * `player` is the screen as the player gets it, without `panel=none`), then `turn=1&yaw=<degrees>`.
+ *
+ * The filters (all repeatable or comma-separated, each narrowing the run; views.ts `roundPlan` holds the rules and the refusals):
+ *   --fixture <name>   any known fixture, not only the three; in the order given.
+ *   --scene <name>     one or more of the twelve scenes; they stay in the order of the list.
+ *   --yaw <degrees>    one or more directions, whole or fractional, wrapped into 0 to 360 as the page's hook wraps them; with fewer than
+ *                      eight the sheet is laid out with what there is, captions as ever; a sheet with all eight is `<fixture>-<scene>-round.png`,
+ *                      one with a choice is `<fixture>-<scene>-round-yaw090-yaw135.png`.
+ *   --at <hex id>      a thirteenth, ad hoc scene `at-<hex>`: that hex looked at from the directions asked, to get a closer look at a smithy,
+ *                      a fence, a pen or a herd. It needs --fixture. With no --scene it is the only scene. --zoom is the page's zoom hook
+ *                      (0 closest to 1 the planning view; default 0.06, as the people scenes); --query "<hooks>" adds page hooks to it.
+ *   --plain            the plain tablet and phone pictures too (a filtered run has none; an unfiltered run has them anyway).
+ *   --single           also write each picture of a sheet as a file of its own at full size, `<fixture>-<scene>-yaw135.png`, for looking
+ *                      at enlarged.
+ * The run prints each sheet's file and the seconds it took, and the total at the end; the README it writes lists the files.
  *
  * The title and its credits: `--title` (the step `title` implies it), with no fixture and no --query: the title with nothing stored,
  * with a stored game and with the content as not yet checked, and the credits at their top and scrolled, in every viewport and both
@@ -73,6 +90,11 @@ let homeView = false;
 let arkView = false;
 let titleView = false;
 let roundView = false;
+// What the round mode is asked for (the options of views.ts `RoundOptions`, made writable while the arguments are read).
+const round: { -readonly [K in keyof RoundOptions]: RoundOptions[K] } & { fixtures?: string[]; scenes?: string[]; yaws?: number[] } = {};
+let single = false;
+let fixtureHadComma = false;
+let roundOptionGiven: string | undefined;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i] as string;
   if (arg === '--query') {
@@ -81,7 +103,10 @@ for (let i = 0; i < args.length; i++) {
     queries.push(value.replace(/^\?/, ''));
   } else if (arg === '--fixture') {
     fixture = args[++i];
-    if (fixture === undefined || !/^[a-z0-9_]+$/.test(fixture)) fail('--fixture needs a name of lowercase letters, digits and "_".');
+    if (fixture === undefined || !/^[a-z0-9_,]+$/.test(fixture)) fail('--fixture needs a name of lowercase letters, digits and "_".');
+    if (fixture.includes(',')) fixtureHadComma = true;
+    round.fixtures = [...(round.fixtures ?? []), ...fixture.split(',').filter(Boolean)];
+    fixture = round.fixtures.at(-1);
   } else if (arg === '--name') {
     label = args[++i];
     if (label === undefined || !/^[a-z0-9][a-z0-9_-]*$/i.test(label)) fail('--name needs a label of letters, digits, "-" and "_".');
@@ -95,6 +120,32 @@ for (let i = 0; i < args.length; i++) {
     titleView = true;
   } else if (arg === '--round') {
     roundView = true;
+  } else if (arg === '--scene') {
+    const value = args[++i];
+    if (value === undefined || !/^[a-z-]+(,[a-z-]+)*$/.test(value)) fail(`--scene needs one or more names, comma-separated (${ROUND_SCENES.join(', ')}).`);
+    round.scenes = [...(round.scenes ?? []), ...value.split(',')];
+    roundOptionGiven = arg;
+  } else if (arg === '--yaw') {
+    const value = args[++i];
+    if (value === undefined || !/^-?\d{1,5}(\.\d{1,4})?(,-?\d{1,5}(\.\d{1,4})?)*$/.test(value)) fail('--yaw needs one or more directions in degrees, comma-separated (for example 0,90 or 22.5).');
+    round.yaws = [...(round.yaws ?? []), ...value.split(',').map(Number)];
+    roundOptionGiven = arg;
+  } else if (arg === '--at') {
+    const value = args[++i];
+    if (value === undefined || !/^\d{1,4}$/.test(value)) fail('--at needs a hex id (a whole number).');
+    round.at = Number(value);
+    roundOptionGiven = arg;
+  } else if (arg === '--zoom') {
+    const value = args[++i];
+    if (value === undefined || !/^(0|1|0?\.\d{1,4})$/.test(value)) fail('--zoom needs a number from 0 (closest) to 1 (the planning view), at most four decimals.');
+    round.zoom = Number(value);
+    roundOptionGiven = arg;
+  } else if (arg === '--plain') {
+    round.plain = true;
+    roundOptionGiven = arg;
+  } else if (arg === '--single') {
+    single = true;
+    roundOptionGiven = arg;
   } else if (arg.startsWith('--')) {
     fail(`unknown option ${arg}`);
   } else if (step === undefined) {
@@ -111,7 +162,20 @@ if (step === 'home') homeView = true;
 if (step === 'ark') arkView = true;
 if (step === 'title') titleView = true;
 if (step === 'round') roundView = true;
-if (roundView && (fixture !== undefined || queries.length > 0 || mapViews || homeView || arkView || titleView)) fail('--round (and the step "round") shoots its own views; leave out --fixture, --query, --map, --home, --ark and --title.');
+if (roundView && (mapViews || homeView || arkView || titleView)) fail('--round (and the step "round") shoots its own views; leave out --map, --home, --ark and --title.');
+if (!roundView && roundOptionGiven !== undefined) fail(`${roundOptionGiven} belongs to --round (the step "round").`);
+if (!roundView && fixtureHadComma) fail('--fixture needs a name of lowercase letters, digits and "_".');
+if (roundView) {
+  // The aimed scene takes the extra hooks; elsewhere --query has nothing to add to.
+  if (queries.length > 1) fail('--round takes one --query, for the aimed scene (--at).');
+  if (queries[0] !== undefined) round.query = queries[0];
+  try {
+    roundPlan(round);
+  } catch (error) {
+    if (error instanceof RoundError) fail(error.message);
+    throw error;
+  }
+}
 if (titleView && (fixture !== undefined || queries.length > 0 || mapViews || homeView || arkView)) fail('--title (and the step "title") shoots its own views; leave out --fixture, --query, --map, --home and --ark.');
 if ((mapViews || homeView || arkView) && (fixture === undefined || !(FIXTURES as readonly string[]).includes(fixture))) fail('--map, --home and --ark (and the steps "map", "home" and "ark") need --fixture with a known fixture.');
 if ((mapViews || homeView || arkView) && queries.length > 0) fail('--map, --home and --ark shoot their own views; leave out --query.');
@@ -246,7 +310,7 @@ const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace
 /** Eight pictures joined into one sheet, four across and two down, each under a caption with its direction: a page that lays them out, shot by the browser. */
 async function sheetOf(title: string, pictures: readonly { label: string; png: Buffer }[], size: { width: number; height: number }): Promise<Buffer> {
   const cell = { w: SHEET_PICTURE, h: Math.round((SHEET_PICTURE * size.height) / size.width) };
-  const across = 4;
+  const across = Math.min(4, pictures.length);
   const down = Math.ceil(pictures.length / across);
   const width = across * cell.w + (across + 1) * SHEET_GAP;
   const height = SHEET_TITLE + down * (SHEET_CAPTION + cell.h) + (down + 1) * SHEET_GAP;
@@ -278,27 +342,43 @@ async function sheetOf(title: string, pictures: readonly { label: string; png: B
 try {
   if (roundView) {
     const desktop = VIEWPORTS[0];
-    for (const name of ROUND_FIXTURES) {
+    const plan = roundPlan(round);
+    const started = Date.now();
+    const seconds = (since: number): string => ((Date.now() - since) / 1000).toFixed(1);
+    // One browser context per fixture, as before: the sheets of a fixture are shot in turn.
+    for (const name of [...new Set(plan.sheets.map((s) => s.fixture))]) {
       const context = await newContext(desktop);
-      for (const sheet of roundSheets(name)) {
+      for (const sheet of plan.sheets.filter((s) => s.fixture === name)) {
+        const since = Date.now();
         const pictures: { label: string; png: Buffer }[] = [];
-        for (const p of sheet.pictures) pictures.push({ label: directionLabel(p.yaw), png: await pictureOf(context, p.query) });
+        for (const p of sheet.pictures) {
+          const png = await pictureOf(context, p.query);
+          pictures.push({ label: directionLabel(p.yaw), png });
+          if (single) {
+            writeFileSync(join(outDir, p.single), png);
+            files.push(p.single);
+          }
+        }
         const png = await sheetOf(`${name} · ${sheet.scene} · ${desktop.width}×${desktop.height} · English · the camera faces, left to right and top to bottom`, pictures, desktop);
         writeFileSync(join(outDir, sheet.file), png);
         files.push(sheet.file);
-        console.log(`checkpoint: ${sheet.file} (${(png.length / 1048576).toFixed(2)} MiB)`);
+        console.log(`checkpoint: ${sheet.file} (${(png.length / 1048576).toFixed(2)} MiB) in ${seconds(since)} s`);
       }
       await context.close();
-      for (const viewport of VIEWPORTS.slice(1)) {
-        const mine = roundPlain(name).filter((s) => s.viewport === viewport.name);
-        const small = await newContext(viewport);
-        for (const s of mine) {
-          writeFileSync(join(outDir, s.file), await pictureOf(small, s.query));
-          files.push(s.file);
-        }
-        await small.close();
-      }
     }
+    for (const viewport of VIEWPORTS.slice(1)) {
+      const mine = plan.plain.filter((s) => s.viewport === viewport.name);
+      if (mine.length === 0) continue;
+      const small = await newContext(viewport);
+      for (const s of mine) {
+        const since = Date.now();
+        writeFileSync(join(outDir, s.file), await pictureOf(small, s.query));
+        files.push(s.file);
+        console.log(`checkpoint: ${s.file} in ${seconds(since)} s`);
+      }
+      await small.close();
+    }
+    console.log(`checkpoint: ${plan.sheets.length} sheets${plan.plain.length > 0 ? ` and ${plan.plain.length} plain pictures` : ''} in ${seconds(started)} s`);
   } else if (titleView) {
     const views = titleShots();
     for (const viewport of VIEWPORTS) {
@@ -338,22 +418,33 @@ if (existsSync(readmePath)) {
   console.log(`checkpoint: ${files.length} screenshots in ${outDir}`);
   process.exit(0);
 }
-const sheetFiles = files.filter((file) => file.endsWith('-round.png'));
+const sheetFiles = files.filter((file) => /-round(-yaw[\d.]+)*\.png$/.test(file));
+const singleFiles = files.filter((file) => /-yaw[\d.]+\.png$/.test(file) && !sheetFiles.includes(file) && !/-(tablet|phone-landscape)-yaw/.test(file));
 const readme = roundView
   ? [
       `# Checkpoint: ${step}`,
       '',
       `Date: ${date}`,
       '',
-      'The map from all round, with the page opened as `?turn=1&yaw=<degrees>`: each sheet holds one scene of one fixture from the eight directions the camera can face (yaw 0 north, 45 north-east, ... 315 north-west; the yaw is the way the camera looks), four pictures across and two down, each under its direction, at 1440×900 in English. Each picture in a sheet is shown at 960 pixels wide.',
+      'The map from all round, with the page opened as `?turn=1&yaw=<degrees>` (yaw 0 north, 45 north-east, ... 315 north-west; the yaw is the way the camera looks). Each sheet holds one scene of one fixture from the directions asked for (all eight unless `--yaw` chose), four pictures across and two down, each under its direction, at 1440×900 in English; each picture in a sheet is shown at 960 pixels wide.',
+      '',
+      `Asked for: ${[
+        round.fixtures ? `fixtures ${[...new Set(round.fixtures)].join(', ')}` : 'the fixtures midgame, late and complete',
+        round.scenes ? `scenes ${round.scenes.join(', ')}` : round.at !== undefined ? '' : 'every scene',
+        round.at !== undefined ? `the aimed scene at-${round.at} (hex ${round.at}, zoom ${round.zoom ?? 'of the people scenes'}${round.query ? `, extra hooks ${round.query}` : ''})` : '',
+        round.yaws ? `directions ${round.yaws.join(', ')}` : 'eight directions',
+        single ? 'with each picture also as a file of its own at full size' : '',
+      ]
+        .filter(Boolean)
+        .join('; ')}.`,
       '',
       '## Sheets (desktop, 1440×900)',
       '',
       ...sheetFiles.map((file) => `- \`${file}\``),
-      '',
-      '## Plain pictures (tablet 1180×820 and phone held sideways 844×390: the planning view and the middle zoom, from the north and from the east)',
-      '',
-      ...files.filter((file) => !sheetFiles.includes(file)).map((file) => `- \`${file}\``),
+      ...(singleFiles.length > 0 ? ['', '## Single pictures (full size, 1440×900)', '', ...singleFiles.map((file) => `- \`${file}\``)] : []),
+      ...(files.some((file) => /-(tablet|phone-landscape)-yaw/.test(file))
+        ? ['', '## Plain pictures (tablet 1180×820 and phone held sideways 844×390: the planning view and the middle zoom, from the north and from the east)', '', ...files.filter((file) => /-(tablet|phone-landscape)-yaw/.test(file)).map((file) => `- \`${file}\``)]
+        : []),
       '',
       '## What changed',
       '',

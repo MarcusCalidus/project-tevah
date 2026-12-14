@@ -2,7 +2,7 @@ import { nephilimOf } from '../../src/art/people.ts';
 import { hexAtWorld } from '../../src/art/hex.ts';
 import { settlementLayout } from '../../src/art/placement.ts';
 import { arkPlan, siteWork } from '../../src/art/ark.ts';
-import { fixtureState, getMap, playerView } from '../../src/sim/index.ts';
+import { FIXTURES, fixtureState, getMap, playerView } from '../../src/sim/index.ts';
 import type { FixtureName, GameMap, PlayerView } from '../../src/sim/index.ts';
 
 /**
@@ -272,14 +272,21 @@ export function roundQuery(sceneQuery: string, yaw: number): string {
   return `${sceneQuery}&turn=1&yaw=${yaw}`;
 }
 
-/** One sheet: a scene of a fixture from every direction. */
+/** One picture of a sheet: a direction, the page query that gives it, and the name it gets as a single full-size file (`--single`). */
+export interface RoundPicture {
+  readonly yaw: number;
+  readonly query: string;
+  readonly single: string;
+}
+
+/** One sheet: a scene of a fixture from the directions asked for (all eight by default). */
 export interface RoundSheet {
   readonly fixture: FixtureName;
   readonly scene: string;
   /** The file name, with its extension. */
   readonly file: string;
-  /** The queries of the pictures in the order of the sheet (left to right, top to bottom), with the yaw each shows. */
-  readonly pictures: readonly { readonly yaw: number; readonly query: string }[];
+  /** The pictures in the order of the sheet (left to right, top to bottom). */
+  readonly pictures: readonly RoundPicture[];
 }
 
 /** One plain picture of a tablet or a phone held sideways. */
@@ -290,7 +297,11 @@ export interface RoundPlain {
   readonly file: string;
 }
 
-const yawPart = (yaw: number): string => String(yaw).padStart(3, '0');
+/** The yaw as part of a file name: whole degrees to three digits, a fraction after a point ("090", "022.5"). */
+function yawPart(yaw: number): string {
+  const [whole = '0', fraction] = String(yaw).split('.');
+  return whole.padStart(3, '0') + (fraction !== undefined ? `.${fraction}` : '');
+}
 
 /** The scenes of a fixture, found as `mapShots` and `homeShots` find them (a scene the fixture has no place for is left out). */
 function roundScenes(fixture: FixtureName): MapShot[] {
@@ -303,14 +314,18 @@ function roundScenes(fixture: FixtureName): MapShot[] {
   return out;
 }
 
+function makeSheet(fixture: FixtureName, scene: string, sceneQuery: string, yaws: readonly number[], allEight: boolean): RoundSheet {
+  return {
+    fixture,
+    scene,
+    file: allEight ? `${fixture}-${scene}-round.png` : `${fixture}-${scene}-round-${yaws.map((y) => `yaw${yawPart(y)}`).join('-')}.png`,
+    pictures: yaws.map((yaw) => ({ yaw, query: roundQuery(sceneQuery, yaw), single: `${fixture}-${scene}-yaw${yawPart(yaw)}.png` })),
+  };
+}
+
 /** The sheets of a fixture at the desktop size: every scene it has, from the eight directions. */
 export function roundSheets(fixture: FixtureName): RoundSheet[] {
-  return roundScenes(fixture).map((s) => ({
-    fixture,
-    scene: s.name,
-    file: `${fixture}-${s.name}-round.png`,
-    pictures: ROUND_YAWS.map((yaw) => ({ yaw, query: roundQuery(s.query, yaw) })),
-  }));
+  return roundScenes(fixture).map((s) => makeSheet(fixture, s.name, s.query, ROUND_YAWS, true));
 }
 
 /** The plain pictures of a fixture for the tablet and the phone held sideways: planning and middle, from the north and the east. */
@@ -323,4 +338,76 @@ export function roundPlain(fixture: FixtureName): RoundPlain[] {
     }
   }
   return out;
+}
+
+/** A refusal of the round mode's options (an unknown name, `--at` without a fixture, ...). */
+export class RoundError extends Error {}
+
+/**
+ * What the round mode is asked for (`--fixture`, `--scene`, `--yaw`, `--at` with `--zoom` and `--query`, `--plain`). Nothing set
+ * is the whole run: the three fixtures, every scene, the eight directions, and the plain tablet and phone pictures.
+ */
+export interface RoundOptions {
+  /** Known fixtures, in the order asked; default the three of the round. */
+  readonly fixtures?: readonly string[];
+  /** Scenes of `ROUND_SCENES`; default all of them. */
+  readonly scenes?: readonly string[];
+  /** Directions in degrees, wrapped into [0, 360) as the page's hook does; default the eight. */
+  readonly yaws?: readonly number[];
+  /** A hex to look at (an ad hoc scene `at-<hex>`), needs a fixture; with no `scenes` it is the only scene. */
+  readonly at?: number;
+  /** The zoom of the aimed scene, 0 closest to 1 farthest; default the zoom of the people scenes. */
+  readonly zoom?: number;
+  /** Extra page hooks for the aimed scene (`"foo=1&bar=2"`), only with `at`. */
+  readonly query?: string;
+  /** The plain pictures too, in a filtered run (an unfiltered run has them anyway). */
+  readonly plain?: boolean;
+}
+
+export interface RoundPlan {
+  /** Whether any filter was given. */
+  readonly filtered: boolean;
+  readonly sheets: RoundSheet[];
+  readonly plain: RoundPlain[];
+}
+
+/** A yaw as the page's hook reads it: wrapped into [0, 360), at most four decimals. */
+export function wrapYaw(degrees: number): number {
+  const round = (v: number): number => Math.round(v * 10000) / 10000;
+  const wrapped = round(((degrees % 360) + 360) % 360);
+  return wrapped >= 360 ? 0 : wrapped;
+}
+
+/** What the round mode shoots for its options; throws a `RoundError` for what it refuses. */
+export function roundPlan(options: RoundOptions = {}): RoundPlan {
+  const fixtures = options.fixtures ?? ROUND_FIXTURES;
+  for (const f of fixtures) if (!(FIXTURES as readonly string[]).includes(f)) throw new RoundError(`unknown fixture "${f}" (known: ${FIXTURES.join(', ')}).`);
+  const names = [...new Set(fixtures)] as FixtureName[];
+  const scenes = options.scenes;
+  if (scenes !== undefined) for (const s of scenes) if (!(ROUND_SCENES as readonly string[]).includes(s)) throw new RoundError(`unknown scene "${s}" (known: ${ROUND_SCENES.join(', ')}).`);
+  if (options.query !== undefined && options.at === undefined) throw new RoundError('--query goes with --at: it adds hooks to the aimed scene.');
+  if (options.zoom !== undefined && options.at === undefined) throw new RoundError('--zoom goes with --at.');
+  if (options.at !== undefined) {
+    if (options.fixtures === undefined) throw new RoundError('--at needs --fixture: the hex is looked at in that fixture.');
+    if (!Number.isInteger(options.at) || options.at < 0 || options.at >= getMap().hexes.length) throw new RoundError(`--at needs a hex id from 0 to ${getMap().hexes.length - 1}.`);
+    if (options.zoom !== undefined && !(options.zoom >= 0 && options.zoom <= 1)) throw new RoundError('--zoom needs a number from 0 (closest) to 1 (the planning view).');
+  }
+  if (options.yaws !== undefined && options.yaws.length === 0) throw new RoundError('--yaw needs at least one direction.');
+  const yaws = options.yaws === undefined ? [...ROUND_YAWS] : [...new Set(options.yaws.map(wrapYaw))];
+  const allEight = options.yaws === undefined;
+  const filtered = options.fixtures !== undefined || scenes !== undefined || options.yaws !== undefined || options.at !== undefined;
+  const wanted = scenes ?? (options.at !== undefined ? [] : [...ROUND_SCENES]);
+  const sheets: RoundSheet[] = [];
+  for (const fixture of names) {
+    for (const s of roundScenes(fixture)) if (wanted.includes(s.name)) sheets.push(makeSheet(fixture, s.name, s.query, yaws, allEight));
+    if (options.at !== undefined) {
+      const zoom = Math.round((options.zoom ?? ZOOM.people) * 10000) / 10000;
+      const extra = (options.query ?? '').replace(/^[?&]+/, '');
+      const base = `fixture=${fixture}&still=1&quality=high&hex=${options.at}&zoom=${zoom}&panel=none`;
+      sheets.push(makeSheet(fixture, `at-${options.at}`, extra ? `${base}&${extra}` : base, yaws, allEight));
+    }
+  }
+  if (sheets.length === 0) throw new RoundError('nothing to shoot: none of the scenes asked for exists in the fixtures asked for.');
+  const withPlain = !filtered || options.plain === true;
+  return { filtered, sheets, plain: withPlain ? names.flatMap((f) => roundPlain(f)) : [] };
 }
