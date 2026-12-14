@@ -964,14 +964,12 @@ def smithy():
     for k, (fn, yy) in enumerate(((axe_head, 0.55), (adze_head, 0.95), (axe_head, 1.35), (adze_head, 1.75))):
         hb = fn()
         b.merge(hb, Matrix.Translation(Vector((bx + rng.uniform(-0.06, 0.06), y0 + yy, 0.62))) @ Matrix.Rotation(rng.uniform(0.5, 0.9), 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "Y"))
-    # a low wall at the front right; finished heads lie on its top, along it, without their handles
-    # (step 26f: a hafted tool leaning by itself shows its head across its handle from some side the
-    # camera turns to, a T; CONTRIBUTING section 3)
+    # a low wall at the front right, bare (step 26f: two tools leant on it, and a hafted tool by itself
+    # shows its head across its handle from some side the camera turns to, a T, CONTRIBUTING section 3;
+    # in round 2 two loose heads lay on its top, which at the map's zoom read as dark wedges rather than
+    # as an axe's and an adze's heads, so the wares stay on the bench inside)
     wy = y0 - 1.3
     block(b, (1.2, wy, -0.05), (2.7, wy + 0.4, 1.0), wall_col(67.0), radius=0.12, amp=0.03, seed=67.0, cell=0.5)
-    for fn, x, ang in ((axe_head, 1.6, 0.12), (adze_head, 2.3, -0.1)):
-        hb = fn()
-        b.merge(hb, Matrix.Translation(Vector((x, wy + 0.2, 1.03))) @ Matrix.Rotation(math.pi / 2 + ang, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "Y"))
     return b
 
 

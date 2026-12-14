@@ -214,6 +214,12 @@ describe('no tool with a head across its handle lies by itself (CONTRIBUTING sec
     });
   }
 
+  it('smithy: nothing of iron lies on the low wall at the front right (round 3: loose heads there read as dark wedges, not as tools)', () => {
+    // The wall: models_buildings.py `smithy`, x 1.2 to 2.7 m, 1.0 m high, at y0 − 1.3 (glTF z 2.8 to 2.4).
+    const onWall = pieces('smithy', 'iron').filter((p) => p.some(([x, y, z]) => x > 1.1 && x < 2.8 && y > 0.95 && z > 2.3 && z < 2.9));
+    expect(onWall.length).toBe(0);
+  });
+
   it('the measure finds the spears of the wares (a head along its shaft) and passes them', () => {
     const spears = hafted('smith_wares_weapons');
     expect(spears.length).toBeGreaterThanOrEqual(3);
