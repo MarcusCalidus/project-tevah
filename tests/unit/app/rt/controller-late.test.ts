@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { rtSaves } from '../../../../src/sim/index.ts';
+import { rt, rtSaves } from '../../../../src/sim/index.ts';
+import { tokenOf } from '../../../../src/app/controller/slot.ts';
 import type { ReplaceResult, SaveStores } from '../../../../src/app/controller/store.ts';
 import { memoryPair, memorySaveStore } from '../../../../src/app/controller/store.ts';
 import type { RtController } from '../../../../src/app/rt/index.ts';
-import { harness, started } from './helpers.ts';
+import { harness, started, stepThrough } from './helpers.ts';
 
 /*
  * Step 28b: a write of the game in real time that runs out of time (`storageTimeoutMs`) and then fails after all, as IndexedDB's own
@@ -114,4 +115,104 @@ describe('a write of the game in real time that fails after its time limit (step
       expect([late.replaces, late.loads], kind).toEqual(tried);
     }
   });
+});
+
+/*
+ * Step 28b, round 2: a late answer of an older write never undoes what the player asked for after it. The store here does not run its
+ * operations one after the other, as IndexedDB does: the write of the player's action is made at once and answers later (in flight), and
+ * the older write answers in between, late, that it was written (it finds the action's text and so writes nothing: `changed`) or that it
+ * failed. Until round 2 that answer scheduled the game held over the action's write, and marked the record unknown.
+ */
+describe('a late answer of an older write never schedules over what the player asked for since (step 28b)', () => {
+  type Plan = { readonly kind: 'late_written' | 'late_failed' } | { readonly kind: 'answered_after'; readonly ms: number };
+
+  /** A harness whose campaign record's next writes follow `plans`: late (answered at LIMIT * 3, written or failed), or made at once and answered after `ms`. */
+  function inFlightHarness() {
+    const campaign = memorySaveStore();
+    const pair = memoryPair(campaign, memorySaveStore());
+    const plans: Plan[] = [];
+    const writes: (string | null)[] = [];
+    const stores: SaveStores = {
+      ...pair,
+      campaign: {
+        ...campaign,
+        replace: (expected: string | null, next: string | null): Promise<ReplaceResult> => {
+          writes.push(next);
+          const plan = plans.shift();
+          if (!plan) return campaign.replace(expected, next);
+          if (plan.kind === 'late_failed') return new Promise((_, reject) => setTimeout(() => reject(new Error('indexeddb_timeout')), LIMIT * 3));
+          if (plan.kind === 'late_written') return new Promise((resolve) => setTimeout(() => resolve(campaign.replace(expected, next)), LIMIT * 3));
+          const made = campaign.replace(expected, next);
+          return new Promise((resolve) => setTimeout(() => resolve(made), plan.ms));
+        },
+      },
+    };
+    return { h: harness({ stores, storageTimeoutMs: LIMIT }), campaign, plans, writes };
+  }
+
+  /**
+   * The save of the page hidden answers late (`kind`) while the player's action is in flight: it runs out of time at LIMIT, the action is
+   * asked at LIMIT * 2.4 and its write answers at LIMIT * 3.2, the older one at LIMIT * 3. Gives the action's result, the text stored
+   * before, the writes the action made, and what is stored at the end.
+   */
+  async function lateDuring(kind: Plan['kind'], prepare: (c: RtController) => Promise<void>, action: (c: RtController, stored: string) => Promise<unknown>) {
+    const setup = inFlightHarness();
+    const c = await started(setup.h);
+    await prepare(c);
+    await c.flush();
+    const stored = setup.campaign.peek() ?? '';
+    setup.plans.push({ kind });
+    setup.h.visibility(true);
+    setup.h.visibility(false);
+    await vi.advanceTimersByTimeAsync(LIMIT * 2.4);
+    await c.flush();
+    expect(c.saving()).toBe('unavailable');
+    setup.plans.push({ kind: 'answered_after', ms: LIMIT * 0.8 });
+    const before = setup.writes.length;
+    const result = action(c, stored);
+    await vi.advanceTimersByTimeAsync(LIMIT * 100);
+    await c.flush();
+    return { c, result: await result, writes: setup.writes.slice(before), now: setup.campaign.peek() };
+  }
+
+  for (const kind of ['late_written', 'late_failed'] as const) {
+    it(`a delete stands: the record stays empty and the game held is not written back (${kind})`, async () => {
+      const run = await lateDuring(kind, async () => undefined, (c, stored) => c.dispatch({ type: 'delete_save', token: tokenOf(stored) }));
+      expect(run.result).toEqual({ ok: true });
+      expect(run.writes).toEqual([null]);
+      expect(run.now).toBeNull();
+      expect(run.c.view()).toBeNull();
+      expect(run.c.saving()).toBe('ok');
+    });
+
+    it(`a return to an earlier year stands: its restore points are what is stored, none lost and none brought back (${kind})`, async () => {
+      const S = rt.SEASON_TICKS;
+      const run = await lateDuring(
+        kind,
+        async (c) => {
+          await stepThrough(c, 4 * S + 2);
+        },
+        (c) => c.dispatch({ type: 'return_to', point: { kind: 'year', year: 1 } }),
+      );
+      expect(run.result).toEqual({ ok: true });
+      expect(run.writes).toHaveLength(1);
+      expect(run.now).toBe(run.writes[0]);
+      const stored = rtSaves.loadRtCampaign(run.now ?? '');
+      expect(stored.ok && stored.campaign.current.tick).toBe(run.c.view()?.tick);
+      expect(stored.ok && stored.campaign.current.tick).toBe(0);
+      expect(run.c.saving()).toBe('ok');
+      expect(run.c.notice()).toBeNull();
+    });
+
+    it(`a new game stands: it is what is stored, and the old one is not in its way (${kind})`, async () => {
+      const run = await lateDuring(kind, async () => undefined, (c, stored) => c.dispatch({ type: 'new_campaign', seed: 7, replace: true, token: tokenOf(stored) }));
+      expect(run.result).toMatchObject({ ok: true });
+      expect(run.writes).toHaveLength(1);
+      expect(run.now).toBe(run.writes[0]);
+      const stored = rtSaves.loadRtCampaign(run.now ?? '');
+      expect(stored.ok && stored.campaign.current.seed).toBe(7);
+      expect(run.c.saving()).toBe('ok');
+      expect(run.c.notice()).toBeNull();
+    });
+  }
 });
