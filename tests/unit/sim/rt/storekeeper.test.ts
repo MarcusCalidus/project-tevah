@@ -8,6 +8,7 @@ import { CROP_LOAD, SEASON_TICKS, STORE_RESERVE } from '../../../../src/sim/data
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { newGame } from '../../../../src/sim/newgame.ts';
 import type { RtAction, RtState } from '../../../../src/sim/rt/types.ts';
+import { tick } from '../../../../src/sim/rt/tick.ts';
 import { invalidRtStateField } from '../../../../src/sim/rt/validate.ts';
 import { view } from '../../../../src/sim/rt/view.ts';
 import { atStage } from '../helpers.ts';
@@ -166,5 +167,63 @@ describe('decision 203: the storekeeper’s loop', () => {
     expect(JSON.parse(text)).toEqual(carrying);
     expect(invalidRtStateField(JSON.parse(JSON.stringify(asInPlay(carrying))))).toBeNull();
     expect(JSON.stringify(run(JSON.parse(text) as RtState, 300))).toBe(JSON.stringify(run(carrying, 300)));
+  });
+});
+
+describe('decision 203: the food forecast stays honest with a storekeeper at work', () => {
+  const near = map.smiths[0] as number;
+  /** Larders round the meal, the reserve and a load above it. */
+  const LARDERS = [8.05, 14.05, 20.05, 21, 26, 35, 50.05];
+  /** A household that stores: a storekeeper and a farmer, a smith's visit or none, the larder set, and `carried` ticks played so that a load may be on its way. */
+  function config(season: number, visits: number, stores: number, larder: number, carried: number): RtState {
+    let s = patchRt(storing(larder, stores), { tick: (4 + season) * SEASON_TICKS, tools: { felling: 50, shaping: 50 } });
+    s = acting(s, { type: 'set_role', member: 'japheth', role: 'storekeeper' }, { type: 'set_role', member: 'shem', role: 'farmer' });
+    if (visits > 0) s = acting(s, { type: 'order', member: 'ham', order: { kind: 'visit_smith', settlement: near, sets: ['felling'] } });
+    return run(s, carried);
+  }
+  /** The least larder (to 1e-6) at which the view says the food lasts for at least `n` season ends, the rest of the state as it is. */
+  function threshold(s: RtState, n: number): number {
+    let low = 0;
+    let high = 120;
+    while (high - low > 1e-6) {
+      const mid = (low + high) / 2;
+      if (view(patchRt(s, { stock: { ...s.stock, larder: mid } })).food.foodSeasons >= n) high = mid;
+      else low = mid;
+    }
+    return high;
+  }
+
+  it('no food_out within the season ends the view says the food lasts, with a load on its way or none', { timeout: LONG_PLAY_MS }, () => {
+    let cases = 0;
+    let lasting = 0;
+    let carrying = 0;
+    for (let season = 0; season < 4; season++) {
+      for (const visits of [0, 1]) {
+        for (const stores of [0, 5]) {
+          for (const carried of [0, 30]) {
+            const base = config(season, visits, stores, 60, carried);
+            const states = [...LARDERS.map((l) => config(season, visits, stores, l, carried)), ...[1, 2, 3].map((n) => patchRt(base, { stock: { ...base.stock, larder: threshold(base, n) } }))];
+            for (const at of states) {
+              cases++;
+              if (ledger(at).toStores > 0) carrying++;
+              const said = view(at).food.foodSeasons;
+              if (said === 0) continue;
+              lasting++;
+              const first = Math.floor(at.tick / SEASON_TICKS);
+              let s = at;
+              while (s.tick < (first + said) * SEASON_TICKS) {
+                const r = tick(s);
+                expect(r.ok, `${season} ${visits} ${stores} ${carried}, larder ${at.stock.larder}: said ${said}, failed at ${s.tick}`).toBe(true);
+                if (!r.ok) break;
+                s = r.state;
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(cases).toBe(4 * 2 * 2 * 2 * (LARDERS.length + 3));
+    expect(lasting).toBeGreaterThan(cases / 2);
+    expect(carrying).toBeGreaterThan(cases / 4);
   });
 });
