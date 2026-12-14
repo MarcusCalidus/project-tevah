@@ -21,7 +21,7 @@ import type { GameMap, PlayerView, StageId, StageInfo } from '../sim/index.ts';
 import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from './ground.ts';
 import type { BuildingGround, GroundModel, Sample } from './ground.ts';
 import { coverKey, hiddenByTrees } from './sight.ts';
-import { pieceVersion } from './plots.ts';
+import { pieceVersion, pieceWeight } from './plots.ts';
 import { worldCentre } from './hex.ts';
 import { hashInts } from './hash.ts';
 
@@ -880,7 +880,7 @@ export function siteKey(map: GameMap, view: GroundView): string {
  * changes only with the map and the plots shown near it (art/plots.ts: a field's piece may reach the
  * ground). This was most of the layout's cost (step 25b: 100 to 370 ms each time the key changed).
  */
-const siteGrounds = new WeakMap<GameMap, { stamp: number; memo: Map<string, boolean> }>();
+const siteGrounds = new WeakMap<GameMap, { stamp: string; memo: Map<string, boolean> }>();
 let siteGroundOn = true;
 
 /** For the unit test that holds the kept answers to the fresh ones: off, every room is sampled afresh. */
@@ -901,8 +901,10 @@ function siteGround(map: GameMap): Map<string, boolean> | null {
     near = map.hexes.filter((h) => inBox(worldCentre(h.col, h.row).x, worldCentre(h.col, h.row).y)).map((h) => h.index);
     nearGround.set(map, near);
   }
-  let stamp = 0;
-  for (const i of near) stamp += pieceVersion(map, i);
+  // Keyed on what `plotAt` reads near the ground: each piece's version (its kind round it) and its
+  // weight exactly (a weight may move by less than the version tells: art/plots.ts `pieceWeight`).
+  let stamp = '';
+  for (const i of near) stamp += `${pieceVersion(map, i)}:${pieceWeight(map, i)},`;
   let e = siteGrounds.get(map);
   if (!e || e.stamp !== stamp || e.memo.size > 200_000) siteGrounds.set(map, (e = { stamp, memo: new Map() }));
   return e.memo;

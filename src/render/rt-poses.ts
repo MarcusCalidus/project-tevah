@@ -609,7 +609,8 @@ export class RtPoses {
       parts.push(`p${l.logs ? 1 : 0},${l.tar ? l.tar.lumps.length : 0}`);
     }
     // A field's piece here or beside (it reaches over) as the plots give it for the land shown.
-    for (const n of [hex, ...neighbours(hex)]) if (n >= 0 && map.hexes[n]?.terrain === 'field') parts.push(`f${n}:${pieceVersion(map, n)}`);
+    // Its version and its weight exactly (`plotAt` reads the weight, which may move by less than the version tells).
+    for (const n of [hex, ...neighbours(hex)]) if (n >= 0 && map.hexes[n]?.terrain === 'field') parts.push(`f${n}:${pieceVersion(map, n)}:${pieceWeight(map, n)}`);
     const h = map.hexes[hex];
     if (h?.terrain === 'forest') {
       const logs = ground.timber.find((t) => t.hex === hex)?.logs ?? 0;
