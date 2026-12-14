@@ -65,6 +65,11 @@ export class MapInput {
     on(el, 'lostpointercapture', (e) => this.tracked(e as PointerEvent, (at) => this.gestures.up(at, true)));
     on(el, 'wheel', (e) => this.wheel(e as WheelEvent), { passive: false });
     on(el, 'contextmenu', (e) => e.preventDefault());
+    // A finger's tap on the map makes no click (step 29b): the map reads its taps from the pointer events, and the click a browser makes
+    // after a tap is aimed at whatever lies under the finger by then, such as a button that the tap itself brought there.
+    on(el, 'touchend', (e) => {
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
     // Safari's own pinch: zoom the map with it, never the page.
     on(el, 'gesturestart', (e) => this.gesture(e, 'start'), { passive: false });
     on(el, 'gesturechange', (e) => this.gesture(e, 'change'), { passive: false });
