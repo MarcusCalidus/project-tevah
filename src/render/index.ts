@@ -128,7 +128,7 @@ import { GroundMarks, wornWays, zoneGround, zoneSeed } from './groundmarks.ts';
 import { demoMarks } from './marks-demo.ts';
 import type { MarksDemo } from './marks-demo.ts';
 import { familyOf } from './figures.ts';
-import { Planning } from './planning.ts';
+import { Planning, PLANNING_RIM } from './planning.ts';
 import { deviceFacts } from './device.ts';
 import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './quality.ts';
 import type { QualityName } from './quality.ts';
@@ -583,8 +583,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   herds.setStill(still);
   ground.add(herds.group);
   scene.add(ground);
-  // The planning picture reaches a little beyond the map's rim, as the view has always shown it.
-  const planning = new Planning(map, { x0: rect.x0 - 0.25, z0: rect.z0 - 0.25, x1: rect.x1 + 0.25, z1: rect.z1 + 0.25 }, quality.name === 'low' ? 40 : 56, queue, invalidate);
+  // The planning picture reaches a little beyond the map's rim, where the rim's mist closes over it (planning.ts PLANNING_RIM).
+  const planning = new Planning(map, { x0: rect.x0 - PLANNING_RIM, z0: rect.z0 - PLANNING_RIM, x1: rect.x1 + PLANNING_RIM, z1: rect.z1 + PLANNING_RIM }, quality.name === 'low' ? 40 : 56, queue, invalidate);
   planning.setShown(shownNow, []);
   planning.paint(30);
   scene.add(planning.mesh);

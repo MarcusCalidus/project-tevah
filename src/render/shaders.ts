@@ -559,9 +559,13 @@ export const PLANNING_RIVER_EASE = 0.4;
 
 /**
  * The planning view's fields (planning.ts): the same mist and washes as on the land, in its flat
- * manner, over its picture. `planningFields(p, c, a)` lays them on the colour `c` (linear) at ground
- * point `p`: the washes a little stronger than on the lit land (art/washes.ts PLANNING_WASH_BOOST),
- * the mist in one flat tone.
+ * manner, over its picture. `planningFields(p, c, a, reach)` lays them on the colour `c` (linear) at
+ * ground point `p`: the washes a little stronger than on the lit land (art/washes.ts
+ * PLANNING_WASH_BOOST), the mist in one flat tone. `reach` (never below 0: planning.ts
+ * planningMistReach) moves the mist's edge and the plain's that much further onto shown land, by a
+ * still bend that breaks up the straight runs the blurred hex outline leaves along the hexes' rows
+ * (step 26h); since it only ever adds mist, the planning view covers at least what the land's mist
+ * covers, at every phase of its drift.
  */
 export const PLANNING_FIELDS = /* glsl */ `
 uniform vec3 uMist;
@@ -570,7 +574,7 @@ uniform vec3 uThreat;
 uniform vec3 uUnsafe;
 ${NOISE}
 ${FIELD}
-vec3 planningFields(vec2 p, vec3 c, float a) {
+vec3 planningFields(vec2 p, vec3 c, float a, float reach) {
   vec4 f = fieldAt(p);
   // The river (marked in the picture's alpha, art/ground.ts planningColourOf) is neither washed out
   // by the plain on shown land nor tinted by the washes, as on the land, where the washes lie on the
@@ -578,14 +582,15 @@ vec3 planningFields(vec2 p, vec3 c, float a) {
   // (fields.ts).
   float water = clamp((1.0 - a) / ${(1 - PLANNING_WATER_ALPHA / 255).toFixed(4)}, 0.0, 1.0) * (1.0 - hiddenAt(p));
   float land = 1.0 - water;
-  c = mix(c, uPlain, plainAt(f) * land);
+  // At least the land's plain (plainAt), and as far further as the reach takes it.
+  c = mix(c, uPlain, max(plainAt(f), 1.0 - smoothstep(${PLAIN_FULL.toFixed(4)}, ${PLAIN_CLEAR.toFixed(4)}, frontierAt(f) - reach)) * land);
   c = mix(c, ${threatMix('c', 'f.g', PLANNING_WASH_BOOST)}, land);
   c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), min(1.0, f.b * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}) * land);
   c = mix(c, uUnsafe, min(1.0, f.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}) * land);
   // The mist's edge softer than on the land (its clear end PLANNING_MIST_SOFT further into shown
   // land; full where the land's is), and the river eased into it over its last stretch, so its band
   // does not end in a cut at the mist.
-  float mv = frontierAt(f) - f.a * ${TONGUE_SCALE.toFixed(4)} + mistDrift(p);
+  float mv = frontierAt(f) - f.a * ${TONGUE_SCALE.toFixed(4)} + mistDrift(p) - reach;
   float cover = 1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${(MIST_CLEAR + PLANNING_MIST_SOFT).toFixed(4)}, mv);
   float river = clamp((1.0 - a) / ${(1 - PLANNING_WATER_ALPHA / 255).toFixed(4)}, 0.0, 1.0);
   float eased = (1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${(MIST_CLEAR + PLANNING_RIVER_EASE).toFixed(4)}, mv)) * river;
