@@ -719,6 +719,33 @@ The rows stay as they were written; this table says what a later row changes, so
 | 176 | "A selected member has a small hollow diamond on the ground at the feet …" | 210 leaves it as it is and settles one case: close up, what stands in front hides that diamond too |
 | The plan, section 5, "No hexes" (`docs/rtwp-plan.md`; the lead's sentence, not a decision) | "regions as feathered washes, `threatened` and `unsafe` still different in pattern and in lightness, and none of it in purple ribbons; fields as joined, uneven plots with low bounds; the planning view without hex lines" | 208 and 209 decide how the regions and the fields look (a pale, amber, mottled tint beside an even dark; joined plots with straighter sides and rough, broken berms, where the plan had "uneven plots with low bounds"); the rest of the sentence stays the lead's. 211 adds a step of its own for the planning view |
 
+## 2026-12-14: the refactor to real time picked up again
+
+On 2026-12-09 the lead's session stopped with the budget spent and left a hand-over. On 2026-12-14 Marco opened a new session and wrote decision 221, first hand. Decisions 222 to 225 were then asked with the question tool in one round, from the hand-over's list of what waited for his answer; each answer is the first option, which the question marked as the lead's recommendation.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 221 | Finishing the refactor. Said to the lead on 2026-12-14, first hand, as the session's opening message | **"find the handover document and open tasks and finish the migration to RTwP (https://github.com/MarcusCalidus/project-tevah/issues/37). use agents with appropriate model and effort"** | (no options were put) |
+| 222 | On 2026-12-09 at 06:30 UTC pull request 94 merged `refactor/rtwp` into `main` from his account, not from the lead's session, against his word of 2026-12-07 (decision 165). Was that he, and where do the remaining steps go? | **"Mine; hold main (Recommended)"**: he merged it. The remaining steps go into `refactor/rtwp` only; `main` gets the finished refactor after the gate and his playtest, as he said on 2026-12-07 | "Mine; main may follow" (steps that pass the gate and review also go to `main` while the game in real time stays behind `?rt=1`; only step 32 waits for the playtest). "Not mine" (the lead stops merging and looks into what acted on the account) |
+| 223 | `tests/unit/checkpoint.test.ts` has a time limit of 180 seconds and runs at it on CI (124 s, 125 s, 175 s, and two runs out of time at about 183 s; 26 s locally), so the gate fails by chance (`docs/progress.md`, U67). May its limit be raised? | **"360 s (Recommended)"**: this one test gets 360 seconds. Its assertions stay exactly as they are | "Leave at 180 s" (a failed job is run again each time). "Make the test faster" (a step of its own looks for why the tool takes so long on CI first) |
+| 224 | In the game in real time the menu offers "Delete the saved game" behind a question. It removes every restore point of that game at the player's word, while CONTRIBUTING section 5 says that the game deletes a restore point only when the player returns to an earlier point (`docs/progress.md`, U64). Does the button stay? | **"Keep it (Recommended)"**: the button stays behind its question, and CONTRIBUTING section 5 gets a sentence: the rule is about what the game does by itself; a player may delete their own saved game with its restore points | "Remove it" (no way to delete a saved game from the menu, as on the turn-based title) |
+| 225 | A saved game of the turn-based version is carried over, and its old text is kept beside it untouched (decision 175). The menu lists such kept games and lets the player delete one behind a question (`docs/progress.md`, U64). What should a player be able to do with a kept turn-based game? | **"Delete only (Recommended)"**: as built. The kept games are listed, and each can be deleted behind its own question. They cannot be played; the tag `v1-turn-based` keeps that game | "Delete or save as file" (also a button that hands the kept game out as a file). "Hide the list" (kept as a safety copy, not shown) |
+
+**The lead's notes on these answers** (not Marco's words):
+
+- **221.** The lead reads this as his word for every step the hand-over held "until Marco's word": step 22g (decisions 203 and 204 in the simulation), step 29d (the play screen's lines), the cure round of step 25b (people and animals posed from the view), step 29b (the map joined to the play screen), step 25c (timber moved by hand), the planning view's step (decision 211), and steps 26, 27 and 32 of `docs/rtwp-plan.md`. It also names how the work is done: by the subagents, each with a model and an effort chosen for its task. It is not a yes to anything the rules keep for him (decision 220's note lists it), and it does not move the merge into `main` (decision 222).
+- **222.** With this the merge of 2026-12-09 is explained, and his word of 2026-12-07 holds again from here: pull requests into `refactor/rtwp`, nothing into `main` by the lead. `main` therefore stays at what was published on 2026-12-09 (the turn-based game with the new figures, the title on its picture and the map without hexes; the game in real time behind `?rt=1`) until his playtest.
+- **223.** The limit is the `timeout` of the test's first case. Nothing else in the file changes.
+- **225.** Step 32 removes the turn-based engine (`docs/rtwp-plan.md`, section 8), after which a kept game could not be played in any case.
+
+### What decisions 221 to 225 do to earlier decisions
+
+| Earlier | What it said | Changed by |
+| --- | --- | --- |
+| 165, his standing word on `main` | Nothing is merged into `main` until the full refactor passes the gate and his playtest | 222: he set it aside himself once, on 2026-12-09, for the refactor as it stood; it holds again for everything after |
+| CONTRIBUTING section 5 | "The game deletes a yearly restore point only when the player returns to an earlier point" (before step 17: "a restore point", "an earlier year") | 224: this is about what the game does by itself. A player may delete their own saved game, and its restore points go with it |
+| 175 | A saved game of the turn-based version keeps loading, and its text is kept untouched | 225: unchanged; a player may delete a kept text, behind a question, and can do nothing else with it |
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
