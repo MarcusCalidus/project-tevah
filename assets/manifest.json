@@ -98,8 +98,8 @@
       "source": "tools/blender/models_ark.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-07",
-      "sha256": "d3341a4028b709870c3468a38488c591eeb4b80dd54278fb919c6d297d709464"
+      "date": "2026-12-14",
+      "sha256": "07d6d2b5c898dc97701ab9c11ecd71be03697d80ecf3b7d89b5822daaa81c235"
     },
     {
       "path": "assets/models/ark_bay_end_lod1.glb",
@@ -108,8 +108,8 @@
       "source": "tools/blender/models_ark_lod.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-07",
-      "sha256": "3fa8b4548dc11450a2dcb04278a1a55ed1075455d960c2591e58a04421f383b2"
+      "date": "2026-12-14",
+      "sha256": "de94de57cc507edaeb05f72b03d3baaa1c062c78536968c1660bb30b3681e696"
     },
     {
       "path": "assets/models/ark_bay_mid.glb",
@@ -118,8 +118,8 @@
       "source": "tools/blender/models_ark.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "8c9ef00f5241a01eac0046db859f02fea4ad74ffa80166266f9db9bb6bdaa908"
+      "date": "2026-12-14",
+      "sha256": "9199993ef7e1f69f7c8ed228c1c5b0a88b8f1aaa822ccb5017f066e402d00ece"
     },
     {
       "path": "assets/models/ark_bay_mid_lod1.glb",
@@ -128,8 +128,8 @@
       "source": "tools/blender/models_ark_lod.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "006ae7ee6c7b64ccebfdac1917c642272fe24b67cc351ff9857945fdfe55823a"
+      "date": "2026-12-14",
+      "sha256": "18d95cafdc893ad5e61f0dc0aedda6985cd8be41a31dbb86dec74041f9f20f59"
     },
     {
       "path": "assets/models/ark_beam_stack.glb",
@@ -168,8 +168,8 @@
       "source": "tools/blender/models_ark_lod.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "2f30ecb6d5ded45da8b870200a4cd89d0cca6c6645b5b2564a23c5116317e9ba"
+      "date": "2026-12-14",
+      "sha256": "1e143d3080d1d2e13ed3a43ba40cebbafc3ac31492d8493a89dbba7d523c3b02"
     },
     {
       "path": "assets/models/ark_hewing.glb",
