@@ -588,7 +588,7 @@ export class RtPoses {
       const c = sceneOfMm(rt.centreOf(at));
       return { x: c.x, y: c.z, rotation: 0, move: 'stand', route: null, phase: 0 };
     }
-    // Hewing beside the log and gathering at the tar's edge (rt-spots.ts), facing the work.
+    // Hewing at the log's end, looking along it, and gathering at the tar's edge (rt-spots.ts), facing the work.
     if (picture.kind === 'work' && (show === 'hew' || show === 'join') && this.site && this.onSite(at)) {
       const h = hewSpot(this.site, p.x, p.y);
       if (h) return { x: h.x, y: h.y, rotation: h.rotation, move: picture.move, route: null, phase: p.phase };

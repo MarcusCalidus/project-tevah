@@ -88,7 +88,7 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 
 **Round 4: the cures.**
 
-- **The hewer stands at the log's end** and looks along it, half a metre past the end and a little off its axis; two hewers stand at the two ends. A test projects every hewing spot of two seeds from eight directions and every tilt the camera has: the log never reaches past both sides of the body above the waist. It fails on round 3's spots.
+- **The hewer stands at the log's end** and looks along it, half a metre past the end and a little off its axis; two hewers stand at the two ends. A test projects every hewing spot of two seeds from eight directions and the tilts at which people are looked at (26 to 50 degrees; from steeper the body is a dot under the log's end): the log never reaches past both sides of the body above the waist. It fails on round 3's spots.
 - **The storer at the ark** walks to and fro with a sack at the entrance: up the ramp where it is built, and before that on open ground at the bay where the entrance will be, never on the hull.
 - **Nothing acts after the map is disposed**, and no timer is left.
 - **A figure that leaves its place** walks to where it will meet the engine's point and hurries at most by half; one that starts within 30 m is within 25 m after ten seconds. **Not reached:** a member whose work stood far across the building ground can start 126 m behind the engine's point and closes about 75 m in fifteen seconds. The cure is the engine's: a point at the place of work.
@@ -99,6 +99,8 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 - Every station's tar pot is walked round.
 
 **What the lead saw in round 4's pictures, enlarged** (`tools/out/step25b/round4/`, not committed): one hewer from four directions and two hewers on one trestle (a prepared state), each at the log's end with the adze low in the hand at a slant; from the two directions along the log the figure is seen behind or before the log's end, not across it. No cross from any of the four. Two members carry sacks side by side at the entrance's bay, clear of the hull. **Not seen:** the storer on the ramp of a built entrance (no state in reach had one; a unit test holds it).
+
+**The second look** (the `reviewer` agent on round 4 and the merge): nothing that had to be cured, the cross gone in all ten enlarged pictures, no assertion loosened. Owed to the next step that works here (step 29b), none of them seen as a fault in a picture: the cross test measures a hewer against the hewer's own trestle only, and a hewer stands in the gap of about three metres between two trestles set end to end; the rule that keeps a round thing from lying behind a head is not applied to the new spots (a head at the rim of a log's round end from one direction, and at the edge of the chips from another, neither centred); no test shows the bounded costs dropping one and finding it the same again; a joiner standing in at a trestle with another movement than hewing is not measured.
 
 **Known and left** (U63). The hewer's blow falls at knee height and never meets the log (the clip strikes at 0.46 m, the log lies from 0.85 m up): the art's, a lower trestle or another clip. The boiling pot behind the stooped boiler's head from one turned direction: the turning camera's step. The far start and the long routes above. The layout's hitches when the building ground's work changes.
 
