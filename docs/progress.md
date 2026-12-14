@@ -87,6 +87,7 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 ## 2026-12-14 · A notes entry for the troughs and tether posts of the open holds (decision 237)
 
 The notes view has a new entry, `note.assumption.hold_fittings` ("Feeding troughs and posts" / „Futtertröge und Pfähle“), placed after the entry on the roof, window and compartments. It says that with the design option of open holds the game draws low troughs with hay and short posts to tie an animal to, that the account does not say how the inside of the ark was fitted out or how the animals were kept and fed there (Genesis 6:14, 19-21, cited and not told again: those verses keep their one wording in the instruction panels), and that these are game assumptions. The `content` agent wrote it after reading Genesis 6 and 7 in the English and German Study Edition and the article "Ark" in *Insight on the Scriptures*; what it looked up is in `docs/content-check.md`. It is `needs-check`: **for the maintainer to clear.** The troughs and posts are drawn only where the player chose open holds (`rooms_b_1`); the commanded compartments have none, and the entry says so in its first words. `docs/tier1-rules.md` section 17 lists it as item 39. The reviewer read it against CONTRIBUTING section 1 before it was pushed and found nothing to change. Checks: lint, type check, strings, the content check, and the unit tests of the content index and the notes (69 and 416 tests, the reviewer's run).
+
 ## 2026-12-14 · Six open readings answered (decisions 233 to 238)
 
 The maintainer answered six of the readings the U rows had left for him, by question: tending stays in the stay's cost line (233; U70 reading 12 and U73's clause on tending are settled by it); the switch of the rest days gets the same line (234; U73); a waiting farmer whose field work is out of reach gets a new true line (235; U75); the 4 GB rule for the recordings stays until a real tablet is measured (236; U74); the troughs and tether posts in the ark's holds get a notes entry of their own (237; U72's content question); four review worktrees were removed (238). Recorded in `docs/decisions.md` with the lead's notes. **Owed by these:** one step for 234 and 235 (engine answer, line above the switch, the farmer's new reason and its text), and the notes entry of 237 through the `content` agent and the review before it is pushed. **Still for him, with pictures:** the hair (218), the title picture (219), the ark's room walls seen from above (U72), the grass tufts turned (U71), and the looks at the playtest.
@@ -249,7 +250,6 @@ Across four paired runs the gain was 2.0 to 4.4 times; the ticks played fell fro
 
 **Open, for Marco, after his playtest.** The album's pieces are much longer than the game's (the opening 143 s against 16 s, danger 129 s against 51 s) and each ends with a close; where a piece loops or plays under a text today, what he hears changes. Step 33 changes no placement by design and lists each such place for him.
 
-
 ## 2026-12-14 · Step 26a, the map looked at from eight directions (U69)
 
 **What it is.** Step 26 makes every drawing right from every side so that the camera's turn (decision 162) can open. This first part is the tool to see with: a start hook `?yaw=<degrees>`, taken only where the view may turn (`?turn=1`), and a mode of the checkpoint script, `npm run checkpoint -- round`, that shoots twelve scenes of three fixtures from eight directions as labelled sheets. Branch `step/26a-rtwp-eight-directions`, built by the `test-harness` agent in two rounds. In `src/render` six lines change (the opening view and the camera's driver start at the asked yaw); with the hook off the camera's numbers are those of before (`camera-off.test.ts`, unchanged). Nothing changes in `src/sim` or `src/ui`, and no text.
@@ -267,7 +267,6 @@ Across four paired runs the gain was 2.0 to 4.4 times; the ticks played fell fro
 **Review.** No finding in the published game. Three in the tool, cured in a third round (bf132b6): a `--query` hook can no longer override what the plan sets itself (`turn`, `yaw`, `fixture` and the others are refused by name), the round mode never writes under `docs/` (its default folder is `tools/out/checkpoint-round/`), and its README is written anew on each run.
 
 **Checks.** On bf132b6: lint and type check clean; the tool's and the camera's tests (35 of the suite's files, 785 tests); build; `map-turn.spec.ts` on desktop 10 of 10 (on baefcfd). The whole gate runs in CI on the pull request.
-
 
 ## 2026-12-14 · Step 29d, the play screen says the food forecast and what a role brings (U68)
 
