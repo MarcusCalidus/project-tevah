@@ -26,11 +26,21 @@ const EMPTIED_RETRIES = 2;
 /** How long a storage operation may take before it counts as failed (milliseconds). */
 export const STORAGE_TIMEOUT_MS = 4000;
 
+/**
+ * How many times one save moment's writes are tried again after a write that ran out of time was later rejected (step 28b). One:
+ * enough for storage that was slow once (a main thread held up past the limit), and a store that always fails stops there.
+ */
+const LATE_REJECTED_RETRIES = 1;
+
 /** An operation that did not answer within its time limit: whether it landed is not known. */
 class StorageTimeout extends Error {}
 
-/** The operation, or a `StorageTimeout` after `ms`. An answer that comes later calls `onLate` (a write may have landed). */
-function limited<T>(operation: () => Promise<T>, ms: number, onLate?: () => void): Promise<T> {
+/**
+ * The operation, or a `StorageTimeout` after `ms`. An answer that comes later calls `onLate`: `rejected` false where it resolved (a
+ * write may have landed), true where it failed after all (step 28b; a write may have landed even so: IndexedDB aborts a transaction
+ * at its own limit, and an abort can come too late to stop the commit).
+ */
+function limited<T>(operation: () => Promise<T>, ms: number, onLate?: (rejected: boolean) => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let late = false;
     const timer = setTimeout(() => {
@@ -48,12 +58,13 @@ function limited<T>(operation: () => Promise<T>, ms: number, onLate?: () => void
     pending.then(
       (value) => {
         clearTimeout(timer);
-        if (late) onLate?.();
+        if (late) onLate?.(false);
         else resolve(value);
       },
       (error: unknown) => {
         clearTimeout(timer);
-        reject(error instanceof Error ? error : new Error('storage_failed'));
+        if (late) onLate?.(true);
+        else reject(error instanceof Error ? error : new Error('storage_failed'));
       },
     );
   });
@@ -87,15 +98,30 @@ export function createSlot(stores: SaveStores, onChange: () => void, timeoutMs: 
   /** After a campaign write that ran out of time: the text and its standing from before it (the write may not have landed). */
   let before: { readonly text: string | null; readonly own: boolean; readonly licence: string | null | undefined } | undefined;
   const limit = <T>(operation: () => Promise<T>): Promise<T> => limited(operation, timeoutMs);
+  /** Retries since the last save moment (a `schedule` that `onLate` did not ask for) after a write that was rejected late, and whether `onLate` is being told. */
+  let lateRetries = 0;
+  let tellingLate = false;
   /**
    * A write with a time limit. If it answers after the limit, it may have changed the record after
    * this controller looked again: the record is unknown once more, and the controller is told
-   * (it asks to save its game again, which reads first).
+   * (it asks to save its game again, which reads first). So too where it is rejected after the
+   * limit (step 28b), up to LATE_REJECTED_RETRIES times for one save moment; after that what waits
+   * waits for the next save moment, and the controller is told that the record is unknown.
    */
   const limitWrite = <T>(operation: () => Promise<T>): Promise<T> =>
-    limited(operation, timeoutMs, () => {
+    limited(operation, timeoutMs, (rejected) => {
       known = false;
-      onLate();
+      if (rejected && lateRetries >= LATE_REJECTED_RETRIES) {
+        onChange();
+        return;
+      }
+      if (rejected) lateRetries += 1;
+      tellingLate = true;
+      try {
+        onLate();
+      } finally {
+        tellingLate = false;
+      }
     });
 
   /**
@@ -288,6 +314,8 @@ export function createSlot(stores: SaveStores, onChange: () => void, timeoutMs: 
     },
     /** Asks for writes: a text, or null to remove the record. */
     schedule(writes: { campaign?: string | null; plan?: string | null }): void {
+      // A save moment: a write rejected late may be tried again once more.
+      if (!tellingLate) lateRetries = 0;
       if (writes.campaign !== undefined) waiting.campaign = writes.campaign;
       if (writes.plan !== undefined) waiting.plan = writes.plan;
       kick();

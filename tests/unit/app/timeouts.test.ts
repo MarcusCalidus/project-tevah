@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createController, indexedDbSaveStores, memorySaveStore, tokenOf } from '../../../src/app/controller/index.ts';
 import type { ReplaceResult, SaveStore } from '../../../src/app/controller/index.ts';
-import { newCampaign, serializeCampaign } from '../../../src/sim/index.ts';
+import { deserializeCampaign, newCampaign, serializeCampaign } from '../../../src/sim/index.ts';
 import { pair, storedToken } from './helpers.ts';
 import { fakeIndexedDb } from './fake-idb.ts';
 
@@ -33,6 +33,8 @@ async function settle<T>(promise: Promise<T>): Promise<T> {
 }
 
 const never = <T,>(): Promise<T> => new Promise<T>(() => undefined);
+/** An operation that fails after its time limit, as IndexedDB's own limit fails it (`indexeddb_timeout`). */
+const lateFailure = <T,>(): Promise<T> => new Promise<T>((_, reject) => setTimeout(() => reject(new Error('indexeddb_timeout')), LIMIT * 3));
 
 /** A memory store whose operations can be made to hang, or to land late. */
 function hangingStore(initial: string | null = null) {
@@ -42,7 +44,18 @@ function hangingStore(initial: string | null = null) {
     hangWrites: 0,
     /** The next write lands after this many milliseconds (0: at once). */
     lateBy: 0,
+    /** How many of the next writes, and of the next reads, fail at LIMIT * 3, after their time limit (step 28b). */
+    lateRejectedWrites: 0,
+    lateRejectedLoads: 0,
+    /** The reads and the writes tried. */
+    loads: 0,
+    replaces: 0,
     load(): Promise<string | null> {
+      store.loads += 1;
+      if (store.lateRejectedLoads > 0) {
+        store.lateRejectedLoads -= 1;
+        return lateFailure();
+      }
       if (store.hangLoads > 0) {
         store.hangLoads -= 1;
         return never();
@@ -58,6 +71,11 @@ function hangingStore(initial: string | null = null) {
       return Promise.resolve();
     },
     replace(expected: string | null, next: string | null): Promise<ReplaceResult> {
+      store.replaces += 1;
+      if (store.lateRejectedWrites > 0) {
+        store.lateRejectedWrites -= 1;
+        return lateFailure();
+      }
       if (store.hangWrites > 0) {
         store.hangWrites -= 1;
         return never();
@@ -204,6 +222,75 @@ describe('a write that lands after its time limit', () => {
     await settle(controller.flush());
     expect(controller.saving()).toBe('ok');
     expect(controller.notice()).toBeNull();
+  });
+});
+
+describe('a write that fails after its time limit (step 28b)', () => {
+  it('the controller is told: it saves its game again, reading first, and saving() says ok again, as the page shows it', async () => {
+    const campaign = hangingStore(null);
+    const controller = await controllerOn(campaign);
+    await settle(controller.dispatch({ type: 'new_campaign', seed: 3 }));
+    await settle(controller.flush());
+    const shown: string[] = [];
+    controller.subscribe(() => shown.push(controller.saving()));
+    const before = campaign.text;
+    campaign.lateRejectedWrites = 1;
+    await settle(controller.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } }));
+    await settle(controller.flush());
+    expect(controller.saving()).toBe('unavailable');
+    expect(shown.at(-1)).toBe('unavailable');
+    const loads = campaign.loads;
+    // The write fails after its limit (IndexedDB's own): the game is saved again, after a read.
+    await vi.advanceTimersByTimeAsync(LIMIT * 3);
+    await settle(controller.flush());
+    expect(campaign.loads).toBeGreaterThan(loads);
+    expect(controller.saving()).toBe('ok');
+    expect(shown.at(-1)).toBe('ok');
+    expect(controller.stored()).toMatchObject({ kind: 'ours' });
+    expect(controller.notice()).toBeNull();
+    // What is stored is the game with the design change.
+    expect(campaign.text).not.toBe(before);
+    const held = deserializeCampaign(campaign.text ?? '');
+    expect(held.ok && serializeCampaign(held.campaign)).toBe(campaign.text);
+  });
+
+  it('it ends: a store whose every write fails late is tried twice for one save moment, and saving() stays unavailable until the next', async () => {
+    const campaign = hangingStore(null);
+    const controller = await controllerOn(campaign);
+    await settle(controller.dispatch({ type: 'new_campaign', seed: 3 }));
+    await settle(controller.flush());
+    campaign.lateRejectedWrites = Number.POSITIVE_INFINITY;
+    campaign.replaces = 0;
+    await settle(controller.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } }));
+    await vi.advanceTimersByTimeAsync(LIMIT * 100);
+    await settle(controller.flush());
+    expect(campaign.replaces).toBe(2);
+    expect(controller.saving()).toBe('unavailable');
+    // The next save moment tries again, as often, and storage that works again saves the game.
+    await settle(controller.dispatch({ type: 'set_rest', on: true }));
+    await vi.advanceTimersByTimeAsync(LIMIT * 100);
+    expect(campaign.replaces).toBe(4);
+    expect(controller.saving()).toBe('unavailable');
+    campaign.lateRejectedWrites = 0;
+    await settle(controller.dispatch({ type: 'set_rest', on: false }));
+    await settle(controller.flush());
+    expect(controller.saving()).toBe('ok');
+  });
+
+  it('it ends where every read fails late too: one write and one read for the save moment', async () => {
+    const campaign = hangingStore(null);
+    const controller = await controllerOn(campaign);
+    await settle(controller.dispatch({ type: 'new_campaign', seed: 3 }));
+    await settle(controller.flush());
+    campaign.lateRejectedWrites = Number.POSITIVE_INFINITY;
+    campaign.lateRejectedLoads = Number.POSITIVE_INFINITY;
+    campaign.replaces = 0;
+    campaign.loads = 0;
+    await settle(controller.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } }));
+    await vi.advanceTimersByTimeAsync(LIMIT * 100);
+    await settle(controller.flush());
+    expect([campaign.replaces, campaign.loads]).toEqual([1, 1]);
+    expect(controller.saving()).toBe('unavailable');
   });
 });
 
