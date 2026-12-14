@@ -4,6 +4,8 @@ import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { FAILURE_HEADLINE_KEY, seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
 import { DESIGN_PARAMETERS, SEASONS, getMap, rt } from '../../../src/sim/index.ts';
 import { explorePlaces, zonePlaces } from '../../../src/ui/rt/places.ts';
+import { rtRoleRefusalKey } from '../../../src/i18n/rt-keys.ts';
+import type { RtRoleRefusal } from '../../../src/sim/index.ts';
 import type { RtPoint, RtView } from '../../../src/sim/index.ts';
 import { SAVE_3, harness, started, stepThrough, stepUntil } from '../app/rt/helpers.ts';
 import type { Harness } from '../app/rt/helpers.ts';
@@ -407,6 +409,73 @@ describe('a list of places', () => {
     await settle();
     expect(cancelled).toBe(1);
     expect(root.querySelector('.rt-side [data-focus="list-pick"]')).toBeNull();
+  });
+
+  it('while a place is picked from the keyboard, the check’s answer is said when it changes, not on every step that keeps it', async () => {
+    await ready();
+    let aimed: ((point: RtPoint) => void) | null = null;
+    dispose();
+    mount({
+      ...noMap(),
+      canPick: true,
+      pickPoint: (options?: { aimed?: (point: RtPoint) => void }) => {
+        aimed = options?.aimed ?? null;
+        return new Promise<RtPoint | null>(() => undefined);
+      },
+    });
+    await closePanels();
+    await openList('shem', 'role:feller');
+    q('.rt-side [data-focus="list-pick"]').click();
+    await settle();
+    expect(aimed).not.toBeNull();
+    const say = aimed as unknown as (point: RtPoint) => void;
+    // Points the check answers alike: two that fit, two refused for one reason, one refused for another (found through the controller).
+    const answers = new Map<string, RtPoint[]>();
+    for (const hex of getMap().hexes) {
+      const point = rt.centreOf(hex.index);
+      const check = controller.checkRole('shem', 'feller', point);
+      if (!check || (check.ok && check.consentFor.length > 0)) continue;
+      const answer = check.ok ? 'fits' : check.reason;
+      answers.set(answer, [...(answers.get(answer) ?? []), point]);
+    }
+    const fits = answers.get('fits') ?? [];
+    const refusals = [...answers.entries()].filter(([answer, points]) => answer !== 'fits' && points.length >= 2);
+    const other = [...answers.keys()].find((answer) => answer !== 'fits' && answer !== refusals[0]?.[0]);
+    expect(fits.length).toBeGreaterThanOrEqual(2);
+    expect(refusals.length).toBeGreaterThanOrEqual(1);
+    expect(other).toBeDefined();
+    const [reason, refused] = refusals[0] as [string, RtPoint[]];
+    const clear = (): void => void (q('[data-live="rt"]').textContent = '');
+    const step = async (point: RtPoint): Promise<string> => {
+      clear();
+      say(point);
+      await settle();
+      return live();
+    };
+    expect(await step(fits[0] as RtPoint)).toBe(t('ui.rt.pick.fits'));
+    expect(await step(fits[1] as RtPoint)).toBe('');
+    expect(await step(refused[0] as RtPoint)).toBe(t(rtRoleRefusalKey(reason as RtRoleRefusal)));
+    expect(await step(refused[1] as RtPoint)).toBe('');
+    expect(await step((answers.get(other as string) ?? [])[0] as RtPoint)).toBe(t(rtRoleRefusalKey(other as RtRoleRefusal)));
+    expect(await step(fits[1] as RtPoint)).toBe(t('ui.rt.pick.fits'));
+    expect(await step(fits[0] as RtPoint)).toBe('');
+  });
+
+  it('hands the map its test for something over the screen: true under a panel over the game, false once it closes', async () => {
+    let test: (() => boolean) | null = null;
+    dispose();
+    mount({ ...noMap(), coveredBy: (fn: () => boolean) => ((test = fn), () => undefined) });
+    expect(test).not.toBeNull();
+    const covered = test as unknown as () => boolean;
+    // The commission's panel stands at the start.
+    expect(root.dataset['panel']).not.toBe('');
+    expect(covered()).toBe(true);
+    await closePanels();
+    expect(root.dataset['panel']).toBe('');
+    expect(covered()).toBe(false);
+    q('.rt-member[data-member="ham"]').click();
+    await settle();
+    expect(covered()).toBe(false);
   });
 
   it('asks the controller again on every change but time, not only now and then while time runs', async () => {

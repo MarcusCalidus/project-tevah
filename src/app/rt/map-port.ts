@@ -86,6 +86,7 @@ export interface RtMapAdapterPort<C> {
   turnNorth(options?: { readonly instant?: boolean }): void;
   onCameraChanged(fn: (info: { readonly yaw: number; readonly north: boolean }) => void): () => void;
   onMemberTapped(fn: (member: MemberId) => void): () => void;
+  coveredBy(test: () => boolean): () => void;
   mount(stage: { append(node: C): void }): void;
   dispose(): void;
 }
@@ -100,6 +101,8 @@ export interface RtMapKey {
   readonly ctrlKey: boolean;
   readonly metaKey: boolean;
   readonly shiftKey?: boolean;
+  /** What has the focus (a `KeyboardEvent`'s target): a field or a control whose own arrow keys mean something keeps them. */
+  readonly target?: unknown;
   preventDefault(): void;
   stopPropagation(): void;
 }
@@ -129,6 +132,21 @@ export const KEY_STEP_PX = 40;
 /** The step in whole metres is held within these (millimetres). */
 export const KEY_STEP_MIN_MM = 2_000;
 export const KEY_STEP_MAX_MM = 200_000;
+
+/**
+ * The controls whose own arrow keys mean something: a field to type in, a list box, a slider, a select and their kin. While one has the
+ * focus, the arrows are left to it, even during a picking.
+ */
+const ARROW_CONTROLS =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="listbox"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="menu"], [role="menubar"], [role="radiogroup"], [role="tablist"], [role="tree"], [role="grid"]';
+
+/** Whether the focused element keeps the arrow keys for itself (read structurally: the adapter has no DOM types). */
+export function arrowsBelongTo(target: unknown): boolean {
+  if (typeof target !== 'object' || target === null) return false;
+  const node = target as { readonly isContentEditable?: unknown; readonly closest?: unknown };
+  if (node.isContentEditable === true) return true;
+  return typeof node.closest === 'function' && (node.closest as (selector: string) => unknown).call(target, ARROW_CONTROLS) != null;
+}
 
 /** The keys that move the aim: how far up and right on the screen. */
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] };
@@ -222,7 +240,13 @@ export function rtMapAdapter<C extends RtMapContainer>(deps: RtMapAdapterDeps<C>
   };
   stops.push(map.onTap(onTap));
 
-  // ---- Keys while a place is picked: the arrows move the aim, Enter takes it. Nothing else is taken here.
+  // ---- Keys while a place is picked: the arrows move the aim, Enter takes it, Escape ends it. Nothing else is taken here.
+  /**
+   * The play screen's own test for something over it (a panel over the game, the closing, another screen). While it holds, the map takes
+   * no key: the panel's buttons keep Enter and the arrows. A picking stays under such a panel and goes on when it closes (the list that
+   * started it and its line stay open under it too); only Escape ends it there as everywhere.
+   */
+  let covered: () => boolean = () => false;
   const box = landBox();
   const clampToLand = (p: RtPoint): RtPoint => ({ x: Math.min(box.x1, Math.max(box.x0, p.x)), y: Math.min(box.y1, Math.max(box.y0, p.y)) });
   /** Where the keyboard's aim starts: where the screen aims (a list's entry), else the zone shown, else the ground in the middle of the map, else home. */
@@ -234,9 +258,17 @@ export function rtMapAdapter<C extends RtMapContainer>(deps: RtMapAdapterDeps<C>
     return middle ? { x: middle.point.x, y: middle.point.y } : rt.centreOf(getMap().home);
   };
   const onKey = (event: RtMapKey): void => {
-    if (!picking || event.altKey || event.ctrlKey || event.metaKey || !shown()) return;
+    if (!picking || event.altKey || event.ctrlKey || event.metaKey) return;
+    // Escape ends a picking in every case: with or without an aim, wherever the focus is, under a panel too. It is not taken: the screen
+    // closes the list with it as before, and a panel over the screen does what Escape does there.
+    if (event.key === 'Escape') {
+      endPick(null);
+      return;
+    }
+    if (!shown() || covered()) return;
     const arrow = ARROWS[event.key];
     if (arrow) {
+      if (arrowsBelongTo(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
       const from = keyAim ?? startAim();
@@ -246,11 +278,11 @@ export function rtMapAdapter<C extends RtMapContainer>(deps: RtMapAdapterDeps<C>
       picking.aimed?.(next);
       return;
     }
-    if (event.key === 'Enter') {
-      // Enter belongs to the picking while it lasts: it never presses the button that has the focus.
+    // Enter takes the aim once an arrow has set one; before that it presses whatever has the focus, as anywhere.
+    if (event.key === 'Enter' && keyAim) {
       event.preventDefault();
       event.stopPropagation();
-      if (keyAim) endPick(keyAim);
+      endPick(keyAim);
     }
   };
   stops.push(deps.keys(onKey));
@@ -300,6 +332,14 @@ export function rtMapAdapter<C extends RtMapContainer>(deps: RtMapAdapterDeps<C>
     onMemberTapped: (fn) => {
       memberTapped.add(fn);
       const stop = (): void => void memberTapped.delete(fn);
+      screenStops.push(stop);
+      return stop;
+    },
+    coveredBy: (test) => {
+      covered = test;
+      const stop = (): void => {
+        if (covered === test) covered = () => false;
+      };
       screenStops.push(stop);
       return stop;
     },

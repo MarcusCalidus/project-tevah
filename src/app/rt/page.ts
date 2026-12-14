@@ -260,7 +260,8 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
             map,
             controller,
             container,
-            // Every key press, before anything else on the page sees it: while a place is picked, the arrows and Enter are the map's.
+            // Every key press, before anything else on the page sees it: while a place is picked and nothing covers the map, the arrows (and
+            // Enter, once they have set an aim) are the map's; Escape ends the picking.
             keys: (fn) => {
               const listener = (event: KeyboardEvent): void => fn(event);
               window.addEventListener('keydown', listener, true);

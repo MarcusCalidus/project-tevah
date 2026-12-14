@@ -43,6 +43,8 @@ export interface RtMapPort {
   onCameraChanged(fn: (info: { readonly yaw: number; readonly north: boolean }) => void): () => void;
   /** Told when the player taps one of the eight on the map (step 29b); returns the way to stop. A map that shows nobody has none. */
   onMemberTapped?(fn: (member: MemberId) => void): () => void;
+  /** Hands the map the screen's test for something over it (a panel, the closing, another screen): under it the map takes no key (step 29b). */
+  coveredBy?(test: () => boolean): () => void;
   /** Puts the map into the play screen's stage, under the interface (step 29b); the screen calls it once, as it is built. */
   mount?(stage: HTMLElement): void;
   /** The screen lets the port go: its picking ends and its marks go. */

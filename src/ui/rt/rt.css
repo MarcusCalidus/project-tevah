@@ -41,6 +41,12 @@
   font-size: 0.875rem;
 }
 
+/* Where the open list leaves too little of the map free to choose on (src/ui/rt/map-free.ts), the list is the only way. */
+.rt-play[data-map-free='0'] .rt-side .rt-pick,
+.rt-play[data-map-free='0'] .rt-side .rt-pick-hint {
+  display: none;
+}
+
 /* The compass, only where the view may turn (`?turn=1`): at the bottom edge, in the middle, clear of the family and the time bar. */
 .rt-play > .hud-compass {
   position: absolute;
