@@ -39,20 +39,23 @@ const M = 1 / 20;
 /**
  * How far past the end of a trestle's log a hewer stands, along its axis, metres. The hewing clip
  * (tools/blender/figures_moves.py `hew`) brings the adze's edge down 0.62 m in front of the feet, the
- * spine stooped 38 degrees so that the head is about 0.45 m in front of them at 1.45 m: standing 0.5 m
- * past the end, the edge comes down 0.12 m inside the log's end, and the stooped head keeps clear of its
- * end face. The clip strikes at knee height, 0.46 m, and since step 26f the log lies low on the ground
+ * head 0.21 to 0.31 m in front of them, 1.27 to 1.48 m up (the eight members' figure files): standing
+ * 0.4 m past the end (0.5 m until round 3 of step 26f), the edge comes down 0.22 m inside the log's end,
+ * the toes stay 0.2 m short of it, and the round end keeps ROUND_CLEAR from the head on the screen
+ * (tests/unit/render/rt-hew-cross.test.ts). The clip strikes at knee height, 0.46 m, and since step 26f the log lies low on the ground
  * with its hewn top at that height (tools/blender/models_ark_gear.py `hewing`: axis 0.27 m up, the hewn
  * half 0.38 m square, the round half 0.27 m across the half, its foot on the ground), so the edge comes down on its top; before,
  * the log lay on trestles from 0.85 to 1.49 m up and the edge came down under it.
  */
-export const HEW_END = 0.5;
+export const HEW_END = 0.4;
 /**
  * How far to the side of the log's axis a hewer stands, metres, the axis on the hewer's right (the adze
- * is in the right hand, its edge 0.08 m right of the middle): the edge comes down 0.12 m beside the
- * axis, inside the log's round (0.32 m), and the log seen end on reaches past one side of the body only.
+ * is in the right hand, its edge 0.08 m right of the middle): the edge comes down 0.02 m beside the
+ * axis, on the log's top, and the log seen end on reaches past one side of the body only. 0.2 m until
+ * round 3 of step 26f: the nearer the axis, the further the log's round end lies from the head on the
+ * screen from the turned views.
  */
-export const HEW_ASIDE = 0.2;
+export const HEW_ASIDE = 0.1;
 
 /** A place to work: where, facing which way (it looks along (sin, cos) in x and y). */
 export interface WorkPlace {

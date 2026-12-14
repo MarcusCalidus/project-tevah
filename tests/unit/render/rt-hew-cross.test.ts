@@ -11,6 +11,7 @@ import { hewSpot } from '../../../src/render/rt-spots.ts';
 import { RtSync } from '../../../src/render/rt-view.ts';
 import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
 import { policyOf } from './rt-harness.ts';
+import { clipLength, HEAD_POINT, MEMBER_FIGURES, nodeAt } from '../art/figure-pose.ts';
 
 /**
  * Step 25b, round 4, and step 29b (CONTRIBUTING section 3, "an upright over a level bar" and "a round
@@ -21,18 +22,20 @@ import { policyOf } from './rt-harness.ts';
  *
  * The bar: the logs (each its round half 0.27 m across the half, its hewn half 0.38 m square, axis 0.27 m
  * up, 7.2 m long: models_ark_gear.py `hewing`, lying low on the ground since step 26f so that its hewn
- * top is where the adze comes down, 0.46 m up) against the body above the waist (1.0 to 1.55 m up, 0.22 m
- * to either side, stooped forward up to 0.35 m). Every trestle within reach counts, not only the
+ * top is where the adze comes down, 0.46 m up) against the upright body, from the feet to the top of the
+ * head, 0.22 m to either side, forward as far as a head comes in the hewing clip and a hand before it (the
+ * eight members' heads read from the figure files over the clip: tests/unit/art/figure-pose.ts). Until
+ * round 3 of step 26f the body was measured from 1.0 to 1.55 m up only, above the log on the ground.
+ * Every trestle within reach counts, not only the
  * hewer's own: the stations stand end to end, their logs' ends about 3 m apart, so from the side a
  * neighbour's log can lie on the far side of a hewer from the hewer's own. On the screen the logs and the
  * body are spans across at the body's height; spans with a gap of no more than a hand's breadth (0.1 m)
  * read as one bar, the body bridging what it hides. The bar that the body belongs to may reach past one
- * side of the body; past both, by no more than a hand's breadth each. (With the log on the ground it
- * lies below the waist from every view; the measure is kept, and is seen to catch the log as it lay
- * before step 26f.)
+ * side of the body; past both, by no more than a hand's breadth each. (The measure is seen to catch the
+ * log as it lay before step 26f, at round 3's spot.)
  *
  * The rounds: the round end of every log in reach (a disc 0.27 m across the half, upright, across the
- * log) must not lie just behind the hewer's stooped head (0.45 m before the feet, 1.45 m up): seen from
+ * log) must not lie just behind the hewer's head (each of the eight over the hewing clip, from the files): seen from
  * where the camera is, the head stays `ROUND_CLEAR` (art/rounds.ts) clear of each outline that lies
  * deeper than it and shows round (its narrow extent on the screen at least a quarter of its wide one: a
  * log's end seen edge on is a short upright line, not a ring), from all eight directions. Until step 26f
@@ -58,8 +61,10 @@ interface LogShape {
 const LOG: LogShape = { z: 0.27, round: 0.27, half: 0.19 };
 const OLD_LOG: LogShape = { z: 1.17, round: 0.32, half: 0.27 };
 const LOG_HALF = 3.6;
-const BODY = { side: 0.22, back: -0.12, front: 0.35, low: 1.0, high: 1.55 };
-const HEAD = { front: 0.45, up: 1.45 };
+/** The eight members' heads over the hewing clip, in the figure's frame (x to its left, y up, z forward), metres. */
+const HEADS: [number, number, number][] = MEMBER_FIGURES.flatMap((m) => Array.from({ length: 12 }, (_, i) => nodeAt(`figure_${m}`, 'hew', (i / 12) * clipLength('hew'), 'head', HEAD_POINT)));
+/** The upright body: from the feet to the top of the highest head, as far forward as a head comes and a hand before it. */
+const BODY = { side: 0.22, back: -0.12, front: Math.max(...HEADS.map((h) => h[2])) + HAND, low: 0, high: Math.max(...HEADS.map((h) => h[1])) };
 /** How far a trestle's middle may be from a hewer and its log still count (metres): the log's half and more. */
 const REACH = LOG_HALF + 8;
 const YAWS = [0, 45, 90, 135, 180, 225, 270, 315].map((d) => (d * Math.PI) / 180);
@@ -213,12 +218,15 @@ function outside(px: number, py: number, poly: readonly { u: number; v: number }
 /** The nearest that a round outline deeper than the head comes to it on the screen, over every view (metres; negative: round it). */
 function roundsBehind(seen: Seen, yaws: readonly number[]): { least: number; yaw: number; tilt: number } {
   const p = seen.spot;
-  const head: P3 = [p.x * W + Math.sin(p.rotation) * HEAD.front, HEAD.up, p.y * W + Math.cos(p.rotation) * HEAD.front];
+  const fx = Math.sin(p.rotation);
+  const fz = Math.cos(p.rotation);
+  // Each head in the world: forward along the facing, to the figure's left (x of its own frame).
+  const heads: P3[] = HEADS.map(([l, up, f]) => [p.x * W + f * fx + l * fz, up, p.y * W + f * fz - l * fx]);
   const outlines = rounds(seen);
   let least = Infinity;
   let at = { yaw: 0, tilt: 0 };
   for (const yaw of yaws) {
-    for (const tilt of PEOPLE_TILTS) {
+    for (const tilt of PEOPLE_TILTS) for (const head of heads) {
       const h = screen(head, yaw, tilt);
       for (const o of outlines) {
         const s = o.map((q) => screen(q, yaw, tilt));

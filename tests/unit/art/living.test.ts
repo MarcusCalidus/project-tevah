@@ -286,9 +286,9 @@ describe('the plan reaches the map: each member works where the order sends them
   it('without a plan places the eight exactly as at 7b8cacc (places, movements, facings); only the piles differ, and in the fixture “design” the hewing trestle that now stays lets a joiner work at it instead of standing in the hull', () => {
     const pinned = before as unknown as Record<string, [string, number, string, string, number, number, number, number][]>;
     let compared = 0;
-    // Step 26f, round 2: a hewer at a trestle's end stands HEW_STAND (0.5 m) past the log's end and
-    // HEW_SIDE (0.2 m) aside, the axis on the right, no longer 0.9 m past it on the axis (world units:
-    // 0.02 nearer the end, 0.01 aside). The layout's spot whose old place this row stood at, if any.
+    // Step 26f, rounds 2 and 3: a hewer at a trestle's end stands HEW_STAND (0.4 m) past the log's end and
+    // HEW_SIDE (0.1 m) aside, the axis on the right, no longer 0.9 m past it on the axis (world units:
+    // 0.025 nearer the end, 0.005 aside). The layout's spot whose old place this row stood at, if any.
     let site: SiteWork | null = null;
     const movedSpot = (old: readonly [string, number, string, string, number, number, number, number]): { x: number; y: number } | null => {
       for (const p of site?.spots ?? []) {
@@ -363,7 +363,8 @@ describe('the plan reaches the map: each member works where the order sends them
       }
     }
     expect(compared).toBe(94);
-    expect(hewersMoved.length).toBeGreaterThan(0);
+    // Shem's wife at the trestle in the fixture “early”, without a plan and by day: the only pinned hewers.
+    expect(hewersMoved).toEqual(['early:auto shem_wife: (8.248125, 7.689453) -> (8.223125, 7.694453)', 'early:day shem_wife: (8.248125, 7.689453) -> (8.223125, 7.694453)']);
     console.log(`hewers moved:\n${hewersMoved.join('\n')}`);
   });
 
