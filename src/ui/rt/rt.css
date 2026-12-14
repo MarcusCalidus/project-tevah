@@ -512,7 +512,8 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  pointer-events: auto;
+  /* The gaps between the notices are the map's (step 29b): a tap there reaches the map; a notice takes its own, and scrolls the list. */
+  pointer-events: none;
 }
 
 .rt-notice {
