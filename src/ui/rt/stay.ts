@@ -8,7 +8,8 @@
  * an amount), never weighs the choice against the fields and never marks either as the wise one. Where the answer is null, nothing stands.
  *
  * When the controller is asked. The answer is the game's own statement, so it must hold while it stands; it takes up to some tenths of a
- * second (the engine plays the stay forward), so it is not asked on every tick. While a choice is in view it is asked:
+ * second (the engine plays the stay forward; step 22k: in a worker where one runs), so it is not asked on every tick. While a choice is in
+ * view it is asked:
  * - when it comes into view: a place that offers it is shown where none showed it at the last update (the overview opened, a member's
  *   panel opened, the panel of Lamech's death, comfort offered anew), or is shown again after it was gone;
  * - while the clock stands, whenever the state it stands on is another than the answer's (the view is the state's: a tick that stopped
@@ -20,11 +21,15 @@
  * Otherwise the line before stands until the new answer is there. A place drawn anew while the choice stays in view (a list opened,
  * another member's panel) takes the answer that is held.
  *
- * What it costs. Each question runs in a task of its own, after the frame that shows the place has been painted (`schedule.later`, then a
- * timer), and never two in one task: with two questions waiting (the evening's and comfort's, both in the overview), a painted frame comes
- * between them. No question starts while a pointer is pressed anywhere on the page (on the map, a panel or a button): it waits until the
- * pointer lifts. A press is counted once per pointer and forgotten when the pointer lifts or is cancelled, when the window loses the focus
- * and when the page is hidden or shown (a lift outside the window is never heard). Should a question that is due wait behind a press for
+ * What it costs. The questions due are sent after the frame that shows the place has been painted (`schedule.later`, then a timer), all
+ * of them in that one task (step 22k): sending only hands the question to the controller, whose answer comes later (worked out in a worker,
+ * or where none runs on the main thread, one question to a task as before), and the questions sent together are asked on one state, whose
+ * play the engine then shares between them. A question that is being worked out is asked again where the moment it was asked on no longer
+ * holds (as an answer would be), and the answer of an ask that is no longer the one held is dropped here, in one place. No question is
+ * sent while a pointer is pressed anywhere on the page (on the map, a panel or a button): it waits until the pointer lifts; and an answer
+ * that comes during a press (it was sent before) is written when the press lifts, so that nothing on the page moves under a finger. A
+ * press is counted once per pointer and forgotten when the pointer lifts or is cancelled, when the window loses the focus and when the
+ * page is hidden or shown (a lift outside the window is never heard). Should a question that is due wait behind a press for
  * REASK_MS, the line that stands is no longer vouched for: it is taken out of its box (the box kept at its height, empty and describing
  * nothing, as under a pointer on its button) until the answer is there; where the press is on the line's own button, the rule of that
  * button holds instead. Nothing is asked while the page is hidden, or for a place that a panel of the game covers (the panel over the
@@ -41,7 +46,7 @@
  * until the pointer has left the button. The focus holds nothing: for a keyboard, and after a click, the text and the description follow
  * the answer at once.
  */
-import type { RtStayCost } from '../../app/rt-interface.ts';
+import type { RtStayAnswer, RtStayCost } from '../../app/rt-interface.ts';
 import { rt } from '../../sim/index.ts';
 import type { RtView } from '../../sim/index.ts';
 import { h } from '../dom.ts';
@@ -118,8 +123,10 @@ interface Held {
   running: boolean;
   speed: number;
   at: number;
-  /** The answer, or `pending` while the question waits for its turn. */
+  /** The answer, or `pending` while the question waits for its turn or for its answer. */
   answer: RtStayCost | null | 'pending';
+  /** Whether the question has been sent and its answer is awaited (step 22k). */
+  asked: boolean;
   /** When the question became due (real milliseconds), and whether the line before it is taken out after waiting REASK_MS behind a press. */
   due: number;
   blank: boolean;
@@ -138,7 +145,7 @@ export function stayLines(host: StayHost, later: (run: () => void) => (() => voi
   const covered: Record<StayChoice, boolean> = { evening: false, comfort: false, rest: false };
   let lastView: RtView | null = null;
 
-  // Questions wait in turn, one to a task; none starts while a pointer is pressed on the page or the page is hidden.
+  // Questions wait for a painted frame and are sent together; none is sent while a pointer is pressed on the page or the page is hidden.
   const queue: StayChoice[] = [];
   let scheduled = false;
   let cancel: (() => void) | null = null;
@@ -149,14 +156,19 @@ export function stayLines(host: StayHost, later: (run: () => void) => (() => voi
   const press = (event: Event): void => {
     pressed.add((event as PointerEvent).pointerId);
   };
+  // The last press lifted: an answer that came during the press is written now (step 22k), and the questions that waited are sent.
+  const released = (): void => {
+    for (const choice of STAY_CHOICES) write(choice);
+    kick();
+  };
   const lift = (event: Event): void => {
     pressed.delete((event as PointerEvent).pointerId);
-    if (pressed.size === 0) kick();
+    if (pressed.size === 0) released();
   };
   // A lift outside the window is never heard: losing the focus, or the page hidden or shown, forgets every press.
   const forgetPresses = (): void => {
     pressed.clear();
-    kick();
+    released();
   };
   const listening: [EventTarget, string, (event: Event) => void, boolean][] = [
     [doc, 'pointerdown', press, true],
@@ -228,34 +240,57 @@ export function stayLines(host: StayHost, later: (run: () => void) => (() => voi
     cancel = later(run) ?? null;
   }
 
-  /** One question, then the next in a later task, after a painted frame. */
+  /** The questions due, after a painted frame, all in this one task: each is sent, and its answer is taken when it comes (`receive`). */
   function run(): void {
     scheduled = false;
     cancel = null;
     if (disposed) return;
     if (pressed.size > 0 || doc.hidden) return; // the lift, or the page shown again, kicks it on
-    const choice = queue.shift();
-    if (choice) {
+    for (const choice of queue.splice(0)) {
       const entry = held[choice];
-      if (entry && entry.answer === 'pending') {
-        if (!inView[choice] || !lastView || !offered(choice, lastView)) delete held[choice];
-        else if (!covered[choice]) {
-          const view = lastView;
-          const clock = host.clock();
-          entry.answer = choice === 'evening' ? host.eveningCost(EVENING_ASKED) : choice === 'comfort' ? host.comfortCost() : host.restCost();
-          entry.view = view;
-          entry.tick = view.tick;
-          entry.season = rt.seasonIndexOf(view.tick);
-          entry.work = workOf(view);
-          entry.running = clock.running;
-          entry.speed = clock.speed;
-          entry.at = schedule.now();
-          write(choice);
-        }
-        // Covered: it stays pending, and is asked when the place can be read again.
-      }
+      if (!entry || entry.answer !== 'pending' || entry.asked) continue;
+      if (!inView[choice] || !lastView || !offered(choice, lastView)) delete held[choice];
+      else if (!covered[choice]) send(choice, entry, lastView);
+      // Covered: it stays pending, and is asked when the place can be read again.
     }
-    kick();
+  }
+
+  /** Sends the question of `entry` on the moment `view` shows, and takes its answer when it comes. */
+  function send(choice: StayChoice, entry: Held, view: RtView): void {
+    const clock = host.clock();
+    entry.asked = true;
+    entry.view = view;
+    entry.tick = view.tick;
+    entry.season = rt.seasonIndexOf(view.tick);
+    entry.work = workOf(view);
+    entry.running = clock.running;
+    entry.speed = clock.speed;
+    entry.at = schedule.now();
+    const answer = choice === 'evening' ? host.eveningCost(EVENING_ASKED) : choice === 'comfort' ? host.comfortCost() : host.restCost();
+    answer.then(
+      (given) => receive(choice, entry, given),
+      () => receive(choice, entry, 'failed'),
+    );
+  }
+
+  /**
+   * The one place that decides whether an answer is taken: only the answer of the question held now, and not after `dispose`. An answer
+   * `dropped` (overtaken in the controller) is asked again at once; a question that failed is asked again at the next update, as one
+   * that has not been sent. An answer that comes while a pointer is pressed on the page is written when it lifts.
+   */
+  function receive(choice: StayChoice, entry: Held, given: RtStayAnswer | 'failed'): void {
+    if (disposed || held[choice] !== entry || entry.answer !== 'pending') return;
+    entry.asked = false;
+    if (given === 'failed') return;
+    if (given === 'dropped') {
+      if (!queue.includes(choice)) queue.push(choice);
+      kick();
+      return;
+    }
+    entry.answer = given;
+    // While a pointer is pressed on the page the lines change nothing (as no question was answered during a press before step 22k): the
+    // answer is written when the press lifts.
+    if (pressed.size === 0) write(choice);
   }
 
   function ask(choice: StayChoice, view: RtView, again: boolean): void {
@@ -263,7 +298,7 @@ export function stayLines(host: StayHost, later: (run: () => void) => (() => voi
     const before = again && old ? (old.answer === 'pending' ? old.before : old.answer) : null;
     const clock = host.clock();
     const now = schedule.now();
-    held[choice] = { view: null, tick: view.tick, season: rt.seasonIndexOf(view.tick), work: workOf(view), running: clock.running, speed: clock.speed, at: now, answer: 'pending', before, due: now, blank: false };
+    held[choice] = { view: null, tick: view.tick, season: rt.seasonIndexOf(view.tick), work: workOf(view), running: clock.running, speed: clock.speed, at: now, answer: 'pending', asked: false, before, due: now, blank: false };
     write(choice);
     if (!queue.includes(choice)) queue.push(choice);
     kick();
@@ -312,7 +347,10 @@ export function stayLines(host: StayHost, later: (run: () => void) => (() => voi
         const entry = held[choice];
         // Gone back in time: what was said of a later moment is not shown while the new answer is worked out.
         if (!was || !entry || view.tick < entry.tick) ask(choice, view, false);
-        else if (entry.answer === 'pending') {
+        else if (entry.answer === 'pending' && entry.asked) {
+          // Being worked out: asked again where the moment it was asked on no longer holds (the newest ask wins; its answer is dropped).
+          if (!covered[choice] && stale(entry, view)) ask(choice, view, true);
+        } else if (entry.answer === 'pending') {
           if (!covered[choice] && !queue.includes(choice)) {
             queue.push(choice);
             kick();
