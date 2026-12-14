@@ -8,8 +8,8 @@ import { lineWalk, speedInto } from '../../../../src/sim/rt/walk.ts';
 import { knownState, quietTick, restCost, restSharedFrom } from '../../../../src/sim/rt/staycost.ts';
 import type { RtState } from '../../../../src/sim/rt/types.ts';
 import { deepFreeze } from '../../../../src/sim/world.ts';
-import { LONG_PLAY_MS } from './helpers.ts';
-import { restCases } from './stay-rest-cases.ts';
+import { LONG_PLAY_MS, patchRt } from './helpers.ts';
+import { referenceRestCost, restCases } from './stay-rest-cases.ts';
 
 /*
  * Step 22j: the rest days' answer (staycost.ts `restCost`) with less work, every answer as before (the
@@ -47,13 +47,15 @@ vi.mock('../../../../src/sim/rt/line.ts', async (importOriginal) => {
 
 const fresh = (s: RtState): RtState => deepFreeze(JSON.parse(JSON.stringify(s)) as RtState);
 
-/** The work of one answer, asked first on a fresh sealed copy (nothing kept yet). */
-function workOf(s: RtState): { readonly ticks: number; readonly lineSteps: number } {
-  const x = fresh(s);
-  count.ticks = 0;
-  count.lineSteps = 0;
-  restCost(x);
-  return { ticks: count.ticks, lineSteps: count.lineSteps };
+/**
+ * The core loaded afresh, so that nothing worked out before (a line's walk, walk.ts) is kept: what the
+ * bound test counts does not depend on the tests run before it in this file.
+ */
+async function freshCore(): Promise<{ readonly restCost: typeof restCost; readonly deepFreeze: typeof deepFreeze }> {
+  vi.resetModules();
+  const core = await import('../../../../src/sim/rt/staycost.ts');
+  const world = await import('../../../../src/sim/world.ts');
+  return { restCost: core.restCost, deepFreeze: world.deepFreeze };
 }
 
 /** A coming home under way or waiting, to which switching the rest days on adds its rest (restCost's second case). */
@@ -92,6 +94,29 @@ describe('step 22j: the rest days’ answer with less work', () => {
     expect(compared).toBeGreaterThan(20_000);
   });
 
+  it('the start is shared only where no tick reads the switch: a stay called, gathered or put off, or none, only with an evening or an arrangement (checked, not assumed)', { timeout: LONG_PLAY_MS }, () => {
+    const called = cases.find((c) => c.name === 'rest 1 coming home @1206')?.state;
+    if (!called || called.routine.stay !== 'called' || called.routine.evening === null) throw new Error('case');
+    const routine = (s: RtState, change: Partial<RtState['routine']>): RtState => patchRt(s, { routine: { ...s.routine, ...change } });
+    for (const stay of ['called', 'gathered', 'put_off', 'none'] as const) {
+      // As play leaves it: an evening taken (and the arrangement), shared.
+      expect(restSharedFrom(routine(called, { stay })), stay).toBe(true);
+      expect(restSharedFrom(routine(called, { stay, rotation: [] })), `${stay}, the arrangement taken back`).toBe(true);
+      expect(restSharedFrom(routine(called, { stay, evening: null })), `${stay}, arranged, no evening taken`).toBe(true);
+      // Built by hand against the invariant (with rest off, play never leaves a call with neither): a stay
+      // put off with neither turns to none in routineStep, and nextStep then reads the switch. Not shared.
+      expect(restSharedFrom(routine(called, { stay, rotation: [], evening: null })), `${stay}, neither`).toBe(false);
+    }
+    expect(restSharedFrom(routine(called, { stay: 'evening', ends: called.tick + 1 }))).toBe(true);
+    expect(restSharedFrom(routine(called, { stay: 'evening', ends: called.tick }))).toBe(false);
+    expect(restSharedFrom(routine(called, { stay: 'rest' }))).toBe(false);
+    // On such a state the answer is still the plain reference's (nothing shared, both plays played).
+    for (const stay of ['called', 'put_off'] as const) {
+      const odd = routine(called, { stay, rotation: [], evening: null });
+      expect(restCost(fresh(odd)), stay).toEqual(referenceRestCost(odd));
+    }
+  });
+
   it('a whole line walked out once gives what walking it out step by step gives (walk.ts lineWalk)', () => {
     const map = getMap();
     const land = map.householdFields.concat(map.forests.slice(0, 20));
@@ -109,16 +134,18 @@ describe('step 22j: the rest days’ answer with less work', () => {
       for (const to of land) {
         // Lines over land only (a line is never walked into water).
         if (from === to || lineHexes(from, to).some((h) => map.hexes[h]?.terrain === 'water')) continue;
-        for (const [loaded, hurry] of [[false, false], [true, false], [false, true], [true, true]] as const) {
-          const want = byStep(from, to, loaded, hurry);
-          // Asked twice: worked out, then found again.
-          expect(lineWalk(from, to, 0, loaded, hurry), `${from} ${to}`).toEqual(want);
-          expect(lineWalk(from, to, 0, loaded, hurry), `${from} ${to} again`).toEqual(want);
-          compared++;
-        }
+        const variants = [[false, false], [true, false], [false, true], [true, true]] as const;
+        const want = variants.map(([loaded, hurry]) => byStep(from, to, loaded, hurry));
+        // Worked out: each of the four walks of the line (with and without a load, hurrying or not) as walked out step by step.
+        variants.forEach(([loaded, hurry], k) => expect(lineWalk(from, to, 0, loaded, hurry), `${from} ${to} ${loaded} ${hurry}`).toEqual(want[k]));
+        // Found again, all four kept apart: the same walks, and not one step walked out anew (a key that mixed two of them would).
+        count.lineSteps = 0;
+        variants.forEach(([loaded, hurry], k) => expect(lineWalk(from, to, 0, loaded, hurry), `${from} ${to} ${loaded} ${hurry} again`).toEqual(want[k]));
+        expect(count.lineSteps, `${from} ${to}: found again`).toBe(0);
+        compared++;
       }
     }
-    expect(compared).toBeGreaterThan(1000);
+    expect(compared).toBeGreaterThan(250);
     // From a point along the line it is walked out as before.
     const [a, b] = land as [number, number];
     expect(lineWalk(a, b, 1000, false)).toEqual(lineWalk(a, b, 1000, false));
@@ -130,12 +157,21 @@ describe('step 22j: the rest days’ answer with less work', () => {
    *   the stay and the play without it share no tick); a coming home under way or waiting (80 states)
    *   132,122 in all, at most 4,347 (before step 22j 171,506 and 5,850: the play with the rest played its
    *   start again, which is the play without it);
-   * - steps of lines walked out: none once each line has been walked out (before step 22j 1,781,000 over
-   *   the 130 answers: a farmer who waits weighs the line to every field of the zone on every tick, and
-   *   each was walked out step by step every time).
+   * - steps of lines walked out, on a core loaded afresh for this test: 150 over the 130 answers (each
+   *   line is walked out once; before step 22j 1,781,000: a farmer who waits weighs the line to every
+   *   field of the zone on every tick, and each was walked out step by step every time).
    * The bounds lie a little above; raise one only with a reason named in the commit.
    */
-  it('the ticks played for one answer, and the steps of lines walked out, stay within what step 22j measured', { timeout: LONG_PLAY_MS }, () => {
+  it('the ticks played for one answer, and the steps of lines walked out, stay within what step 22j measured', { timeout: LONG_PLAY_MS }, async () => {
+    const core = await freshCore();
+    /** The work of one answer, asked first on a fresh sealed copy (nothing kept yet). */
+    const workOf = (s: RtState): { readonly ticks: number; readonly lineSteps: number } => {
+      const x = core.deepFreeze(JSON.parse(JSON.stringify(s)) as RtState);
+      count.ticks = 0;
+      count.lineSteps = 0;
+      core.restCost(x);
+      return { ticks: count.ticks, lineSteps: count.lineSteps };
+    };
     const rows = cases.map((c) => ({ name: c.name, under: underWay(c.state), ...workOf(c.state) }));
     const sum = (xs: readonly number[]): number => xs.reduce((p, q) => p + q, 0);
     const alone = rows.filter((r) => !r.under);
@@ -145,7 +181,6 @@ describe('step 22j: the rest days’ answer with less work', () => {
     for (const r of under) expect(r.ticks, r.name).toBeLessThanOrEqual(4_450);
     expect(sum(alone.map((r) => r.ticks))).toBeLessThanOrEqual(74_500);
     expect(sum(under.map((r) => r.ticks))).toBeLessThanOrEqual(135_000);
-    for (const r of rows) expect(r.lineSteps, r.name).toBeLessThanOrEqual(2_000);
-    expect(sum(rows.map((r) => r.lineSteps))).toBeLessThanOrEqual(20_000);
+    expect(sum(rows.map((r) => r.lineSteps))).toBeLessThanOrEqual(1_000);
   });
 });

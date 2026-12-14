@@ -11,7 +11,7 @@ import { membersStep } from './members.ts';
 import { routineStep } from './routine.ts';
 import { seenState } from './seen.ts';
 import { endsSeason, seasonIndexOf, seasonOfTick, yearOfTick } from './time.ts';
-import type { RtAction, RtEvent, RtState, RtWorship } from './types.ts';
+import type { ActResult, RtAction, RtEvent, RtState, RtWorship } from './types.ts';
 
 /*
  * Decision 204 (rules section 7): what a stay at home will cost, before the player chooses. Two choices
@@ -225,13 +225,14 @@ interface Play {
  * them on then changes only `routine.rest` (to true) and `routine.withRest` (`setRest`), and the two
  * plays stay one play, but for those two values, for as long as no tick reads either: while
  * `restSharedFrom` holds of the state a tick is played from (see there). For each tick of that start:
- * whether all eight are home and whether the stay is under way after it (what `playChosen` reads of a
- * play's states); the `callDue` of the last coming home called in it (`callHome` sets `withRest` from
+ * whether all eight are home, whether the stay is under way and whether the ark is complete after it
+ * (what `playChosen` reads of a play's states); the `callDue` of the last coming home called in it (`callHome` sets `withRest` from
  * it); and the first state from which a tick may read them (null while there is none yet).
  */
 interface RestShared {
   readonly home: boolean[];
   readonly held: boolean[];
+  readonly complete: boolean[];
   called: number | null;
   fork: RtState | null;
 }
@@ -244,15 +245,24 @@ interface RestShared {
  * play): `routineStep` reads `rest` only while no stay is under way (`dated`, and `callHome`, which sets
  * `withRest` to `rest` and a due moment other than tick 0) and `withRest` only when the evening ends;
  * `nextStep` (priority.ts) reads `rest` only while no stay is under way, and there only where no evening
- * is arranged and none put off. So: a stay called, gathered or put off; the evening before its end; or
- * no stay under way with an evening arranged or one put off (then `dated` holds whatever the switch, and
- * a coming home called in that tick sets `withRest` as `RestShared.called` records).
+ * is arranged and none put off. `nextStep` runs after `routineStep` in the same tick and reads the
+ * routine as `routineStep` left it, which can have moved a stay put off back to none (routine.ts, the
+ * put-off branch) with its evening and the arrangement as they were.
+ *
+ * So the tick is shared from: a stay called, gathered or put off, or no stay under way, each only with
+ * an evening arranged or one taken or put off (`rotation` not empty, or `evening` set: then `dated`
+ * holds whatever the switch, `nextStep` does not read `rest` before or after `routineStep`, which
+ * changes neither, and a coming home called in that tick sets `withRest` as `RestShared.called`
+ * records); or the evening before its end. With the rest days off a stay called or put off always has
+ * an evening or an arrangement (`callHome` calls with rest off only for one of them and takes the evening
+ * when one is arranged; `setRest` drops a call that has neither once rest is off), so the condition
+ * costs no sharing in play; it is checked here, not assumed.
  */
 export function restSharedFrom(s: RtState): boolean {
   const r = s.routine;
-  if (r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off') return true;
   if (r.stay === 'evening') return s.tick < r.ends;
-  return r.stay === 'none' && (r.rotation.length > 0 || r.evening !== null);
+  const dated = r.rotation.length > 0 || r.evening !== null;
+  return dated && (r.stay === 'called' || r.stay === 'gathered' || r.stay === 'put_off' || r.stay === 'none');
 }
 
 /** Plays on until the tick `until` or the ark's completion, keeping the fields at each season's end passed (and the shared start, `RestShared`). */
@@ -265,6 +275,7 @@ function playOn(play: Play, until: number): void {
     if (shared && shared.fork === null) {
       shared.home.push(allHome(next));
       shared.held.push(stayOf(next));
+      shared.complete.push(next.complete);
       // A coming home called in this tick (only `callHome` moves the stay from `none`).
       if (s.routine.stay === 'none' && next.routine.stay !== 'none') shared.called = next.routine.callDue;
     }
@@ -297,7 +308,7 @@ function keptFor(input: RtState): Kept {
   const found = keptBeside.get(input);
   if (found) return found;
   const known = knownState(owned(input));
-  const kept: Kept = { known, without: { state: known, ends: new Map(), shared: { home: [], held: [], called: null, fork: null } }, bare: null };
+  const kept: Kept = { known, without: { state: known, ends: new Map(), shared: { home: [], held: [], complete: [], called: null, fork: null } }, bare: null };
   if (isSealed(input)) keptBeside.set(input, kept);
   return kept;
 }
@@ -372,6 +383,7 @@ function playChosen(input: RtState, chosen: RtState, alongside: Play | null = nu
       }
       isHome = shared.home[along] === true;
       isHeld = shared.held[along] === true;
+      complete = shared.complete[along] === true;
       along++;
       tick++;
       const ended = tick % SEASON_TICKS === 0 ? alongside.ends.get(tick / SEASON_TICKS - 1) : undefined;
@@ -468,9 +480,9 @@ function answerOf(losses: Losses, home: number, back: number, leftOut: (kind: 'h
 
 /**
  * Plays the stay that `action` brings about, and the same ticks without it, and compares what was
- * reaped, sown and tended (see the head of this file). Null where the action is refused, where `calls`
- * says that the action as taken calls nobody home (step 22i), or where the stay costs none of the
- * harvest, the sowing and tending.
+ * reaped, sown and tended (see the head of this file). Null where the action is refused, or where the
+ * stay costs none of the harvest, the sowing and tending. `taken`: the action's result on the known
+ * state where the caller has it already (`restCost`, step 22j), so that it is not taken twice.
  *
  * Step 22h: the same answer as before, with less played. The play with the stay stops as soon as
  * nothing it tells can change any more: everybody is back at work, the last one's coming home is known,
@@ -478,10 +490,10 @@ function answerOf(losses: Losses, home: number, back: number, leftOut: (kind: 'h
  * season in which everybody was back at work, a `fallow` one too, which is not judged). The play
  * without it goes only as far as the fields it is compared on, and is kept (`keptFor`).
  */
-function stayCost(input: RtState, action: RtAction, calls: (chosen: RtState) => boolean = () => true): RtStayCost | null {
+function stayCost(input: RtState, action: RtAction, taken: ActResult | null = null): RtStayCost | null {
   const kept = keptFor(input);
-  const chosen = act(kept.known, action);
-  if (!chosen.ok || !calls(chosen.state)) return null;
+  const chosen = taken ?? act(kept.known, action);
+  if (!chosen.ok) return null;
   const first = seasonIndexOf(input.tick);
   const a = playChosen(input, chosen.state);
   // Without it, over the same ticks, as far as the fields compared.
@@ -543,7 +555,7 @@ export function restCost(state: RtState): RtStayCost | null {
   const kept = keptFor(state);
   const chosen = act(kept.known, { type: 'set_rest', on: true });
   if (!chosen.ok) return null;
-  if (chosen.state.routine.restAlone) return stayCost(state, { type: 'set_rest', on: true });
+  if (chosen.state.routine.restAlone) return stayCost(state, { type: 'set_rest', on: true }, chosen);
   const r = kept.known.routine;
   if (!comingHomeHeld(r)) return null;
   // A stay under way that keeps no rest whatever the switch (the first evening, at tick 0) is not changed.
