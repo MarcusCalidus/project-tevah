@@ -1,5 +1,5 @@
 import { fixtureCampaign, rt, rtEngine, rtSaves, serializeCampaign } from '../../sim/index.ts';
-import type { FixtureName, RtAction, RtCampaign, RtEvent, RtRestorePoint, RtStayCost, RtView, SectionId } from '../../sim/index.ts';
+import type { FixtureName, RtAction, RtCampaign, RtEvent, RtRestorePoint, RtView, SectionId } from '../../sim/index.ts';
 import { STORAGE_TIMEOUT_MS, createSlot, tokenOf } from '../controller/slot.ts';
 import { memorySaveStores } from '../controller/store.ts';
 import type { SaveStores } from '../controller/store.ts';
@@ -11,6 +11,10 @@ import type { ClockState, Speed } from './clock.ts';
 import { formatOf, keepingStores, limitedKeptStore, memoryKeptStore } from './kept.ts';
 import type { KeptStore } from './kept.ts';
 import { eventPauses, pauseRuleOf } from './pauses.ts';
+import { createStayAsker } from './stay-asker.ts';
+import type { StayAsker } from './stay-asker.ts';
+import { questionKey } from './stay-work.ts';
+import type { StayQuestion } from './stay-work.ts';
 import { CONTROLLER_ACTION_TYPES, RT_OPTIONS, SIM_ACTION_TYPES } from './types.ts';
 import type {
   ClockView,
@@ -25,6 +29,7 @@ import type {
   RtOption,
   RtRefusal,
   RtSavingStatus,
+  RtStayAnswer,
   RtStatus,
   RtStored,
   SeasonEvents,
@@ -78,6 +83,11 @@ export interface RtControllerDeps {
   readonly testCampaignOverStoredText?: RtCampaign;
   /** How long one storage operation may take (as in the turn-based controller). */
   readonly storageTimeoutMs?: number;
+  /**
+   * Step 22k: where the answers of decision 204 are worked out (`stay-asker.ts`): the page hands in one with the worker it made when it
+   * started. Default: on the main thread, each in a task of its own. The controller owns it from here on (`dispose` stops it).
+   */
+  readonly stay?: StayAsker;
   /** Gets the error of a listener that throws. Default: thrown again in a microtask. */
   readonly onListenerError?: (error: unknown) => void;
 }
@@ -682,16 +692,31 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
   });
 
   let viewCache: { readonly state: RtCampaign['current']; readonly view: RtView } | null = null;
-  /** Decision 204: the answers of what a stay costs, kept for the state they were worked out on (each takes some tenths of a second). */
-  let stayCache: { readonly state: RtCampaign['current']; readonly answers: Map<string, RtStayCost | null> } | null = null;
-  const stayCost = (question: string, work: (state: RtCampaign['current']) => RtStayCost | null): RtStayCost | null => {
-    if (!campaign) return null;
+  /**
+   * Decision 204: the answers of what a stay costs, kept for the state they were asked on (each takes some tenths of a second; step 22k:
+   * worked out by `stay`, off the main thread where it can). An ask of the same question on the same state gets the same promise; the
+   * answers of a state that is no longer current go with it. An answer `dropped` (a newer ask of the question came first) is not kept.
+   */
+  const stay = deps.stay ?? createStayAsker();
+  let stayCache: { readonly state: RtCampaign['current']; readonly answers: Map<string, Promise<RtStayAnswer>> } | null = null;
+  const stayCost = (question: StayQuestion): Promise<RtStayAnswer> => {
+    if (!campaign) return Promise.resolve(null);
     const state = campaign.current;
     if (stayCache?.state !== state) stayCache = { state, answers: new Map() };
-    const known = stayCache.answers.get(question);
+    const answers = stayCache.answers;
+    const key = questionKey(question);
+    const known = answers.get(key);
     if (known !== undefined) return known;
-    const answer = work(state);
-    stayCache.answers.set(question, answer);
+    const answer = stay.ask(state, question);
+    answers.set(key, answer);
+    void answer.then(
+      (given) => {
+        if (given === 'dropped' && answers.get(key) === answer) answers.delete(key);
+      },
+      () => {
+        if (answers.get(key) === answer) answers.delete(key);
+      },
+    );
     return answer;
   };
 
@@ -723,9 +748,9 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     checkOrder: (member, order) => (campaign ? rtEngine.checkOrder(campaign.current, member, order) : null),
     checkRole: (member, role, zone) => (campaign ? rtEngine.checkRole(campaign.current, member, role, zone) : null),
     outlook: (member, role, zone) => (campaign ? rtEngine.outlook(campaign.current, member, role, zone) : null),
-    eveningCost: (rotation) => stayCost(`evening:${JSON.stringify(rotation)}`, (state) => rtEngine.eveningCost(state, rotation)),
-    comfortCost: () => stayCost('comfort', (state) => rtEngine.comfortCost(state)),
-    restCost: () => stayCost('rest', (state) => rtEngine.restCost(state)),
+    eveningCost: (rotation) => stayCost({ kind: 'evening', rotation }),
+    comfortCost: () => stayCost({ kind: 'comfort' }),
+    restCost: () => stayCost({ kind: 'rest' }),
     subscribe(listener) {
       changeListeners.add(listener);
       return () => changeListeners.delete(listener);
@@ -743,6 +768,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     dispose() {
       halt();
       stopVisibility();
+      stay.dispose();
     },
     step,
   };
