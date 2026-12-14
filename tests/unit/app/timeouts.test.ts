@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createController, indexedDbSaveStores, memorySaveStore, tokenOf } from '../../../src/app/controller/index.ts';
 import type { ReplaceResult, SaveStore } from '../../../src/app/controller/index.ts';
+import { memoryPair } from '../../../src/app/controller/store.ts';
 import { deserializeCampaign, newCampaign, serializeCampaign } from '../../../src/sim/index.ts';
 import { pair, storedToken } from './helpers.ts';
 import { fakeIndexedDb } from './fake-idb.ts';
@@ -47,9 +48,10 @@ function hangingStore(initial: string | null = null) {
     /** How many of the next writes, and of the next reads, fail at LIMIT * 3, after their time limit (step 28b). */
     lateRejectedWrites: 0,
     lateRejectedLoads: 0,
-    /** The reads and the writes tried. */
+    /** The reads and the writes tried, and the texts the writes sent. */
     loads: 0,
     replaces: 0,
+    sent: [] as (string | null)[],
     load(): Promise<string | null> {
       store.loads += 1;
       if (store.lateRejectedLoads > 0) {
@@ -72,6 +74,7 @@ function hangingStore(initial: string | null = null) {
     },
     replace(expected: string | null, next: string | null): Promise<ReplaceResult> {
       store.replaces += 1;
+      store.sent.push(next);
       if (store.lateRejectedWrites > 0) {
         store.lateRejectedWrites -= 1;
         return lateFailure();
@@ -294,6 +297,87 @@ describe('a write that fails after its time limit (step 28b)', () => {
   });
 });
 
+describe('a save moment during a slow write is sent when the slow write answers late (step 28b)', () => {
+  for (const kind of ['late_written', 'late_failed'] as const) {
+    for (const readHangs of [false, true]) {
+      it(`${readHangs ? 'its read runs out of time behind the slow write' : 'it comes while the slow write runs'} (${kind})`, async () => {
+        const campaign = hangingStore(null);
+        const controller = await controllerOn(campaign);
+        await settle(controller.dispatch({ type: 'new_campaign', seed: 3 }));
+        await settle(controller.flush());
+        if (kind === 'late_written') campaign.lateBy = LIMIT * 3;
+        else campaign.lateRejectedWrites = 1;
+        await controller.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } });
+        const first = campaign.sent.at(-1);
+        await vi.advanceTimersByTimeAsync(LIMIT * (readHangs ? 1.2 : 0.5));
+        if (readHangs) campaign.hangLoads = 1;
+        expect(await controller.dispatch({ type: 'set_design', section: 'hull', values: { hull_length: 300 } })).toEqual({ ok: true });
+        // Just before the slow write answers: its run has ended on its timeout, and the newer moment waits.
+        await vi.advanceTimersByTimeAsync(LIMIT * (readHangs ? 1.6 : 2.3));
+        expect(controller.saving()).toBe('unavailable');
+        await vi.advanceTimersByTimeAsync(LIMIT * 100);
+        await settle(controller.flush());
+        const newer = campaign.sent.at(-1);
+        expect(newer).not.toBe(first);
+        expect(campaign.text).toBe(newer);
+        expect(controller.saving()).toBe('ok');
+        expect(controller.notice()).toBeNull();
+      });
+    }
+  }
+});
+
+describe('a late plan write never schedules over a delete asked for since (step 28b)', () => {
+  for (const kind of ['late_written', 'late_failed'] as const) {
+    it(`the delete stands: both records stay empty and the game is not written back (${kind})`, async () => {
+      // Not one operation after the other, as IndexedDB runs them: the delete's campaign write is made at once and answers after
+      // LIMIT * 0.8, and the plan write of set_rest answers in between, late.
+      const campaign = memorySaveStore();
+      const plan = memorySaveStore();
+      const memory = memoryPair(campaign, plan);
+      const slow = { plan: false, campaignAfter: 0 };
+      const controller = await settle(
+        createController({
+          stores: {
+            campaign: {
+              ...campaign,
+              replace: (expected: string | null, next: string | null): Promise<ReplaceResult> => {
+                const made = campaign.replace(expected, next);
+                if (slow.campaignAfter === 0) return made;
+                const ms = slow.campaignAfter;
+                slow.campaignAfter = 0;
+                return new Promise((resolve) => setTimeout(() => resolve(made), ms));
+              },
+            },
+            plan,
+            replacePlan: (expected: string | null, next: string | null): Promise<ReplaceResult> => {
+              if (!slow.plan) return memory.replacePlan(expected, next);
+              slow.plan = false;
+              if (kind === 'late_failed') return new Promise((_, reject) => setTimeout(() => reject(new Error('indexeddb_timeout')), LIMIT * 3));
+              return new Promise((resolve) => setTimeout(() => resolve(memory.replacePlan(expected, next)), LIMIT * 3));
+            },
+          },
+          storageTimeoutMs: LIMIT,
+        }),
+      );
+      await settle(controller.dispatch({ type: 'new_campaign', seed: 3 }));
+      await settle(controller.flush());
+      slow.plan = true;
+      await controller.dispatch({ type: 'set_rest', on: true });
+      await vi.advanceTimersByTimeAsync(LIMIT * 2.4);
+      expect(controller.saving()).toBe('unavailable');
+      slow.campaignAfter = LIMIT * 0.8;
+      const deleted = controller.dispatch({ type: 'delete_save', token: tokenOf(campaign.peek() ?? '') });
+      await vi.advanceTimersByTimeAsync(LIMIT * 100);
+      expect(await deleted).toEqual({ ok: true });
+      await settle(controller.flush());
+      expect([campaign.peek(), plan.peek()]).toEqual([null, null]);
+      expect(controller.status()).toMatchObject({ kind: 'no_campaign' });
+      expect(controller.saving()).toBe('ok');
+    });
+  }
+});
+
 describe('IndexedDB transactions have a time limit', () => {
   it('a transaction that never runs is aborted, the call rejects, and the next transaction runs', async () => {
     const fake = fakeIndexedDb();
@@ -318,5 +402,29 @@ describe('IndexedDB transactions have a time limit', () => {
     await settle(controller.flush());
     expect(controller.saving()).toBe('ok');
     expect(controller.notice()).toBeNull();
+  });
+
+  it('a commit that gets past the abort of a write the store rejected after the slot\'s limit: the retry reads it and knows it as its own (step 28b)', async () => {
+    const fake = fakeIndexedDb();
+    const controller = await settle(createController({ stores: indexedDbSaveStores(fake.factory, { timeoutMs: LIMIT * 2 }), storageTimeoutMs: LIMIT }));
+    await settle(controller.dispatch({ type: 'new_campaign', seed: 5 }));
+    await settle(controller.flush());
+    fake.lateCommitMs = LIMIT * 3;
+    fake.lateCommits = 1;
+    // The slot's limit runs out at LIMIT; IndexedDB's own at LIMIT * 2 rejects the write (late, to the slot) and aborts it, and the
+    // commit gets past the abort.
+    await controller.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } });
+    await vi.advanceTimersByTimeAsync(LIMIT * 1.5);
+    expect(controller.saving()).toBe('unavailable');
+    await vi.advanceTimersByTimeAsync(LIMIT * 100);
+    await settle(controller.flush());
+    expect(fake.abortsIgnored).toBe(1);
+    const stored = fake.data.get('campaign');
+    const held = deserializeCampaign(typeof stored === 'string' ? stored : '');
+    expect(held.ok && serializeCampaign(held.campaign)).toBe(stored);
+    expect(held.ok && held.campaign.current.design.door_position).toBe('side');
+    expect(controller.saving()).toBe('ok');
+    expect(controller.notice()).toBeNull();
+    expect(controller.stored()).toMatchObject({ kind: 'ours' });
   });
 });

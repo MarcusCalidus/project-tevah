@@ -217,3 +217,70 @@ describe('a late answer of an older write never schedules over what the player a
     });
   }
 });
+
+/*
+ * Step 28b, round 3: a save moment that comes while a slow write runs waits for that run, which ends on the write's timeout; or its own
+ * read runs out of time behind the slow write. The slow write's late answer then starts what waits. In round 2 it only told the page, and
+ * the newer save waited for the next save moment.
+ */
+describe('a save moment during a slow write is sent when the slow write answers late (step 28b)', () => {
+  /** The campaign record: the next write answers at LIMIT * 3 (written then, or failed), the next reads hang while `hangLoads`; the texts sent. */
+  function slowHarness(kind: 'late_written' | 'late_failed') {
+    const campaign = memorySaveStore();
+    const pair = memoryPair(campaign, memorySaveStore());
+    const slow = { writes: 0, hangLoads: 0 };
+    const sent: (string | null)[] = [];
+    const stores: SaveStores = {
+      ...pair,
+      campaign: {
+        ...campaign,
+        load: () => {
+          if (slow.hangLoads > 0) {
+            slow.hangLoads -= 1;
+            return new Promise<string | null>(() => undefined);
+          }
+          return campaign.load();
+        },
+        replace: (expected: string | null, next: string | null): Promise<ReplaceResult> => {
+          sent.push(next);
+          if (slow.writes === 0) return campaign.replace(expected, next);
+          slow.writes -= 1;
+          if (kind === 'late_failed') return new Promise((_, reject) => setTimeout(() => reject(new Error('indexeddb_timeout')), LIMIT * 3));
+          return new Promise((resolve) => setTimeout(() => resolve(campaign.replace(expected, next)), LIMIT * 3));
+        },
+      },
+    };
+    return { h: harness({ stores, storageTimeoutMs: LIMIT }), campaign, slow, sent };
+  }
+
+  for (const kind of ['late_written', 'late_failed'] as const) {
+    for (const readHangs of [false, true]) {
+      it(`${readHangs ? 'its read runs out of time behind the slow write' : 'it comes while the slow write runs'} (${kind})`, async () => {
+        const { h, campaign, slow, sent } = slowHarness(kind);
+        const c = await started(h);
+        slow.writes = 1;
+        // The first tick pauses (a design section must be set): a save moment, whose write is slow.
+        await c.step(1);
+        const first = sent.at(-1);
+        if (readHangs) {
+          await vi.advanceTimersByTimeAsync(LIMIT * 1.2);
+          slow.hangLoads = 1;
+        } else {
+          await vi.advanceTimersByTimeAsync(LIMIT * 0.5);
+        }
+        // A design change is a save moment too.
+        expect(await c.dispatch({ type: 'set_design', section: 'hull', values: { hull_length: 300 } })).toEqual({ ok: true });
+        // Just before the slow write answers: its run has ended on its timeout, and the newer moment waits.
+        await vi.advanceTimersByTimeAsync(LIMIT * (readHangs ? 1.6 : 2.3));
+        expect(c.saving()).toBe('unavailable');
+        await vi.advanceTimersByTimeAsync(LIMIT * 100);
+        await c.flush();
+        const newer = sent.at(-1);
+        expect(newer).not.toBe(first);
+        expect(campaign.peek()).toBe(newer);
+        expect(c.saving()).toBe('ok');
+        expect(c.notice()).toBeNull();
+      });
+    }
+  }
+});

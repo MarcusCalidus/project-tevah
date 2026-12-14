@@ -100,7 +100,12 @@ export function createSlot(stores: SaveStores, onChange: () => void, timeoutMs: 
   /**
    * The save moments so far (each `schedule` that `onLate` did not ask for: a save, or an action of
    * the player), the retries in this one after a write that was rejected late, and whether `onLate`
-   * is being told (step 28b).
+   * is being told (step 28b). `onLate`'s own `schedule` is no save moment: it asks again for the game
+   * held, in the moment the late write belongs to. Counted, it would make the late answer of another
+   * write of that moment still out (one sent by a run that `settle` started between the timeout and the
+   * late answer) look as if a newer moment had come: that answer would kick the text already waiting
+   * instead of asking for the game held now. Both send the game held, at most a few ticks apart; no
+   * test reaches that path.
    */
   let moment = 0;
   let lateRetries = 0;
@@ -109,16 +114,21 @@ export function createSlot(stores: SaveStores, onChange: () => void, timeoutMs: 
    * A write with a time limit (step 28b for all but the first sentence). If it answers after the
    * limit that it was written, it may have changed the record after this controller looked again:
    * the record is unknown once more. A late answer that nothing was written (another text was found),
-   * or a late failure, leaves `known` as it is: nothing landed after the timeout, which made the record
-   * unknown already. (In IndexedDB a write that is aborted at its own limit may still commit; then its
-   * transaction completes and answers late that it was written. A read cannot succeed in between: the
-   * transactions on one store run one after the other.)
+   * or a late failure, leaves `known` as it is: false since the timeout. A late failure may have
+   * landed even so: IndexedDB's own limit rejects first and then aborts, and a commit already under
+   * way gets past the abort (idb.ts `deadline`). That is safe: no read can succeed between the
+   * timeout and the commit, as the transactions on one store run one after the other, so the record
+   * stays unknown until a read after the commit, and the retry reads first and finds the text it
+   * tried to write, recognised as its own (`learn`).
    *
    * Then the controller is told (it asks to save its game again, which reads first): after a late
    * failure up to LATE_REJECTED_RETRIES times for one save moment. Not where a save moment came after
    * the write began: what the player asked for since (a later save, a delete, a new game, a return to
-   * an earlier year) is waiting, running or done, and the newest wins. Its write is a compare and swap
-   * that reads first where the record is unknown; the late answer schedules nothing over it.
+   * an earlier year) wins, and the late answer schedules nothing over it. What that moment asked for
+   * may be waiting with no run to send it (it came while this write ran, and the run ended on this
+   * write's timeout, or its own read ran out of time behind this slow write): the late answer starts
+   * it (`kick`), reading first where the record is unknown. A run does not start itself again when it
+   * ends on a failure: against a store that fails, that would never end.
    */
   const limitWrite = (operation: () => Promise<ReplaceResult>): Promise<ReplaceResult> => {
     const asked = moment;
@@ -126,6 +136,7 @@ export function createSlot(stores: SaveStores, onChange: () => void, timeoutMs: 
       if (!answer.rejected && answer.value.outcome === 'written') known = false;
       if (asked !== moment) {
         onChange();
+        kick();
         return;
       }
       if (answer.rejected) {
