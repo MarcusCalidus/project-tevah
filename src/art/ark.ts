@@ -761,12 +761,6 @@ const GEAR_SIZE: Readonly<Record<Exclude<GearKind, 'scaffold'>, { x: number; y: 
   hewing: { x: 3.6, y: 1.1 },
   climbPole: { x: 0.7, y: 0.15 },
 };
-/**
- * How the tools are turned (radians, placement.ts). Their handles lie in the view's direction (the
- * axe's comes down towards the viewer, the adze's and the mallet's rise away on to their logs;
- * render/tools.ts sets them at a slant), turned a little off it so none is seen end on.
- */
-const TOOL_SLANT = [0.4, -0.4, 0.35] as const;
 /** A pile of four or five logs (the map's log pile at its scale), half length and depth, metres. */
 const LOGS_SIZE = { x: 2.4, y: 1.4 };
 /** Where the staging stands off the wall (its middle, metres), and the row of the stacks and trestles. */
@@ -835,7 +829,7 @@ export interface LogsPlace {
   readonly rotation: number;
 }
 
-/** A tool laid by at the hewing trestle. */
+/** A tool laid by at the hewing trestle (none since step 26f: `layOutSite`). */
 export interface ToolPlace {
   readonly kind: 'axe' | 'adze' | 'mallet';
   readonly x: number;
@@ -1165,7 +1159,8 @@ function layOutSite(map: GameMap, view: GroundView): SiteWork {
   }
   // The strip at the wall's foot by the bay under work is the joiners' and coaters': no room there.
   if (work && shape) taken.push({ x0: work.x - NEAR_WORK * BAY_M * M - 0.05, x1: work.x + NEAR_WORK * BAY_M * M + 0.05, y0: wallY, y1: wallY + 2.0 * M });
-  // The tools south of the work's trestle.
+  // The ground south of the work's trestle, where its tools lay until step 26f: kept free, so that the
+  // rooms beside the row stay where they were.
   if (coreHewing) {
     const t = coreHewing as GearPlace;
     taken.push({ x0: t.x - 2.6 * M, x1: t.x + 2.6 * M, y0: t.y + 1.4 * M, y1: t.y + 3.2 * M });
@@ -1266,14 +1261,11 @@ function layOutSite(map: GameMap, view: GroundView): SiteWork {
     }
   }
   stations.sort((a, b) => (a.kind === b.kind ? a.index - b.index : a.kind < b.kind ? -1 : 1));
-  // The tools laid by, south of the work's hewing trestle. Each lies at a slant to the view (a handle
-  // level across the picture or straight into it, with its head across, would read as a T:
-  // CONTRIBUTING section 3), the axe with its head in the block.
+  // No tool lies by itself (step 26f; CONTRIBUTING section 3): a head stands square to its handle, and a
+  // camera that turns all round sees any tool laid by itself square across from some side, a T, however
+  // it slants (tests/unit/art/tools-lying.test.ts). The hewers hold their adzes; the axe, the adze and
+  // the mallet that lay by the work's trestle are left out.
   const tools: ToolPlace[] = [];
-  if (coreHewing) {
-    const t = coreHewing as GearPlace;
-    (['axe', 'adze', 'mallet'] as const).forEach((kind, k) => tools.push({ kind, x: t.x + (k - 1) * 1.4 * M, y: t.y + 2.3 * M, rotation: TOOL_SLANT[k] as number }));
-  }
   if (work && work.kind === 'coat_in' && shape) {
     gear.push({ kind: 'climbPole', level: 0, x: Math.min(shape.east - 0.04, work.x + 0.6 * M), y: wallY + 0.15 * M, rotation: 0, halfX: GEAR_SIZE.climbPole.x * M, halfY: GEAR_SIZE.climbPole.y * M });
   }

@@ -1,9 +1,12 @@
 /**
- * The tools that lie by themselves on the map (the axe in its block, the adze and the mallet leaning
- * on their logs by the hewing trestle; art/ark.ts `siteWork`). CONTRIBUTING section 3: a tool with a
- * head across its handle, drawn by itself, is drawn at a slant. The model set's tools come with their
- * handles at about 30 degrees, low enough to read as a T from the game's camera; here each tool's
- * handle and head are set again, as one piece, so that the handle rises at HANDLE_RISE:
+ * The tools of the model set with a handle and a head (the axe in its block, the adze and the mallet
+ * leaning on their logs). Until step 26f the building ground laid them by the hewing trestle (art/ark.ts
+ * `siteWork`); it lays none now: a head stands square to its handle, and once the view turns some side
+ * sees any tool lying by itself square across, a T (CONTRIBUTING section 3;
+ * tests/unit/art/tools-lying.test.ts). render/objects.ts still poses any tool a layout gives it. The
+ * model set's tools come with their handles at about 30 degrees, low enough to read as a T from the
+ * game's camera; here each tool's handle and head are set again, as one piece, so that the handle rises
+ * at HANDLE_RISE:
  *
  *  - the axe: its head stays sunk in the block's top (only its back shows), its handle turned to come
  *    down towards the viewer's side, to the ground;

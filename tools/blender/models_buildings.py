@@ -933,8 +933,7 @@ def lean_tool(b, kind, foot, lean_to_y, length, seed):
 def smithy():
     """A smith's open-fronted mud shelter: hearth of stone and clay with steady coals near the open
     front, bellows of hide beside it, an anvil stone on a block and a heap of charcoal in front, a
-    bench with tool heads inside on the left, finished tools leaning on a low wall at the front right
-    (head and handle in the plane of the game's view)."""
+    bench with tool heads inside on the left, finished heads lying on a low wall at the front right."""
     rng = rng_for("smithy")
     b = Builder()
     w, d, h = 5.0, 3.0, 2.4
@@ -980,11 +979,14 @@ def smithy():
     for k, (fn, yy) in enumerate(((axe_head, 0.55), (adze_head, 0.95), (axe_head, 1.35), (adze_head, 1.75))):
         hb = fn()
         b.merge(hb, Matrix.Translation(Vector((bx + rng.uniform(-0.06, 0.06), y0 + yy, 0.62))) @ Matrix.Rotation(rng.uniform(0.5, 0.9), 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "Y"))
-    # a low wall at the front right; finished tools lean on its face, below its top
+    # a low wall at the front right; finished heads lie on its top, along it, without their handles
+    # (step 26f: a hafted tool leaning by itself shows its head across its handle from some side the
+    # camera turns to, a T; CONTRIBUTING section 3)
     wy = y0 - 1.3
     block(b, (1.2, wy, -0.05), (2.7, wy + 0.4, 1.0), wall_col(67.0), radius=0.12, amp=0.03, seed=67.0, cell=0.5)
-    lean_tool(b, "axe", (1.45, wy - 0.3, 0.0), 1, 0.85, 65)
-    lean_tool(b, "adze", (2.45, wy - 0.26, 0.0), 1, 0.7, 66)
+    for fn, x, ang in ((axe_head, 1.6, 0.12), (adze_head, 2.3, -0.1)):
+        hb = fn()
+        b.merge(hb, Matrix.Translation(Vector((x, wy + 0.2, 1.03))) @ Matrix.Rotation(math.pi / 2 + ang, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "Y"))
     return b
 
 
@@ -1021,8 +1023,8 @@ def spear(length=2.0):
 def smith_wares_weapons():
     """The smith's wares that the household does not choose: three spears lying along a long low
     bench, side by side and never crossing (a shaft lies along the bench's edges, never across a
-    level line), and spearheads and blades without handles or guards lying at a slant on a small
-    bench of their own. Placed beside the smithy; can be left out."""
+    level line), and spearheads and blades without handles or guards lying along a small bench of
+    their own, end to end. Placed beside the smithy; can be left out."""
     rng = rng_for("smith_wares_weapons")
     b = Builder()
     for x in (-0.95, 0.95):
@@ -1030,21 +1032,24 @@ def smith_wares_weapons():
     beam(b, (-1.2, 0.0, 0.42), (1.2, 0.0, 0.42), 0.5, 0.07, linear("wood"), 71.5, segs=2)
     for k, (y, ang) in enumerate(((-0.14, 0.02), (0.0, -0.015), (0.14, 0.01))):
         L = 2.0 - 0.1 * k
-        # a spear is built along +z; lay it down along x on the bench top, head toward +x
-        m = Matrix.Translation(Vector((-L / 2 + 0.05 * k, y, 0.475))) @ Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "Y")
+        # a spear is built along +z; lay it down along x on the bench top, head toward +x, the head
+        # inside the bench's end (step 26f: it reached 2 cm past it)
+        m = Matrix.Translation(Vector((-L / 2 - 0.12 + 0.05 * k, y, 0.475))) @ Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "Y")
         b.merge(spear(L), m)
-    # their own small bench beside it
+    # their own small bench beside it; the blades lie along it, end to end with gaps, never across
+    # (step 26f: a blade across the board, seen along the bench, made a bar across its edges)
     by, bxo = -0.1, 2.4
     for x in (-0.65, 0.65):
         block(b, (bxo + x - 0.15, by - 0.2, 0.0), (bxo + x + 0.15, by + 0.2, 0.45), stone_col(72.0 + x), mat="rock", radius=0.05, amp=0.02, seed=72.0 + x, cell=0.3)
     beam(b, (bxo - 0.85, by, 0.5), (bxo + 0.85, by, 0.5), 0.45, 0.07, linear("wood"), 73.0, segs=2)
-    for k, x in enumerate((bxo - 0.55, bxo - 0.15, bxo + 0.25, bxo + 0.6)):
+    for k, (x, y) in enumerate(((bxo - 0.62, by - 0.09), (bxo - 0.2, by + 0.08), (bxo + 0.22, by - 0.07), (bxo + 0.62, by + 0.09))):
         blade = Builder()
         if k % 2 == 0:
             leaf_blade(blade, (0, -0.12, 0), 0.24, 0.035, k, socket=0.08)
         else:
             leaf_blade(blade, (0, -0.15, 0), 0.32, 0.03, k, tang=0.08)
-        b.merge(blade, Matrix.Translation(Vector((x, by, 0.545))) @ Matrix.Rotation(rng.uniform(0.45, 0.8) * (1 if k % 2 else -1), 4, "Z"))
+        # built along +y; turned to lie along the bench (x), a few degrees off it either way
+        b.merge(blade, Matrix.Translation(Vector((x, y, 0.545))) @ Matrix.Rotation(-math.pi / 2 + rng.uniform(0.04, 0.1) * (1 if k % 2 else -1), 4, "Z"))
     return b
 
 
@@ -1059,8 +1064,8 @@ MODELS = [
     ("settlement_cluster_b", "Houses standing close together with an upper room (settlement)", lambda: settlement_cluster("settlement_cluster_b", [(dwelling_c, (0, 0, 0.0)), (dwelling_d, (6.3, 0.6, -0.06)), (dwelling_a, (-1.0, 6.0, 0.03))])),
     ("wall_straight", "Low settlement wall of mud on a stone foot, 4 m", wall_piece),
     ("fence_straight", "Low wattle fence, 4 m", fence_piece),
-    ("smithy", "Smith's open-fronted mud shelter with hearth, bellows, anvil stone, charcoal, bench and tools", smithy),
-    ("smith_wares_weapons", "Smith's wares: spearheads and blades without guards on a bench, spears leaning on a wall stub (optional, set beside the smithy)", smith_wares_weapons),
+    ("smithy", "Smith's open-fronted mud shelter with hearth, bellows, anvil stone, charcoal, a bench and a low wall with tool heads", smithy),
+    ("smith_wares_weapons", "Smith's wares: spears lying along a long bench, spearheads and blades without guards along a small one (optional, set beside the smithy)", smith_wares_weapons),
     ("trestle", "Building ground: a trestle with splayed legs at its ends", trestle),
     ("beam_stack", "Building ground: hewn beams stacked on bearers", beam_stack),
     ("plank_stack", "Building ground: planks stacked flat on bearers", plank_stack),

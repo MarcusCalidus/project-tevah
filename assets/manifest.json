@@ -1940,22 +1940,22 @@
     {
       "path": "assets/models/smith_wares_weapons.glb",
       "kind": "model",
-      "title": "Smith's wares: spearheads and blades without guards on a bench, spears leaning on a wall stub (optional, set beside the smithy)",
+      "title": "Smith's wares: spears lying along a long bench, spearheads and blades without guards along a small one (optional, set beside the smithy)",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "dd06e8fb0058c6b20d1149700406eae69eeaee3cb363e88d9f9dbbc704e9aa01"
+      "date": "2026-12-14",
+      "sha256": "adb2d695156ba96b28aa18cb9cb43ff35bb6dca5ad5aaea17af28f62122dd6cf"
     },
     {
       "path": "assets/models/smithy.glb",
       "kind": "model",
-      "title": "Smith's open-fronted mud shelter with hearth, bellows, anvil stone, charcoal, bench and tools",
+      "title": "Smith's open-fronted mud shelter with hearth, bellows, anvil stone, charcoal, a bench and a low wall with tool heads",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "ab25d24a4e8bdcb7f50f298571cc6b2fdf34c29d59de460562376b783db6a46d"
+      "date": "2026-12-14",
+      "sha256": "fe8bfa05d0dc56a04d39677f5d7ac403a945fbc132cda84f1b98b2f943878b84"
     },
     {
       "path": "assets/models/store_home.glb",
