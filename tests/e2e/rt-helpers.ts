@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { RtControllerAction } from '../../src/app/rt-interface.ts';
 import type { RtHooks } from '../../src/app/rt/page.ts';
-import { rt, rtEngine, rtSaves } from '../../src/sim/index.ts';
+import { rt, rtEngine, rtSaves, WORSHIP_FORMATS } from '../../src/sim/index.ts';
 import type { MemberId, RtCampaign } from '../../src/sim/index.ts';
 import { expect, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
@@ -156,8 +156,8 @@ export async function expectTimeBarFree(page: Page, where: string): Promise<void
 /**
  * The lines the German pass named as tight, each in a state that shows it, measured for overflow, broken words and 44 px targets (in
  * English too): the time bar's two sentences at the start; a tile on an errand and one waiting for logs at the ark site (seed 12 reaches
- * both by tick 121); three reasons no seed reaches this early, put into tiles as they would stand there; the panel of the member with
- * the longest name, with its close button; and, after the alert names her, her call home.
+ * both by tick 121); four reasons no seed reaches this early, put into tiles as they would stand there; the panel of the member with
+ * the longest name, with its close button and the longest reason; and, after the alert names her, her call home.
  */
 export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
   await openRt(page, lang);
@@ -173,12 +173,14 @@ export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
   // Ham is on his errand; Shem waits at the ark site for logs (seed 12 reaches both by tick 121).
   await expect(tile(page, 'ham').locator('.rt-doing')).toHaveText(text(lang, 'ui.rt.doing.walk_to_errand'));
   await expect(tile(page, 'shem').locator('.rt-why-line')).toHaveText(text(lang, 'ui.rt.why.no_logs'));
-  // Three reasons no seed reaches this early (no prepared tar, called home to talk, cut off from home) are put into three tiles as they
-  // would stand there, to measure them: the game is paused, so nothing writes over them.
+  // Four reasons no seed reaches this early (no prepared tar, called home to talk, cut off from home, field work out of reach) are put into
+  // four tiles as they would stand there, to measure them: the game is paused, so nothing writes over them.
   const longest: readonly [string, string][] = [
     ['noah', 'ui.rt.why.no_pitch'],
     ['noah_wife', 'ui.rt.why.talk_called'],
     ['ham_wife', 'ui.rt.why.cut_off'],
+    // Decision 235 (step 22i): a farmer's field work left out of reach, the longest reason by far (in German twice the length of the next).
+    ['shem_wife', 'ui.rt.why.fields_out_of_reach'],
   ];
   for (const [member, key] of longest) {
     await tile(page, member).locator('.rt-why-line').evaluate((node, line) => {
@@ -196,6 +198,11 @@ export async function checkTightLines(page: Page, lang: Lang): Promise<void> {
     (node as HTMLElement).hidden = false;
     node.textContent = line;
   }, text(lang, 'ui.rt.mark.cut_off'));
+  // And the longest reason in the panel's own line of it.
+  await side(page).locator('.rt-now-why').evaluate((node, line) => {
+    (node as HTMLElement).hidden = false;
+    node.textContent = line;
+  }, text(lang, 'ui.rt.why.fields_out_of_reach'));
   await expectLayout(page, `${lang}: the panel with the longest name`);
   await expectTargets(page, `${lang}: the panel with the longest name`);
   await expectTimeBarFree(page, `${lang}: the panel with the longest name`);
@@ -411,6 +418,36 @@ export function preparedStay(tick: number, comfort: boolean): string {
   return rtSaves.serializeRtCampaign(c);
 }
 
+/**
+ * A prepared game for the rest switch's line (decision 234), as the text of a saved campaign: seed 12 with four farmers and the rest days
+ * switched off, rest made neglected by play as the engine's cases make it (tests/unit/sim/rt/stay-rest-cases.ts): 60 ticks in, a coming
+ * home made due with no evening arranged, the evening arranged and so called at once and held without its rest; then played to `tick` with
+ * the evening still arranged (so the evening's line does not stand). At 300, in the first sowing, switching the rest days on would call
+ * the family home from the sowing under way.
+ */
+export function preparedRest(tick: number): string {
+  let c: RtCampaign = rtEngine.newRtCampaign(SEED);
+  const act = (action: Parameters<typeof rtEngine.actCampaign>[1]): void => {
+    const r = rtEngine.actCampaign(c, action);
+    if (!r.ok) throw new Error(r.reason);
+    c = r.campaign;
+  };
+  const tickOnce = (): void => {
+    const r = rtEngine.tickCampaign(c);
+    if (!r.ok) throw new Error(`seed ${SEED} stopped at tick ${c.current.tick}`);
+    c = r.campaign;
+  };
+  for (const member of STAY_FARMERS) act({ type: 'set_role', member, role: 'farmer', zone: null });
+  act({ type: 'set_rest', on: false });
+  while (c.current.tick < 60) tickOnce();
+  c = { ...c, current: { ...c.current, routine: { ...c.current.routine, worshipKept: false, dueSeason: rt.seasonIndexOf(c.current.tick) } } };
+  act({ type: 'set_worship', rotation: [{ format: WORSHIP_FORMATS[0], topic: null }] });
+  for (let i = 0; i < 2000 && c.current.routine.stay !== 'none'; i++) tickOnce();
+  while (c.current.tick < tick) tickOnce();
+  if (c.current.routine.rest || c.current.routine.restKept !== false || c.current.routine.stay !== 'none') throw new Error('rest did not come to be neglected');
+  return rtSaves.serializeRtCampaign(c);
+}
+
 /** The line of decision 204 for one kind of work, or two, as the language has it (`ui.rt.stay_fields.*`). */
 export function stayText(lang: Lang, first: string, second?: string): string {
   const item = (key: string): string => text(lang, `ui.rt.stay_fields.${key}`);
@@ -598,6 +635,50 @@ export async function checkStayLines(page: Page, lang: Lang): Promise<void> {
   expect(after.asked, `${lang}: nothing is asked again under the panel`).toBe(before.asked);
   expect(await topOf(page), `${lang}: the buttons stand where they stood`).toBe(resting);
   await expect(inPanel).toHaveText(next);
+}
+
+/**
+ * Decision 234's line above the rest switch, in one language: none in a new game (the rest days are on); in a prepared game where rest is
+ * neglected and switching the rest days on would call the family home from the sowing under way, the line directly above the switch, read
+ * with it, in view with the switch, nothing overflowing and every control 44 px; switched on, the line goes at once. The game is loaded
+ * through the hook; no test waits for real time.
+ */
+export async function checkRestLine(page: Page, lang: Lang): Promise<void> {
+  await openRt(page, lang, '');
+  await readCommission(page, lang);
+  // A new game: the rest days are on, and nothing stands above the switch.
+  await openDrawer(page);
+  const toggle = side(page).locator('.rt-rest [data-focus="rest"]');
+  const line = side(page).locator('.rt-rest .rt-stay-line');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(line).toBeHidden();
+  await expect(toggle).toHaveAccessibleDescription('');
+  await page.keyboard.press('Escape');
+  // Rest neglected, the switch off, in the sowing.
+  await loadPrepared(page, preparedRest(300));
+  expect(await page.evaluate(() => (window as Window).__tevahRt?.view()?.routine.restNeglected)).toBe(true);
+  await openDrawer(page);
+  const sowing = stayText(lang, 'sowing_this');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  // The evening is arranged: its line does not stand.
+  await expect(side(page).locator('.rt-worship .rt-stay-line')).toBeHidden();
+  await expectStayLine(page, line, toggle, sowing, `${lang}: the rest switch's line in the overview`);
+  await expectDirectlyAbove(line, 'rest');
+  // The line and the switch are in view together: the line pushes the switch out of nobody's reach.
+  await toggle.scrollIntoViewIfNeeded();
+  await expect(toggle).toBeInViewport();
+  await expect(line).toBeInViewport();
+  const [lineBox, toggleBox] = [await line.boundingBox(), await toggle.boundingBox()];
+  expect(toggleBox?.height ?? 0, `${lang}: the rest switch is 44 px high`).toBeGreaterThanOrEqual(44);
+  expect(toggleBox?.width ?? 0, `${lang}: the rest switch is 44 px wide`).toBeGreaterThanOrEqual(44);
+  // The line wraps inside its panel: no wider than the switch's group.
+  const groupWidth = await side(page).locator('.rt-rest').evaluate((node) => node.getBoundingClientRect().width);
+  expect(lineBox?.width ?? 0, `${lang}: the line stays inside its group`).toBeLessThanOrEqual(groupWidth + 0.5);
+  // Switched on: the line goes at once, and the switch is read alone.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(line).toBeHidden();
+  await expect(toggle).toHaveAccessibleDescription('');
 }
 
 // The buttons a line of decision 204 stands above, watched while the line comes in (`watchMoves`, `expectMovedOnce`).

@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { SEASON, checkOutlookLines, checkStayLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkOutlookLines, checkRestLine, checkStayLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -304,6 +304,12 @@ for (const lang of languages) {
     test('what a stay at home would keep the family from is said before the choice, in the four places, and fits (decision 204)', async ({ page }) => {
       await checkStayLines(page, lang);
       await expect(panel(page, 'event').locator('.sheet-foot .rt-stay-line')).toBeVisible();
+    });
+
+    test('what switching the rest days on would keep the family from is said directly above the switch while it is off, and goes when it is switched on (decision 234)', async ({ page }) => {
+      // Fails on 3276759a: no line stands above the rest switch.
+      await checkRestLine(page, lang);
+      await expect(side(page).locator('.rt-rest [data-focus="rest"]')).toHaveAttribute('aria-pressed', 'true');
     });
 
     test('with the switch set, the season ends in a few lines, and closing them does not start time', async ({ page }) => {

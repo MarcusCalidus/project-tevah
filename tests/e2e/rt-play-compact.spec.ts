@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectStockNames } from './hud-helpers.ts';
-import { checkOutlookLines, checkStayLines, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
+import { checkOutlookLines, checkRestLine, checkStayLines, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
 
 /**
  * The play screen of the game in real time (step 29a), and its other screens (step 29c), in the compact wide layout: a window 1100 px wide or more and 600 to 739 px high, as
@@ -55,6 +55,13 @@ for (const size of SIZES) {
     test(`what a stay at home would keep the family from fits at ${where}, in the four places (decision 204)`, async ({ page }) => {
       await page.setViewportSize(size);
       await checkStayLines(page, lang);
+      await expect(play(page)).toHaveAttribute('data-layout', 'compact');
+    });
+
+    test(`what switching the rest days on would keep the family from fits above the switch at ${where} (decision 234)`, async ({ page }) => {
+      // Fails on 3276759a: no line stands above the rest switch.
+      await page.setViewportSize(size);
+      await checkRestLine(page, lang);
       await expect(play(page)).toHaveAttribute('data-layout', 'compact');
     });
   }
