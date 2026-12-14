@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hexSteps } from '../../../src/art/people.ts';
+import { showPlots } from '../../../src/art/plots.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import { HeightGrid, MIST_LEVEL } from '../../../src/render/heights.ts';
@@ -73,6 +74,39 @@ describe('nothing of an unexplored hex is told', () => {
         return log;
       });
       expect(pictures[1]).toEqual(pictures[0]);
+    }
+  });
+
+  it('paints the same planning picture and the same marks when every hidden wood, hill and plain changes, also next to shown land (step 26h)', async () => {
+    const painterPath = '../../../src/art/painter.ts';
+    type Req = { map: GameMap; scale: number; x: number; y: number; width: number; height: number; shown: (i: number) => boolean };
+    const painter = (await import(/* @vite-ignore */ painterPath)) as {
+      paintPlanning: (ctx: unknown, req: Req) => void;
+      planningMarks: (m: GameMap, shown?: (i: number) => boolean) => readonly { id: number; kind: string; x: number; y: number }[];
+      terrainSize: (m: GameMap, s: number) => { width: number; height: number };
+    };
+    const turn = { plain: 'forest', forest: 'hill', hill: 'plain' } as const;
+    for (const fixture of ['start', 'midgame'] as const) {
+      const v = playerView(fixtureState(fixture));
+      const told = (hex: number): boolean => shownHex(map, v, hex);
+      const changed = map.hexes.filter((h) => !told(h.index) && (h.terrain === 'plain' || h.terrain === 'forest' || h.terrain === 'hill'));
+      // Some of them border shown land, where a mass of a hidden hex would reach in.
+      expect(changed.filter((h) => map.hexes.some((o) => told(o.index) && hexSteps(map, o.index, h.index) === 1)).length).toBeGreaterThan(5);
+      const set = new Set(changed.map((h) => h.index));
+      const other: GameMap = { ...map, hexes: map.hexes.map((h) => (set.has(h.index) ? { ...h, terrain: turn[h.terrain as keyof typeof turn] } : h)) };
+      // The fields' pieces follow what is shown, as the map's layers tell them (art/plots.ts).
+      showPlots(map, told);
+      showPlots(other, told);
+      const scale = 12;
+      const size = painter.terrainSize(map, scale);
+      const pictures = [map, other].map((m) => {
+        const { ctx, log } = recorder();
+        painter.paintPlanning(ctx, { map: m, scale, x: 0, y: 0, width: size.width, height: size.height, shown: told });
+        return log;
+      });
+      expect(pictures[1], fixture).toEqual(pictures[0]);
+      const marks = [map, other].map((m) => painter.planningMarks(m, told).map((k) => [k.id, k.kind, k.x, k.y]));
+      expect(marks[1], fixture).toEqual(marks[0]);
     }
   });
 });

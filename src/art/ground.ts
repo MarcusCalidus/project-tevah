@@ -28,8 +28,9 @@
  */
 
 import type { GameMap, TerrainId } from '../sim/index.ts';
-import { features, nearest, newNear } from './features.ts';
-import type { Features, Near } from './features.ts';
+import { features, nearest, neighbourList, newNear } from './features.ts';
+import type { Bump, Features, Near } from './features.ts';
+import { hashInts, SALT, Variation } from './hash.ts';
 import { hexAtWorld, worldCentre } from './hex.ts';
 import { fbm, hash2, NOISE } from './noise.ts';
 import { boundProfile, BOUND_RISE, newPlotPoint, plotAt, ROWS_EASE, ROWS_FROM } from './plots.ts';
@@ -1075,6 +1076,11 @@ export function planningColourOf(s: Sample, field: (index: number) => FieldLook,
     case MAT.tar:
       mixInto(col, C.tar, C.tar, 0);
       break;
+    case MAT.stain:
+      // A tar pit's stained ground: the earth of the stain round a seep, darkened with tar, so it is
+      // told from a field's soil and the pools on it (painter.ts) still read.
+      mixInto(col, C.stain, C.tar, PLANNING_STAIN);
+      break;
     default:
       mixInto(col, C.meadow, C.meadow, 0);
   }
@@ -1091,15 +1097,106 @@ const PLANNING_SITE_SWAY = 2.5;
 /** The building ground's edge in the planning view drops the wander's octaves finer than this (in each noise's own units). */
 const PLANNING_SITE_WAVE = 0.5;
 
+/** How far a tar pit's stained ground (the stain's earth) is darkened towards tar in the planning view. */
+const PLANNING_STAIN = 0.22;
+
 /** The planning picture's alpha on the river (255 elsewhere). */
 export const PLANNING_WATER_ALPHA = 128;
 
 /**
- * The planning view's own sampling: flat fills, the river as a flat band. Woods and hills are the
- * land's own masses, as the 3D ground has them (sampleGround), with their uneven edges: no fill
- * follows a hex's outline (decision 156).
+ * The planning view's masses are read this far off each point (world units, at most), by a still
+ * warp of two waves of noise: the land's masses are one round bump per hex, and read flat from above
+ * their outline would scallop at a hex's spacing (step 26h); bent a little, no lump recalls a hex.
  */
-export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sample): void {
+export const PLANNING_WARP = 0.11;
+/** The warp's noise: cells per world unit of its broad and its fine wave. */
+const PLANNING_WARP_FREQ = [1.3, 3.1] as const;
+/** The planning view's finest noise wave (world units): the planning picture's scale is about 56 pixels a hex, as sampleGround's `4 / scale`. */
+export const PLANNING_MIN_WAVE = 4 / 56;
+/** A tar pit's stained ground in the planning view: one soft mass per tar pit hex, joined with its neighbours' (radius in world units, how far off its middle), and where it counts as stained. */
+const TAR_MASS = { r: 0.8, off: [0.06, 0.16] as readonly [number, number], floor: 0.36 } as const;
+
+/** The hex a mass's bump belongs to: its middle lies inside it (it is set at most 0.18 off). */
+const bumpOwners = new WeakMap<Bump, number>();
+function ownerOf(model: GroundModel, b: Bump): number {
+  let o = bumpOwners.get(b);
+  if (o === undefined) {
+    o = clampIndex(model, b.x, b.y);
+    bumpOwners.set(b, o);
+  }
+  return o;
+}
+
+/** As massAt, for the bumps of hexes that may be told only. */
+function shownMassAt(model: GroundModel, bumps: readonly Bump[], wx: number, wy: number, weighted: boolean, shown: ((index: number) => boolean) | undefined): number {
+  if (!shown) return massAt(bumps, wx, wy, weighted);
+  let sum = 0;
+  for (const b of bumps) {
+    const dx = (wx - b.x) / b.r;
+    const dy = (wy - b.y) / b.r;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < 1 && shown(ownerOf(model, b))) {
+      const k = 1 - d2;
+      sum += k * k * (weighted ? b.h : 1);
+    }
+  }
+  return sum;
+}
+
+const tarBumpsOf = new WeakMap<GameMap, Bump[][]>();
+/** The tar pits' masses for the planning view, as features.ts makes the woods' and the hills': per hex its own bump and its neighbours'. */
+function tarBumps(model: GroundModel): Bump[][] {
+  const map = model.map;
+  let out = tarBumpsOf.get(map);
+  if (out) return out;
+  const own: (Bump | null)[] = map.hexes.map((h) => {
+    if (h.terrain !== 'tarpit') return null;
+    const v = new Variation(hashInts(h.col, h.row, SALT.tar, 26));
+    const c = worldCentre(h.col, h.row);
+    const a = v.range(0, Math.PI * 2);
+    const off = v.range(TAR_MASS.off[0], TAR_MASS.off[1]);
+    return { x: c.x + Math.cos(a) * off, y: c.y + Math.sin(a) * off, r: TAR_MASS.r * v.range(0.9, 1.1), h: 1 };
+  });
+  out = map.hexes.map((h) => {
+    const list: Bump[] = [];
+    for (const j of [h.index, ...neighbourList(map, h.index)]) {
+      const b = own[j];
+      if (b) list.push(b);
+    }
+    return list;
+  });
+  tarBumpsOf.set(map, out);
+  return out;
+}
+
+/** Where the planning view reads the masses for a point: the point moved by the still warp (PLANNING_WARP), into `out`. */
+export function planningWarp(wx: number, wy: number, out: [number, number] = [0, 0]): [number, number] {
+  const [a, b] = PLANNING_WARP_FREQ;
+  const dx = fbm(wx * a, wy * a, NOISE.edge + 21, 1) * 0.7 + fbm(wx * b, wy * b, NOISE.edge + 22, 1) * 0.3;
+  const dy = fbm(wx * a, wy * a, NOISE.edge + 23, 1) * 0.7 + fbm(wx * b, wy * b, NOISE.edge + 24, 1) * 0.3;
+  out[0] = wx + Math.max(-1, Math.min(1, dx)) * PLANNING_WARP;
+  out[1] = wy + Math.max(-1, Math.min(1, dy)) * PLANNING_WARP;
+  return out;
+}
+const warped: [number, number] = [0, 0];
+
+/** The height of the hills' masses at a point as the planning view reads it (shown hexes' only), for the slope its marks follow. */
+export function planningHillHeight(model: GroundModel, wx: number, wy: number, shown?: (index: number) => boolean): number {
+  const own = clampIndex(model, wx, wy);
+  planningWarp(wx, wy, warped);
+  return shownMassAt(model, model.f.hills[own] ?? [], warped[0], warped[1], true, shown);
+}
+
+/**
+ * The planning view's own sampling: flat fills, the river as a flat band. Woods and hills are the
+ * land's own masses, as the 3D ground has them (sampleGround), read through a still warp
+ * (planningWarp), so that their outlines follow no hex and no lump of them recalls one; a tar pit's
+ * ground is a stained mass of the same kind; the yards keep the land's own ragged outline. With
+ * `shown`, only the masses of hexes that may be told are read: a hidden wood or hill reaches into
+ * no shown land (the painter lays hidden hexes in the one plain tone itself). No fill follows a
+ * hex's outline (decision 156).
+ */
+export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sample, shown?: (index: number) => boolean): void {
   const f = model.f;
   const own = clampIndex(model, wx, wy);
   const terrain = model.terrain[own] as TerrainId;
@@ -1111,24 +1208,25 @@ export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sa
   s.shoal = 0;
   s.field = -1;
   const hills = f.hills[own] ?? [];
-  if (hills.length > 0 && massAt(hills, wx, wy, false) + fbm(wx * 3, wy * 3, NOISE.edge, 2) * 0.18 > HILL_FOOT) s.mat = MAT.hill;
   const woods = f.woods[own] ?? [];
-  if (woods.length > 0 && massAt(woods, wx, wy, false) + fbm(wx * 3.2, wy * 3.2, NOISE.edge + 1, 2) * 0.2 > WOOD_FLOOR) s.mat = MAT.forest;
+  const tar = tarBumps(model)[own] ?? [];
+  if (hills.length > 0 || woods.length > 0 || tar.length > 0) {
+    planningWarp(wx, wy, warped);
+    const mx = warped[0];
+    const my = warped[1];
+    if (hills.length > 0 && shownMassAt(model, hills, mx, my, false, shown) + fbm(wx * 3, wy * 3, NOISE.edge, 2) * 0.18 > HILL_FOOT) s.mat = MAT.hill;
+    if (woods.length > 0 && shownMassAt(model, woods, mx, my, false, shown) + fbm(wx * 3.2, wy * 3.2, NOISE.edge + 1, 2) * 0.2 > WOOD_FLOOR) s.mat = MAT.forest;
+    if (tar.length > 0 && shownMassAt(model, tar, mx, my, false, shown) + fbm(wx * 3.6, wy * 3.6, NOISE.tar + 7, 2) * 0.2 > TAR_MASS.floor) s.mat = MAT.stain;
+  }
   // The same pieces as on the land, as flat fills; their bounds stay grass, so each piece reads.
   if (plotAt(model.map, wx, wy, plotHere) && plotHere.edge >= plotHere.bound) {
     s.mat = MAT.soil;
     s.field = plotHere.owner;
   }
-  switch (terrain) {
-    case 'settlement':
-    case 'home':
-      if (Math.hypot(lx, ly * 1.1) < YARD_RADIUS[terrain]) s.mat = MAT.clay;
-      break;
-    case 'tarpit':
-      if (seepAt(lx, ly, wx, wy).d < 1) s.mat = MAT.tar;
-      break;
-    default:
-      break;
+  if (terrain === 'settlement' || terrain === 'home') {
+    // The yard's own ragged outline, as sampleGround draws it.
+    const r = YARD_RADIUS[terrain] * (1 + fbm(wx * 2.6, wy * 2.6, NOISE.soil + 1, 3, PLANNING_MIN_WAVE) * 0.32);
+    if (Math.hypot(lx, ly * 1.1) < r) s.mat = MAT.clay;
   }
   // The building ground on whatever hex it reaches, as on the land (sampleGround), with the land's
   // wandering edge without its finest wander: no straight end and no corner of a hex.
