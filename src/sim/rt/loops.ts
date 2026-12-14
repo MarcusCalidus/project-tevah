@@ -12,7 +12,7 @@ import { loadSize, workPerTick, yieldOf } from './labour.ts';
 import { lineHexes } from './line.ts';
 import { entryCost, wayBetween, wayTicks } from './network.ts';
 import { seasonOfTick, ticksIntoSeason } from './time.ts';
-import type { RtClaim, RtField, RtMember } from './types.ts';
+import type { RtClaim, RtField, RtMember, RtState } from './types.ts';
 import { closedFor, lineWalk, networkFor, openFor, targetOf, ticksAlong } from './walk.ts';
 import { currentOf, factsOf, isFinished } from './stages.ts';
 import { fittingLand, hexOfMember, tarGroups, withinReach, workPlaceOf, zoneKindOf, zoneLand } from './zones.ts';
@@ -522,7 +522,7 @@ function pitchWorker(w: Working, here: number): Step {
 }
 
 /** Tier 1 section 9: the crop of a field, less what was reaped of it this harvest. */
-export function cropLeft(w: Working, f: RtField): number {
+export function cropLeft(w: { readonly base: Pick<RtState, 'learned'> }, f: RtField): number {
   if (f.sown <= 0) return 0;
   const fertility = getMap().hexes[f.hex]?.fertility ?? 0;
   const care = w.base.learned.includes('field_care') ? FIELD_CARE_FACTOR : 1;
