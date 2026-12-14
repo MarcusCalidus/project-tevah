@@ -400,8 +400,16 @@ export function installFakeDom(size: { width: number; height: number } = { width
   g['window'] = {
     innerWidth: size.width,
     innerHeight: size.height,
+    listeners: windowListeners,
     addEventListener: (type: string, fn: Listener) => windowListeners.set(type, [...(windowListeners.get(type) ?? []), fn]),
-    removeEventListener: () => undefined,
+    removeEventListener: (type: string, fn: Listener) =>
+      windowListeners.set(
+        type,
+        (windowListeners.get(type) ?? []).filter((f) => f !== fn),
+      ),
+    dispatchEvent: (event: FakeEvent) => {
+      for (const fn of windowListeners.get(event.type) ?? []) fn(event);
+    },
     location: { search: '' },
   };
   return fakeDocument;

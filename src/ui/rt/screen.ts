@@ -655,6 +655,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     },
     texts: () => shownTexts,
     dispose: () => {
+      stay.dispose();
       for (const stop of stops) stop();
       stripWatch?.disconnect();
       document.removeEventListener('keydown', holdOnce, true);

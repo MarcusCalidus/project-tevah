@@ -139,8 +139,15 @@ function countingHost(answer: () => RtStayCost | null): StayHost & { evening: nu
 }
 
 /** A view with the routine and comfort as a test sets them (the lines read nothing else of it). */
-const viewAt = (tick: number, arranged: boolean, comfortPossible: boolean, roles: readonly (string | null)[] = []): RtView =>
-  ({ tick, routine: { arranged }, comfortPossible, members: roles.map((role) => ({ role, zone: null })) }) as unknown as RtView;
+const viewAt = (tick: number, arranged: boolean, comfortPossible: boolean, roles: readonly (string | null)[] = [], regions: readonly string[] = []): RtView =>
+  ({
+    tick,
+    routine: { arranged },
+    comfortPossible,
+    members: roles.map((role) => ({ role, zone: null })),
+    regions: regions.map((status, k) => ({ id: `region_${String(k)}`, status, protected: false })),
+    alerts: [],
+  }) as unknown as RtView;
 
 describe('the lines ask once when the choice comes into view', () => {
   // Time runs (the stand-in's clock) and the real time stands still unless a test moves it.
@@ -402,6 +409,139 @@ describe('the lines ask once when the choice comes into view', () => {
     expect([host.evening, host.comfort]).toEqual([3, 3]);
   });
 
+  it('is asked again at once when a region changes while time runs (a region safe or unsafe again never stops the clock)', () => {
+    const { host, lines, run } = setup();
+    lines.update(viewAt(1200, false, false, [], ['safe', 'threatened']));
+    run();
+    lines.update(viewAt(1201, false, false, [], ['safe', 'threatened']));
+    run();
+    expect(host.evening).toBe(1);
+    lines.update(viewAt(1202, false, false, [], ['safe', 'unsafe']));
+    run();
+    expect(host.evening).toBe(2);
+  });
+
+  it('takes the line out of its box when a question that is due has waited six seconds behind a press, unless the press is on its own button', () => {
+    let answer: RtStayCost | null = cost({ harvest: 'this' });
+    const { host, lines, toggle, node, run } = setup(() => answer);
+    const id = (node as unknown as { id: string }).id;
+    const height = (): string | undefined => (node as unknown as { style: { props: Map<string, string> } }).style.props.get('height');
+    const down = (pointerId: number): void => fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerdown'), { pointerId }));
+    const up = (pointerId: number): void => fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerup'), { pointerId }));
+    const said = t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.harvest_this') });
+    lines.update(viewAt(1200, false, false));
+    run();
+    expect(node.textContent).toBe(said);
+    // A press on the map (a drag) while time runs; the next question is due and waits behind it.
+    answer = cost({ sowing: 'next' });
+    down(1);
+    clockNow = REASK_MS;
+    lines.update(viewAt(1260, false, false));
+    run();
+    expect(host.evening).toBe(1);
+    expect(node.textContent).toBe(said);
+    // Six seconds later it still waits: the line is taken out, its box kept, describing nothing.
+    clockNow = 2 * REASK_MS - 1;
+    lines.update(viewAt(1320, false, false));
+    expect(node.textContent).toBe(said);
+    clockNow = 2 * REASK_MS;
+    lines.update(viewAt(1321, false, false));
+    expect(node.hidden).toBe(false);
+    expect(node.textContent).toBe('');
+    expect(height()).toMatch(/px$/);
+    expect(toggle.getAttribute('aria-describedby')).toBeNull();
+    // The press lifts: asked, and the new line stands.
+    up(1);
+    run();
+    expect(host.evening).toBe(2);
+    expect(node.textContent).toBe(t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.sowing_next') }));
+    expect(height()).toBe('');
+    expect(toggle.getAttribute('aria-describedby')).toBe(id);
+    // The press on the line's own button: the button's rule holds, and the line it shows stays.
+    answer = cost({ harvest: 'next' });
+    toggle.dispatchEvent(new FakeEvent('pointerenter'));
+    down(2);
+    clockNow = 3 * REASK_MS;
+    lines.update(viewAt(1400, false, false));
+    clockNow = 4 * REASK_MS;
+    lines.update(viewAt(1401, false, false));
+    expect(node.textContent).toBe(t('ui.rt.stay_fields.one', { first: t('ui.rt.stay_fields.sowing_next') }));
+    up(2);
+  });
+
+  it('forgets a press whose lift is never heard: on the window losing the focus, on the page hidden or shown, on a cancel; a second press of one pointer counts once', () => {
+    const { host, lines, run } = setup();
+    const event = (type: string, pointerId: number): void => fakeDocument.dispatchEvent(Object.assign(new FakeEvent(type), { pointerId }));
+    lines.update(viewAt(1200, false, false));
+    run();
+    expect(host.evening).toBe(1);
+    const due = (k: number): void => {
+      clockNow = k * REASK_MS;
+      lines.update(viewAt(1200 + k, false, false));
+    };
+    // The mouse released outside the window: the window's blur forgets it.
+    event('pointerdown', 1);
+    due(1);
+    run();
+    expect(host.evening).toBe(1);
+    (window as unknown as { dispatchEvent(e: FakeEvent): void }).dispatchEvent(new FakeEvent('blur'));
+    run();
+    expect(host.evening).toBe(2);
+    // The page hidden and shown again.
+    event('pointerdown', 1);
+    due(2);
+    run();
+    expect(host.evening).toBe(2);
+    fakeDocument.dispatchEvent(new FakeEvent('visibilitychange'));
+    run();
+    expect(host.evening).toBe(3);
+    // A cancel; and the same pointer pressed twice is lifted once.
+    event('pointerdown', 4);
+    event('pointerdown', 4);
+    due(3);
+    run();
+    expect(host.evening).toBe(3);
+    event('pointerup', 4);
+    run();
+    expect(host.evening).toBe(4);
+    event('pointerdown', 5);
+    due(4);
+    run();
+    event('pointercancel', 5);
+    run();
+    expect(host.evening).toBe(5);
+  });
+
+  it('when the screen is thrown away, takes its listeners away, and a question that waited is never asked nor written', () => {
+    const count = (map: Map<string, unknown[]>): number => [...map.values()].reduce((n, list) => n + list.length, 0);
+    const windowListeners = (window as unknown as { listeners: Map<string, unknown[]> }).listeners;
+    const before = [count(fakeDocument.listeners), count(windowListeners)];
+    const host = countingHost(() => cost({ harvest: 'this' }));
+    const waiting: (() => void)[] = [];
+    let cancelled = 0;
+    const lines = stayLines(host, (job) => {
+      waiting.push(job);
+      return () => cancelled++;
+    }) as ReturnType<StayModule['stayLines']> & { dispose(): void };
+    expect(count(fakeDocument.listeners)).toBeGreaterThan(before[0] ?? 0);
+    const group = fakeDocument.createElement('div');
+    fakeDocument.body.append(group);
+    const node = lines.line('evening', []);
+    group.append(node);
+    fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerdown'), { pointerId: 1 }));
+    lines.update(viewAt(1200, false, false));
+    lines.dispose();
+    expect(cancelled).toBe(1);
+    expect([count(fakeDocument.listeners), count(windowListeners)]).toEqual(before);
+    fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerup'), { pointerId: 1 }));
+    for (const job of waiting.splice(0)) job();
+    lines.update(viewAt(1201, false, false));
+    for (const job of waiting.splice(0)) job();
+    expect(host.evening).toBe(0);
+    expect(node.hidden).toBe(true);
+    expect(node.textContent).toBe('');
+  });
+
   it('shows nothing, and describes nothing, where the answer is null', () => {
     const { host, lines, toggle, node, run } = setup(() => null);
     lines.update(viewAt(1200, false, false));
@@ -626,6 +766,27 @@ describe('the line in the four places, on the real controller', () => {
       }
     });
   }
+
+  it('a play screen thrown away with a question waiting never asks it, writes nothing and leaves no listener of the lines', { timeout: 60_000 }, async () => {
+    await open(prepared(1200));
+    const pointerListeners = (): number => ['pointerdown', 'pointerup', 'pointercancel', 'visibilitychange'].reduce((n, type) => n + (fakeDocument.listeners.get(type)?.length ?? 0), 0);
+    const blurListeners = (): number => (window as unknown as { listeners: Map<string, unknown[]> }).listeners.get('blur')?.length ?? 0;
+    expect(pointerListeners()).toBeGreaterThan(0);
+    // A pointer down on the page, then the overview: its question waits behind the press.
+    fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerdown'), { pointerId: 1 }));
+    await openDrawer();
+    expect(asked.evening).toBe(0);
+    const node = lineIn('.rt-worship');
+    dispose();
+    dispose = () => undefined;
+    expect(pointerListeners()).toBe(0);
+    expect(blurListeners()).toBe(0);
+    fakeDocument.dispatchEvent(Object.assign(new FakeEvent('pointerup'), { pointerId: 1 }));
+    await settle();
+    expect(asked.evening).toBe(0);
+    expect(node?.hidden).toBe(true);
+    expect(node?.textContent).toBe('');
+  });
 
   it('in German, under the switches', { timeout: 60_000 }, async () => {
     await open(prepared(1200), 'de');
