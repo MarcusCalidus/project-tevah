@@ -87,6 +87,15 @@ describe('which browser spec runs in which project', () => {
       ['rt-design.spec.ts', 'design.spec.ts'],
       ['rt-closing.spec.ts', 'closing.spec.ts'],
       ['rt-map.spec.ts', 'map.spec.ts'],
+      ['rt-fonts.spec.ts', 'fonts.spec.ts'],
+      ['rt-map-touch.spec.ts', 'map-touch.spec.ts'],
+      ['rt-map-phone.spec.ts', 'map-phone.spec.ts'],
+      ['rt-map-heavy.spec.ts', 'map-heavy.spec.ts'],
+      ['rt-map-smoke.spec.ts', 'map-smoke.spec.ts'],
+      ['rt-pseudo-walk.spec.ts', 'pseudo-walk.spec.ts'],
+      ['rt-layout.spec.ts', 'layout.spec.ts'],
+      ['rt-layout.spec.ts', 'rotate.spec.ts'],
+      ['rt-layout.spec.ts', 'prod.spec.ts'],
     ] as const) expect(projectsOf(rt), rt).toEqual(projectsOf(twin));
   });
 
