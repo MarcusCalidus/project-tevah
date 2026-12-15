@@ -59,7 +59,7 @@ import type { HullBox } from './camera.ts';
 import { batchable, partsOf } from './modelfiles.ts';
 import type { ModelPart } from './models.ts';
 import type { Quality } from './quality.ts';
-import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarOrigin } from './tarcoat.ts';
+import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarAcross, tarOrigin } from './tarcoat.ts';
 import { evenFloor, shiftGrain } from './arkfloor.ts';
 import { matchUpColour } from './arkroof.ts';
 import { capShine } from './shaders.ts';
@@ -902,6 +902,9 @@ export class ArkLayer {
   private wanted(plan: ArkPlan, base: number, cuts: Map<number, CoatCuts> | null): Map<string, Wanted> {
     const out = new Map<string, Wanted>();
     tarOrigin.value.set(plan.shape.west, plan.shape.rowY);
+    // The kit's metres across the hull in world units (every piece has the plan's width scale).
+    const across = plan.far[0]?.sz ?? plan.pieces[0]?.sz;
+    if (across !== undefined) tarAcross.value = across * M;
     const front = plan.coat;
     const pending = front?.pieces ?? [];
     const cutsOf = (p: ArkPiece): CoatCuts | null => (front && cuts && stepNode(p.node) === front.node ? (cuts.get(p.bay) ?? null) : null);

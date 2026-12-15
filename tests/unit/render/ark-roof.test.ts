@@ -61,15 +61,47 @@ describe("the ark's roof", () => {
     expect(after[0]).not.toEqual(before[0]);
   });
 
-  it('varies calmly: a course and the run along the hull each within a band, never more than about a fifth', () => {
-    const most = (1 + TAR_SURFACE.roofCourse / 2) * (1 + TAR_SURFACE.roofAlong / 2) - 1;
-    const least = 1 - (1 - TAR_SURFACE.roofCourse / 2) * (1 - TAR_SURFACE.roofAlong / 2);
-    expect(most).toBeLessThan(0.2);
-    expect(least).toBeLessThan(0.2);
-    // Enough to be seen: at least a few percent each way.
-    expect(TAR_SURFACE.roofCourse).toBeGreaterThanOrEqual(0.08);
+  /*
+   * Round 2 of step 27: with a course up to 8 % lighter or darker and the run along the hull 10 %, the roof
+   * still read as one plain dark surface at the ark's own zoom and at the middle zoom. A course now lies
+   * within a little of the coat's tone or, for about a third of them, clearly darker (at most 40 %), and
+   * every roof, near or far, shows them. The coat stays as dark: its mean within a few percent, its
+   * lightest course at most half as light again (as the planks, tarcoat.test.ts).
+   */
+  it('varies calmly: some courses clearly darker, none much lighter, the coat as dark as it was', () => {
+    const up = TAR_SURFACE.courseUp;
+    const down = TAR_SURFACE.courseDown;
+    // The tone of a course by its hash h (uniform 0 to 1): 1 + up - (up + down) h^2; its mean, its extremes.
+    const mean = 1 + up - (up + down) / 3;
+    expect(Math.abs(mean - 1)).toBeLessThan(0.02);
+    expect((1 + up) * (1 + TAR_SURFACE.roofAlong / 2) * (1 + TAR_SURFACE.strokeTone / 2)).toBeLessThanOrEqual(1.5);
+    expect(1 - (1 - down) * (1 - TAR_SURFACE.roofAlong / 2)).toBeLessThan(0.5);
+    // Enough to be seen: a dark course at least a quarter darker than a light one.
+    expect((1 - down) / (1 + up)).toBeLessThan(0.75);
     expect(TAR_SURFACE.roofAlong).toBeGreaterThanOrEqual(0.08);
     // Over boards' lengths, not a fine grain: several metres along the hull.
     expect(TAR_SURFACE.roofRun).toBeGreaterThanOrEqual(4);
+    // Each course its own gloss, never a mirror, and spread wider than a plank's on the walls.
+    expect(TAR_SURFACE.roofRoughMin).toBeGreaterThanOrEqual(TAR_SURFACE.roughFloor);
+    expect(TAR_SURFACE.roofRoughMax).toBeLessThanOrEqual(0.7);
+    expect(TAR_SURFACE.roofRoughMax - TAR_SURFACE.roofRoughMin).toBeGreaterThan(TAR_SURFACE.roughMax - TAR_SURFACE.roughMin);
+  });
+
+  it("counts the roof's courses as the near roof lays them, so the far roofs show the same courses", async () => {
+    // The near roof's faces that look up meet at multiples of a course from the ridge (and at the lip).
+    const geos = await rawCoat('ark_bay_mid', 'roof_tar');
+    const edges = new Set<number>();
+    for (const g of geos) {
+      const p = g.getAttribute('position');
+      const n = g.getAttribute('normal');
+      for (let i = 0; i < p.count; i++) if (n.getY(i) > 0.5) edges.add(Math.round(Math.abs(p.getZ(i)) * 100) / 100);
+    }
+    const on = [...edges].filter((z) => {
+      const k = z / TAR_SURFACE.roofCourseW;
+      return Math.abs(k - Math.round(k)) * TAR_SURFACE.roofCourseW < 0.02;
+    });
+    // Every course edge down to the eave (twelve and the ridge), the ridge board and the lip aside.
+    expect(on.length).toBeGreaterThanOrEqual(12);
+    expect(edges.size - on.length).toBeLessThanOrEqual(3);
   });
 });
