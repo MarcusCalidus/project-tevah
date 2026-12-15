@@ -123,10 +123,12 @@ test('a plain pinch and a plain two-finger pan turn nothing: the yaw stays exact
   await pageNotZoomedOrScrolled(page);
 });
 
-test('a plain two-finger pan at the closest zoom keeps the zoom whichever finger the browser moves first: the right one first here', async ({ page }, testInfo) => {
-  // The test above with the pan's fingers in the other order (step 27b): the browser hands two touch points' moves over one pointer at a
-  // time, and the finger with the first id moves first. Before, the zoom drifted (0.000 to 0.099) when the first finger's step was
-  // clamped at the limit and the second's was not; the gestures now measure each touch move from where it began.
+test('a plain two-finger pan at the closest zoom keeps the zoom whichever finger the browser moves first: the two touch ids swapped here', async ({ page }, testInfo) => {
+  // The test above with the pan's two touch ids swapped (step 27b): the browser hands two touch points' moves over one pointer at a
+  // time, in an order of its own by id (in Chrome as measured in step 27b, the later id first), so that with the ids swapped the other
+  // finger leads. Before, the zoom drifted (0.000 to 0.099) when the leading finger's step lengthened the span and was clamped at the
+  // limit while the other finger's step back was not: with these ids that happened on every run, with the ids of the test above only
+  // now and then. The gestures now measure each touch move from where it began.
   await openMapShown(page, testInfo, '&still=1&zoom=0.4');
   await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
   const c = await centre(page);
