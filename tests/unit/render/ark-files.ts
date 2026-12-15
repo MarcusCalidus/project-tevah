@@ -46,7 +46,8 @@ export interface ArkLayer {
   drawn(): Drawn[];
   gearDrawn(): Omit<Drawn, 'alpha'>[];
   loadKit(file: (name: string) => Promise<Object3D | null>, dress: (material: unknown) => Promise<void>): Promise<void>;
-  kitNode(file: string, node: string): { material: string; geometry: BufferGeometry }[];
+  kitNode(file: string, node: string): { material: string; geometry: BufferGeometry; drawnWith: Material }[];
+  load(catalog: unknown, store: unknown, prepare: (material: Material, mean: number | null) => void): Promise<void>;
 }
 
 interface ArkModule {

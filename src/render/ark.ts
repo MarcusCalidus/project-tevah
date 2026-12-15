@@ -72,7 +72,12 @@ const M = 1 / 20;
  * the glint stays far under it and the look is as before.
  */
 export const ARK_GLINT = 0.08;
-/** The materials of the ark whose glint is eased. */
+/**
+ * The materials whose glint is eased, by name. The kit shares one material per name between the bay
+ * files and the gear files (`loadKit`), so the gear drawn with them is eased too: the scaffolds, the
+ * chips, the climbing pole, the hewing log and the ends of the beam and plank stacks. A dwelling's
+ * material of the same name is another instance and is left as it is.
+ */
 export const ARK_SHINE: ReadonlySet<string> = new Set(['tar_coat', 'wood_adzed', 'wood_end']);
 
 /** Eases the sun's glint off one of the ark's materials (ARK_SHINE) under ARK_GLINT; others are left as they are. */
@@ -1192,9 +1197,9 @@ export class ArkLayer {
     return this.fading.size > 0 || this.leaving.size > 0;
   }
 
-  /** A node's parts in a file of the kit as loaded ('mid', 'end~', 'mid_lod1', ...), with their material's name (for the unit tests). */
-  kitNode(file: string, node: string): { material: string; geometry: BufferGeometry }[] {
-    return (this.kit?.bays.get(file)?.get(node) ?? []).map((p) => ({ material: p.material.name, geometry: p.geometry }));
+  /** A node's parts in a file of the kit as loaded ('mid', 'end~', 'mid_lod1', ...), with their material's name and the material they are drawn with (for the unit tests). */
+  kitNode(file: string, node: string): { material: string; geometry: BufferGeometry; drawnWith: Material }[] {
+    return (this.kit?.bays.get(file)?.get(node) ?? []).map((p) => ({ material: p.material.name, geometry: p.geometry, drawnWith: p.material }));
   }
 
   /**
