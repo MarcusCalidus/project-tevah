@@ -589,6 +589,47 @@ function pathNetworkOf(map: GameMap, routes: readonly { hexes: number[]; end: Po
   return { points, edges };
 }
 
+/** A fork whose drawn ways would leave within this of a right angle of each other is laid by rule (forkLaid). */
+const FORK_SQUARE_CLEAR = (30 * Math.PI) / 180;
+/** The most a branch turns from the through way it parts from, where it leaves a fork (forkLaid). */
+const FORK_BRANCH_MOST = (50 * Math.PI) / 180;
+/** How far each way runs straight from a fork along its laid direction before it bends to its own course (world units), at most this share of its first stretch. */
+const FORK_STUB = 0.3;
+const FORK_STUB_SHARE = 0.4;
+
+/**
+ * The directions in which the three ways of fork `p` leave it where it is laid by rule, by each way's
+ * first point (step 26i, round 3: every set of told hexes has a network of its own, so the slant may
+ * not depend on how the hexes fall). The two ways most opposite each other leave along one line, the difference of their
+ * directions: a through way. The third leaves from the nearer half of that line, turned from it
+ * toward its own course by at most FORK_BRANCH_MOST. So no two ways leave within 40° of a right angle
+ * of each other (CONTRIBUTING section 3: routes do not meet at right angles), and a branch always
+ * parts at a slant, a Y.
+ */
+function forkLaid(p: Point, ways: readonly (readonly [number, Point])[]): Map<number, Point> {
+  const dirs = ways.map(([, q]) => {
+    const l = Math.max(1e-9, Math.hypot(q.x - p.x, q.y - p.y));
+    return { x: (q.x - p.x) / l, y: (q.y - p.y) / l };
+  });
+  const ang = (a: Point, b: Point): number => Math.acos(Math.max(-1, Math.min(1, a.x * b.x + a.y * b.y)));
+  let ta = 0;
+  let tb = 1;
+  for (let i = 0; i < dirs.length; i++) for (let j = i + 1; j < dirs.length; j++) if (ang(dirs[i] as Point, dirs[j] as Point) > ang(dirs[ta] as Point, dirs[tb] as Point)) [ta, tb] = [i, j];
+  const tc = [0, 1, 2].find((k) => k !== ta && k !== tb) as number;
+  const da = dirs[ta] as Point;
+  const db = dirs[tb] as Point;
+  const tl = Math.max(1e-9, Math.hypot(da.x - db.x, da.y - db.y));
+  const t = { x: (da.x - db.x) / tl, y: (da.y - db.y) / tl };
+  const e = dirs[tc] as Point;
+  const n = e.x * t.x + e.y * t.y >= 0 ? t : { x: -t.x, y: -t.y };
+  const by = Math.min(ang(e, n), FORK_BRANCH_MOST) * (n.x * e.y - n.y * e.x >= 0 ? 1 : -1);
+  const out = new Map<number, Point>();
+  out.set(ways[ta]?.[0] as number, t);
+  out.set(ways[tb]?.[0] as number, { x: -t.x, y: -t.y });
+  out.set(ways[tc]?.[0] as number, { x: n.x * Math.cos(by) - n.y * Math.sin(by), y: n.x * Math.sin(by) + n.y * Math.cos(by) });
+  return out;
+}
+
 /** The network as curves: each run between two forks (or a fork and an end) one smooth curve. */
 function networkCurves(net: PathNetwork): Curve[] {
   const adj = new Map<number, number[]>();
@@ -627,6 +668,23 @@ function networkCurves(net: PathNetwork): Curve[] {
     const ol = Math.max(1e-9, Math.hypot(o.x - p.x, o.y - p.y));
     return { x: p.x + ((o.x - p.x) / ol) * len, y: p.y + ((o.y - p.y) / ol) * len };
   };
+  /**
+   * A fork laid by rule (forkLaid): each way leaves it along its laid direction, running a short stub
+   * straight along it (FORK_STUB) before it bends to its course, so the drawn path leaves at that slant.
+   */
+  const laidForks = new Set<number>();
+  const laid = new Map<number, Map<number, Point>>();
+  const stub = (v: number, first: number): { at: Point; before: Point } | undefined => {
+    const near = adj.get(v) ?? [];
+    if (near.length !== 3 || !laidForks.has(v)) return undefined;
+    let m = laid.get(v);
+    if (!m) laid.set(v, (m = forkLaid(net.points[v] as Point, near.map((u) => [u, net.points[u] as Point] as const))));
+    const d = m.get(first) as Point;
+    const p = net.points[v] as Point;
+    const q = net.points[first] as Point;
+    const s = Math.min(FORK_STUB, FORK_STUB_SHARE * Math.hypot(q.x - p.x, q.y - p.y));
+    return { at: { x: p.x + d.x * s, y: p.y + d.y * s }, before: { x: p.x - d.x * s, y: p.y - d.y * s } };
+  };
   const walk = (from: number, next: number): void => {
     const run = [from, next];
     used.add(key(from, next));
@@ -641,10 +699,47 @@ function networkCurves(net: PathNetwork): Curve[] {
       at = on;
     }
     const n = run.length;
-    curves.push(catmullRom(run.map((i) => net.points[i] as Point), 10, ghost(run[0] as number, run[1] as number), ghost(run[n - 1] as number, run[n - 2] as number)));
+    const pts = run.map((i) => net.points[i] as Point);
+    const head = stub(run[0] as number, run[1] as number);
+    const tail = stub(run[n - 1] as number, run[n - 2] as number);
+    if (head) pts.splice(1, 0, head.at);
+    if (tail) pts.splice(pts.length - 1, 0, tail.at);
+    curves.push(catmullRom(pts, 10, head?.before ?? ghost(run[0] as number, run[1] as number), tail?.before ?? ghost(run[n - 1] as number, run[n - 2] as number)));
   };
-  for (const v of [...starts, ...adj.keys()]) for (const u of adj.get(v) ?? []) if (!used.has(key(v, u))) walk(v, u);
+  const lay = (): void => {
+    curves.length = 0;
+    used.clear();
+    for (const v of [...starts, ...adj.keys()]) for (const u of adj.get(v) ?? []) if (!used.has(key(v, u))) walk(v, u);
+  };
+  // Laid as above first; a fork whose drawn ways leave within FORK_SQUARE_CLEAR of a right angle of each
+  // other (a Y whose ways stand about 120° apart can) is then laid by rule, and the curves drawn again.
+  // Every set of told hexes has a network of its own (step 26i), so no fork may rely on its hexes falling well.
+  for (let round = 0; round < 3; round++) {
+    lay();
+    let more = false;
+    for (const [v, near] of adj) {
+      if (near.length !== 3 || laidForks.has(v)) continue;
+      if (forkLeaves(net.points[v] as Point, curves).some((d, i, all) => all.some((e, j) => j > i && Math.abs(Math.abs(Math.atan2(Math.sin(d - e), Math.cos(d - e))) - Math.PI / 2) < FORK_SQUARE_CLEAR))) {
+        laidForks.add(v);
+        more = true;
+      }
+    }
+    if (!more) break;
+  }
+  if (laidForks.size > 0) lay();
   return curves;
+}
+
+/** The directions in which the drawn curves leave point `p` (over their first three samples), for the forks' check. */
+function forkLeaves(p: Point, curves: readonly Curve[]): number[] {
+  const out: number[] = [];
+  for (const c of curves) {
+    const n = c.xs.length;
+    for (const [i, j] of [[0, 3], [n - 1, n - 4]] as const) {
+      if (Math.hypot((c.xs[i] as number) - p.x, (c.ys[i] as number) - p.y) < 1e-6) out.push(Math.atan2((c.ys[j] as number) - (c.ys[i] as number), (c.xs[j] as number) - (c.xs[i] as number)));
+    }
+  }
+  return out;
 }
 
 /** The worn paths' network of a map as it is told now (`features`; for tests: no point joins more than three ways). */
@@ -653,6 +748,11 @@ export function pathNetwork(map: GameMap): PathNetwork {
 }
 
 const pathNetworks = new WeakMap<Features, PathNetwork>();
+
+/** The worn paths for a set of told hexes, worked out afresh (for tests: the paths' rules hold for every set the player can come to). */
+export function toldPaths(map: GameMap, told: (index: number) => boolean): { curves: Curve[]; net: PathNetwork } {
+  return pathCurves(map, told);
+}
 
 // ----- Masses: hills and woods -----
 
