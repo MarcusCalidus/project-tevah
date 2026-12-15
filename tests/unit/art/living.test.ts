@@ -348,6 +348,9 @@ describe('the plan reaches the map: each member works where the order sends them
             compared++;
             return;
           }
+          // Step 26l, round 2, item 6: in “late” Ham's wife (hewing) and in “complete” Shem's wife (joining) stood at
+          // the hex's middle, inside the hull, as no gear was left to work at; re-pinned at the foot of the hull's
+          // south wall, 11.6 m south of it (0.5 m off the wall, clear of its blocks by half a body), facing the wall.
           // A member warning at a settlement (Noah in every pin) was re-pinned in step 26l, round 2: without a
           // plan too, nobody of the settlement stands within 4 m of him or is turned to him within 7 m, so
           // he moved (at 187 by 4.39 m, in early, design and complete; at 309 by 5.03 m, in midgame) and
@@ -427,6 +430,70 @@ describe('a warning', () => {
     });
     expect(checked).toBeGreaterThan(1000);
   });
+});
+
+/**
+ * Item 6 of step 26l: on the fixture “complete” a member stood 0.4 m off the hull's east end wall, and the corner
+ * timbers (0.30 m proud of both faces, on blocks 0.38 m out) covered half of her from the north and the south;
+ * without a plan, a hewer or joiner whose work had no gear left stood at the hex's middle, inside the hull. No
+ * member's place lies in the ark as drawn or within half a body of it (0.25 m): the hull's walls with the
+ * blocks under them (0.18 m out, tools/blender/models_ark.py BLOCK_OUT), the corner timbers on their blocks
+ * (0.38 m out of both faces), the entrance's ramp of earth once the entrance stands (4.6 m long from 0.2 m out,
+ * 4 m wide with banks of 1.6 m to each side), and the staging's sections. For every fixture and the seeded
+ * campaigns: without a plan, with the empty plan, with random plans, with all eight at each kind of work on the
+ * building ground, and in real time (`placesAt`) at every hex of the footprint.
+ */
+describe('no member stands in the ark or against it', () => {
+  const BODY = 0.25 / 20;
+  const keepOut = (v: PlayerView): { x0: number; x1: number; y0: number; y1: number }[] => {
+    const site = siteWork(map, v);
+    const hull = site.hull;
+    if (!hull) return [];
+    const m = 1 / 20;
+    const out = [{ x0: hull.x0 - 0.18 * m - BODY, x1: hull.x1 + 0.18 * m + BODY, y0: hull.y0 - 0.18 * m - BODY, y1: hull.y1 + 0.18 * m + BODY }];
+    for (const x of [hull.x0, hull.x1]) for (const y of [hull.y0, hull.y1]) out.push({ x0: Math.min(x, x + Math.sign(x - (hull.x0 + hull.x1) / 2) * 0.38 * m) - BODY, x1: Math.max(x, x + Math.sign(x - (hull.x0 + hull.x1) / 2) * 0.38 * m) + BODY, y0: Math.min(y, y + Math.sign(y - (hull.y0 + hull.y1) / 2) * 0.38 * m) - BODY, y1: Math.max(y, y + Math.sign(y - (hull.y0 + hull.y1) / 2) * 0.38 * m) + BODY });
+    const plan = arkPlan(map, v);
+    if (plan?.shape) {
+      const s = plan.shape;
+      if (plan.pieces.some((p) => p.node === 'door_side')) {
+        const x = s.bayX[s.doorBay] as number;
+        out.push({ x0: x - (2 + 1.6) * m - BODY, x1: x + (2 + 1.6) * m + BODY, y0: hull.y1, y1: hull.y1 + (0.2 + 4.6) * m + BODY });
+      }
+      if (plan.pieces.some((p) => p.node === 'door_end')) out.push({ x0: hull.x0 - (0.2 + 4.6) * m - BODY, x1: hull.x0, y0: s.rowY - (2 + 1.6) * m - BODY, y1: s.rowY + (2 + 1.6) * m + BODY });
+    }
+    // A staging section as models_ark_gear.py builds it: a platform 3.6 m by 1.6 m, its ramp 6.4 m to the west.
+    for (const q of site.gear) if (q.kind === 'scaffold') out.push({ x0: q.x - (1.8 + 6.4) * m - BODY, x1: q.x + 1.8 * m + BODY, y0: q.y - 0.8 * m - BODY, y1: q.y + 0.8 * m + BODY });
+    return out;
+  };
+  it('keeps every member out of the hull, its blocks, corner timbers, ramp and staging, by half a body', () => {
+    const views = [...FIXTURES.map(view), ...seededViews([11, 23, 37], 6, 160)];
+    const site = new Set([map.ark, ...map.arkFootprint]);
+    let checked = 0;
+    const problems: string[] = [];
+    views.forEach((v, vi) => {
+      const boxes = keepOut(v);
+      if (boxes.length === 0) return;
+      const look = (p: Pick<FigurePlace, 'x' | 'y'>, what: string): void => {
+        checked++;
+        const b = boxes.find((r) => p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1);
+        if (b) problems.push(`view ${vi} ${what} at (${p.x.toFixed(3)}, ${p.y.toFixed(3)})`);
+      };
+      for (const phase of ['auto', 'day'] as const) for (const p of familyLayout(map, v, phase)) look(p, `without a plan (${phase}) ${p.member} ${p.doing}`);
+      for (const p of familyOf(map, v, 'auto', {})) look(p, `empty plan ${p.member} ${p.doing}`);
+      for (let k = 0; k < 4; k++) for (const p of familyOf(map, v, 'auto', randomPlan(v, hashInts(vi, k, 7)))) look(p, `random plan ${k} ${p.member} ${p.doing}`);
+      for (const task of ['hew', 'join', 'coat', 'boil_tar', 'stay'] as const) {
+        const plan = Object.fromEntries(MEMBERS.map((m) => [m, orderOf(task, map.ark)])) as PlannedOrders;
+        for (const p of familyOf(map, v, 'auto', plan)) look(p, `all ${task} ${p.member}`);
+      }
+      for (const hex of site) {
+        for (const [mi, table] of placesAt(map, v, MEMBERS, hex, rtKindsAt(map, hex), shownAtFor(map, v)).entries()) {
+          for (const [doing, p] of table) look(p, `real time at ${hex} ${MEMBERS[mi]} ${doing}`);
+        }
+      }
+    });
+    expect(checked).toBeGreaterThan(5000);
+    expect(problems.slice(0, 20)).toEqual([]);
+  }, 600_000);
 });
 
 describe('the evening at home', () => {

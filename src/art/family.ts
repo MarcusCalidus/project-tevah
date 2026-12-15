@@ -38,7 +38,7 @@ import { hexAtWorld, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { hexSteps, villageLayout } from './people.ts';
 import { atFrontEdge, homeLayout, onFieldEdge, pileLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
-import { gearBlocks, siteWork, STATIONS } from './ark.ts';
+import { arkKeepOut, gearBlocks, siteWork, STATIONS } from './ark.ts';
 import { cattleAt } from './cattle.ts';
 import { bodyRadius } from './herds.ts';
 import { groundThing, roundBehindHead, roundThingsAt } from './rounds.ts';
@@ -319,6 +319,9 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
   if (heap) rounds.push(groundThing(map, heap.x, heap.y, 0.3, 1.2));
   const ground = buildingGround(map);
   const hull = site.hull;
+  // The hull with its blocks, corner timbers and ramp, and the staging, each grown by half a body (ark.ts arkKeepOut).
+  const keepOut = hull ? arkKeepOut(map, view, site) : [];
+  const inArk = (x: number, y: number): boolean => keepOut.some((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
   const { placed, walked } = taken;
   // At a settlement, with a plan or without: nobody of the settlement stands within PEOPLE_APART of the
   // member (their places and every point of their walks), and nobody within PEOPLE_FACING turns to the
@@ -335,8 +338,8 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
     // The footprint is one place (tier1-rules section 2): a member there may stand anywhere on the building ground, never inside the hull.
     if (onSite && ground) {
       if (!onBuildingGround(ground, x, y)) return false;
-      if (hull && x > hull.x0 - 0.02 && x < hull.x1 + 0.02 && y > hull.y0 - 0.02 && y < hull.y1 + 0.02) return false;
     } else if (hexDistance(x - c.x, y - c.y) > 0.46 && !(doing === 'farm' && pieceSigned(map, hex, x, y) > -FARM_OUT * 2)) return false;
+    if (inArk(x, y)) return false;
     if (shown && !shown(x, y)) return false;
     sampleGround(model, x, y, 64, sample);
     // On a field's hex a member may stand on its piece's edge (the piece fills the hex): its bound or
@@ -383,17 +386,37 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
         if (clear(x, y)) return { x, y };
       }
     }
-    // With a plan, on the building ground: anywhere on it, south of the hull first (the hex's middle lies in the hull).
-    if (planned && onSite && ground) {
+    // Without a plan, on the building ground (step 26l: a member stood at the hex's middle, inside the
+    // hull): at the foot of the hull's south wall, where the work is set out, nearest the hex's middle.
+    if (!planned && onSite && ground && hull) {
+      for (let d = 0.025; d < 0.076; d += 0.005) {
+        for (let k = 0; k <= 16; k++) {
+          const x = c.x + (k % 2 === 0 ? k / 2 : -(k + 1) / 2) * 0.025;
+          if (clear(x, hull.y1 + d)) return { x, y: hull.y1 + d };
+        }
+      }
+    }
+    // On the building ground: anywhere on it, south of the hull first (the hex's middle lies in the hull),
+    // nearest the hex's middle (step 26l: since the ark's corner timbers keep a member off the end wall,
+    // the eight staying at the east end's hex went to the ground's west end, 130 m off, the first clear
+    // point of this grid).
+    if (onSite && ground) {
       const nx = 41;
       const ny = 13;
+      let best: Point | null = null;
+      let bestD = Infinity;
       for (let j = ny - 1; j >= 0; j--) {
         for (let i = 0; i < nx; i++) {
           const x = ground.x0 + 0.05 + ((ground.x1 - ground.x0 - 0.1) * i) / (nx - 1);
           const y = ground.y0 + 0.05 + ((ground.y1 - ground.y0 - 0.1) * j) / (ny - 1);
-          if (clear(x, y)) return { x, y };
+          const d = Math.hypot(x - c.x, y - c.y) + (hull && y < hull.y1 ? 10 : 0);
+          if (d < bestD && clear(x, y)) {
+            best = { x, y };
+            bestD = d;
+          }
         }
       }
+      if (best) return best;
     }
     // With a plan, where no place keeps every rule: the place that breaks the fewest and least
     // important ones (`brokenRules`), never on another member, in water or tar, in the hull or off the place.
@@ -423,8 +446,8 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
   const brokenRules = (x: number, y: number): number => {
     if (onSite && ground) {
       if (!onBuildingGround(ground, x, y)) return Infinity;
-      if (hull && x > hull.x0 - 0.02 && x < hull.x1 + 0.02 && y > hull.y0 - 0.02 && y < hull.y1 + 0.02) return Infinity;
     } else if (hexDistance(x - c.x, y - c.y) > 0.46) return Infinity;
+    if (inArk(x, y)) return Infinity;
     if (placed.some((p) => Math.hypot(x - p.x, y - p.y) < APART)) return Infinity;
     sampleGround(model, x, y, 64, sample);
     const edge = h.terrain === 'field' && (sample.mat === MAT.bank || sample.mat === MAT.soil) && onFieldEdge(map, x, y);
