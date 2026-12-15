@@ -218,7 +218,9 @@ if (roundView) {
 }
 const outDir = join(outRoot, `${date}-${step}`);
 
-const build = spawnSync('npm', ['run', 'build'], { stdio: 'inherit' });
+// The published build, also when the tool is started from a test runner: Vite takes NODE_ENV over its own mode, and NODE_ENV=test (what
+// Vitest sets for tests/unit/checkpoint.test.ts) makes a development build, with the test-only pseudo-language on, in dist/.
+const build = spawnSync('npm', ['run', 'build'], { stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production' } });
 if (build.status !== 0) fail('the build failed.');
 
 mkdirSync(outDir, { recursive: true });
