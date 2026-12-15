@@ -1,7 +1,7 @@
 import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { SEASON, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayLines, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, measureStayAsks, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, measureStayAsks, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -306,8 +306,16 @@ for (const lang of languages) {
       await expect(page.locator('.rt-notice[data-notice="food_short"]')).toBeVisible();
     });
 
-    test('what a stay at home would keep the family from is said before the choice, in the four places, and fits (decision 204)', async ({ page }) => {
-      await checkStayLines(page, lang);
+    // Decision 204's four places are two tests (step 22l): each opens its own game, and on a big upright tablet under CI's software drawing
+    // the two together ran up to the 60 s limit.
+    test('what a stay at home would keep the family from is said before the choice, in the first place, the evening\'s switches, and fits (decision 204)', async ({ page }) => {
+      await checkStayEvening(page, lang);
+      // In the fallow season the evening's line is gone, and the overview stands.
+      await expect(side(page).locator('.rt-worship .rt-stay-line')).toBeHidden();
+    });
+
+    test('what a stay at home would keep the family from is said before the choice, in the other three places, comfort in the overview, in a member\'s panel and in the panel of Lamech\'s death, and fits (decision 204)', async ({ page }) => {
+      await checkStayComfort(page, lang);
       await expect(panel(page, 'event').locator('.sheet-foot .rt-stay-line')).toBeVisible();
     });
 
