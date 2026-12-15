@@ -102,9 +102,19 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 
 ## 2026-12-15 · Step 32b, the turn page's browser tests brought to the game in real time
 
+**Why.** Step 32c makes the game in real time the default page. Before that, every assertion of the turn page's browser tests that still means something in real time has to stand against `?rt=1` as strictly as its twin, so that nothing the gate checked today is lost with the switch.
+
+**What was done** (`test-harness`).
+- **An inventory** of every test title of the turn page's specs (416 titles; a title run in several projects is one row), each classified: 280 ported by this step, 41 already covered by a real-time spec, 59 gone (what they test does not exist in real time: the plan, the end of the season, the report, hex selection, the closing over an unfinished game), 36 for step 32c (they need the title of a fresh visit, the real save slot, the page without `rt=1`, or a prepared game at the coating for Lamech's death). It lives in the builder's scratch folder (`tools/out/step32b/inventory.md`, not committed).
+- **Twelve real-time twins** (`rt-design`, `rt-closing`, `rt-map`, `rt-map-touch`, `rt-map-phone`, `rt-map-smoke`, `rt-map-heavy`, `rt-fonts`, `rt-layout`, `rt-pseudo-walk`, and additions to `rt-play`, `rt-play-compact`, `rt-screens`, `rt-sound`, `rt-rotate`), each entered in `playwright.config.ts` beside its twin and pinned in `tests/unit/e2e-projects.test.ts` to run where the twin runs. Helpers the turn specs kept to themselves moved to the shared helper files (`layoutProblems`, `measureLayout`, the portraits' chins); no turn spec's assertions changed.
+- **Page hooks on `?rt=1`:** `toward` beside `hex` and `zoom`, and `panel=none` with a fixture (the finished ark opens in "Look at the ark"). Nothing changes without `rt=1` (`docs/development.md`, hooks).
+- **Two small faults of the real-time page found by the twins and mended:** the failure's line and the season's lines were set in the controls' face (`src/app/style.css`, the one list of text faces); the worship evening in the overview had no "not yet checked" mark (`src/ui/rt/drawer.ts`, as the turn page's plan has it).
+
+
 **Tests left as `test.fixme`** (each names its reason here; the lead decides):
 
 - **Step 32b: the closing of the game in real time leaves the camera where it is.** On the turn page the closing puts the camera on the whole ark, beside its panel, at once under reduced motion, and frames it again in the whole window after "Look at the ark" (`closing.spec.ts`). Under `?rt=1` the camera is the player's (`src/app/rt/map-port.ts`: `moveTo` moves it only when the play screen asks, and nothing asks), so with `fixture=complete` the ark lies partly out of view behind the first panel and after "Look at the ark". Three tests of `rt-closing.spec.ts` assert it and wait for the closing to frame the ark; step 32b changes no camera behaviour (a parallel step owns the camera).
+- **Step 32b: a tile with two marks lays the second over the face.** The turn page keeps a tile's order badge clear of every face (`play.spec.ts`, measured against the portraits' face box). On `?rt=1` a tile's marks (a load, a call home, cut off, named in an alert) stand in one row from the face's lower right corner leftwards (`.rt-badges` in `src/ui/rt/rt.css`); with two marks, as Shem has by the alert of seed 12 at the lower river, the second reaches into his face box. `rt-play.spec.ts` "a tile's marks stand at the face's corner, clear of every face" asserts it, in en and de; where the marks go is a change of the screen and is the lead's to decide (stack them upwards along the right edge, or make them smaller).
 
 ## 2026-12-15 · Step 32a, frozen before the switch: a real format-5 save, the fixtures and the parity numbers as records
 
