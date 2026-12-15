@@ -5,6 +5,8 @@ import type { ArkView } from '../../../src/art/ark.ts';
 import { CameraRig, HULL_EASE, TURN } from '../../../src/render/camera.ts';
 import type { CameraState, HullBox } from '../../../src/render/camera.ts';
 import { mapRect } from '../../../src/render/coords.ts';
+import { HeightGrid } from '../../../src/render/heights.ts';
+import { QUALITIES } from '../../../src/render/quality.ts';
 import { getMap } from '../../../src/sim/index.ts';
 
 /**
@@ -180,5 +182,84 @@ describe('the camera keeps clear of the ark', () => {
         expect(fine, `zoom ${zoom}, turning at (${x}, ${z})`).toBeLessThan(coarse * 0.6 + 1e-9);
       }
     }
+  });
+
+  it("where the camera's own place crosses the hull's rim and the floor over the hull is what holds it up, its height changes without a step", () => {
+    // The closest zoom and the tallest hull, so that over the hull the camera would stand lower than HULL_CLEAR over its top: there
+    // the floor (hullFloor) holds it up. Turned along the hull (east, then west), with the point deep on the hull and the end the view
+    // looks towards far away, the point asks for no tilt; the camera's ground position moves from over the hull out past its end and
+    // the rim beyond, where the floor fades out.
+    const hull = HULLS[7]![1];
+    const r = rigWith(hull);
+    const dist = r.distOf(0);
+    const cz = (hull.z0 + hull.z1) / 2;
+    let held = 0;
+    for (const [deg, dir] of [
+      [90, 1],
+      [270, -1],
+    ] as const) {
+      const yaw = (deg / 360) * TURN;
+      const back = r.eye({ x: (hull.x0 + hull.x1) / 2, z: cz, dist, yaw }).x;
+      const off = Math.abs(back - (hull.x0 + hull.x1) / 2);
+      // The camera's ground x from 0.3 inside the end it stands beyond to three rims past it (the floor's whole fade).
+      const end = dir > 0 ? hull.x0 : hull.x1;
+      const at = (t: number): CameraState => ({ x: end + dir * (off + 0.3 - t * (0.3 + 3 * HULL_EASE)), z: cz, dist, yaw });
+      const ys = (n: number): number[] => Array.from({ length: n + 1 }, (_, i) => r.eye(at(i / n)).y);
+      const largest = (v: number[]): number => v.slice(1).reduce((m, y, i) => Math.max(m, Math.abs(y - v[i]!)), 0);
+      for (let i = 0; i <= 400; i++) {
+        const e = r.eye(at(i / 400));
+        const p = at(i / 400);
+        // The point lies deep on the hull, so it asks for no tilt: the camera stands at the zoom's own tilt.
+        expect(p.x > hull.x0 + HULL_EASE && p.x < hull.x1 - HULL_EASE, `${deg}°: the point is on the hull`).toBe(true);
+        // Where the floor holds the camera up, it stands higher than the zoom alone would put it.
+        if (e.y > e.target + dist * Math.sin(r.pitchOf(dist)) + 1e-9) held++;
+      }
+      const coarse = largest(ys(4000));
+      const fine = largest(ys(8000));
+      expect(fine, `${deg}°: the camera's height halves its step when the sampling does`).toBeLessThan(coarse * 0.6 + 1e-12);
+    }
+    expect(held, 'the floor holds the camera up on part of the way').toBeGreaterThan(50);
+  });
+
+  it("facing north, a point just north of the hull is seen over it; at home and at the ford, beyond the rim's reach, the camera stands where it stands without a hull", () => {
+    // A point just north of the hull, the view facing north: the camera stands south of it, with the hull between them.
+    const hull = HULLS[2]![1];
+    const r = rigWith(hull);
+    for (const zoom of ZOOMS)
+      for (let x = hull.x0 + 0.05; x < hull.x1; x += 0.2)
+        for (const gap of [0.02, 0.1, 0.3]) {
+          const state = { x, z: hull.z0 - gap, dist: r.distOf(zoom), yaw: 0 };
+          expect(hidden(r, hull, state), `zoom ${zoom}, x ${x.toFixed(2)}, ${gap} north of the hull`).toBe(false);
+        }
+    // The map's own rig (as camera-north.test.ts builds it), with the commanded hull on the land as drawn, its base the lowest ground
+    // under it (render/ark.ts base). Home (11, 6.93) and the ford's reach (16.405, 3.81), at the zooms of camera-north's PLACES.
+    const MARGIN = 2;
+    const groundRect = { x0: rect.x0 - MARGIN, z0: rect.z0 - MARGIN, x1: rect.x1 + MARGIN, z1: rect.z1 + MARGIN };
+    const heights = HeightGrid.forMap(map, groundRect, QUALITIES.high.meshStep);
+    heights.reveal(map, () => true);
+    const level = heights.smoothed();
+    let low = Infinity;
+    for (let i = 0; i <= 8; i++) for (const t of [0, 0.5, 1]) low = Math.min(low, heights.at(hull.x0 + ((hull.x1 - hull.x0) * i) / 8, hull.z0 + (hull.z1 - hull.z0) * t));
+    const onLand: HullBox = { ...hull, top: low - 0.002 + hull.top };
+    const game = (withHull: boolean): CameraRig => {
+      const g = new CameraRig(rect, (x, z) => level.at(x, z), { land: (x, z) => heights.at(x, z), landRect: groundRect });
+      g.resize(1440, 900);
+      g.setHull(withHull ? onLand : null);
+      return g;
+    };
+    const a = game(true);
+    const b = game(false);
+    for (const [x, z] of [
+      [11, 6.9282032302755105],
+      [16.404999999999998, 3.807625025305583],
+    ] as const)
+      for (const zoom of [0, 0.1, 0.3, 0.53, 0.8, 1]) {
+        const state = { x, z, dist: a.distOf(zoom), yaw: 0 };
+        const e = b.eye(state);
+        // Beyond the rim's reach: the point, the camera's ground position and the track between them stay HULL_EASE and more from the hull's footprint.
+        const out = (px: number, pz: number): number => Math.max(onLand.x0 - px, px - onLand.x1, onLand.z0 - pz, pz - onLand.z1);
+        for (let t = 0; t <= 1; t += 0.05) expect(out(x + (e.x - x) * t, z + (e.z - z) * t), `(${x}, ${z}) at zoom ${zoom}`).toBeGreaterThan(2 * HULL_EASE);
+        expect(a.eye(state)).toEqual(e);
+      }
   });
 });
