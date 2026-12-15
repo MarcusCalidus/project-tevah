@@ -1265,6 +1265,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     planning.setArk(arkBox);
     // The flat diamonds stand clear of that outline and of the line where its fill ends.
     groundMarks.setOutline(arkBox ? { ...arkBox, fill: arkBox.built > 0 && arkBox.built < 1 ? arkBox.x0 + (arkBox.x1 - arkBox.x0) * arkBox.built : null } : null);
+    // The hull the camera keeps clear of (camera.ts hullPitch, hullFloor): the whole hull as designed, so it changes only with the design.
+    if (rig.setHull(ark.hullBox())) invalidate();
   };
   /** The explored land and the regions: the land's shape, its pictures, the mist and the washes (both engines' views). */
   /** The mist's picture the land was last revealed with (heights.ts `reveal`: what changed since). */

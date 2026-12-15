@@ -108,6 +108,131 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+/**
+ * The ark's hull as the camera keeps clear of it (step 26k, round 2): its footprint on the ground (world x along its length, z across)
+ * and the world height of its highest point. The camera never stands inside it, and its line to the point it looks at clears it.
+ */
+export interface HullBox {
+  readonly x0: number;
+  readonly z0: number;
+  readonly x1: number;
+  readonly z1: number;
+  readonly top: number;
+}
+
+/** How far over the hull's top the line of sight and the camera keep (world units: 2 m). */
+export const HULL_CLEAR = 0.1;
+/**
+ * The margin round the hull over which its effect comes in (world units: 5 m). A line of sight that comes within it of the hull is
+ * lifted by part of what clearing it would take, fully once it reaches the hull, so that the camera never jumps when its line first
+ * meets the box; the camera's height over the hull fades in over it as well.
+ */
+export const HULL_EASE = 0.25;
+/** The steepest tilt the hull asks for: just short of straight down, so that the view's own up never turns over. */
+const HULL_STEEPEST = MathUtils.degToRad(89.5);
+
+/** How far a ground point lies inside a rectangle, by its nearest side: negative outside. */
+function insetOf(r: HullBox, x: number, z: number): number {
+  return Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z);
+}
+
+/**
+ * The deepest a ground segment from (x, z) along (dx, dz) (a unit direction) for `len` reaches into a rectangle (insetOf at its
+ * deepest point; negative while it stays outside). The inset along a line is the least of four linear functions, so its greatest
+ * value lies at an end or where two of them meet.
+ */
+export function deepestInset(r: HullBox, x: number, z: number, dx: number, dz: number, len: number): number {
+  const a = [x - r.x0, r.x1 - x, z - r.z0, r.z1 - z];
+  const c = [dx, -dx, dz, -dz];
+  const at = (s: number): number => Math.min(a[0]! + c[0]! * s, a[1]! + c[1]! * s, a[2]! + c[2]! * s, a[3]! + c[3]! * s);
+  let best = Math.max(at(0), at(len));
+  for (let i = 0; i < 4; i++)
+    for (let j = i + 1; j < 4; j++) {
+      const dc = c[i]! - c[j]!;
+      if (Math.abs(dc) < 1e-12) continue;
+      const s = (a[j]! - a[i]!) / dc;
+      if (s > 0 && s < len) best = Math.max(best, at(s));
+    }
+  return best;
+}
+
+/** Where a ground ray from (x, z) along (dx, dz) enters a rectangle and where it leaves it (slab method), or null when it misses. */
+function slabs(r: HullBox, x: number, z: number, dx: number, dz: number): { readonly enter: number; readonly leave: number } | null {
+  let enter = -Infinity;
+  let leave = Infinity;
+  for (const [p, d, lo, hi] of [
+    [x, dx, r.x0, r.x1],
+    [z, dz, r.z0, r.z1],
+  ] as const) {
+    if (Math.abs(d) < 1e-12) {
+      if (p < lo || p > hi) return null;
+      continue;
+    }
+    const t0 = (lo - p) / d;
+    const t1 = (hi - p) / d;
+    enter = Math.max(enter, Math.min(t0, t1));
+    leave = Math.min(leave, Math.max(t0, t1));
+  }
+  return enter <= leave ? { enter, leave } : null;
+}
+
+/** A rectangle grown by `by` on every side. */
+function grown(r: HullBox, by: number): HullBox {
+  return { x0: r.x0 - by, z0: r.z0 - by, x1: r.x1 + by, z1: r.z1 + by, top: r.top };
+}
+
+/** Samples along the line's ground track (hullPitch): spaced as the square of their number, so densest next to the point. */
+const HULL_SAMPLES = 64;
+
+/**
+ * The least tilt (radians above the ground) at which the camera's line to the ground point (x, z) at height `target`, coming from the
+ * side `yaw` looks away from and `back` long on the ground, clears the hull (0 when the hull asks for nothing).
+ *
+ * The hull is drawn round with a soft rim HULL_EASE wide (`wide`). Each place on the line's ground track asks the line to stand
+ * HULL_CLEAR over the hull's top there, in the share that the rim has risen to at that place: nothing where the track only touches the
+ * rim, all of it on the hull itself, so the rise comes in smoothly as a line nears the hull and is whole wherever it crosses it. A point
+ * in the rim measures the rim from its own place on (a track that leads out of the rim asks for nothing). A point on the hull cannot be
+ * seen past it: there the camera is only kept above and outside it (floorAt), and the tilt asked for falls from straight down at the
+ * hull's side that faces away from the camera to nothing HULL_EASE inside, so that a point crossing that side meets the same tilt from
+ * both sides of it.
+ */
+export function hullPitch(hull: HullBox, x: number, z: number, target: number, yaw: number, back: number): number {
+  const rise = hull.top + HULL_CLEAR - target;
+  if (rise <= 0) return 0;
+  const wide = grown(hull, HULL_EASE);
+  // The ground track from the point back towards the camera.
+  const bx = -Math.sin(yaw);
+  const bz = Math.cos(yaw);
+  if (deepestInset(wide, x, z, bx, bz, back) <= 0) return 0;
+  const own = insetOf(wide, x, z);
+  if (own >= HULL_EASE) {
+    // On the hull: how far the point lies from its side the view looks towards (away from the camera).
+    const s = slabs(hull, x, z, -bx, -bz);
+    const v = s ? Math.max(0, s.leave) : Infinity;
+    return HULL_STEEPEST * (1 - smoothstep(0, HULL_EASE, v));
+  }
+  const from = Math.max(0, own);
+  const ask = (s: number): number => {
+    const k = smoothstep(from, HULL_EASE, insetOf(wide, x + bx * s, z + bz * s));
+    return k > 0 ? k * Math.atan2(rise, s) : 0;
+  };
+  let want = 0;
+  for (let i = 1; i <= HULL_SAMPLES; i++) {
+    const t = i / HULL_SAMPLES;
+    want = Math.max(want, ask(back * t * t));
+  }
+  // Where the track meets the hull itself, exactly: there the whole rise is asked for.
+  const h = slabs(hull, x, z, bx, bz);
+  if (h && h.enter > 0 && h.enter <= back) want = Math.max(want, Math.atan2(rise, h.enter));
+  return Math.min(HULL_STEEPEST, want);
+}
+
+/** The camera's least height over a ground position because of the hull: HULL_CLEAR over its top over `wide`, fading out over HULL_EASE round it. */
+export function hullFloor(hull: HullBox, x: number, z: number): number {
+  const out = -insetOf(grown(hull, HULL_EASE), x, z);
+  return (hull.top + HULL_CLEAR) * (1 - smoothstep(0, HULL_EASE, out));
+}
+
 export class CameraRig {
   readonly camera = new PerspectiveCamera(FOV, 1, 0.02, 200);
   private width = 1;
@@ -125,6 +250,8 @@ export class CameraRig {
   /** The land's own height (as drawn), which the camera stays clear of. */
   private readonly landLevel: (x: number, z: number) => number;
   private readonly probe = new PerspectiveCamera(FOV, 1, 0.02, 200);
+  /** The ark's hull, which the camera keeps clear of (setHull), or null while none stands. */
+  private hull: HullBox | null = null;
 
   /** The land as drawn (the map and the margin round it): what lies beyond it is the void the pan's bounds keep small. */
   private readonly landRect: Rect;
@@ -149,6 +276,15 @@ export class CameraRig {
       { x: bounds.x0 - cx, z: bounds.z1 - cz },
       { x: bounds.x1 - cx, z: bounds.z1 - cz },
     ];
+  }
+
+  /** Sets the ark's hull the camera keeps clear of (null: none). Returns whether it changed. */
+  setHull(hull: HullBox | null): boolean {
+    const was = this.hull;
+    if (was === hull || (was && hull && was.x0 === hull.x0 && was.z0 === hull.z0 && was.x1 === hull.x1 && was.z1 === hull.z1 && was.top === hull.top)) return false;
+    this.hull = hull;
+    this.foot = null;
+    return true;
   }
 
   /** The closest distance, and the farthest at a yaw (north by default): limitsAt. */
@@ -248,10 +384,12 @@ export class CameraRig {
    * round it would come within CLEARANCE. Also the tilt it then looks down at.
    */
   eye(state: CameraState): { x: number; y: number; z: number; pitch: number; target: number } {
-    const p = this.pitchOf(state.dist);
     const yaw = yawOf(state);
     const flat = 1 - this.planningOf(state.dist);
     const target = this.groundLevel(state.x, state.z) * flat;
+    let p = this.pitchOf(state.dist);
+    // The ark's hull: the camera tilts up on its circle (the same distance) until its line to the point clears it (hullPitch).
+    if (this.hull && flat > 0) p = Math.max(p, flat * hullPitch(this.hull, state.x, state.z, target, yaw, state.dist * Math.cos(p)));
     const back = state.dist * Math.cos(p);
     // The way the view faces on the ground: north (-z) at yaw 0, east (+x) at a quarter turn.
     const fx = Math.sin(yaw);
@@ -271,7 +409,9 @@ export class CameraRig {
       const a = (i / 8) * TURN;
       top = Math.max(top, this.landLevel(x + Math.cos(a) * CLEAR_ROUND, z + Math.sin(a) * CLEAR_ROUND));
     }
-    return top * flat + CLEARANCE;
+    const land = top * flat + CLEARANCE;
+    // Never inside the ark's hull: over it, HULL_CLEAR over its top (hullFloor).
+    return this.hull ? Math.max(land, hullFloor(this.hull, x, z) * flat) : land;
   }
 
   /** Puts a camera where the state says. */

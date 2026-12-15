@@ -55,6 +55,7 @@ import type { GameMap, PlayerView, RtView } from '../sim/index.ts';
 import type { Catalog, TextureStore } from './assets.ts';
 import { dressMaterial } from './assets.ts';
 import type { HeightGrid } from './heights.ts';
+import type { HullBox } from './camera.ts';
 import { batchable, partsOf } from './modelfiles.ts';
 import type { ModelPart } from './models.ts';
 import type { Quality } from './quality.ts';
@@ -62,6 +63,10 @@ import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarOrigin } fro
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
+/** How far the finished roof rises over the hull's height (metres): its rafters, its one cubit of rise and its covering (models_ark.py). */
+const HULL_ROOF = 1.6;
+/** How far the roof's lip and the coat reach out past the hull's sides and ends (world units). */
+const HULL_LIP = 0.03;
 
 /** The kit's files. */
 export const ARK_FILES = { mid: 'ark_bay_mid', end: 'ark_bay_end', far: 'ark_far' } as const;
@@ -1261,6 +1266,18 @@ export class ArkLayer {
    */
   get made(): { batched: number; built: number; materials: number } {
     return { batched: this.geometryIds.size, built: this.trimMade, materials: this.materials.length + (fadeDepthMaterial ? 1 : 0) };
+  }
+
+  /**
+   * The hull the camera keeps clear of (camera.ts HullBox), or null while the hull's size is not set: the footprint of the hull as
+   * designed and the height of its finished roof, at every stage of the build (step 26k, round 2). It is the whole hull from the start,
+   * so that the ark growing under the camera never moves it (the camera never moves by itself).
+   */
+  hullBox(): HullBox | null {
+    const plan = this.plan;
+    if (!plan) return null;
+    const s = plan.shape;
+    return { x0: s.west - HULL_LIP, z0: s.rowY - s.halfWidth - HULL_LIP, x1: s.east + HULL_LIP, z1: s.rowY + s.halfWidth + HULL_LIP, top: this.base(plan) + (s.height + HULL_ROOF) * M };
   }
 
   /** Instances shown and their triangles, by set. */
