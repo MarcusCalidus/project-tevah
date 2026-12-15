@@ -18,8 +18,11 @@ import type { PointerAt } from '../../../src/render/gesture.ts';
  * The numbers were taken from the camera of the commit before step 23 (a097798, checked out into a scratch folder outside the
  * repository and run there with the same set-up and input): the limits, the opening view, the pan's box and one arrow key on every
  * window of the table, and where the camera stands (`PLACES`). The rest (the compact wide window 1280 × 650, the keys + and -, the
- * other arrow keys and a mouse drag) were taken in step 26k from the camera with turning off as it stood at f5b133d1, the code path
- * that `camera-off.test.ts` held to a097798's numbers.
+ * other arrow keys and a mouse drag) were taken in step 26k from the camera with turning off, the code path that `camera-off.test.ts`
+ * held to a097798's numbers: first as it stood at f5b133d1, then again as it stood at 0aa0e351 (the base the step was merged with),
+ * after step 26i had laid the fork of the worn paths beside home by rule and moved the smoothed relief round home by up to 0.000167.
+ * Only the mouse drag moved (it holds the ground under the cursor, and the ground there moved): at 1440 × 900 by 0.0000069, at
+ * 1180 × 820 by 0.0000025, elsewhere by less than 0.0000000001. Nothing else of these numbers moved.
  *
  * The upright windows hold too: there the farthest zoom of a camera that turns is never closer than north's (camera.ts maxAt). The rig is built as the map builds it (index.ts): the map's heights as drawn at the
  * high level, the smoothed relief for the point it looks at, the land as drawn for its clearance, and the land's margin. Every hex is
@@ -52,11 +55,11 @@ const BEFORE: Record<string, { min: number; max: number; open: CameraState; corn
 
 /** The keys + and - (a zoom by 0.7 and by 1 / 0.7 at the middle of the view), the arrow keys left and down, and a mouse drag of (-160, -60) px from the middle, each from the opening view. */
 const MORE: Record<string, { zoomIn: CameraState; zoomOut: CameraState; left: CameraState; down: CameraState; drag: CameraState }> = {
-  '1440x900': { zoomIn: { x: 11, z: 6.929999999999929, dist: 5.377760515206871 }, zoomOut: { x: 11, z: 6.930000000000162, dist: 10.97502145960586 }, left: { x: 9.682544834616998, z: 6.93, dist: 7.682515021724102 }, down: { x: 11, z: 8.078969886040746, dist: 7.682515021724102 }, drag: { x: 11.757534275000953, z: 7.321096084012617, dist: 7.682515021724102 } },
-  '1180x820': { zoomIn: { x: 11, z: 6.929999999999927, dist: 5.6388343161069345 }, zoomOut: { x: 11, z: 6.930000000000104, dist: 11.507825134912112 }, left: { x: 9.757570104892382, z: 6.93, dist: 8.055477594438479 }, down: { x: 11, z: 8.134748854706261, dist: 8.055477594438479 }, drag: { x: 11.874770790784883, z: 7.381494314817797, dist: 8.055477594438479 } },
-  '844x390': { zoomIn: { x: 11, z: 6.929999999999972, dist: 5.1904434531820165 }, zoomOut: { x: 11, z: 6.93000000000008, dist: 10.59274174118779 }, left: { x: 9.280125698016466, z: 6.93, dist: 7.414919218831453 }, down: { x: 11, z: 8.038949200329734, dist: 7.414919218831453 }, drag: { x: 12.768739991054847, z: 7.844778535213184, dist: 7.414919218831453 } },
-  '1280x650': { zoomIn: { x: 11, z: 6.929999999999972, dist: 5.1904434531820165 }, zoomOut: { x: 11, z: 6.93000000000008, dist: 10.59274174118779 }, left: { x: 9.43499589582541, z: 6.93, dist: 7.414919218831453 }, down: { x: 11, z: 8.038949200329734, dist: 7.414919218831453 }, drag: { x: 12.026155226730383, z: 7.4596974515191805, dist: 7.414919218831453 } },
-  '820x1180': { zoomIn: { x: 11, z: 6.930000000000046, dist: 9.548238365634813 }, zoomOut: { x: 11, z: 6.929999999999735, dist: 19.486200746193497 }, left: { x: 9.984056628303339, z: 6.93, dist: 13.640340522335448 }, down: { x: 11, z: 8.970001282286795, dist: 13.640340522335448 }, drag: { x: 12.017391227000282, z: 7.455144680246567, dist: 13.640340522335448 } },
+  '1440x900': { zoomIn: { x: 11, z: 6.929999999999929, dist: 5.377760515206871 }, zoomOut: { x: 11, z: 6.930000000000162, dist: 10.97502145960586 }, left: { x: 9.682544834616998, z: 6.93, dist: 7.682515021724102 }, down: { x: 11, z: 8.078969886040746, dist: 7.682515021724102 }, drag: { x: 11.757535184883997, z: 7.321102989363018, dist: 7.682515021724102 } },
+  '1180x820': { zoomIn: { x: 11, z: 6.929999999999927, dist: 5.6388343161069345 }, zoomOut: { x: 11, z: 6.930000000000104, dist: 11.507825134912112 }, left: { x: 9.757570104892382, z: 6.93, dist: 8.055477594438479 }, down: { x: 11, z: 8.134748854706261, dist: 8.055477594438479 }, drag: { x: 11.874770431062464, z: 7.381491818862612, dist: 8.055477594438479 } },
+  '844x390': { zoomIn: { x: 11, z: 6.929999999999972, dist: 5.1904434531820165 }, zoomOut: { x: 11, z: 6.93000000000008, dist: 10.59274174118779 }, left: { x: 9.280125698016466, z: 6.93, dist: 7.414919218831453 }, down: { x: 11, z: 8.038949200329734, dist: 7.414919218831453 }, drag: { x: 12.76873999105537, z: 7.844778535214981, dist: 7.414919218831453 } },
+  '1280x650': { zoomIn: { x: 11, z: 6.929999999999972, dist: 5.1904434531820165 }, zoomOut: { x: 11, z: 6.93000000000008, dist: 10.59274174118779 }, left: { x: 9.43499589582541, z: 6.93, dist: 7.414919218831453 }, down: { x: 11, z: 8.038949200329734, dist: 7.414919218831453 }, drag: { x: 12.02615522672011, z: 7.459697451462112, dist: 7.414919218831453 } },
+  '820x1180': { zoomIn: { x: 11, z: 6.930000000000046, dist: 9.548238365634813 }, zoomOut: { x: 11, z: 6.929999999999735, dist: 19.486200746193497 }, left: { x: 9.984056628303339, z: 6.93, dist: 13.640340522335448 }, down: { x: 11, z: 8.970001282286795, dist: 13.640340522335448 }, drag: { x: 12.017391226995496, z: 7.455144680199357, dist: 13.640340522335448 } },
 };
 
 /**
