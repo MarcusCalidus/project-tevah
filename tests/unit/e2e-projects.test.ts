@@ -85,6 +85,7 @@ describe('which browser spec runs in which project', () => {
   it('runs each twin under ?rt=1 that step 32b wrote where its turn-based twin runs', () => {
     for (const [rt, twin] of [
       ['rt-design.spec.ts', 'design.spec.ts'],
+      ['rt-play-wide.spec.ts', 'play.spec.ts'],
       ['rt-closing.spec.ts', 'closing.spec.ts'],
       ['rt-map.spec.ts', 'map.spec.ts'],
       ['rt-fonts.spec.ts', 'fonts.spec.ts'],
