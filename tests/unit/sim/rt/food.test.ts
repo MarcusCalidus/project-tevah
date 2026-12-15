@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { SMITH_PRICE } from '../../../../src/sim/data/tools.ts';
 import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
-import { fixtureState } from '../../../../src/sim/fixtures.ts';
+import { deserializeCampaign } from '../../../../src/sim/campaign.ts';
+import { fixtureText } from '../../../../src/sim/fixture-records.ts';
 import { FIXTURES } from '../../../../src/sim/ids.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
-import { forecast } from '../../../../src/sim/queries.ts';
 import { carryState } from '../../../../src/sim/rt/saves.ts';
 import { tick } from '../../../../src/sim/rt/tick.ts';
 import { seasonOfTick } from '../../../../src/sim/rt/time.ts';
@@ -13,6 +13,7 @@ import { view } from '../../../../src/sim/rt/view.ts';
 import type { SeasonPlan } from '../../../../src/sim/types.ts';
 import type { MemberId, ToolSet } from '../../../../src/sim/ids.ts';
 import { acting, allExplored, fedGame, patchRt, run, runUntil, withMembers } from './helpers.ts';
+import { frozenForecast } from './oracle.ts';
 
 /*
  * Step 22c (rules sections 8 and 17): the food forecast in the view of the game in real time, from the
@@ -39,13 +40,16 @@ describe('step 22c: the food forecast of the view', () => {
     expect(counts).toEqual([2, 1, 4, 3]);
   });
 
-  it('agrees with the season engine’s forecast on its fixtures carried over, except the crop under way in harvest', () => {
+  it('agrees with the season engine’s forecast on its fixtures carried over, except the crop under way in harvest', async () => {
     for (const name of FIXTURES) {
-      const g = fixtureState(name);
+      // The fixture as recorded (step 32a), and the season engine's forecast from the record of oracle.ts (held there to `forecast` until step 32d).
+      const loaded = deserializeCampaign(await fixtureText(name));
+      if (!loaded.ok) throw new Error(`fixture ${name}: ${loaded.reason}`);
+      const g = loaded.campaign.current;
       if (g.complete) continue;
       const s = carryState(g);
       const ours = view(s).food;
-      const theirs = forecast(g, STAY);
+      const theirs = frozenForecast(g, STAY);
       const at = `${name} (${seasonOfTick(s.tick)})`;
       expect(ours.foodSeasons, at).toBe(theirs.foodSeasons);
       expect(ours.seasonsToHarvest, at).toBe(theirs.seasonsToHarvest);

@@ -1,17 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  campaignFromState,
-  changeDesign,
-  deserializeCampaign,
-  endSeason,
-  FORMAT_VERSION,
-  MIGRATIONS,
-  newCampaign,
-  restartSeason,
-  restoreYears,
-  returnToYear,
-  serializeCampaign,
-} from '../../../src/sim/campaign.ts';
+import { campaignFromState, deserializeCampaign, FORMAT_VERSION, MIGRATIONS, serializeCampaign } from '../../../src/sim/campaign.ts';
+import { changeDesign, endSeason, newCampaign, restartSeason, restoreYears, returnToYear } from '../../../src/sim/season-campaign.ts';
 import type { Campaign } from '../../../src/sim/campaign.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
 import { resolveSeason } from '../../../src/sim/resolve.ts';

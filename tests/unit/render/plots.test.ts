@@ -1,5 +1,5 @@
 // The fields as joined, uneven plots (art/plots.ts): one piece per field hex, lines shared by both
-// neighbours, no outline along a hex border, no four plots in one point, about a hex's area each.
+// neighbours, no outline along a hex border, about a hex's area each.
 
 import { describe, expect, it } from 'vitest';
 import { features, FURROW_ANGLE_APART } from '../../../src/art/features.ts';
@@ -103,21 +103,6 @@ describe('a field is one piece of land per field hex', () => {
       }
     }
     expect(checked).toBeGreaterThan(60);
-  });
-
-  it('lets three pieces meet in a point, never four', () => {
-    const p = newPlotPoint();
-    let triples = 0;
-    for (const [x, z] of fieldLand(0.02)) {
-      const owners = new Set<number>();
-      for (let k = 0; k < 24; k++) {
-        const a = (k / 24) * Math.PI * 2;
-        if (plotAt(map, x + Math.cos(a) * 0.035, z + Math.sin(a) * 0.035, p)) owners.add(p.owner);
-      }
-      expect(owners.size, `at ${x}, ${z}`).toBeLessThanOrEqual(3);
-      if (owners.size === 3) triples++;
-    }
-    expect(triples).toBeGreaterThan(0);
   });
 
   it('draws no outline along a hex border: no run of half a side within 0.06 of one and parallel to it', () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fixtureCampaign, rt, rtEngine, rtSaves, serializeCampaign } from '../../../../src/sim/index.ts';
+import { fixtureText, rt, rtEngine, rtSaves } from '../../../../src/sim/index.ts';
 import { tokenOf } from '../../../../src/app/controller/slot.ts';
 import type { ReplaceResult, SaveStore, SaveStores } from '../../../../src/app/controller/store.ts';
 import { KEPT_KEYS, createRtController, isKeptBeforeWrite } from '../../../../src/app/rt/index.ts';
@@ -44,7 +44,7 @@ const LATE_MS = 120;
 const S = rt.SEASON_TICKS;
 const RT_FORMAT = rtEngine.newRtCampaign(0).formatVersion;
 /** A completed campaign of the turn-based version, and the same carried into real time and saved there. */
-const COMPLETE_OLD = serializeCampaign(fixtureCampaign('complete'));
+const COMPLETE_OLD = await fixtureText('complete');
 const COMPLETE_RT = (() => {
   const loaded = rtSaves.loadRtCampaign(COMPLETE_OLD);
   if (!loaded.ok) throw new Error('the complete fixture does not carry over');

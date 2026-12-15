@@ -247,3 +247,12 @@ export const OFFERED_YEARS = 2;
  * save whose tick no campaign can reach. A game assumption.
  */
 export const RT_TICK_LIMIT = 1000 * 4 * SEASON_TICKS;
+
+/**
+ * Not a rule: tuning of the careful players. The harvest a careful player aims for is what the
+ * household eats from one harvest to the next (with the larder's spoilage), times this margin: the
+ * season engine's reference strategy (strategy.ts) and the careful player in ticks of the campaign
+ * harness (tools/campaign/rt-policy.ts, which copies it in rt-rules.ts). Kept here since step 32a, so
+ * that it outlives the season engine; data/strategy.ts takes it from here.
+ */
+export const REFERENCE_FOOD_MARGIN = 1.25;

@@ -32,7 +32,7 @@
 
 import type { GameMap } from '../sim/index.ts';
 import { neighbourList } from './features.ts';
-import { colourOf, groundModel, heightAt, MAT, newSample, planningColourOf, planningHillHeight, roughnessOf, sampleGround, samplePlanning, shownRiver } from './ground.ts';
+import { colourOf, heightOf, MAT, newSample, planningColourOf, planningHillHeight, roughnessOf, sampleGround, samplePlanning, shownRiver, toldGround } from './ground.ts';
 import type { FieldLook, GroundModel, Sample } from './ground.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { HEX_RADIUS, hexAtWorld, hexPixelCentre, mapPixelSize, pixelToWorld, worldCentre, worldToPixel } from './hex.ts';
@@ -146,9 +146,17 @@ function perPixel(ctx: Ctx, req: PaintRequest, pixel: (wx: number, wy: number, d
   ctx.putImageData(image, 0, 0);
 }
 
+/**
+ * The ground of a request: the land as far as `shown` says it may be told (art/features.ts: the river,
+ * the masses and the worn paths of told hexes only), every hex without it.
+ */
+function requestGround(req: PaintRequest): GroundModel {
+  return toldGround(req.map, toldBits(req.map, req.shown));
+}
+
 /** The ground's unlit surface colour. */
 export function paintGroundColour(ctx: Ctx, req: PaintRequest): void {
-  const model = groundModel(req.map);
+  const model = requestGround(req);
   const s = newSample();
   const fields = req.fields ?? bare;
   const gridWidth = Math.max(GRID_MIN_PX, req.scale * GRID_SHARE);
@@ -162,7 +170,7 @@ export function paintGroundColour(ctx: Ctx, req: PaintRequest): void {
 
 /** Roughness as grey: black is shiny (water bed, tar), white is matt. */
 export function paintRoughness(ctx: Ctx, req: PaintRequest): void {
-  const model = groundModel(req.map);
+  const model = requestGround(req);
   const s = newSample();
   perPixel(ctx, req, (wx, wy, data, o) => {
     const g = hidden(req, wx, wy) ? 255 : Math.round((sampleGround(model, wx, wy, req.scale, s), roughnessOf(s, wx, wy)) * 255);
@@ -175,8 +183,9 @@ export function paintRoughness(ctx: Ctx, req: PaintRequest): void {
 
 /** The height field as grey, from HEIGHT_RANGE (black) to white, for looking at it. */
 export function paintHeight(ctx: Ctx, req: PaintRequest): void {
+  const model = requestGround(req);
   perPixel(ctx, req, (wx, wy, data, o) => {
-    const t = (heightAt(req.map, wx, wy) - HEIGHT_RANGE[0]) / (HEIGHT_RANGE[1] - HEIGHT_RANGE[0]);
+    const t = (heightOf(model, wx, wy) - HEIGHT_RANGE[0]) / (HEIGHT_RANGE[1] - HEIGHT_RANGE[0]);
     const g = Math.round(Math.min(1, Math.max(0, t)) * 255);
     data[o] = g;
     data[o + 1] = g;
@@ -191,7 +200,7 @@ export function paintHeight(ctx: Ctx, req: PaintRequest): void {
  * grid only if asked for.
  */
 export function paintPlanning(ctx: Ctx, req: PaintRequest): void {
-  const model = groundModel(req.map);
+  const model = requestGround(req);
   const s = newSample();
   const fields = req.fields ?? bare;
   const gridWidth = Math.max(GRID_MIN_PX, req.scale * GRID_SHARE);
@@ -442,7 +451,7 @@ function* marksSteps(map: GameMap, shown: ((index: number) => boolean) | undefin
     shownRiver(map, told);
     yield;
   }
-  const model = groundModel(map);
+  const model = toldGround(map, shown ? told : undefined);
   const sample = newSample();
   const hexKey = new Map<number, string>();
   const keyOf = (hex: number): string => {

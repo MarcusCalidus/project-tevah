@@ -10,6 +10,8 @@ import { BufferAttribute, BufferGeometry, CanvasTexture, ClampToEdgeWrapping, Da
 import type { Texture } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { groundModel, MAT, meadowDryness, newSample, sampleGround } from '../art/ground.ts';
+import type { GroundModel, Sample } from '../art/ground.ts';
+import { landVersion } from '../art/features.ts';
 import { HEX_RADIUS, worldToPixel } from '../art/hex.ts';
 import { hexPixelRect } from '../art/painter.ts';
 import type { GameMap } from '../sim/index.ts';
@@ -124,6 +126,46 @@ function gridIndex(nx: number, nz: number, stride: number, parity: number): Uint
   return index;
 }
 
+const weightStep = (e0: number, e1: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * Which photo detail lies at a ground point (assets.ts GROUND_LAYERS), as bytes into `out`: soil,
+ * trodden earth, sand and gravel, rock, dry grass, and last a tar pool, which takes no photo detail
+ * (shaders.ts patchGround); lush grass where none of them is. Read from the ground model given (the
+ * land as told: art/features.ts).
+ */
+export function groundWeightsAt(model: GroundModel, x: number, z: number, s: Sample, out: number[]): void {
+  sampleGround(model, x, z, MASK_SCALE * 4, s);
+  let soil = 0;
+  let trodden = 0;
+  let sand = 0;
+  let rock = 0;
+  let dry = 0;
+  if (s.mat === MAT.soil) soil = 1;
+  else if (s.mat === MAT.clay || s.mat === MAT.site || s.mat === MAT.cut || s.mat === MAT.stain) trodden = 1;
+  else if (s.mat === MAT.sand || s.mat === MAT.wet || s.mat === MAT.bed) sand = 1;
+  else if (s.mat === MAT.bank) dry = 0.6;
+  else if (s.mat === MAT.forest) {
+    soil = 0.55;
+    dry = 0.45;
+  } else if (s.mat === MAT.hill) {
+    rock = weightStep(0.4, 0.95, s.slope);
+    dry = (1 - rock) * 0.85;
+  } else if (s.mat === MAT.meadow) dry = meadowDryness(x, z);
+  // A worn path is trodden earth in its middle.
+  const worn = Math.min(1, s.wear * s.wear * 1.4);
+  const keep = 1 - worn;
+  out[0] = Math.round(soil * keep * 255);
+  out[1] = Math.round(Math.min(1, trodden * keep + worn) * 255);
+  out[2] = Math.round(sand * keep * 255);
+  out[3] = Math.round(rock * keep * 255);
+  out[4] = Math.round(dry * keep * 255);
+  out[5] = s.mat === MAT.tar ? 255 : 0;
+}
+
 export class Terrain {
   readonly group = new Group();
   private readonly map: GameMap;
@@ -146,6 +188,8 @@ export class Terrain {
     this.queue = queue;
     this.changed = changed;
     this.group.name = 'terrain';
+    // Painted from the land as it is told now (art/features.ts): what changes after this is painted again.
+    for (let h = 0; h < map.hexes.length; h++) this.lands.set(h, landVersion(map, h));
     this.groundWeights(overlayRect);
     this.cavity = heights.cavity(CAVITY_RADIUS);
   }
@@ -165,7 +209,18 @@ export class Terrain {
   /** A new set of shown hexes: those that changed are painted again. */
   setShown(shown: (index: number) => boolean, changed: readonly number[]): void {
     this.shown = shown;
-    for (const hex of changed) this.repaintHex(hex);
+    // The land's features on a hex that changed with what is told (art/features.ts landVersion, step
+    // 26i: a mass of a newly told hill, the river running on, a path to a newly told place): the hex is
+    // painted again, and its photo detail worked out again.
+    const lands = new Set<number>();
+    for (let h = 0; h < this.map.hexes.length; h++) {
+      const v = landVersion(this.map, h);
+      if ((this.lands.get(h) ?? 0) === v) continue;
+      this.lands.set(h, v);
+      lands.add(h);
+      this.reweigh(h, 0);
+    }
+    for (const hex of new Set([...changed, ...lands])) this.repaintHex(hex);
     // A field's piece that changed with the land explored beside it (art/plots.ts showPlots): its
     // hex and as far round it as any piece reaches, where the old piece lay and the new one lies.
     for (const f of this.map.fields) {
@@ -173,8 +228,12 @@ export class Terrain {
       if ((this.pieces.get(f) ?? 0) === v) continue;
       this.pieces.set(f, v);
       this.repaintHex(f, PIECE_PAST_HEX);
+      this.reweigh(f, PIECE_PAST_HEX);
     }
   }
+
+  /** The version of each hex's land as last painted (art/features.ts landVersion). */
+  private readonly lands = new Map<number, number>();
 
   /** The version of each field's piece as last painted (art/plots.ts pieceVersion). */
   private readonly pieces = new Map<number, number>();
@@ -513,53 +572,13 @@ export class Terrain {
 
   /** The pictures that say which photo detail lies where (assets.ts groundLayers), over `rect`. */
   private groundWeights(rect: Rect): void {
-    const model = groundModel(this.map);
-    const s = newSample();
     const w = Math.ceil((rect.x1 - rect.x0) * MASK_SCALE);
     const h = Math.ceil((rect.z1 - rect.z0) * MASK_SCALE);
     shared.uWeightsRect.value.set(rect.x0, rect.z0, rect.x1 - rect.x0, rect.z1 - rect.z0);
-    // Which photo detail lies where (assets.ts GROUND_LAYERS): R soil, G trodden earth, B sand and
-    // gravel, A rock; in the second picture R dry grass, and G a tar pool, which takes no photo detail
-    // (shaders.ts patchGround). Lush grass where none of them is.
     const layers = new Uint8Array(w * h * 4);
     const more = new Uint8Array(w * h * 4);
-    const ss = (e0: number, e1: number, v: number): number => {
-      const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0)));
-      return t * t * (3 - 2 * t);
-    };
-    for (let j = 0; j < h; j++) {
-      for (let i = 0; i < w; i++) {
-        const x = rect.x0 + ((i + 0.5) / w) * (rect.x1 - rect.x0);
-        const z = rect.z0 + ((j + 0.5) / h) * (rect.z1 - rect.z0);
-        sampleGround(model, x, z, MASK_SCALE * 4, s);
-        let soil = 0;
-        let trodden = 0;
-        let sand = 0;
-        let rock = 0;
-        let dry = 0;
-        if (s.mat === MAT.soil) soil = 1;
-        else if (s.mat === MAT.clay || s.mat === MAT.site || s.mat === MAT.cut || s.mat === MAT.stain) trodden = 1;
-        else if (s.mat === MAT.sand || s.mat === MAT.wet || s.mat === MAT.bed) sand = 1;
-        else if (s.mat === MAT.bank) dry = 0.6;
-        else if (s.mat === MAT.forest) {
-          soil = 0.55;
-          dry = 0.45;
-        } else if (s.mat === MAT.hill) {
-          rock = ss(0.4, 0.95, s.slope);
-          dry = (1 - rock) * 0.85;
-        } else if (s.mat === MAT.meadow) dry = meadowDryness(x, z);
-        // A worn path is trodden earth in its middle.
-        const worn = Math.min(1, s.wear * s.wear * 1.4);
-        const keep = 1 - worn;
-        const o = (j * w + i) * 4;
-        layers[o] = Math.round(soil * keep * 255);
-        layers[o + 1] = Math.round(Math.min(1, trodden * keep + worn) * 255);
-        layers[o + 2] = Math.round(sand * keep * 255);
-        layers[o + 3] = Math.round(rock * keep * 255);
-        more[o] = Math.round(dry * keep * 255);
-        more[o + 1] = s.mat === MAT.tar ? 255 : 0;
-      }
-    }
+    this.weights = { rect, w, h, layers, more };
+    this.weighIn(0, 0, w - 1, h - 1);
     this.moreWeights = new DataTexture(more, w, h, RGBAFormat);
     this.moreWeights.magFilter = LinearFilter;
     this.moreWeights.minFilter = LinearFilter;
@@ -570,6 +589,54 @@ export class Terrain {
     this.layerWeights.minFilter = LinearFilter;
     this.layerWeights.needsUpdate = true;
     shared.uGWeights.value = this.layerWeights;
+  }
+
+  /** The photo detail's pictures and what they cover (groundWeights). */
+  private weights: { rect: Rect; w: number; h: number; layers: Uint8Array; more: Uint8Array } | null = null;
+
+  /** Works the photo detail out again over pixels i0 to i1, j0 to j1 of its pictures (the land as told now: art/features.ts). */
+  private weighIn(i0: number, j0: number, i1: number, j1: number): void {
+    const wt = this.weights;
+    if (!wt) return;
+    const model = groundModel(this.map);
+    const s = newSample();
+    const out = [0, 0, 0, 0, 0, 0];
+    for (let j = Math.max(0, j0); j <= Math.min(wt.h - 1, j1); j++) {
+      for (let i = Math.max(0, i0); i <= Math.min(wt.w - 1, i1); i++) {
+        const x = wt.rect.x0 + ((i + 0.5) / wt.w) * (wt.rect.x1 - wt.rect.x0);
+        const z = wt.rect.z0 + ((j + 0.5) / wt.h) * (wt.rect.z1 - wt.rect.z0);
+        groundWeightsAt(model, x, z, s, out);
+        const o = (j * wt.w + i) * 4;
+        wt.layers[o] = out[0] as number;
+        wt.layers[o + 1] = out[1] as number;
+        wt.layers[o + 2] = out[2] as number;
+        wt.layers[o + 3] = out[3] as number;
+        wt.more[o] = out[4] as number;
+        wt.more[o + 1] = out[5] as number;
+      }
+    }
+  }
+
+  /** Works the photo detail out again round hex `index` (`reach` past it), and uploads it. */
+  private reweigh(index: number, reach: number): void {
+    const wt = this.weights;
+    if (!wt) return;
+    const { col, row } = cellOf(this.map, index);
+    const c = { x: col + (row & 1 ? 0.5 : 0), z: row * 1.5 * HEX_RADIUS };
+    const r = HEX_RADIUS + reach + 0.05;
+    // Beyond the rim the land goes with its rim hex (art/ground.ts): to the pictures' edge on that side,
+    // and beyond the top or bottom rim, whose rows are set off by half a hex each in turn, up to a whole
+    // hex to its side (as render/heights.ts hexBox).
+    const last = { col: this.map.cols - 1, row: this.map.rows - 1 };
+    const rx = row === 0 || row === last.row ? r + 0.6 : r;
+    const x0 = col === 0 ? wt.rect.x0 : c.x - rx;
+    const x1 = col === last.col ? wt.rect.x1 : c.x + rx;
+    const z0 = row === 0 ? wt.rect.z0 : c.z - r;
+    const z1 = row === last.row ? wt.rect.z1 : c.z + r;
+    const at = (v: number, v0: number, v1: number, n: number): number => ((v - v0) / (v1 - v0)) * n;
+    this.weighIn(Math.floor(at(x0, wt.rect.x0, wt.rect.x1, wt.w)), Math.floor(at(z0, wt.rect.z0, wt.rect.z1, wt.h)), Math.ceil(at(x1, wt.rect.x0, wt.rect.x1, wt.w)), Math.ceil(at(z1, wt.rect.z0, wt.rect.z1, wt.h)));
+    if (this.layerWeights) this.layerWeights.needsUpdate = true;
+    if (this.moreWeights) this.moreWeights.needsUpdate = true;
   }
 
   private layerWeights: DataTexture | null = null;
