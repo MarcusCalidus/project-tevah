@@ -9,11 +9,17 @@ import { Gestures } from '../../../src/render/gesture.ts';
 import type { PointerAt } from '../../../src/render/gesture.ts';
 
 /**
- * Facing north, nothing changes (step 26k, decision 162). The view turns on every map the player moves (the hook `?turn=1` is gone),
+ * Facing north, with no hull in the way, nothing changes (step 26k, decision 162). The view turns on every map the player moves (the hook `?turn=1` is gone),
  * and facing north, never turned or turned away and back to north (by the compass's turn, by Q and E, by two fingers twisted), the
  * camera has the numbers it had before it could turn: the limits, the opening view, the pan's box, the arrow keys, the keys + and -,
  * a mouse drag, and where it stands and how it tilts. This replaces `camera-off.test.ts`, which held the camera with turning off to
  * the same numbers.
+ *
+ * These numbers hold the camera without the ark's hull: the rig here is never given one (`setHull`). Where a hull stands, the hull
+ * rule acts facing north too, by design (`camera-hull.test.ts`): with the commanded hull every place of `PLACES` stands as it does
+ * here, but round the ark the camera moves where its line to the point would cross the hull, most with the point just north of it,
+ * where the camera tilts up to look over the hull (5.7 world units at zoom 0.53 in the review's sweep). `camera-hull.test.ts` pins
+ * both: a point just north of the hull is seen over it, and home and the ford, beyond the rim's reach, see no change.
  *
  * The numbers were taken from the camera of the commit before step 23 (a097798, checked out into a scratch folder outside the
  * repository and run there with the same set-up and input): the limits, the opening view, the pan's box and one arrow key on every
