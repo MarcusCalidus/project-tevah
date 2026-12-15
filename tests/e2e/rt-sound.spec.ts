@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
 import { rt } from '../../src/sim/index.ts';
 import type { RtSoundHooks } from '../../src/app/rt/page.ts';
-import { expect, test } from './fixtures.ts';
-import { closeEvents, dispatch, openRt, panel, readCommission, screen, stepToAlert, stepUntil } from './rt-helpers.ts';
+import { expect, test, text } from './fixtures.ts';
+import { closeEvents, dispatch, openFromStrip, openRt, panel, readCommission, screen, stepToAlert, stepUntil } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -235,4 +235,164 @@ test('the ambience is fetched from the start except on a phone, and the narratio
   else expect([...files].sort()).toEqual(AMBIENCE.map((file) => `ambience/${file}`).sort());
   expect(await fetched(page)).toEqual([]);
   expect(asked.filter((url) => url.includes('/narration/'))).toEqual([]);
+});
+
+// ---- Step 32b: the twins of sound.spec.ts under `?rt=1`. The sound switch stands in the menu (the title's screen over a game) and in the
+// options; a visit without `nosave=1` stores the options, as the turn page's does.
+
+/** The options a visit left behind, as the page stores them. */
+const stored = (page: Page): Promise<unknown> => page.evaluate(() => JSON.parse(window.localStorage.getItem('tevah.options') ?? 'null'));
+const soundSwitch = (page: Page) => page.locator('.aside-screen[data-screen="title"] [data-role="sound"]');
+const said = (page: Page) => page.evaluate(() => (window as SoundWindow).__tevahSound?.situation());
+
+/** The page with the menu open over a game: a fixture (in memory) or, with `stores`, a new game in the hook's record and the options stored. */
+async function openMenu(page: Page, query: string): Promise<void> {
+  await page.goto(`/?rt=1&still=1&quality=low&${query}#menu`);
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+  await expect(soundSwitch(page)).toBeVisible();
+}
+
+test('the sound is on for a new player, and the switch turns it off and on, says so in both states, and is stored', async ({ page }) => {
+  await countContexts(page);
+  await openMenu(page, 'lang=en');
+  await expect(soundSwitch(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(soundSwitch(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  expect(await stored(page)).toBeNull();
+  await soundSwitch(page).click();
+  await expect(soundSwitch(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(soundSwitch(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  expect(await stored(page)).toEqual({ sound: false });
+  // The choice is kept: the next visit has the sound off, and a tap makes no sound engine.
+  await openMenu(page, 'lang=en');
+  await expect(soundSwitch(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.keyboard.press('Shift');
+  await page.mouse.click(2, 2);
+  await page.waitForTimeout(300);
+  expect(await contexts(page)).toBe(0);
+  // On again: the tap that turns it on is the one that lets it begin.
+  await soundSwitch(page).click();
+  await expect(soundSwitch(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  expect(await stored(page)).toEqual({ sound: true });
+  await expect.poll(() => contexts(page)).toBe(1);
+});
+
+test('a stored text from before the switch existed keeps loading, with the sound on, and the language stays', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('tevah.options', JSON.stringify({ lang: 'de' })));
+  await openMenu(page, '');
+  await expect(soundSwitch(page)).toHaveText(text('de', 'ui.title.sound_on'));
+  await soundSwitch(page).click();
+  expect(await stored(page)).toEqual({ lang: 'de', sound: false });
+});
+
+test('the language and the sound keep each other in the stored options', async ({ page }) => {
+  await openMenu(page, 'lang=en');
+  await soundSwitch(page).click();
+  await page.getByRole('button', { name: text('de', 'ui.language_name_de') }).click();
+  await expect(soundSwitch(page)).toHaveText(text('de', 'ui.title.sound_off'));
+  expect(await stored(page)).toEqual({ sound: false, lang: 'de' });
+});
+
+test('the game plays with the sound off: a new game, its texts and the map, with no sound engine made', async ({ page }) => {
+  await countContexts(page);
+  await page.addInitScript(() => window.localStorage.setItem('tevah.options', JSON.stringify({ sound: false })));
+  await page.goto('/?rt=1&lang=en&quality=low');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  // A slow phone paints the map behind the commission slowly.
+  await expect(panel(page, 'commission')).toBeVisible({ timeout: 30_000 });
+  await readCommission(page, 'en');
+  await expect(page.locator('.map-view')).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+  expect(await contexts(page)).toBe(0);
+});
+
+test('a failure, the closing and the notes view are reported as what they are', async ({ page }) => {
+  // A failure: `not yet` is asked for (the phase says so).
+  await openRt(page, 'en', '&nosave=1&quality=low');
+  await readCommission(page, 'en');
+  await stepUntil(page, 'failure', 8 * rt.SEASON_TICKS);
+  await expect(panel(page, 'failure')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.phase).toBe('failed');
+  expect(await said(page)).toMatchObject({ screen: 'play', phase: 'failed' });
+  // The closing: its first page, then the last panel (held), then "Look at the ark": the phase is complete throughout.
+  await page.goto('/?rt=1&nosave=1&lang=en&quality=low&fixture=complete');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(page.locator('.aside-complete')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.texts).toEqual(['event.complete']);
+  expect(await said(page)).toMatchObject({ screen: 'play', phase: 'complete', texts: ['event.complete'] });
+  await page.locator('[data-role="next"]').click();
+  await expect.poll(async () => (await said(page))?.texts).toEqual(['instruction.did_so']);
+  await page.locator('[data-role="look"]').click();
+  await expect.poll(async () => (await said(page))?.texts).toEqual([]);
+  expect(await said(page)).toMatchObject({ screen: 'play', phase: 'complete' });
+  await page.goto('/?rt=1&nosave=1&lang=en&quality=low&fixture=complete&panel=none');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(page.locator('.rt-play')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.phase).toBe('complete');
+  expect((await said(page))?.screen).toBe('play');
+  await page.goto('/?rt=1&nosave=1&lang=en&quality=low&fixture=start#notes');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect.poll(async () => (await said(page))?.notes).toBe(true);
+});
+
+test('the switch as the very first gesture, by click and by key, turns the sound off and makes no audio context', async ({ page }) => {
+  await countContexts(page);
+  await openMenu(page, 'lang=en&nosave=1&fixture=start');
+  await soundSwitch(page).click();
+  await expect(soundSwitch(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(400);
+  expect(await contexts(page)).toBe(0);
+  // Turned on again by a tap on the switch: that is the gesture that lets it begin.
+  await soundSwitch(page).click();
+  await expect.poll(() => contexts(page)).toBe(1);
+
+  // By keyboard: the switch is focused by the script (no gesture), Space turns it off first of all. (Another address than the first: the
+  // same one would only move to its #menu without loading the page again, and the audio context of the first half would stay.)
+  await openMenu(page, 'nosave=1&lang=en&fixture=start');
+  await soundSwitch(page).focus();
+  await page.keyboard.press('Space');
+  await expect(soundSwitch(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(400);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(soundSwitch(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  await expect.poll(() => contexts(page)).toBe(1);
+});
+
+test('tabbing to the switch makes no audio context, Enter turns the sound off, and Enter again turns it on and begins it', async ({ page }) => {
+  await countContexts(page);
+  await openMenu(page, 'lang=en&nosave=1&fixture=start');
+  for (let stops = 0; stops < 30 && !(await soundSwitch(page).evaluate((node) => node === document.activeElement)); stops++) await page.keyboard.press('Tab');
+  await expect(soundSwitch(page)).toBeFocused();
+  await page.waitForTimeout(300);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(soundSwitch(page)).toHaveText(text('en', 'ui.title.sound_off'));
+  await page.waitForTimeout(300);
+  expect(await contexts(page)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect(soundSwitch(page)).toHaveText(text('en', 'ui.title.sound_on'));
+  await expect.poll(() => contexts(page)).toBe(1);
+});
+
+test("a new game begun from the menu over a running game shows the commission's first text again, reported as a new opening", async ({ page }) => {
+  await page.goto('/?rt=1&nosave=1&lang=en&quality=low&fixture=midgame');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(page.locator('.rt-play')).toBeVisible();
+  await expect.poll(async () => (await said(page))?.screen).toBe('play');
+  expect((await said(page))?.texts).toEqual([]);
+  await openFromStrip(page, 'menu');
+  await page.locator('[data-role="new_game"]').click();
+  await page.locator('[data-role="confirm_new"]').click();
+  await expect.poll(async () => (await said(page))?.texts, { timeout: 30_000 }).toEqual(['event.commission']);
+  expect(await said(page)).toMatchObject({ screen: 'play' });
+  // A new opening: the opening's music is asked for again.
+  await page.mouse.click(2, 2);
+  await expect.poll(async () => (await music(page)).at(-1)).toBe('playMusic "music.opening"');
+});
+
+test('the commission and the instruction panels of a new game make no short sound', async ({ page }) => {
+  await openRt(page, 'en', '&nosave=1&quality=low');
+  await expect(panel(page, 'commission')).toBeVisible({ timeout: 30_000 });
+  await readCommission(page, 'en');
+  expect((await sounds(page)).asked).toEqual([]);
 });
