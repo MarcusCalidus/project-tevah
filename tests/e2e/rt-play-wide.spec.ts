@@ -330,8 +330,7 @@ test("every portrait's head lies inside the face box that the marks are kept cle
 });
 
 for (const lang of languages) {
-  // allowed skip, docs/progress.md: "Step 32b: a tile with two marks lays the second over the face"
-  test.fixme(`a tile's marks stand at the face's corner, clear of every face, in ${lang}`, async ({ page }) => {
+  test(`a tile's marks stand at the face's corner, clear of every face, in ${lang}`, async ({ page }) => {
     await openWithMarks(page, lang);
     const measure = (): Promise<{ out: string[]; marks: number }> =>
       page.evaluate(() => {
