@@ -15,7 +15,7 @@ import type { MemberId, RegionId, RtView, SectionId } from '../../sim/index.ts';
 import { h, redraw } from '../dom.ts';
 import { layoutFor } from '../play/logic.ts';
 import type { Layout } from '../play/logic.ts';
-import { compassFor } from '../play/compass.ts';
+import { createCompass } from '../play/compass.ts';
 import { noMap } from './ctx.ts';
 import type { RtCtx, RtMapPort, RtUiState } from './ctx.ts';
 import { buildDrawer, drawerKey } from './drawer.ts';
@@ -133,10 +133,11 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   live.dataset['live'] = 'rt';
   root.append(stage, hud, overlay, live);
   host.append(root);
-  // The map lies in the stage, under the interface (step 29b); the compass stands over it only where the view may turn.
+  // The map lies in the stage, under the interface (step 29b); the compass stands over it, as the view turns wherever the player moves
+  // and zooms the map (decision 162). It is the interface's last part, and lies under every other one (rt.css). A screen with no map
+  // (`noMap`) has none.
   map.mount?.(stage);
-  const compass = compassFor(map);
-  if (compass) root.append(compass.node);
+  const compass = deps.map ? createCompass(map) : null;
 
   const ui: RtUiState = {
     side: null,
@@ -233,8 +234,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     head.append(strip.node);
     const dock = h('div', 'rt-dock');
     dock.append(roster.node, side.node);
-    // In the order of the screen: the strip, the family and the side card, the notices at the right edge, the time bar.
-    hud.replaceChildren(head, dock, notices.node, timebar.node);
+    // In the order of the screen: the strip, the family and the side card, the notices at the right edge, the time bar, the compass.
+    hud.replaceChildren(head, dock, notices.node, timebar.node, ...(compass ? [compass.node] : []));
     return { strip, roster, notices, side, timebar, head };
   }
   let { strip, roster, notices, side, timebar, head } = buildParts();
@@ -518,6 +519,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       spokenRefusal = null;
     }
     renderPanel();
+    // Under a panel, the closing or another screen the map is a picture behind something: the player's input does not turn it.
+    map.holdTurn(covered());
     // A panel that holds the game closes the strip's cards: under it one would look pressable and take no click (step 29c).
     if (panelShown !== '' && ui.popover !== null) {
       ui.popover = null;
@@ -740,6 +743,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       if (next === active) return;
       active = next;
       root.hidden = !next;
+      map.holdTurn(covered());
       if (!next) return;
       // A panel that stood while the screen was hidden is drawn again, so that it takes the focus now that it can be seen.
       panelShown = '';
@@ -750,6 +754,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     setClosing: (next) => {
       underClosing = next;
       root.dataset['closing'] = String(next);
+      map.holdTurn(covered());
     },
     texts: () => shownTexts,
     dispose: () => {

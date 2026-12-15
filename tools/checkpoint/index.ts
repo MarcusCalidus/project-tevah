@@ -42,11 +42,11 @@ import type { MapShot } from './views.ts';
  * [--plain] [--single]` (the flag `--round`, or the step `round`; step 26a, docs/rtwp-plan.md section 5). It shoots nothing else, and none of
  * --map, --home, --ark, --title. With no filter: for the fixtures midgame, late and complete, at 1440×900 in English, every scene of the map
  * checkpoint and the market and the Nephilim (the twelve of views.ts `ROUND_SCENES`), each from eight directions (the page's
- * `turn=1&yaw=<degrees>`: 0, 45, ... 315), joined into one sheet of four pictures across and two down with each labelled with its
+ * `yaw=<degrees>`: 0, 45, ... 315; since step 26k no other hook), joined into one sheet of four pictures across and two down with each labelled with its
  * direction (a page laid out by the script and shot by the browser, no other tool); and, for the tablet and the phone held sideways, the
  * planning view and the middle zoom from the north and from the east as plain pictures. The pictures of a sheet are set at SHEET_PICTURE
  * of width, at least 960 pixels. Every query asks, as the ordinary shots do, for `still=1&quality=high` and `panel=none` (the scene
- * `player` is the screen as the player gets it, without `panel=none`), then `turn=1&yaw=<degrees>`.
+ * `player` is the screen as the player gets it, without `panel=none`), then `yaw=<degrees>`.
  *
  * The filters (all repeatable or comma-separated, each narrowing the run; views.ts `roundPlan` holds the rules and the refusals):
  *   --fixture <name>   any known fixture, not only the three; in the order given.
@@ -60,7 +60,7 @@ import type { MapShot } from './views.ts';
  *   --plain            the plain tablet and phone pictures too (a filtered run has none; an unfiltered run has them anyway).
  *   --single           also write each picture of a sheet as a file of its own at full size, `<fixture>-<scene>-yaw135.png`, for looking
  *                      at enlarged.
- *   --query "<hooks>" may not carry a hook the round mode sets itself (lang, nosave, fixture, still, quality, hex, zoom, panel, turn, yaw): it is refused with the key named.
+ *   --query "<hooks>" may not carry a hook the round mode sets itself (lang, nosave, fixture, still, quality, hex, zoom, panel, yaw): it is refused with the key named.
  *                      Any other hook gets through (for example `rt=1`, which changes the screen); the README's "Asked for" line says so.
  * The run prints each sheet's file and the seconds it took, and the total at the end.
  *
@@ -448,7 +448,7 @@ const readme = roundView
       '',
       'This README lists this run only; the folder may hold pictures of earlier runs.',
       '',
-      'The map from all round, with the page opened as `?turn=1&yaw=<degrees>` (yaw 0 north, 45 north-east, ... 315 north-west; the yaw is the way the camera looks). Each sheet holds one scene of one fixture from the directions asked for (all eight unless `--yaw` chose), four pictures across and two down, each under its direction, at 1440×900 in English; each picture in a sheet is shown at 960 pixels wide.',
+      'The map from all round, with the page opened as `?yaw=<degrees>` (yaw 0 north, 45 north-east, ... 315 north-west; the yaw is the way the camera looks). Each sheet holds one scene of one fixture from the directions asked for (all eight unless `--yaw` chose), four pictures across and two down, each under its direction, at 1440×900 in English; each picture in a sheet is shown at 960 pixels wide.',
       '',
       `Asked for: ${[
         round.fixtures ? `fixtures ${[...new Set(round.fixtures)].join(', ')}` : 'the fixtures midgame, late and complete',

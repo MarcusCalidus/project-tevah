@@ -360,6 +360,10 @@ class FakeDocument {
   createElement(tag: string): FakeElement {
     return new FakeElement(tag);
   }
+  /** An SVG element (the compass's picture) as a plain element: its attributes and children are all a test reads. */
+  createElementNS(_namespace: string, tag: string): FakeElement {
+    return new FakeElement(tag);
+  }
   querySelectorAll(selector: string): FakeElement[] {
     return [this.documentElement, ...this.documentElement.querySelectorAll(selector)].filter((n) => n.matches(selector));
   }

@@ -133,8 +133,9 @@ const weightStep = (e0: number, e1: number, v: number): number => {
 
 /**
  * Which photo detail lies at a ground point (assets.ts GROUND_LAYERS), as bytes into `out`: soil,
- * trodden earth, sand and gravel, rock, and dry grass; lush grass where none of them is. Read from the
- * ground model given (the land as told: art/features.ts).
+ * trodden earth, sand and gravel, rock, dry grass, and last a tar pool, which takes no photo detail
+ * (shaders.ts patchGround); lush grass where none of them is. Read from the ground model given (the
+ * land as told: art/features.ts).
  */
 export function groundWeightsAt(model: GroundModel, x: number, z: number, s: Sample, out: number[]): void {
   sampleGround(model, x, z, MASK_SCALE * 4, s);
@@ -162,6 +163,7 @@ export function groundWeightsAt(model: GroundModel, x: number, z: number, s: Sam
   out[2] = Math.round(sand * keep * 255);
   out[3] = Math.round(rock * keep * 255);
   out[4] = Math.round(dry * keep * 255);
+  out[5] = s.mat === MAT.tar ? 255 : 0;
 }
 
 export class Terrain {
@@ -598,7 +600,7 @@ export class Terrain {
     if (!wt) return;
     const model = groundModel(this.map);
     const s = newSample();
-    const out = [0, 0, 0, 0, 0];
+    const out = [0, 0, 0, 0, 0, 0];
     for (let j = Math.max(0, j0); j <= Math.min(wt.h - 1, j1); j++) {
       for (let i = Math.max(0, i0); i <= Math.min(wt.w - 1, i1); i++) {
         const x = wt.rect.x0 + ((i + 0.5) / wt.w) * (wt.rect.x1 - wt.rect.x0);
@@ -610,6 +612,7 @@ export class Terrain {
         wt.layers[o + 2] = out[2] as number;
         wt.layers[o + 3] = out[3] as number;
         wt.more[o] = out[4] as number;
+        wt.more[o + 1] = out[5] as number;
       }
     }
   }

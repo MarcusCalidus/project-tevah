@@ -1,7 +1,7 @@
 /**
- * The compass over the map: one soft-cornered tile with a needle, shown only where the view may turn (the page's `?turn=1`, until
- * step 26). The needle points to where north is on the screen; one tap, or Enter or Space with the focus on it, turns the view back to
- * north. At north it stays where it is, calmer, and a tap does nothing.
+ * The compass over the map: one soft-cornered tile with a needle, on both play screens wherever the player moves, zooms and turns the
+ * map (decision 162, opened in step 26k). The needle points to where north is on the screen; one tap, or Enter or Space with the focus
+ * on it, turns the view back to north. At north it stays where it is, calmer, and a tap does nothing.
  *
  * The needle is one kite in one piece, long towards north and short towards south, in the accent colour. No rose, no four points, no tick marks, no letter:
  * each of those would be a cross (CONTRIBUTING section 3). It is turned by an SVG attribute, never by a style with a transition: the camera's
@@ -87,9 +87,4 @@ export function createCompass(port: CompassPort): CompassHandle & { dispose(): v
   refresh();
 
   return { node, refresh, dispose: stop };
-}
-
-/** The compass of a map, or none where the view cannot turn: then the interface has nothing of it, not even a hidden node. */
-export function compassFor(port: CompassPort & { readonly canTurn: boolean }): (CompassHandle & { dispose(): void }) | null {
-  return port.canTurn ? createCompass(port) : null;
 }

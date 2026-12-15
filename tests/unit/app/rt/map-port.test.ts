@@ -67,7 +67,7 @@ function fakeMap(): FakeMap {
     pickPoint: () => ({ point: rt.centreOf(getMap().home), hex: getMap().home }),
     screenOfPoint: (p) => ({ x: p.x / 100, y: p.y / 100, visible: true }),
     moveTo: (hex, options) => void fake.calls.push(`moveTo ${hex} ${JSON.stringify(options ?? {})}`),
-    canTurn: false,
+    holdTurn: (held: boolean) => void fake.calls.push(`holdTurn ${String(held)}`),
     get yaw() {
       return fake.yawNow;
     },

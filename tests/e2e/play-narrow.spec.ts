@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { contentIdShowing, expect, markCount, test, withWideFont } from './fixtures.ts';
-import { dialog, endSeason, expectLayout, expectMiddleFree, expectSeasonCardKeyboard, expectSeasonTag, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
+import { dialog, endSeason, expectLayout, expectMiddleFree, expectSeasonCardKeyboard, expectSeasonTag, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
 import type { Lang } from './hud-helpers.ts';
+import { compassClashesEverywhere } from './compass-helpers.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -247,3 +248,11 @@ test('a new plan keeps rest days and says that no evening is planned; the line a
   await expect(risks).toHaveCount(1);
   await expectLayout(page, 'the plan with the line about rest');
 });
+
+for (const lang of LANGS) {
+  test(`the compass covers nothing and nothing covers it, with each card open in turn and the panels, in ${lang}`, async ({ page }) => {
+    await openFixture(page, 'midgame', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    expect(await compassClashesEverywhere(page, 'turn')).toEqual([]);
+  });
+}

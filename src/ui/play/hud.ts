@@ -17,7 +17,7 @@ import { buildSelection } from './selection.ts';
 import { buildTop, focusSeasonCard } from './top.ts';
 import { buildTracker } from './tracker.ts';
 
-/** The compass, ready to be put where it stands (nothing where the view cannot turn). `alone`: no tracker is shown. */
+/** The compass, ready to be put where it stands (nothing in a context without one, as a unit test's). `alone`: no tracker is shown. */
 function compassNode(ctx: Ctx, alone: boolean): HTMLElement | null {
   if (!ctx.compass) return null;
   ctx.compass.refresh();
@@ -66,11 +66,15 @@ export function buildHud(ctx: Ctx, view: PlayerView): HTMLElement[] {
   right.append(bottom);
   dock.append(buildNotices(ctx, view), buildFamily(ctx, view), right);
   const head = h('div', 'hud-head');
-  head.append(top, tracker);
   const compass = compassNode(ctx, false);
   if (compass && compassPlace(ctx.layout) === 'tracker') {
-    tracker.classList.add('has-compass');
-    tracker.append(compass);
-  } else if (compass) head.append(compass);
+    // Beside the tracker, in a row of their own: the compass lies in no box of the tracker's, so nothing of it overflows one.
+    const row = h('div', 'hud-tracker-row');
+    row.append(tracker, compass);
+    head.append(top, row);
+  } else {
+    head.append(top, tracker);
+    if (compass) head.append(compass);
+  }
   return [head, dock];
 }

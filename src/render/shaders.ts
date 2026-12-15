@@ -341,20 +341,23 @@ float gPlain = 0.0;
   // Small bumps of the sward and the soil, from the same noise: a normal that catches the low sun
   // (with the photo detail only, so the low level stays cheap).
 #ifdef TEVAH_RICH
+  // A tar pool (the second weight picture's green) takes no photo of grass or earth, no bumps of the
+  // sward and no photo roughness: a dark, smooth, dull pool, as painted (step 26l).
+  float gTar = texture2D(uGWeights2, (p - uWeightsRect.xy) / uWeightsRect.zw).g * (1.0 - gPlain);
   if (uGOn > 0.001) {
     float e = 0.004;
     float hb = vnoise(p * 38.0) + 0.5 * vnoise(p * 97.0 + 5.0);
     float hx = vnoise((p + vec2(e, 0.0)) * 38.0) + 0.5 * vnoise((p + vec2(e, 0.0)) * 97.0 + 5.0);
     float hz = vnoise((p + vec2(0.0, e)) * 38.0) + 0.5 * vnoise((p + vec2(0.0, e)) * 97.0 + 5.0);
     float fb = 1.0 - smoothstep(0.004, 0.014, px);
-    gDetailN += vec3(hb - hx, hb - hz, 0.0) * 1.6 * fb * uGOn;
+    gDetailN += vec3(hb - hx, hb - hz, 0.0) * 1.6 * fb * uGOn * (1.0 - gTar);
   }
   // Photo detail of the ground's texture sets (grass, dry grass, soil, trodden earth, gravel, rock),
   // blended by what the painted ground says lies where and by the slope: the photo's own light and
   // dark and small shifts of colour over the painted hue, its normal map and its roughness. Three
   // tiles of the same pictures (2 m, 6 m, 18 m), each turned against its own repeats; the mipmaps keep
   // them from shimmering.
-  gDetailFade = uGOn * (1.0 - smoothstep(0.035, 0.09, px));
+  gDetailFade = uGOn * (1.0 - smoothstep(0.035, 0.09, px)) * (1.0 - gTar);
   if (gDetailFade > 0.001) {
     vec2 wuv = (p - uWeightsRect.xy) / uWeightsRect.zw;
     vec4 lw = texture2D(uGWeights, wuv);
@@ -506,8 +509,11 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
   };
 }
 
-/** The water's shimmer: two slow drifting ripple fields bend the normal. `uTime` stands still for reduced motion. */
-export function patchWater(material: Material): void {
+/**
+ * The water's shimmer: two slow drifting ripple fields bend the normal. `uTime` stands still for
+ * reduced motion. `glint`: the most light the sun's glint may add to the water (`shineCap`).
+ */
+export function patchWater(material: Material, glint: number): void {
   material.customProgramCacheKey = () => 'tevah-water';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared);
@@ -537,7 +543,38 @@ export function patchWater(material: Material): void {
   normal = normalize(normal + (viewMatrix * vec4(bend, 0.0)).xyz);
 }`,
       )
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${waterGlintGlsl(glint)}`)
       .replace('#include <dithering_fragment>', END_MIST);
+  };
+}
+
+/**
+ * A shine `s` (linear light) eased into its ceiling `cap`: about `s` while it is faint, never more
+ * than `cap`. The water's glint of the sun goes through it (render/water.ts `WATER_GLINT`).
+ */
+export function shineCap(s: number, cap: number): number {
+  return cap * (1 - Math.exp(-s / cap));
+}
+
+/** The GLSL of `shineCap` for the sun's glint on the water, per colour channel. */
+export function waterGlintGlsl(cap: number): string {
+  const c = cap.toFixed(4);
+  return `reflectedLight.directSpecular = ${c} * (vec3(1.0) - exp(-reflectedLight.directSpecular / ${c}));`;
+}
+
+/**
+ * Eases the sun's glint off a material under a ceiling (`waterGlintGlsl`, as on the river), after
+ * whatever the material already does before it compiles; its program is told apart from the same
+ * material's without. The ark's coat of tar and its timber take it (render/ark.ts `shineArk`).
+ */
+export function capShine(material: Material, cap: number): void {
+  const before = material.onBeforeCompile.bind(material);
+  const key = material.customProgramCacheKey.bind(material);
+  const code = waterGlintGlsl(cap);
+  material.customProgramCacheKey = () => `${key()}-glint-${cap.toFixed(4)}`;
+  material.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${code}`);
   };
 }
 

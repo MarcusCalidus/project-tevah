@@ -45,9 +45,13 @@
  *   view.moveTo(hex, opts?)     moves the camera to a hex (eased unless reduced motion), optionally to
  *                               a zoom from 0 (closest) to 1 (farthest, the planning view). The view
  *                               keeps facing the way the player turned it.
- *   view.canTurn                whether the view may turn at all (MapOptions.turn, the page's
- *                               `?turn=1`): the interface shows its compass only then. Without it
- *                               the yaw stays 0 and turnNorth does nothing.
+ *   view.holdTurn(held)         while held, something covers the map (a panel over the game, the
+ *                               closing's panels, another screen): the player's input does not turn
+ *                               the view (the right button, Q and E, two fingers twisted do nothing
+ *                               on it) and a turn held by a key stops. The view stays as it was;
+ *                               turnNorth still works. Not held at first. Everywhere else the view
+ *                               turns (decision 162, opened in step 26k) and the interface shows its
+ *                               compass.
  *   view.yaw                    which way the view faces now, radians in [0, 2π): 0 north, a quarter
  *                               turn east (clockwise seen from above). North on screen points
  *                               `-yaw` from straight up, that is, a compass needle drawn for north is
@@ -83,8 +87,9 @@
  * triangles drawn, 0 without an ark), `data-ark-detail` ('near', 'low' or 'far': which of the kit's
  * levels of detail shows), `data-shadow-texel` (the sun's shadow map texel on the land, world units),
  * `data-sun` (where the sun's light comes from as drawn, east, up, south, two decimals),
- * `data-herds` (the herd animals standing on the map) and `data-herds-moving` (how many moved in the
- * last frame drawn: 0 while they hold still).
+ * `data-herds` (the herd animals standing on the map), `data-herds-moving` (how many moved in the
+ * last frame drawn: 0 while they hold still) and `data-drawn-all` ('1' once everything in the scene has
+ * been drawn once in a quiet moment, so that the first turn of the view does not stall).
  *
  * With MapOptions.marks (the page's `?marks=`, for pictures and tests only, marks-demo.ts) the new
  * marks are set at fixed places and the container also carries `data-member-mark`, `data-aim-mark`
@@ -96,6 +101,7 @@
  */
 
 import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, MathUtils, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, Sphere, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import type { Object3D } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { warmSiteGround } from '../art/ark.ts';
 import { MIST } from '../art/palette.ts';
@@ -121,6 +127,7 @@ import { mmOfScene } from './coords.ts';
 import type { Driven } from './figures.ts';
 import type { MeshStandardMaterial, Texture } from 'three';
 import { CameraDriver, CameraRig, facesNorth, OpeningView } from './camera.ts';
+import type { HullBox } from './camera.ts';
 import { hexCentre, mapRect, sceneOfMm, unitsOfMm } from './coords.ts';
 import type { MmPoint } from './coords.ts';
 import { HeightGrid } from './heights.ts';
@@ -144,6 +151,7 @@ import { Planning, PLANNING_RIM } from './planning.ts';
 import { deviceFacts } from './device.ts';
 import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './quality.ts';
 import type { QualityName } from './quality.ts';
+import { skirtMesh, skirtRect } from './skirt.ts';
 import { patchObject, shared } from './shaders.ts';
 import { ENV, HEMI, LightFader, lightFor, Ramp, shadowTuning, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN } from './lighting.ts';
 import { tone } from './standins.ts';
@@ -188,12 +196,6 @@ export interface MapOptions {
   readonly quality?: QualityName | 'auto';
   /** No animation at all and every picture painted before the first frame (for screenshots). */
   readonly still?: boolean;
-  /**
-   * Whether the view may turn round its ground point (the page's `?turn=1`; default false). Until
-   * step 26 has made the models and the art rules right from every side, the camera faces north and
-   * behaves as it did before it could turn, unless this is set.
-   */
-  readonly turn?: boolean;
   /** Load the model set, textures and sky that assets/manifest.json lists (default true); false keeps the stand-ins. */
   readonly assets?: boolean;
   /**
@@ -201,7 +203,7 @@ export interface MapOptions {
    * (marks-demo.ts), and the container's data attributes that say what they hold. Off by default.
    */
   readonly marks?: MarksDemo;
-  /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest); `yaw` (radians, as `view.yaw`) is the way it first faces, taken only where the view may turn. */
+  /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest); `yaw` (radians, as `view.yaw`) is the way it first faces (north by default). */
   readonly start?: { readonly hex?: number; readonly zoom?: number; readonly toward?: number; readonly yaw?: number };
 }
 
@@ -377,9 +379,9 @@ export interface MapView {
   /** Where a ground point (millimetres) is on screen, in CSS pixels of the container, and whether it is in view. */
   screenOfPoint(point: MmPoint): { x: number; y: number; visible: boolean } | null;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
-  /** Whether the view may turn at all (MapOptions.turn): the compass is shown only then. */
-  readonly canTurn: boolean;
-  /** Which way the view faces now, radians in [0, 2π): 0 north, a quarter turn east (clockwise seen from above). Always 0 where the view may not turn. */
+  /** Something covers the map (held) or not: while held the player's input does not turn the view, and a turn held by a key stops. */
+  holdTurn(held: boolean): void;
+  /** Which way the view faces now, radians in [0, 2π): 0 north, a quarter turn east (clockwise seen from above). */
   readonly yaw: number;
   /** Whether the view faces north (within half a degree). */
   readonly facingNorth: boolean;
@@ -628,6 +630,26 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   terrain.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   terrain.build();
   ground.add(terrain.group);
+  // The land's skirt (skirt.ts): the margin's tone carried on out of the view, so that no corner of it shows the ground's end. A little
+  // under the lowest ground of the margin's outer band, so that it never shows through the land.
+  {
+    let low = Infinity;
+    const { hole } = skirtRect(groundRect);
+    for (let t = 0; t <= 1.0001; t += 1 / 400) {
+      for (const [x, z] of [
+        [groundRect.x0 + (groundRect.x1 - groundRect.x0) * t, groundRect.z0],
+        [groundRect.x0 + (groundRect.x1 - groundRect.x0) * t, groundRect.z1],
+        [groundRect.x0, groundRect.z0 + (groundRect.z1 - groundRect.z0) * t],
+        [groundRect.x1, groundRect.z0 + (groundRect.z1 - groundRect.z0) * t],
+        [hole.x0 + (hole.x1 - hole.x0) * t, hole.z0],
+        [hole.x0 + (hole.x1 - hole.x0) * t, hole.z1],
+        [hole.x0, hole.z0 + (hole.z1 - hole.z0) * t],
+        [hole.x1, hole.z0 + (hole.z1 - hole.z0) * t],
+      ] as const)
+        low = Math.min(low, heights.at(x, z));
+    }
+    ground.add(skirtMesh(groundRect, (Number.isFinite(low) ? low : 0) - 0.02));
+  }
   const env = skyEnvironment(renderer);
   const river = riverMesh(map, heights, env);
   ground.add(river);
@@ -692,8 +714,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
 
   // ----- Camera and input -----
   // The camera looks at the smoothed relief and stays clear of the land as drawn (camera.ts CLEARANCE).
-  const turnable = options.turn === true;
-  const rig = new CameraRig(rect, (x, z) => level.at(x, z), { land: (x, z) => heights.at(x, z), landRect: groundRect, turns: turnable });
+  const rig = new CameraRig(rect, (x, z) => level.at(x, z), { land: (x, z) => heights.at(x, z), landRect: groundRect });
+  /** Something covers the map (MapView.holdTurn): the player's input does not turn the view. */
+  let turnHeld = false;
   const startHex = options.start?.hex ?? map.home;
   const startAt = hexCentre(map, startHex);
   // Part of the way towards another hex, to frame two places at once (home and the building ground).
@@ -706,6 +729,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   // The camera's state and what is under way (camera.ts): the yaw changes only by the player's input and the turn to north the player asks for.
   const driver = new CameraDriver(rig, { x: startAt.x, z: startAt.z, dist: 10, yaw: options.start?.yaw ?? 0 });
   let lastCam = '';
+  /** The hull the camera has not taken on yet (arkToPlanning), or undefined while it has the latest. */
+  let pendingHull: HullBox | null | undefined;
   let width = 1;
   let height = 1;
   const resize = (): void => {
@@ -750,9 +775,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       driver.glide(s, reduced());
       invalidate();
     },
-    canTurn: turnable,
+    turnHeld: () => turnHeld,
     reduced,
     spin: (dir, t) => {
+      // Under a cover no steady turn starts (a key let go there may leave the other one held).
+      if (dir !== 0 && turnHeld) return;
       if (dir !== 0) opening.release();
       driver.spin(dir, t);
       invalidate();
@@ -943,6 +970,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     shared.uGOn.value = groundDetail.value;
     shared.uGNormalOn.value = groundDetail.value;
     applyLights();
+    // A hull that changed is taken on as the view moves, never by itself (arkToPlanning).
+    if (pendingHull !== undefined && `${cam.x.toFixed(4)},${cam.z.toFixed(4)},${cam.dist.toFixed(4)},${driver.yaw.toFixed(5)}` !== lastCam) takeHull();
     rig.place(cam);
     findWater();
     findMist();
@@ -1021,7 +1050,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (key !== lastCam) {
       lastCam = key;
       container.dataset['zoom'] = zoom.toFixed(3);
-      container.dataset['yaw'] = MathUtils.radToDeg(yaw).toFixed(1);
+      // In tenths of a degree, a yaw a hair short of a whole turn reads as north (0.0), not 360.0.
+      container.dataset['yaw'] = ((Math.round(MathUtils.radToDeg(yaw) * 10) % 3600) / 10).toFixed(1);
       container.dataset['centreHex'] = String(pickAt(width / 2, height / 2));
       const info = { x: cam.x, z: cam.z, zoom, planning: plan, yaw, north: facesNorth(yaw) };
       for (const fn of moved) fn(info);
@@ -1101,6 +1131,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     const arkDone = ark.load(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, 0, mean)).then(() => {
       // The kit built the newest ark it was given (a setArk after the last view included); the gear follows the last view.
       if (lastView) ark.updateGear(lastView, lastPlan);
+      // The hull as it stands, at once: this is the page opening, not the view moving by itself.
+      arkToPlanning();
+      takeHull();
       invalidate();
     });
     const skyPromise = q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer);
@@ -1141,9 +1174,43 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     await arkDone.catch(() => undefined);
     invalidate();
   };
+  /**
+   * One draw of everything in the scene, in a quiet moment once the models are in and the ground is painted (step 26k, round 2). The
+   * renderer leaves out what lies outside the view, and a thing's first draw costs the GPU far more than the next ones: the first turn
+   * of the view, which brings the land round the view into it at once, stalled for one to two seconds on the slow phone, and opening at
+   * another yaw did not. Drawn with nothing left out and drawn again at once as it is, in one task: the screen only ever shows the
+   * second picture, and no frame is counted.
+   */
+  let drawAllTimer = 0;
+  let drawnAll = false;
+  const drawAllSoon = (): void => {
+    if (drawAllTimer || drawnAll || disposed) return;
+    drawAllTimer = window.setTimeout(() => {
+      drawAllTimer = 0;
+      if (disposed || drawnAll) return;
+      // Not while anything moves or is still being painted: then try again a little later.
+      if (pending || driver.busy || !terrain.refined) {
+        drawAllSoon();
+        return;
+      }
+      drawnAll = true;
+      const culled: Object3D[] = [];
+      scene.traverse((o) => {
+        if (o.frustumCulled) {
+          culled.push(o);
+          o.frustumCulled = false;
+        }
+      });
+      renderer.render(scene, rig.camera);
+      for (const o of culled) o.frustumCulled = true;
+      renderer.render(scene, rig.camera);
+      container.dataset['drawnAll'] = '1';
+    }, 400);
+  };
   const assetsDone = (options.assets === false ? Promise.resolve() : loadAssets()).catch(() => undefined).then(() => {
     container.dataset['assets'] = '1';
     invalidate();
+    drawAllSoon();
   });
   void assetsDone;
 
@@ -1212,6 +1279,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     planning.setArk(arkBox);
     // The flat diamonds stand clear of that outline and of the line where its fill ends.
     groundMarks.setOutline(arkBox ? { ...arkBox, fill: arkBox.built > 0 && arkBox.built < 1 ? arkBox.x0 + (arkBox.x1 - arkBox.x0) * arkBox.built : null } : null);
+    // The hull the camera keeps clear of (camera.ts hullPitch, hullFloor), as it stands. The camera never moves by itself: a hull that
+    // grows (or a new design) is taken on with the next move of the view (frame), at once only while the page opens (the kit's arrival).
+    pendingHull = ark.hullBox();
+  };
+  const takeHull = (): void => {
+    if (pendingHull === undefined) return;
+    if (rig.setHull(pendingHull)) invalidate();
+    pendingHull = undefined;
   };
   /** The explored land and the regions: the land's shape, its pictures, the mist and the washes (both engines' views). */
   /** The mist's picture the land was last revealed with (heights.ts `reveal`: what changed since). */
@@ -1537,11 +1612,17 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       opening.release();
       const c = hexCentre(map, hex);
       // The view keeps facing the way the player turned it.
-      driver.glide({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distOf(opts.zoom) : driver.state.dist, yaw: driver.yaw }, opts?.instant === true || reduced());
+      driver.glide({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distAt(opts.zoom, driver.yaw) : driver.state.dist, yaw: driver.yaw }, opts?.instant === true || reduced());
       invalidate();
     },
-    get canTurn(): boolean {
-      return turnable;
+    holdTurn(held: boolean): void {
+      if (held === turnHeld) return;
+      turnHeld = held;
+      // A turn held by a key stops with the cover (no key-up may reach the map under it); nothing else moves.
+      if (held && driver.busy) {
+        driver.spin(0, performance.now());
+        invalidate();
+      }
     },
     get yaw(): number {
       return driver.yaw;
@@ -1688,10 +1769,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (shimmerTimer) window.clearTimeout(shimmerTimer);
       if (mistTimer) window.clearTimeout(mistTimer);
       if (warmTimer) window.clearTimeout(warmTimer);
+      if (drawAllTimer) window.clearTimeout(drawAllTimer);
       if (figureTimer) window.clearTimeout(figureTimer);
       shimmerTimer = 0;
       mistTimer = 0;
       warmTimer = 0;
+      drawAllTimer = 0;
       figureTimer = 0;
       figures.dispose();
       loadsLayer?.dispose();

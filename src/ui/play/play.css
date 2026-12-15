@@ -2942,7 +2942,7 @@ button.hud-season-chip[aria-expanded='true'] {
 }
 
 /*
- * The compass (src/ui/play/compass.ts), there only where the view may turn (`?turn=1`): a soft-cornered clay tile with a needle, one kite
+ * The compass (src/ui/play/compass.ts), on every play screen (decision 162): a soft-cornered clay tile with a needle, one kite
  * in one piece, long towards north, in the fired-clay accent, with one outline round the whole. No rose, no tick marks, no second colour, no
  * seam, no dot, no letter (CONTRIBUTING section 3).
  * It is 48 px, never smaller on a touch screen, and it does not scale with the map. The needle is turned by an SVG attribute, and nothing
@@ -3025,16 +3025,19 @@ button.hud-season-chip[aria-expanded='true'] {
   }
 }
 
-/* Beside the tracker: it is the tracker's last child and hangs from the tracker's right edge, whatever width the layout gives the tracker. */
-.hud-tracker.has-compass {
-  position: relative;
+/* Beside the tracker: the two stand in a row of their own, the compass at the tracker's right edge, whatever width the layout gives the
+   tracker (a compass hung out of the tracker's own box would make that box overflow). */
+.hud-tracker-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  pointer-events: none;
 }
 
-.hud-tracker > .hud-compass {
-  position: absolute;
-  top: 6px;
-  left: calc(100% + 8px);
-  margin-left: 0;
+.hud-tracker-row > .hud-compass {
+  flex: 0 0 auto;
+  margin: 6px 0 0;
 }
 
 .play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='phone']) .hud-compass.is-alone {

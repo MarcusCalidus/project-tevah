@@ -689,7 +689,7 @@ describe('the planning view fills the window at every yaw', () => {
       [1180, 820],
       [844, 390],
     ] as const) {
-      const rig = new CameraRig(rect, () => 0, { turns: true });
+      const rig = new CameraRig(rect, () => 0);
       rig.resize(w, h);
       for (let d = 0; d < 360; d += 7.5) {
         const yaw = (d * Math.PI) / 180;
