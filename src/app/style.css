@@ -68,8 +68,10 @@ h3,
 .text-panel,
 .commission-body,
 .report-lines,
+.rt-season-lines,
 .notes-entry p,
 .aside-failure .aside-panel p,
+.rt-failure-line,
 .aside-complete p {
   font-family: var(--font-text);
 }
