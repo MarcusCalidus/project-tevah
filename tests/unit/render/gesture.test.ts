@@ -340,6 +340,40 @@ describe('two fingers: pinch, twist and pan apart (step 23; on every map since s
   });
 });
 
+describe('the pinch\'s dead zone (PINCH_DEAD, 8%; for every player since step 26k)', () => {
+  it('a slow pinch: nothing until the fingers have spread 8%, then no jump (the zoom starts from the move that crossed it, not from the first span), and from there each move zooms exactly as the fingers spread', () => {
+    const { g, cam } = onRealRig();
+    const d0 = cam().dist;
+    // Two fingers 200 px apart, spread by 1% of their span at each move.
+    let span = 200;
+    const put = (t: number): void => {
+      g.move(at(590 - span / 2, 410, t, 1));
+      g.move(at(590 + span / 2, 410, t, 2));
+    };
+    g.down(at(590 - span / 2, 410, 100, 1));
+    g.down(at(590 + span / 2, 410, 100, 2));
+    let t = 100;
+    const dists: number[] = [];
+    const spans: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      span *= 1.01;
+      put((t += 16));
+      dists.push(cam().dist);
+      spans.push(span);
+    }
+    // Inside the dead zone (under 8% since the fingers came down) nothing zooms.
+    const crossed = spans.findIndex((s) => Math.log(s / 200) >= Math.log(1.08));
+    expect(crossed).toBeGreaterThan(3);
+    for (let i = 0; i < crossed; i++) expect(dists[i], `move ${i}`).toBe(d0);
+    // The move that crosses it zooms by that move's own spread at most (a step of about 1%, never the 8% the fingers did before).
+    const first = (dists[crossed] as number) / d0;
+    expect(first).toBeLessThan(1);
+    expect(first).toBeGreaterThan(1 / 1.0101);
+    // From there on the zoom follows the fingers exactly: the distance shrinks by the span's ratio at every move.
+    for (let i = crossed + 1; i < dists.length; i++) expect((dists[i] as number) / (dists[i - 1] as number)).toBeCloseTo((spans[i - 1] as number) / (spans[i] as number), 9);
+  });
+});
+
 describe('the right mouse button turns the view', () => {
   it('a right-drag sideways turns the view round its ground point and does not move it; its release selects nothing', () => {
     const { g, cam, taps } = onRealRig();
