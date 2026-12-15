@@ -10,7 +10,7 @@ import { getMap, MEMBERS } from '../../../src/sim/index.ts';
 import type { GameMap, RtView } from '../../../src/sim/index.ts';
 import { mmOfScene } from '../../../src/render/coords.ts';
 import { shownHex } from '../../../src/render/explored.ts';
-import { BLEND_S, dragFromWalk, dragWeight, ropeOnBody } from '../../../src/render/figures.ts';
+import { BLEND_S, dragFromWalk, dragWeight, HAIR_JOINTS, ropeOnBody, withoutHair } from '../../../src/render/figures.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { standInLibrary } from '../../../src/render/models.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
@@ -75,7 +75,8 @@ describe('the pulling movement, made from the walk (figures.ts dragFromWalk)', a
       it(`${file}: in each of ${FRAMES} frames of the stride the rope starts at the hand (within ${HAND_NEAR * 1000} mm), no wrist is above the head, no arm points more than ${SIDE_MOST}° out to the side, and the legs never cross`, async () => {
         const root = clone((await glb(file)).scene);
         const mixer = new AnimationMixer(root);
-        const action = mixer.clipAction(drag);
+        // As the renderer plays it: the hair's tracks only on a body with the hair's joints.
+        const action = mixer.clipAction(HAIR_JOINTS.every((j) => root.getObjectByName(j)) ? drag : withoutHair(drag));
         action.play();
         // The layer that draws the rope, on flat land, with a log pulled behind the figure.
         const layer = new RtLoadsLayer(new HeightGrid({ x0: -2, z0: -2, x1: 2, z1: 2 }, 0.05), QUALITIES.high);
