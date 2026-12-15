@@ -38,7 +38,8 @@ import { PLANNING_WASH_BOOST, THREAT_LOOKS, UNSAFE_GREY, UNSAFE_STRENGTH, UNSAFE
 import type { ThreatLook } from '../../../src/art/washes.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { measure } from './outline-measure.ts';
-import { riverCourse } from '../../../src/art/placement.ts';
+import { fordStonesAt, riverCourse } from '../../../src/art/placement.ts';
+import { showPlots } from '../../../src/art/plots.ts';
 import { fieldsFor, shownHex } from '../../../src/render/explored.ts';
 import {
   blurredBorder,
@@ -222,12 +223,16 @@ describe('the mist and the plain: nothing of hidden land is shown', () => {
 });
 
 describe('the river runs into a tongue of mist where it crosses the border', () => {
-  const crossingViews = views.filter(({ view }) => riverCrossings(map, (h) => shownHex(map, view, h), rivers).length > 0);
+  const crossingViews = views.filter(({ view }) => riverCrossings(map, (h) => shownHex(map, view, h), riverCourse(map, (h) => shownHex(map, view, h)).rivers).length > 0);
 
-  /** Points on the river's water, across it from bank to bank, with the river's direction there. */
-  const waterPoints = (): { x: number; z: number }[] => {
+  /**
+   * Points on the river's water as a view tells it, across it from bank to bank: the water is laid along
+   * the river as told (art/features.ts, step 26i: from told water and fords only, running on into hidden
+   * land as its last told stretch heads), not along the map's whole river.
+   */
+  const waterPoints = (shown: (hex: number) => boolean): { x: number; z: number }[] => {
     const out: { x: number; z: number }[] = [];
-    for (const river of rivers) {
+    for (const river of riverCourse(map, shown).rivers) {
       river.forEach((p, i) => {
         const a = river[Math.max(0, i - 1)] as { x: number; y: number };
         const b = river[Math.min(river.length - 1, i + 1)] as { x: number; y: number };
@@ -244,7 +249,7 @@ describe('the river runs into a tongue of mist where it crosses the border', () 
     for (const { name, view } of crossingViews) {
       const shown = (h: number): boolean => shownHex(map, view, h);
       const f = fieldsFor(map, view);
-      for (const { x, z } of waterPoints()) {
+      for (const { x, z } of waterPoints(shown)) {
         expect(waterGone(f, x, z)).toBe(shown(side(x, z)) ? 0 : 1);
         if (Math.abs(signedBorderDistance(map, shown, x, z)) >= 0.06) continue;
         checked++;
@@ -259,7 +264,7 @@ describe('the river runs into a tongue of mist where it crosses the border', () 
       const shown = (h: number): boolean => shownHex(map, view, h);
       const f = fieldsFor(map, view);
       const plain = plainOf(f);
-      for (const { x, z } of waterPoints()) {
+      for (const { x, z } of waterPoints(shown)) {
         if (!shown(side(x, z))) expect(plain(x, z)).toBe(1);
         // Within CHANNEL_RAMP of the border the channel rises to hidden land's level, and the water with
         // it (tested below).
@@ -274,9 +279,10 @@ describe('the river runs into a tongue of mist where it crosses the border', () 
     for (const { name, view } of crossingViews.slice(0, 2)) {
       const shown = (h: number): boolean => shownHex(map, view, h);
       const f = fieldsFor(map, view);
+      showPlots(map, shown);
       const heights = HeightGrid.forMap(map, rect, 0.04);
       heights.reveal(map, shown, plainOf(f));
-      for (const river of rivers) {
+      for (const river of riverCourse(map, shown).rivers) {
         const levels = riverLevels(river, heights);
         river.forEach((p, i) => {
           const a = river[Math.max(0, i - 1)] as { x: number; y: number };
@@ -301,37 +307,22 @@ describe('the river runs into a tongue of mist where it crosses the border', () 
   });
 
   it('leaves every ford clear: its place stands clear of the mist, and the nearest crossing is at least half a hex from it', () => {
-    const fords = riverCourse(map).fords;
+    const fords = map.hexes.filter((h) => h.terrain === 'ford').map((h) => ({ x: h.col + (h.row & 1 ? 0.5 : 0), y: h.row * 1.5 * HEX_RADIUS }));
     for (const { name, view } of crossingViews) {
       const shown = (h: number): boolean => shownHex(map, view, h);
       const f = fieldsFor(map, view);
-      const crossings = riverCrossings(map, shown, rivers);
+      showPlots(map, shown);
+      const crossings = riverCrossings(map, shown, riverCourse(map, shown).rivers);
+      const hexIndexAt = (x: number, z: number): number => side(x, z);
       for (const ford of fords) {
         if (!shown(side(ford.x, ford.y))) continue;
         const near = Math.min(...crossings.map((c) => Math.hypot(c.x - ford.x, c.z - ford.y)));
         expect(near, name).toBeGreaterThanOrEqual(0.5);
-        // The ford's stones lie across the river at its point nearest the ford's place, in three lanes
-        // a little apart along it (render/objects.ts fordStones); a member crosses there.
-        let best = { x: 0, y: 0, width: 0 };
-        let dir = { x: 1, z: 0 };
-        for (const river of riverCourse(map).rivers) {
-          river.forEach((p, i) => {
-            if (Math.hypot(p.x - ford.x, p.y - ford.y) >= Math.hypot(best.x - ford.x, best.y - ford.y)) return;
-            best = p;
-            const a = river[Math.max(0, i - 2)] as { x: number; y: number };
-            const b = river[Math.min(river.length - 1, i + 2)] as { x: number; y: number };
-            const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-            dir = { x: (b.x - a.x) / len, z: (b.y - a.y) / len };
-          });
-        }
-        const half = best.width * 0.62 + 0.02;
-        for (const along of [-0.065, 0, 0.065]) {
-          for (const across of [-half, 0, half]) {
-            const x = best.x + dir.x * along - dir.z * across;
-            const z = best.y + dir.z * along + dir.x * across;
-            expect(clearOfMist(f, x, z), `${name} ford at ${ford.x}, ${ford.y}: ${along}, ${across.toFixed(2)}`).toBe(true);
-          }
-        }
+        // The ford's stones as the map lays them (art/placement.ts fordStonesAt: across the river as told,
+        // at its point nearest the ford's place, in three lanes a little apart along it); a member crosses there.
+        const stones = fordStonesAt(map, hexIndexAt(ford.x, ford.y));
+        expect(stones.length, name).toBeGreaterThan(10);
+        for (const st of stones) expect(clearOfMist(f, st.x, st.y), `${name} ford at ${ford.x}, ${ford.y}: ${st.x.toFixed(2)}, ${st.y.toFixed(2)}`).toBe(true);
       }
     }
   });

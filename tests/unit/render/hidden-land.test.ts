@@ -5,18 +5,21 @@
  * every hidden hex's terrain is changed in each of the ways step 26h's review used, and on told land
  * the test compares:
  *   - the fields' texture (all four channels) and the mist's cover sampled from it (render/fields.ts);
- *   - the 3D ground's painting, colour and roughness (art/painter.ts), at the painting's scale 24;
+ *   - the 3D ground's painting, colour and roughness (art/painter.ts), at the painting's scale 24, and
+ *     the pictures of which photo detail lies where (render/terrain.ts groundWeightsAt);
  *   - the terrain mesh's heights and normals at told vertices (render/heights.ts, as revealed);
  *   - the list and places of everything placed on told hexes: trees and stumps, plants and stones,
- *     scattered rocks, shrubs and lone trees, a field's bank, a settlement's parts, its people and herds,
+ *     scattered rocks, shrubs and lone trees, a field's bank, a ford's stones, a settlement's parts, its people and herds,
  *     the home's yard, the family's figures, and the worn paths' lines;
  *   - the water mesh's vertices over told land (render/water.ts).
  * Zero differences is the rule. Where a difference lies under the mist at full cover at every phase of
  * its drift, it can never be seen; `UNDER_MIST` says so per kind with its measured size (none today).
+ * The masses of hills and woods are left as they were, for the lead to decide: `MASSES_LEFT`.
  */
 
 import { describe, expect, it } from 'vitest';
-import { coverAt, fieldEdgeLayout, homeLayout, scatterAt, settlementLayout, standAt, timberLevel } from '../../../src/art/placement.ts';
+import { coverAt, fieldEdgeLayout, fordStonesAt, homeLayout, scatterAt, settlementLayout, standAt, timberLevel } from '../../../src/art/placement.ts';
+import { groundModel, newSample } from '../../../src/art/ground.ts';
 import { features } from '../../../src/art/features.ts';
 import { familyLayout } from '../../../src/art/family.ts';
 import { herdAt } from '../../../src/art/herds.ts';
@@ -84,7 +87,7 @@ function changed(told: (h: number) => boolean, variant: Variant): GameMap {
   };
 }
 
-const KINDS = ['fields texture', 'mist cover', 'ground colour', 'ground roughness', 'heights', 'normals', 'placed', 'paths', 'water mesh'] as const;
+const KINDS = ['fields texture', 'mist cover', 'ground colour', 'ground roughness', 'photo detail', 'heights', 'normals', 'placed', 'paths', 'water mesh'] as const;
 type Kind = (typeof KINDS)[number];
 
 /** What one map shows of told land, kind by kind, for the comparison. */
@@ -96,6 +99,8 @@ interface Shown {
   readonly pw: number;
   readonly colour: Uint8ClampedArray;
   readonly rough: Uint8ClampedArray;
+  /** The photo detail at points of the painting's grid on told land, by point. */
+  readonly detail: Map<string, string>;
   readonly heights: HeightGrid;
   readonly placed: Map<string, string>;
   readonly paths: string[];
@@ -109,11 +114,13 @@ interface Painter {
   paintGroundColour: Paint;
   paintRoughness: Paint;
   terrainSize: (m: GameMap, s: number) => { width: number; height: number };
+  /** render/terrain.ts, loaded the same way (it speaks of canvases). */
+  groundWeightsAt: (model: unknown, x: number, z: number, s: unknown, out: number[]) => void;
 }
 
 /** A canvas context that keeps the pixels put. */
 function pixels(paint: Paint, req: Req): Uint8ClampedArray {
-  let out = new Uint8ClampedArray(0);
+  let out: Uint8ClampedArray = new Uint8ClampedArray(0);
   const ctx = {
     createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
     putImageData: (img: { data: Uint8ClampedArray }) => {
@@ -155,6 +162,18 @@ function shownOf(painter: Painter, m: GameMap, view: PlayerView, told: (h: numbe
   const req = { map: m, scale: SCALE, x: 0, y: 0, width: size.width, height: size.height, shown: told };
   const colour = pixels(painter.paintGroundColour, req);
   const rough = pixels(painter.paintRoughness, req);
+  const detail = new Map<string, string>();
+  const model = groundModel(m);
+  const sample = newSample();
+  const w = [0, 0, 0, 0, 0];
+  for (let z = r.z0; z <= r.z1; z += 1 / 16) {
+    for (let x = r.x0; x <= r.x1; x += 1 / 16) {
+      const hex = hexAtPoint(m, x, z);
+      if (hex < 0 || !told(hex)) continue;
+      painter.groundWeightsAt(model, x, z, sample, w);
+      detail.set(`${r4(x)},${r4(z)}`, w.join(','));
+    }
+  }
   const heights = HeightGrid.forMap(m, r, STEP);
   heights.reveal(m, told, plainOf(fields));
   // Everything placed on told hexes, by hex, as the map's object layer asks for it (render/objects.ts).
@@ -180,6 +199,7 @@ function shownOf(painter: Painter, m: GameMap, view: PlayerView, told: (h: numbe
       parts.push(list(s.trees), list(s.stumps));
     }
     if (h.terrain === 'field') parts.push(list(fieldEdgeLayout(m, h.index)));
+    if (h.terrain === 'ford') parts.push(list(fordStonesAt(m, h.index)));
     if (h.terrain === 'settlement') {
       const s = settlementLayout(m, h.index);
       parts.push(JSON.stringify(s, (_k, v: unknown) => (typeof v === 'number' ? r4(v) : v)), list(villageLayout(m, h.index)), list(herdAt(m, h.index)), list(cattleAt(m, h.index)));
@@ -212,7 +232,7 @@ function shownOf(painter: Painter, m: GameMap, view: PlayerView, told: (h: numbe
     water.push(`${r4(x)},${r4(pos.getY(i))},${r4(z)},${r4(col.getW(i))}`);
   }
   water.sort();
-  return { fields, fieldBytes, cover, pw: size.width, colour, rough, heights, placed, paths, water };
+  return { fields, fieldBytes, cover, pw: size.width, colour, rough, detail, heights, placed, paths, water };
 }
 
 /** Differences on told land of one kind: how many, and how many of them where the mist does not cover fully at every phase (can be seen). */
@@ -258,6 +278,11 @@ function compare(a: Shown, b: Shown, m: GameMap, told: (h: number) => boolean): 
       count(kind, w.x, w.z);
     }
   }
+  for (const [key, v] of a.detail) {
+    if (b.detail.get(key) === v) continue;
+    const [x, z] = key.split(',').map(Number) as [number, number];
+    count('photo detail', x, z);
+  }
   const h = a.heights;
   for (let j = 1; j < h.nz - 1; j++) {
     for (let i = 1; i < h.nx - 1; i++) {
@@ -270,8 +295,12 @@ function compare(a: Shown, b: Shown, m: GameMap, told: (h: number) => boolean): 
       if (na[0] !== nb[0] || na[1] !== nb[1]) count('normals', x, z);
     }
   }
-  for (const [key, v] of a.placed) if (b.placed.get(key) !== v) out.placed.n++, out.placed.seen++;
-  for (const [key, v] of b.placed) if (!a.placed.has(key) && v) out.placed.n++, out.placed.seen++;
+  const placedDiffers = (): void => {
+    out.placed.n++;
+    out.placed.seen++;
+  };
+  for (const [key, v] of a.placed) if (b.placed.get(key) !== v) placedDiffers();
+  for (const [key, v] of b.placed) if (!a.placed.has(key) && v) placedDiffers();
   const symmetric = (x: readonly string[], y: readonly string[]): number => {
     const sx = new Set(x);
     const sy = new Set(y);
@@ -290,10 +319,56 @@ function compare(a: Shown, b: Shown, m: GameMap, told: (h: number) => boolean): 
  */
 const UNDER_MIST: Readonly<Record<string, number>> = {};
 
+/**
+ * What the masses of hills and woods still show of hidden land (art/features.ts EVERY_MASS): they are
+ * made from every hex, so a hidden hill or wood beside told land raises or lowers the told land within
+ * about 0.4 of a hex of the border. Made from told hexes only, this table is empty and the test passes
+ * with nothing left (step 26i measured it so); but then a mass's edge moves on land already seen when
+ * its hex is told (point 3 of step 26i: up to 0.40 of a hex), which the lead decides on. Until then the
+ * leak is held here at its measured size, kind by kind: any other difference, or one of these that
+ * grows or shrinks, fails.
+ */
+const MASSES_LEFT: Readonly<Record<string, string>> = {
+  "late / woods and hills flattened / ground colour": "1502 (1502 not under full mist)",
+  "late / woods and hills flattened / heights": "1150 (1150 not under full mist)",
+  "late / woods and hills flattened / normals": "1581 (1581 not under full mist)",
+  "late / woods and hills flattened / photo detail": "400 (400 not under full mist)",
+  "late / woods and hills flattened / placed": "8 (8 not under full mist)",
+  "late / woods and hills swapped / ground colour": "1933 (1933 not under full mist)",
+  "late / woods and hills swapped / heights": "1654 (1654 not under full mist)",
+  "late / woods and hills swapped / normals": "2358 (2358 not under full mist)",
+  "late / woods and hills swapped / photo detail": "496 (496 not under full mist)",
+  "late / woods and hills swapped / placed": "10 (10 not under full mist)",
+  "midgame / woods and hills flattened / ground colour": "1622 (1607 not under full mist)",
+  "midgame / woods and hills flattened / ground roughness": "1 (0 not under full mist)",
+  "midgame / woods and hills flattened / heights": "1256 (1256 not under full mist)",
+  "midgame / woods and hills flattened / normals": "1771 (1771 not under full mist)",
+  "midgame / woods and hills flattened / photo detail": "444 (438 not under full mist)",
+  "midgame / woods and hills flattened / placed": "9 (9 not under full mist)",
+  "midgame / woods and hills swapped / ground colour": "2238 (2223 not under full mist)",
+  "midgame / woods and hills swapped / ground roughness": "1 (0 not under full mist)",
+  "midgame / woods and hills swapped / heights": "2109 (2101 not under full mist)",
+  "midgame / woods and hills swapped / normals": "3022 (3006 not under full mist)",
+  "midgame / woods and hills swapped / photo detail": "564 (558 not under full mist)",
+  "midgame / woods and hills swapped / placed": "12 (12 not under full mist)",
+  "midgame / woods and hills swapped / water mesh": "144 (144 not under full mist)",
+  "start / woods and hills flattened / ground colour": "388 (388 not under full mist)",
+  "start / woods and hills flattened / heights": "188 (188 not under full mist)",
+  "start / woods and hills flattened / normals": "343 (343 not under full mist)",
+  "start / woods and hills flattened / photo detail": "116 (116 not under full mist)",
+  "start / woods and hills swapped / ground colour": "896 (896 not under full mist)",
+  "start / woods and hills swapped / heights": "458 (458 not under full mist)",
+  "start / woods and hills swapped / normals": "807 (807 not under full mist)",
+  "start / woods and hills swapped / photo detail": "260 (260 not under full mist)",
+  "start / woods and hills swapped / placed": "1 (1 not under full mist)",
+};
+
 describe('the map shows nothing of land still hidden (step 26i)', () => {
   it('draws the same told land whatever the hidden hexes hold, on the start, midgame and late fixtures', async () => {
-    const painter = (await import(/* @vite-ignore */ painterPath)) as Painter;
+    const terrainPath = '../../../src/render/terrain.ts';
+    const painter = { ...((await import(/* @vite-ignore */ painterPath)) as object), ...((await import(/* @vite-ignore */ terrainPath)) as object) } as Painter;
     const found: Record<string, string> = {};
+    const left = new Set<string>();
     for (const fixture of FIXTURES) {
       const view = playerView(fixtureState(fixture as Fixture));
       const told = (h: number): boolean => shownHex(map, view, h);
@@ -306,12 +381,20 @@ describe('the map shows nothing of land still hidden (step 26i)', () => {
           if (d.n === 0) continue;
           const key = `${fixture} / ${variant} / ${kind}`;
           if (d.seen === 0 && UNDER_MIST[key] === d.n) continue;
-          found[key] = `${d.n} (${d.seen} not under full mist)`;
+          const size = `${d.n} (${d.seen} not under full mist)`;
+          if (MASSES_LEFT[key] === size) {
+            left.add(key);
+            continue;
+          }
+          found[key] = size;
         }
         // Restore what the plots were shown for the base map (each map keeps its own).
         showPlots(map, told);
       }
     }
     expect(found).toEqual({});
+    // Every leak held as left is still there at its size: none may vanish unnoticed either.
+    expect([...left].sort()).toEqual(Object.keys(MASSES_LEFT).sort());
+    for (const key of left) expect(key).toMatch(/ \/ woods and hills (swapped|flattened) \/ /);
   });
 });

@@ -25,7 +25,7 @@ import type { Point } from '../art/hex.ts';
 import { piecesAround } from '../art/plots.ts';
 import { BERM_SECTION, BermCache, bermStones, clearPieces } from './berms.ts';
 import { patchObject } from './shaders.ts';
-import { arkOutline, BERM_HEIGHT, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
+import { arkOutline, BERM_HEIGHT, coverAt, fieldEdgeLayout, fordStonesAt, homeLayout, pileLayout, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, CoverPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
 import { laidFencePieces } from '../art/rounds.ts';
 import type { FieldLook } from '../art/ground.ts';
@@ -33,6 +33,7 @@ import { siteWork } from '../art/ark.ts';
 import type { GameMap } from '../sim/index.ts';
 import { hexAtPoint, neighbourOf } from './coords.ts';
 import { shownAt, shownHex, shownKey } from './explored.ts';
+import { landVersion } from '../art/features.ts';
 import type { HeightGrid } from './heights.ts';
 import type { Model, ModelKind, ModelLibrary } from './models.ts';
 import type { Quality } from './quality.ts';
@@ -164,11 +165,13 @@ const CROWN_FILL = 1.3;
  * and the mist over it (with the hidden neighbours: a hex whose neighbour is hidden again, in an
  * earlier year, is placed anew); a wood's timber level; a field's look; the pieces of the fields on
  * and round it (their banks, and the scatter that keeps off them); for a field its neighbours' mist
- * too, because its piece, its berm and its rows reach over them; and a pile's size.
+ * too, because its piece, its berm and its rows reach over them; a pile's size; and the land's
+ * features on it as told (art/features.ts landVersion, step 26i: a mass, the river or a path there
+ * that changed when land beside it was told).
  */
 export function hexBuildKey(map: GameMap, view: GroundView, index: number, level: number, look: FieldLook | undefined, pile: { readonly logs: number; readonly rawTar: number } | undefined): string {
   const terrain = map.hexes[index]?.terrain;
-  let key = shownKey(map, view, index);
+  let key = `${shownKey(map, view, index)}:l${landVersion(map, index)}`;
   if (terrain === 'forest') key += `:t${level}`;
   if (terrain === 'field') key += `:f${look ?? 'bare'}`;
   key += `:v${piecesAround(map, index)}`;
@@ -533,44 +536,11 @@ export class ObjectLayer {
     }
   }
 
-  /** The stones across the ford of hex `index` (fords in the order of the map's hexes, as riverCourse lists them). */
+  /** The stones across the ford of hex `index` (art/placement.ts fordStonesAt: across the river as told). */
   private fordStones(owner: string, index: number): void {
-    const course = riverCourse(this.map);
-    const which = this.map.hexes.filter((h) => h.terrain === 'ford').findIndex((h) => h.index === index);
-    for (const [f, ford] of course.fords.entries()) {
-      if (f !== which) continue;
-      let best: { x: number; y: number; width: number } | null = null;
-      let dir = { x: 1, z: 0 };
-      let bd = Infinity;
-      for (const river of course.rivers) {
-        river.forEach((p, i) => {
-          const d = Math.hypot(p.x - ford.x, p.y - ford.y);
-          if (d < bd) {
-            bd = d;
-            best = p;
-            const a = river[Math.max(0, i - 2)] as { x: number; y: number };
-            const b = river[Math.min(river.length - 1, i + 2)] as { x: number; y: number };
-            const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-            dir = { x: (b.x - a.x) / len, z: (b.y - a.y) / len };
-          }
-        });
-      }
-      if (!best) continue;
-      const centre = best as { x: number; y: number; width: number };
-      const across = { x: -dir.z, z: dir.x };
-      const v = new Variation(hashInts(f, 311));
-      const half = centre.width * 0.62;
-      for (let lane = -1; lane <= 1; lane++) {
-        for (let t = -half; t <= half; t += 0.034) {
-          if (lane !== 0 && v.next() < 0.6) continue;
-          const o = lane * 0.05 + v.range(-0.012, 0.012);
-          const x = centre.x + across.x * (t + v.range(-0.008, 0.008)) + dir.x * o;
-          const z = centre.y + across.z * (t + v.range(-0.008, 0.008)) + dir.z * o;
-          const r = v.range(0.011, 0.02);
-          const stone = this.library.get('stone', v.int(0, 2));
-          if (stone) this.add(owner, stone, this.compose(x, this.heights.at(x, z) - r * 0.2, z, v.range(0, 6.28), r * 1.2, r * 1.1, r), null);
-        }
-      }
+    for (const st of fordStonesAt(this.map, index)) {
+      const stone = this.library.get('stone', st.variant);
+      if (stone) this.add(owner, stone, this.compose(st.x, this.heights.at(st.x, st.y) - st.r * 0.2, st.y, st.rotation, st.r * 1.2, st.r * 1.1, st.r), null);
     }
   }
 

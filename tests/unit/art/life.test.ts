@@ -89,7 +89,7 @@ describe("the ground's dressing (coverAt)", () => {
       // Beside the river: within a little of its water's edge, outside the water.
       let best = Infinity;
       f.river.forEach((curve, ci) => {
-        for (let i = 0; i < curve.xs.length; i++) best = Math.min(best, Math.hypot((curve.xs[i] as number) - p.x, (curve.ys[i] as number) - p.y) - riverHalfWidth(f, ci, curve.s[i] as number));
+        for (let i = 0; i < curve.xs.length; i++) best = Math.min(best, Math.hypot((curve.xs[i] as number) - p.x, (curve.ys[i] as number) - p.y) - riverHalfWidth(f, ci, curve.s[i] as number, curve.xs[i] as number, curve.ys[i] as number));
       });
       expect(best).toBeGreaterThan(-0.02);
       expect(best).toBeLessThan(0.09);

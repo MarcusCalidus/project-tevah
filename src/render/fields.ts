@@ -93,14 +93,22 @@ export const STAND_MARGIN = 0.06;
 /** The encoding of the mist in its byte: the value range that 0 to 255 covers. */
 export const MIST_RANGE = 1;
 
-/** The tongue of mist where the river crosses the border (see the head of this file): the bump's spread along the river and across it (Gaussian, world units), how far it lowers the mist's value at its middle, and how far inside hidden land its middle lies. */
+/**
+ * The tongue of mist where the river crosses the border (see the head of this file): the bump's spread
+ * along the river and across it (Gaussian, world units), how far it lowers the mist's value at its
+ * middle, and how far inside hidden land its middle lies. Since step 26i the river is told by told
+ * hexes only (art/features.ts): it runs on out of its last told hex as its last told stretch heads,
+ * which may bring its bank nearer the border's corners than the map's own river came; the tongue is a
+ * little deeper, longer and wider than before (0.37, 0.45 and 0.6), so that the water's end lies
+ * under full mist there too, the mist still rises gently and its edge follows no hex (fields.test.ts).
+ */
 export interface TongueShape {
   readonly sigma: number;
   readonly sigmaAcross: number;
   readonly depth: number;
   readonly inset: number;
 }
-export const TONGUE: TongueShape = { sigma: 0.45, sigmaAcross: 0.6, depth: 0.37, inset: 0.15 };
+export const TONGUE: TongueShape = { sigma: 0.5, sigmaAcross: 0.7, depth: 0.4, inset: 0.15 };
 /** A's scale: A times this is how far the bump lowers the mist's value. */
 export const TONGUE_SCALE = 0.5;
 /** The river's channel on shown land, kept from the plain's levelling: full to this far beyond the water's edge, gone by the second; and from the border, eased in over CHANNEL_RAMP, so that it rises to the level of hidden land under the tongue's full mist without a wall (world units). */

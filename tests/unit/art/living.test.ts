@@ -856,11 +856,14 @@ describe('nothing hidden leaks, and nothing is drawn from a stale cache', () => 
       for (const h of other.hexes) if (!shownIn(v, h.index) && h.terrain !== 'water') h.terrain = h.terrain === 'forest' ? 'plain' : 'forest';
       other.forests = other.hexes.filter((h) => h.terrain === 'forest').map((h) => h.index);
       const changed = other as unknown as typeof map;
-      const model = model0(changed);
       const s = newSample();
       const edge = map.hexes.filter((h) => !shownIn(v, h.index) && map.hexes.some((n) => hexSteps(map, n.index, h.index) === 1 && shownIn(v, n.index)));
       for (const h of edge) {
         const places = familyOf(changed, v, 'auto', Object.fromEntries(MEMBERS.map((m) => [m, orderOf('explore', h.index)])) as PlannedOrders);
+        // The ground as the map draws it for this view: since step 26i the river, the masses and the
+        // paths are told by told land only (art/features.ts showLand, which familyOf calls), so the
+        // ground is read after it (before, the map's whole river was drawn on told land).
+        const model = model0(changed);
         places.forEach((p, i) => {
           sampleGround(model, p.x, p.y, 64, s);
           // On a field's hex its piece's edge is fair ground (step 24), a bank on it is not.
