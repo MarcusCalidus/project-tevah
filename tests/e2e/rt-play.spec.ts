@@ -508,11 +508,6 @@ test.describe('from fixtures', () => {
     for (const lang of languages) {
       test(`nothing overflows, every target is 44 px and the middle of the map is free, from the ${fixture} fixture in ${lang}`, async ({ page }) => {
         await openRtFixture(page, fixture, lang);
-        const layout = await layoutOf(page);
-        // allowed skip, docs/progress.md: "Step 32b: the carried-over line breaks a word on the phone and the upright tablet"
-        test.fixme(lang === 'en' && (layout === 'mid' || (layout === 'phone' && (fixture === 'midgame' || fixture === 'late'))), 'the line of a carried-over game breaks "turn-based" with a wide font');
-        // allowed skip, docs/progress.md: "Step 32b: in a narrow window the notices of a carried-over game lie over the middle of the map"
-        test.fixme(layout === 'narrow', 'in a narrow window the notices of a carried-over game lie over the middle of the map');
         if ((await panel(page, 'commission').count()) > 0) {
           await expectLayout(page, 'first panel');
           await readCommission(page, lang);

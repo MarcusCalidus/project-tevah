@@ -924,6 +924,14 @@
   min-height: 0;
 }
 
+/*
+ * The notices end above the middle of the map, as the turn page kept it free (step 32b): a tap in the middle reaches the map. Their list
+ * scrolls inside the column (`--rt-strip` is the strip's bottom, fitUnderStrip; where the strip is lower than its default, they end higher).
+ */
+.rt-play[data-layout='narrow'] .rt-notices {
+  max-height: calc(50% - var(--rt-strip) - 28px);
+}
+
 .rt-play[data-layout='narrow'] .rt-roster {
   order: 2;
   flex: 0 0 auto;
