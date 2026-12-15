@@ -150,6 +150,7 @@ import { Planning, PLANNING_RIM } from './planning.ts';
 import { deviceFacts } from './device.ts';
 import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './quality.ts';
 import type { QualityName } from './quality.ts';
+import { skirtMesh, skirtRect } from './skirt.ts';
 import { patchObject, shared } from './shaders.ts';
 import { ENV, HEMI, LightFader, lightFor, Ramp, shadowTuning, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN } from './lighting.ts';
 import { tone } from './standins.ts';
@@ -625,6 +626,26 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   terrain.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   terrain.build();
   ground.add(terrain.group);
+  // The land's skirt (skirt.ts): the margin's tone carried on out of the view, so that no corner of it shows the ground's end. A little
+  // under the lowest ground of the margin's outer band, so that it never shows through the land.
+  {
+    let low = Infinity;
+    const { hole } = skirtRect(groundRect);
+    for (let t = 0; t <= 1.0001; t += 1 / 400) {
+      for (const [x, z] of [
+        [groundRect.x0 + (groundRect.x1 - groundRect.x0) * t, groundRect.z0],
+        [groundRect.x0 + (groundRect.x1 - groundRect.x0) * t, groundRect.z1],
+        [groundRect.x0, groundRect.z0 + (groundRect.z1 - groundRect.z0) * t],
+        [groundRect.x1, groundRect.z0 + (groundRect.z1 - groundRect.z0) * t],
+        [hole.x0 + (hole.x1 - hole.x0) * t, hole.z0],
+        [hole.x0 + (hole.x1 - hole.x0) * t, hole.z1],
+        [hole.x0, hole.z0 + (hole.z1 - hole.z0) * t],
+        [hole.x1, hole.z0 + (hole.z1 - hole.z0) * t],
+      ] as const)
+        low = Math.min(low, heights.at(x, z));
+    }
+    ground.add(skirtMesh(groundRect, (Number.isFinite(low) ? low : 0) - 0.02));
+  }
   const env = skyEnvironment(renderer);
   const river = riverMesh(map, heights, env);
   ground.add(river);
