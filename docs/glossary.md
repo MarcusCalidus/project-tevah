@@ -80,7 +80,7 @@ Looked up by the `content` agent on 2026-12-05 in the English Study Edition (`ht
 | Cain, Abel | Kain, Abel | confirmed from the Study Edition | Genesis 4 / 1. Mose 4 | |
 | household | Hausgemeinschaft | confirmed from the Study Edition | Hebrews 11:7 / Hebräer 11:7 | The game's own German texts say „Familie“; open question in `docs/content-check.md` |
 | preacher of righteousness | Prediger der Gerechtigkeit | confirmed from the Study Edition | 2 Peter 2:5 / 2. Petrus 2:5 | |
-| Flood | Flut | confirmed from the Study Edition | Genesis 7:7, 17 / 1. Mose 7:7, 17 | The game's own German texts say „Flut“ (decision 246, 2026-12-15). The German Study Edition has „Sintflut“ at 1. Mose 10:1, 32 and Matthäus 24:38, 39; a line that tells one of those verses keeps the verse's word. Corrected 2026-12-15: this row had named „Sintflut“ for 1. Mose 7 |
+| Flood | Flut | confirmed from the Study Edition | Genesis 7:7, 17 / 1. Mose 7:7, 17 | The game's own German texts say „Flut“ (decision 246, 2026-12-15). The German Study Edition has „Sintflut“ at Matthäus 24:38, 39 (read on the page) and at 1. Mose 10:1, 32 (read through a fetch tool only); the lead reads the decision so that a line that tells one of those verses keeps the verse's word. Corrected 2026-12-15: this row had named „Sintflut“ for 1. Mose 7 |
 
 ## Terms about Noah in the whole account
 
