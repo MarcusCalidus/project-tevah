@@ -9,6 +9,12 @@
  * shares an edge with, in a bay or across a bay's end. The variation within a piece (its grain, the
  * shade baked into its corners) stays as the kit has it, and so does the floor's mean tone, which the
  * low-detail files draw as one.
+ *
+ * Its grain (step 27): the kit lays the texture in metres, one tile of about a metre (assets.ts
+ * TILE_METRES), running on from piece to piece, so once the tones were even the same tile of grain
+ * showed every metre along a course and in step from course to course. `shiftGrain` slides each piece's
+ * texture by a length of its own along the grain and across it, so the tile no longer lines up from
+ * piece to piece; a piece ends at a joint or at its course's edge, where the grain changes anyway.
  */
 
 import type { BufferAttribute, BufferGeometry } from 'three';
@@ -198,4 +204,29 @@ export function evenFloor(geos: readonly BufferGeometry[]): FloorPiece[] {
     col.needsUpdate = true;
   });
   return pieces;
+}
+
+/** How far a piece's texture may slide, metres (more than a tile of the grain each way: it wraps). */
+export const GRAIN_SHIFT = 2.5;
+
+/**
+ * Slides the texture of each piece's top by a length of its own (from a hash of its place, the same in
+ * every load), along the grain and across it, up to GRAIN_SHIFT metres. Returns the shifts (u, v) by
+ * piece (for the tests).
+ */
+export function shiftGrain(pieces: readonly FloorPiece[]): [number, number][] {
+  const touched = new Set<BufferGeometry>();
+  const out = pieces.map((p) => {
+    const h = placeHash(p);
+    const a = Math.imul(h ^ 0x9e3779b9, 2246822519) >>> 0;
+    const b = Math.imul(a ^ (a >>> 15), 3266489917) >>> 0;
+    const shift: [number, number] = [((a >>> 8) / 0x1000000) * GRAIN_SHIFT, ((b >>> 8) / 0x1000000) * GRAIN_SHIFT];
+    const uv = p.geo.getAttribute('uv') as BufferAttribute | undefined;
+    if (!uv) return shift;
+    for (const v of p.vertices) uv.setXY(v, uv.getX(v) + shift[0], uv.getY(v) + shift[1]);
+    touched.add(p.geo);
+    return shift;
+  });
+  for (const g of touched) (g.getAttribute('uv') as BufferAttribute).needsUpdate = true;
+  return out;
 }

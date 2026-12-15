@@ -4,10 +4,15 @@
  * bay along the open hull (the sweep of 2026-12-15). When the kit loads, src/render/arkfloor.ts sets each piece's tone close
  * round its floor's mean, two pieces side by side never in one tone; the floor's mean stays the kit's, which the low-detail
  * files draw as one tone.
+ *
+ * Their grain (step 27): the texture ran on from piece to piece in metres, so with the tones even its tile of
+ * about a metre showed every metre along a course and in step from course to course. Each piece's texture now
+ * slides by a length of its own (arkfloor.ts shiftGrain).
  */
 import { describe, expect, it } from 'vitest';
 import type { BufferGeometry, Mesh, Material, Object3D } from 'three';
-import { floorPieces, floorTop, pieceTone } from '../../../src/render/arkfloor.ts';
+import { GRAIN_SHIFT, floorNeighbours, floorPieces, floorTop, pieceTone } from '../../../src/render/arkfloor.ts';
+import type { FloorPiece } from '../../../src/render/arkfloor.ts';
 import { arkLayer, kitFile } from './ark-files.ts';
 
 const lum = (c: readonly number[]): number => 0.2126 * (c[0] as number) + 0.7152 * (c[1] as number) + 0.0722 * (c[2] as number);
@@ -63,5 +68,55 @@ describe("the ark's floors", () => {
     const m = mean(ps);
     expect(Math.max(...ps.map((p) => Math.abs(p.lum / m - 1)))).toBeGreaterThan(0.15);
   });
-});
 
+  it("slide each piece's grain by a length of its own, so the texture's tile does not line up from piece to piece", async () => {
+    const layer = await arkLayer('high');
+    // Where a piece's texture starts in its tile, along the grain (v) and across (u): the uv of its corner nearest the node's origin, less the kit's.
+    const phase = (p: FloorPiece, raw: FloorPiece): [number, number] => {
+      const uv = p.geo.getAttribute('uv');
+      const ru = raw.geo.getAttribute('uv');
+      const i = p.vertices[0] as number;
+      const j = raw.vertices[0] as number;
+      return [uv.getX(i) - ru.getX(j), uv.getY(i) - ru.getY(j)];
+    };
+    const scene = await kitFile('ark_bay_mid');
+    if (!scene) throw new Error('no ark_bay_mid');
+    const same: string[] = [];
+    let pairs = 0;
+    for (const nodes of [['frame_1'], ['deck1_1', 'deck1_2'], ['deck2_1', 'deck2_2']]) {
+      const geos = nodes.flatMap((n) => layer.kitNode('mid', n).filter((p) => p.material === 'wood_adzed').map((p) => p.geometry));
+      const top = floorTop(geos[0] as BufferGeometry) as number;
+      const ps = geos.flatMap((g) => floorPieces(g, top));
+      const rawGeos = raw(scene, nodes);
+      const kit = rawGeos.flatMap((g) => floorPieces(g, top));
+      const key = (p: FloorPiece): string => [p.x0, p.x1, p.z0, p.z1].map((q) => Math.round(q * 100)).join(',');
+      const byKey = new Map(kit.map((p) => [key(p), p]));
+      const shift = ps.map((p) => {
+        const r = byKey.get(key(p));
+        if (!r) throw new Error(`no piece ${key(p)} in the kit`);
+        const s = phase(p, r);
+        // Every vertex of the piece slides alike: the texture is not stretched.
+        const uv = p.geo.getAttribute('uv');
+        const ru = r.geo.getAttribute('uv');
+        p.vertices.forEach((v, k) => {
+          const w = r.vertices[k] as number;
+          expect(uv.getX(v) - ru.getX(w)).toBeCloseTo(s[0], 4);
+          expect(uv.getY(v) - ru.getY(w)).toBeCloseTo(s[1], 4);
+        });
+        expect(Math.max(Math.abs(s[0]), Math.abs(s[1]))).toBeLessThanOrEqual(GRAIN_SHIFT);
+        return s;
+      });
+      for (let i = 0; i < ps.length; i++) {
+        for (let j = i + 1; j < ps.length; j++) {
+          if (!floorNeighbours(ps[i] as FloorPiece, ps[j] as FloorPiece)) continue;
+          pairs++;
+          const d = Math.hypot((shift[i] as number[])[0]! - (shift[j] as number[])[0]!, (shift[i] as number[])[1]! - (shift[j] as number[])[1]!);
+          if (d < 0.1) same.push(`${nodes.join('+')}: two neighbours slid within ${d.toFixed(3)} m of each other`);
+        }
+      }
+    }
+    expect(pairs).toBeGreaterThan(100);
+    // A few may land close by chance; most neighbours differ by a good part of a tile.
+    expect(same.length / pairs, same.slice(0, 5).join('; ')).toBeLessThan(0.05);
+  });
+});

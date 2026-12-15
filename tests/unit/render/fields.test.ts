@@ -51,7 +51,11 @@ import {
   MIST_DRIFT,
   MIST_FULL,
   MIST_SIGMA,
+  MIST_EDGE_SPREAD,
+  MIST_EDGE_TONGUE,
   mistCover,
+  mistCoverOf,
+  mistEdgeExponent,
   mistValue,
   frontierValue,
   waterGone,
@@ -81,6 +85,8 @@ import type { GameMap } from '../../../src/sim/index.ts';
 
 const map = getMap();
 const rect = mapRect(map);
+/** The shapes of the mist's edge the tests run at: the exponent's two ends (1 / MIST_EDGE_SPREAD, MIST_EDGE_SPREAD) and 1. */
+const EDGE_SHAPES = [0, 0.5, 1] as const;
 
 /** The rim hex nearest a point off the map (its land goes with it). */
 function side(x: number, z: number): number {
@@ -253,7 +259,8 @@ describe('the river runs into a tongue of mist where it crosses the border', () 
         expect(waterGone(f, x, z)).toBe(shown(side(x, z)) ? 0 : 1);
         if (Math.abs(signedBorderDistance(map, shown, x, z)) >= 0.06) continue;
         checked++;
-        expect(mistCover(mistValue(f, x, z) + MIST_DRIFT), `${name} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeGreaterThanOrEqual(0.98);
+        // At every shape of the mist's edge (fields.ts mistEdgeExponent: both ends and the plain one).
+        for (const shape of EDGE_SHAPES) expect(mistCoverOf(f, x, z, MIST_DRIFT, shape), `${name} at ${x.toFixed(2)}, ${z.toFixed(2)}, shape ${shape}`).toBeGreaterThanOrEqual(0.98);
       }
     }
     expect(checked).toBeGreaterThan(20);
@@ -293,7 +300,7 @@ describe('the river runs into a tongue of mist where it crosses the border', () 
             const z = p.y + ((b.x - a.x) / len) * t * (p.width / 2);
             if (!shown(side(x, z)) || heights.at(x, z) < (levels[i] as number) - 0.004) continue;
             checked++;
-            expect(mistCover(mistValue(f, x, z) + MIST_DRIFT), `${name} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeGreaterThanOrEqual(0.98);
+            for (const shape of EDGE_SHAPES) expect(mistCoverOf(f, x, z, MIST_DRIFT, shape), `${name} at ${x.toFixed(2)}, ${z.toFixed(2)}, shape ${shape}`).toBeGreaterThanOrEqual(0.98);
           }
         });
       }
@@ -403,7 +410,8 @@ describe('no hex shows on the ground', () => {
           const step = (g: (x: number, z: number) => number): number => Math.abs(g(x + dx, z + dz) - g(x, z));
           worst.unsafe = Math.max(worst.unsafe, step((a, b) => sampleField(f, 2, a, b) / 255));
           worst.patches = Math.max(worst.patches, step((a, b) => sampleField(f, 1, a, b) / 255));
-          worst.mist = Math.max(worst.mist, step((a, b) => mistCover(mistValue(f, a, b))));
+          // The mist at every shape of its edge: both ends of the exponent and the plain cover.
+          for (const shape of EDGE_SHAPES) worst.mist = Math.max(worst.mist, step((a, b) => mistCoverOf(f, a, b, 0, shape)));
           // The plain where it can be seen: inside a tongue it closes up under full mist.
           if (mistCover(mistValue(f, x, z) + MIST_DRIFT) < 0.98) worst.plain = Math.max(worst.plain, step((a, b) => plainCover(frontierValue(f, a, b))));
         }
@@ -413,6 +421,34 @@ describe('no hex shows on the ground', () => {
     expect(worst.patches).toBeLessThanOrEqual(0.25);
     expect(worst.mist).toBeLessThanOrEqual(0.15);
     expect(worst.plain).toBeLessThanOrEqual(0.15);
+  });
+
+  it('draws the mist’s edge as the shader does, from one source, and its shape never moves the mist onto what stands clear of it', () => {
+    // The shader's exponent is written from the same constants as fields.ts mistEdgeExponent.
+    const chunk = fieldChunk();
+    expect(chunk).toContain(Math.log2(MIST_EDGE_SPREAD).toFixed(6));
+    expect(chunk).toContain(`smoothstep(0.0, ${MIST_EDGE_TONGUE.toFixed(6)}, tongue)`);
+    expect(chunk).toContain('pow(c, mistExponent(mistEdge(p), f.a))');
+    expect(mistEdgeExponent(0, 0)).toBeCloseTo(1 / MIST_EDGE_SPREAD, 9);
+    expect(mistEdgeExponent(0.5, 0)).toBe(1);
+    expect(mistEdgeExponent(1, 0)).toBeCloseTo(MIST_EDGE_SPREAD, 9);
+    // Under a tongue the edge keeps its plain shape.
+    expect(mistEdgeExponent(0, MIST_EDGE_TONGUE)).toBe(1);
+    expect(mistEdgeExponent(1, 1)).toBe(1);
+    // A point that stands clear of the mist at every phase (clearOfMist, which explored.ts shownAt asks)
+    // has none at every shape, and a fully covered one is full at every shape.
+    let clear = 0;
+    for (const { view } of views) {
+      const f = fieldsFor(map, view);
+      for (const [x, z] of points(0.11, 0)) {
+        if (clearOfMist(f, x, z)) {
+          clear++;
+          for (const shape of EDGE_SHAPES) expect(mistCoverOf(f, x, z, MIST_DRIFT, shape)).toBe(0);
+        }
+        if (mistCoverOf(f, x, z, MIST_DRIFT) === 1) for (const shape of EDGE_SHAPES) expect(mistCoverOf(f, x, z, MIST_DRIFT, shape)).toBe(1);
+      }
+    }
+    expect(clear).toBeGreaterThan(100);
   });
 });
 

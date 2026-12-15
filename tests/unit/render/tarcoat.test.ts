@@ -202,7 +202,8 @@ describe('the coat of tar: a dull, dark coat', () => {
   });
 
   it('stays dark: the lightest plank is at most half as light again as the coat, a seam darker', () => {
-    const lightest = (1 + TAR_SURFACE.tone / 2) * (1 + TAR_SURFACE.strokeTone / 2);
+    // A plank's own tone, its course's (round 2 of step 27) and its brush strokes, all at their lightest.
+    const lightest = (1 + TAR_SURFACE.tone / 2) * (1 + TAR_SURFACE.courseUp) * (1 + TAR_SURFACE.strokeTone / 2);
     expect(lightest).toBeLessThanOrEqual(1.5);
     // The kit's timber is at least eight times as light as its tar (tests/unit/art/ark-tones.test.ts): with
     // the lightest plank the coat stays far below it.
