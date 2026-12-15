@@ -36,8 +36,12 @@ import type { ColourName, ToneName } from './palette.ts';
  * order XYZ; x tips forward what points up and swings a hanging limb back.
  */
 export const DRAG_POSE = {
-  /** Added to the walk's own rotation of each joint (multiplied on its right). */
-  lean: { spine: [10, 0, 0], chest: [3, 0, 0], neck: [-12, 0, 0] },
+  /**
+   * Added to the walk's own rotation of each joint (multiplied on its right). The joint where long hair
+   * leaves the head (step 26j: render/figures.ts `HAIR_JOINTS`) takes back the neck's lean, so that the
+   * hair keeps lying on the back as the walk has it.
+   */
+  lean: { spine: [10, 0, 0], chest: [3, 0, 0], neck: [-12, 0, 0], hair: [12, 0, 0] },
   /** Held through the stride in place of the walk's swing. */
   hold: { upper_arm_r: [-15, 0, 0], forearm_r: [-135, 0, 20] },
   /** How much of the walk's swing the free arm keeps. */
