@@ -66,11 +66,15 @@ export function buildHud(ctx: Ctx, view: PlayerView): HTMLElement[] {
   right.append(bottom);
   dock.append(buildNotices(ctx, view), buildFamily(ctx, view), right);
   const head = h('div', 'hud-head');
-  head.append(top, tracker);
   const compass = compassNode(ctx, false);
   if (compass && compassPlace(ctx.layout) === 'tracker') {
-    tracker.classList.add('has-compass');
-    tracker.append(compass);
-  } else if (compass) head.append(compass);
+    // Beside the tracker, in a row of their own: the compass lies in no box of the tracker's, so nothing of it overflows one.
+    const row = h('div', 'hud-tracker-row');
+    row.append(tracker, compass);
+    head.append(top, row);
+  } else {
+    head.append(top, tracker);
+    if (compass) head.append(compass);
+  }
   return [head, dock];
 }
