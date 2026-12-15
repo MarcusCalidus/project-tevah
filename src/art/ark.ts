@@ -528,7 +528,10 @@ function farOf(view: ArkView, shape: ArkShape, pieces: readonly ArkPiece[]): Ark
     const f = nodeFrame('roof_1', shape, 0);
     out.push(far('far_gap', 'window', f.y, f.sy));
   }
-  if (roof) out.push(far('far_roof', 'window', shape.height, 1));
+  // The roof's coat is the roof a little larger every way (ark_build.py): it holds the roof whole, so
+  // once it stands the roof under it is left out, which at the farthest zoom had shown through it in a
+  // broken pale streak along the ridge (step 26n; the two lie 0.035 m apart).
+  if (roof && !roofTar) out.push(far('far_roof', 'window', shape.height, 1));
   if (roofTar) out.push(far('far_roof_tar', 'window', shape.height, 1));
   const replaced = (p: ArkPiece): boolean =>
     p.node.startsWith('frame_') ||

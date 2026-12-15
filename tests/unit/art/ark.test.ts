@@ -358,7 +358,8 @@ describe('the far ark shows what the near ark shows', () => {
     p.node.startsWith(`deck${n}_`) ||
     p.node.startsWith('tar_out') ||
     (p.node === 'roof_1' && has(far, 'far_gap')) ||
-    ((p.node === 'roof_2' || p.node === 'roof_3') && has(far, 'far_roof')) ||
+    // The roof's coat holds the roof whole (step 26n): once it stands, it shows the roof too.
+    ((p.node === 'roof_2' || p.node === 'roof_3') && (has(far, 'far_roof') || has(far, 'far_roof_tar'))) ||
     (p.node === 'roof_tar' && has(far, 'far_roof_tar'));
   const inEveryBay = (plan: ArkPlan, node: string): boolean => new Set(nodes(plan.pieces, node).map((p) => p.bay)).size === plan.shape.bays;
 
@@ -401,7 +402,10 @@ describe('the far ark shows what the near ark shows', () => {
               ['far_roof_tar', ['roof_tar']],
             ] as const) {
               const f = plan.far.find((p) => p.node === farNode);
-              expect(f !== undefined).toBe(window_gap !== null && nearNodes.every((nn) => inEveryBay(plan, nn)));
+              // The roof's own stand-in only until its coat stands, which holds it whole (step 26n: the two
+              // had fought at the farthest zoom in a pale streak along the ridge).
+              const covered = farNode === 'far_roof' && inEveryBay(plan, 'roof_tar');
+              expect(f !== undefined).toBe(window_gap !== null && nearNodes.every((nn) => inEveryBay(plan, nn)) && !covered);
               if (f) {
                 expect(f.y).toBeCloseTo(nodes(plan.pieces, nearNodes[0])[0]?.y ?? NaN, 9);
                 expect(f.y).toBeCloseTo(plan.shape.wallTop + (window_gap ?? NaN) * C, 9);
