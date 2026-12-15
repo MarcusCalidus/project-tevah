@@ -17,6 +17,8 @@ export interface SideContent {
   readonly live: readonly Live[];
   /** The name of the card for a screen reader. */
   readonly label: string;
+  /** Called once when the card comes to show this content for another member or panel than before (not when it is rebuilt in place), after its lines are set. */
+  readonly opened?: () => void;
 }
 
 export interface SideCard {
@@ -38,17 +40,25 @@ export function buildSide(
   if (parts.alerts) card.append(parts.alerts);
   let shown = '';
   let live: readonly Live[] = [];
+  /** What the card showed last: the side's kind, its member and its list (a rebuild for the same is not an opening). */
+  let showing = '';
 
   function update(view: RtView, full: boolean): void {
+    let opened: (() => void) | undefined;
     if (full) {
       const key = parts.key(view);
       if (key !== shown) {
         shown = key;
         let label = '';
+        const side = ctx.ui.side;
+        const now = side === null ? '' : side.kind === 'drawer' ? 'drawer' : `${side.member}:${side.list ? JSON.stringify(side.list) : ''}`;
+        const fresh = now !== showing;
+        showing = now;
         redraw(content, () => {
           const built = parts.build(view);
           live = built?.live ?? [];
           label = built?.label ?? '';
+          if (fresh) opened = built?.opened;
           return built?.nodes ?? [];
         });
         card.hidden = live.length === 0 && content.childNodes.length === 0;
@@ -58,6 +68,7 @@ export function buildSide(
       }
     }
     for (const run of live) run(view, full);
+    opened?.();
   }
 
   return { node: card, update };

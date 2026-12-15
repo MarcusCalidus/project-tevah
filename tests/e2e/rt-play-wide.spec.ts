@@ -629,8 +629,6 @@ test("the coloured round buttons and the tiles' marks keep their picture at leas
 
 test("with a member chosen, enough of the panel's choices are in view: three rows on a wide window, two on the landscape phone", async ({ page }) => {
   await openRtFixture(page, 'early');
-  // allowed skip, docs/progress.md: "Step 32b: the member's panel on the landscape phone shows one choice"
-  test.fixme((await layoutOf(page)) === 'phone', "the member's panel on the landscape phone has one of its choices in view, the turn page had two orders");
   await tile(page, 'noah').click();
   await expect(side(page)).toBeVisible();
   const inView = await side(page).locator('.rt-choice').evaluateAll((rows) => {
