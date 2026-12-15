@@ -871,6 +871,20 @@ The lead's readings, none of them decided:
 | The hard rule of 2026-12-05 on accidental halos (`CONTRIBUTING.md` section 3; `docs/rules-extract.md`, I3) | A round thing just behind a head is given another shape or moved | 241: no longer searched for; its checks may be removed |
 | 162, as the lead planned it (U55) | The turn is opened after a sweep from eight directions against the rules on symbols | The sweep no longer gates the turn on cross shapes |
 
+## 2026-12-15: the seasons before the Flood, read again
+
+The maintainer asked the lead to revisit the season decision (21) and to look in the publications at how seasons showed before the Flood: he assumed no rain, no snow and no winter seasons. (What set it off was a fault of the water's shine, described by a reviewer as reading like ice; the game has never shown winter.) The `content` agent read the Study Edition and the publications on wol.jw.org and jw.org again that day; what it found, and how firm each point is, stands in `docs/history-notes.md`, B5. In short: nothing that was read states as a fact for Noah's days that no rain fell, that there was no snow or that there was no winter; an even, mild climate is described only in older publications; and nothing the game shows or says goes against what was read. Three questions followed with the question tool. His answers are the labels of the options he chose, in bold and whole; what follows a label is the description the option carried, shortened by the lead.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 243 | The notes-view entry on the seasons says the account doesn't describe the seasons or weather "of Noah's time". The Flood's rain and Genesis 8:22 fall in his lifetime. How should the entry change? | **"Narrow it (Recommended)"**: the entry says that four seasons, one harvest a year and a time without field work are game assumptions, and that the account doesn't describe the weather before the Flood. It rests on the verses alone | "Narrow it and add the rain point"; "Leave it as it is" |
+| 244 | The fourth season is called "Fallow" (German „Brache“). Nothing in the sources supports or contradicts a time of year without field work before the Flood. What should happen to the name? | **"Keep, labelled (Recommended)"**: the name stays; the notes entry says that a time without field work after the harvest is the game's assumption | "Rename to \"After harvest\"" |
+| 245 | The older publications describe a mild, even climate before the Flood; today's sources leave the weather open. The game shows no rain, snow, cold or winter (decision 21). Keep that rule as it stands? | **"Keep decision 21 (Recommended)"**: nothing is shown that the sources don't state, and the game states nothing about the climate either way | "Keep it, and say more" |
+
+Carried out in step 26p: `note.assumption.seasons.body` is reworded in English and German under its old key and is `needs-check` again; question 37 of `docs/content-check.md` is noted as answered. Decision 21 and `CONTRIBUTING.md` section 3 are unchanged.
+
+**The lead's readings, not decided.** The game never states that it did not rain, that there was no winter or that the climate was mild everywhere: those would be claims that what was read does not carry. The German entry keeps „Sintflut“, as seven lines he has cleared have it, though the agent reports the verse text of 1. Mose 7 with „Flut“; the word is his to change. Whether *Insight on the Scriptures* replaced *Aid to Bible Understanding*, on which the agent weighed newer against older statements, is still asked of him.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
