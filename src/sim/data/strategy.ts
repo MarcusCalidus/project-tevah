@@ -25,9 +25,11 @@ export const REFERENCE_SKILL_PRIORITY: readonly SkillId[] = [
 /**
  * The harvest the reference strategy aims for is what the household eats from one harvest to the
  * next (with the larder's spoilage), times this margin, less the food expected to be left when the
- * crop comes in. While it stores food for the ark, the gap to the full ark stores is added.
+ * crop comes in. While it stores food for the ark, the gap to the full ark stores is added. The
+ * value lives in data/rt.ts since step 32a (one place per value), as the careful player in ticks
+ * plans with it too.
  */
-export const REFERENCE_FOOD_MARGIN = 1.25;
+export { REFERENCE_FOOD_MARGIN } from './rt.ts';
 /** Margin over the full ark stores that the reference strategy aims for while it stores food. */
 export const REFERENCE_STORES_MARGIN = 30;
 /** Most fields farmed in a year. */
