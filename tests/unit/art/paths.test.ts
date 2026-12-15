@@ -8,6 +8,17 @@ import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 const map = getMap();
 
 describe('the worn paths', () => {
+  it('form one network where at most three ways meet at a point: ways part at forks and never cross', () => {
+    const net = pathNetwork(map);
+    expect(net.edges.length).toBeGreaterThan(5);
+    const degree = new Map<number, number>();
+    for (const [a, b] of net.edges) {
+      degree.set(a, (degree.get(a) ?? 0) + 1);
+      degree.set(b, (degree.get(b) ?? 0) + 1);
+    }
+    expect(Math.max(...degree.values())).toBeLessThanOrEqual(3);
+  });
+
   it('never cross each other: two paths meet only where they join', () => {
     const curves = features(map).paths;
     const net = pathNetwork(map);
@@ -42,14 +53,10 @@ describe('the worn paths', () => {
     for (const v of forks) {
       const p = net.points[v] as { x: number; y: number };
       for (const u of forks) if (u !== v) expect(Math.hypot((net.points[u]?.x ?? 0) - p.x, (net.points[u]?.y ?? 0) - p.y)).toBeGreaterThan(0.1);
-      const dirs: number[] = [];
-      for (const c of curves) {
-        const n = c.xs.length;
-        for (const [i, j] of [[0, 3], [n - 1, n - 4]] as const) {
-          if (Math.hypot((c.xs[i] as number) - p.x, (c.ys[i] as number) - p.y) < 1e-6) dirs.push(Math.atan2((c.ys[j] as number) - (c.ys[i] as number), (c.xs[j] as number) - (c.xs[i] as number)));
-        }
-      }
-      expect(dirs.length).toBe(3);
+      // The curves that end at the fork: one for each of its three ways.
+      let ends = 0;
+      for (const c of curves) for (const i of [0, c.xs.length - 1]) if (Math.hypot((c.xs[i] as number) - p.x, (c.ys[i] as number) - p.y) < 1e-6) ends++;
+      expect(ends).toBe(3);
     }
   });
 
@@ -68,10 +75,10 @@ describe('the worn paths', () => {
 });
 
 /**
- * Everything the tests above hold of the paths with every hex told, for any network: two paths meet
- * only where they join; three curve ends meet at each fork, and forks lie more than 0.1 apart; no path
- * runs under the ark; and no path folds back on itself (no turn sharper than 60° between two samples).
- * Returns what breaks.
+ * Everything the tests above hold of the paths with every hex told, for any network: no point joins
+ * more than three ways; two paths meet only where they join; three curve ends meet at each fork, and
+ * forks lie more than 0.1 apart; no path runs under the ark; and no path folds back on itself (no turn
+ * sharper than 60° between two samples). Returns what breaks.
  */
 function pathFaults(net: PathNetwork, curves: readonly Curve[]): string[] {
   const out: string[] = [];
@@ -80,17 +87,13 @@ function pathFaults(net: PathNetwork, curves: readonly Curve[]): string[] {
     degree.set(a, (degree.get(a) ?? 0) + 1);
     degree.set(b, (degree.get(b) ?? 0) + 1);
   }
+  if (Math.max(0, ...degree.values()) > 3) out.push('a point joins more than three ways');
   const forks = [...degree].filter(([, d]) => d === 3).map(([v]) => net.points[v] as { x: number; y: number });
   for (const p of forks) {
     for (const q of forks) if (q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= 0.1) out.push(`forks closer than 0.1 at ${p.x.toFixed(2)},${p.y.toFixed(2)}`);
-    const dirs: number[] = [];
-    for (const c of curves) {
-      const n = c.xs.length;
-      for (const [i, j] of [[0, 3], [n - 1, n - 4]] as const) {
-        if (Math.hypot((c.xs[i] as number) - p.x, (c.ys[i] as number) - p.y) < 1e-6) dirs.push(Math.atan2((c.ys[j] as number) - (c.ys[i] as number), (c.xs[j] as number) - (c.xs[i] as number)));
-      }
-    }
-    if (dirs.length !== 3) out.push(`a fork at ${p.x.toFixed(2)},${p.y.toFixed(2)} has ${dirs.length} curve ends`);
+    let ends = 0;
+    for (const c of curves) for (const i of [0, c.xs.length - 1]) if (Math.hypot((c.xs[i] as number) - p.x, (c.ys[i] as number) - p.y) < 1e-6) ends++;
+    if (ends !== 3) out.push(`a fork at ${p.x.toFixed(2)},${p.y.toFixed(2)} has ${ends} curve ends`);
   }
   // Crossings, through a grid of the segments (each pair of curves checked where they share a cell).
   const CELL = 0.25;
