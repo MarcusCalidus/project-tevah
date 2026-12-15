@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectStockNames } from './hud-helpers.ts';
+import { compassClashesEverywhere } from './compass-helpers.ts';
 import { checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayLines, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
 
 /**
@@ -111,3 +112,16 @@ for (const size of SIZES) {
   }
 }
 
+
+for (const lang of LANGS) {
+  test(`the compass covers nothing and nothing covers it at 1280 x 650, with each card and the drawer open in turn, a member's panel and a list, in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 650 });
+    await openRt(page, lang);
+    await expect(page.locator('.rt-play .rt-stage .map-view')).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+    await readCommission(page, lang);
+    await stepUntil(page, 1, 1);
+    await closeEvents(page);
+    await expect(play(page)).toHaveAttribute('data-layout', 'compact');
+    expect(await compassClashesEverywhere(page, 'rt')).toEqual([]);
+  });
+}

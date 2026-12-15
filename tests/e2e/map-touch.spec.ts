@@ -6,7 +6,8 @@ test.describe.configure({ timeout: 120_000 });
 
 /**
  * Two fingers on the map, and a finger resting on a round button. Runs only in the projects with a touch screen where the map is shown (playwright.config.ts).
- * Twisting two fingers turns the view only with the page's `?turn=1` (step 23; map-turn.spec.ts has the rest of turning).
+ * Twisting two fingers turns the view (step 23; on every map since step 26k: map-turn.spec.ts has the rest of turning), and a plain
+ * pinch or a plain two-finger pan turns nothing.
  */
 
 test('two fingers pinching zoom the map and never the page', async ({ page }, testInfo) => {
@@ -84,22 +85,46 @@ test('a finger that rests on a round button shows its name and does not open its
   await session.detach();
 });
 
-test('without ?turn=1 two fingers twisted do not turn the view', async ({ page }, testInfo) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openMapShown(page, testInfo, '&zoom=0.3');
+test('a plain pinch and a plain two-finger pan turn nothing: the yaw stays exactly north while the map zooms and moves', async ({ page }, testInfo) => {
+  await openMapShown(page, testInfo, '&still=1&zoom=0.4');
   await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
-  await twist(page, await centre(page), 70, 75);
-  // Three arrow keys pan at once: once the centre has moved, the twist before them has been handled and drawn.
+  const c = await centre(page);
+  const zoom = Number(await data(page, 'zoom'));
+  // A pinch along a level line: the fingers' line never turns.
+  await touch(page, [
+    [
+      { x: c.x - 30, y: c.y },
+      { x: c.x - 130, y: c.y },
+    ],
+    [
+      { x: c.x + 30, y: c.y },
+      { x: c.x + 130, y: c.y },
+    ],
+  ]);
+  await expect.poll(async () => Number(await data(page, 'zoom'))).toBeLessThan(zoom);
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  // Two fingers moved together, apart by a fixed span, farther than a hex is wide at this zoom: the map moves with them.
   const hex = await data(page, 'centre-hex');
-  await map(page).focus();
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  const zoomed = await data(page, 'zoom');
+  await touch(page, [
+    [
+      { x: c.x - 60, y: c.y + 60 },
+      { x: c.x - 60 - 300, y: c.y - 60 },
+    ],
+    [
+      { x: c.x + 60, y: c.y + 60 },
+      { x: c.x + 60 - 300, y: c.y - 60 },
+    ],
+  ], 12);
   await expect.poll(() => data(page, 'centre-hex')).not.toBe(hex);
   await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  expect(await data(page, 'zoom')).toBe(zoomed);
+  expect(await data(page, 'selected')).toBe('');
   await pageNotZoomedOrScrolled(page);
 });
 
-test('with ?turn=1 two fingers twisted turn the view and keep the zoom, and two fingers pinching zoom and do not turn it', async ({ page }, testInfo) => {
-  await openMapShown(page, testInfo, '&turn=1&still=1&zoom=0.4');
+test('two fingers twisted turn the view and keep the zoom, and two fingers pinching zoom and do not turn it', async ({ page }, testInfo) => {
+  await openMapShown(page, testInfo, '&still=1&zoom=0.4');
   await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
   const c = await centre(page);
   const zoom = await data(page, 'zoom');
