@@ -348,16 +348,10 @@ describe('the plan reaches the map: each member works where the order sends them
             compared++;
             return;
           }
-          if (old[2] === 'warn') {
-            // Step 26e placed the settlements' people so that nothing round shows behind their heads
-            // from eight directions, and so moved some of them; a member warning there keeps clear of
-            // them and stands a step or two from where it stood (Noah at 187 by 1.7 m, at 309 by
-            // 0.4 m): who, where, what as before, within 2 m.
-            expect(row.slice(0, 4), `${f} ${phase} ${old[0]}`).toEqual(old.slice(0, 4));
-            expect(Math.hypot((row[4] as number) - old[4], (row[5] as number) - old[5]), `${f} ${phase} ${old[0]}`).toBeLessThan(0.1);
-            compared++;
-            return;
-          }
+          // A member warning at a settlement (Noah in every pin) was re-pinned in step 26l, round 2: without a
+          // plan too, nobody of the settlement stands within 4 m of him or is turned to him within 7 m, so
+          // he moved (at 187 by 4.39 m, in early, design and complete; at 309 by 5.03 m, in midgame) and
+          // faces the settlement's middle from there. His place, facing and work are pinned exactly again.
           expect(row, `${f} ${phase} ${old[0]}`).toEqual(old);
           compared++;
         });
@@ -402,9 +396,10 @@ describe('a warning', () => {
    * settlement's two who talk (`talk_a`, `talk_b`, art/people.ts), and nobody of the family is on that hex in the fixture. This holds
    * what section 4 asks wherever a member of the family stands at a settlement, on the play screen (any plan, the empty one too) and in
    * real time (`placesAt`): every settlement figure's place and every point of its walk at least 4 m (0.2) away, and none within 7 m
-   * (0.35) turned to the member. Only the smith's customer may come closer (section 2), and only to the smith.
+   * (0.35) turned to the member. Only the smith's customer may come closer (section 2), and only to the smith. Step 26l, round 2: the
+   * layout without a plan (the fixture map page, src/app/map-page.ts) keeps the same rule.
    */
-  it('keeps every member at a settlement apart from its people: the fixtures and seeded campaigns, with no orders, warning, looking about and staying, and in real time', () => {
+  it('keeps every member at a settlement apart from its people: the fixtures and seeded campaigns, without a plan, with no orders, warning, looking about and staying, and in real time', () => {
     const views = [...FIXTURES.map(view), ...seededViews([11, 23, 37], 6, 160)];
     let checked = 0;
     const expectApart = (p: Pick<FigurePlace, 'x' | 'y' | 'hex' | 'doing'>, what: string): void => {
@@ -419,6 +414,7 @@ describe('a warning', () => {
     };
     views.forEach((v, vi) => {
       for (const p of familyOf(map, v, 'auto', {})) expectApart(p, `view ${vi}, no orders, ${p.member}`);
+      for (const phase of ['auto', 'day'] as const) for (const p of familyLayout(map, v, phase)) expectApart(p, `view ${vi}, without a plan (${phase}), ${p.member}`);
       for (const st of map.settlements.filter((i) => shownIn(v, i))) {
         for (const task of ['warn', 'explore'] as const) {
           const plan = Object.fromEntries(MEMBERS.map((m) => [m, orderOf(task, st)])) as PlannedOrders;
