@@ -1,5 +1,6 @@
-import { changeDesign, endSeason } from './campaign.ts';
-import type { Campaign, EndSeasonResult } from './campaign.ts';
+import type { Campaign } from './campaign.ts';
+import { changeDesign, endSeason } from './season-campaign.ts';
+import type { EndSeasonResult } from './season-campaign.ts';
 import { DESIGN_PARAMETERS } from './data/design.ts';
 import {
   FOOD_PER_SEASON,

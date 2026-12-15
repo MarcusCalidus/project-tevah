@@ -1,0 +1,124 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { createController, memorySaveStores } from '../../src/app/controller/index.ts';
+import type { Controller, SaveStores } from '../../src/app/controller/index.ts';
+import * as sim from '../../src/sim/index.ts';
+import type { MemberId, Order } from '../../src/sim/index.ts';
+
+/*
+ * Step 32a: a real format-5 save made by the published turn-based build (tag v1-turn-based) through
+ * its own controller, as it writes the campaign and plan records. Kept as text: it imports the code of
+ * that tag and runs only in a checkout of it, as tests/unit/make-format5.test.ts:
+ *   git worktree add <dir> v1-turn-based; (link node_modules); copy this file there;
+ *   MAKE_SEED=11 MAKE_OUT=<out> npx vitest run tests/unit/make-format5.test.ts
+ * It writes campaign.json and plan.json (the two records, byte for byte) and log.txt. Two runs give
+ * the same bytes.
+ */
+
+const SEED = Number(process.env['MAKE_SEED'] ?? '11');
+const OUT = process.env['MAKE_OUT'] ?? '/tmp/make-format5';
+
+const stored = (stores: SaveStores): sim.Campaign => {
+  const text = (stores.campaign as unknown as { peek(): string | null }).peek();
+  if (text === null) throw new Error('no campaign stored');
+  const loaded = sim.deserializeCampaign(text);
+  if (!loaded.ok) throw new Error(JSON.stringify(loaded));
+  return loaded.campaign;
+};
+
+const must = async (c: Controller, action: Parameters<Controller['dispatch']>[0]): Promise<void> => {
+  const r = await c.dispatch(action);
+  if (!r.ok) throw new Error(`${action.type}: ${JSON.stringify(r)}`);
+};
+
+/** The reference strategy's turn, given through the controller's actions (design first, then the plan). */
+async function planReference(c: Controller, stores: SaveStores): Promise<void> {
+  const turn = sim.referenceTurn(stored(stores).current);
+  for (const change of turn.design) await must(c, { type: 'set_design', section: change.section, values: change.values });
+  const p = turn.plan;
+  await must(c, { type: 'set_worship', format: p.worship, topic: p.prepareTopic });
+  await must(c, { type: 'set_rest', on: p.rest });
+  if (p.talk) await must(c, { type: 'set_talk', on: true });
+  if (p.comfort) await must(c, { type: 'set_comfort', on: true });
+  if (p.focusSkill !== null) await must(c, { type: 'set_focus', skill: p.focusSkill });
+  for (const member of sim.MEMBERS) {
+    const order = p.orders[member];
+    if (order) await must(c, { type: 'set_order', member, order });
+  }
+}
+
+async function season(c: Controller, stores: SaveStores): Promise<void> {
+  await planReference(c, stores);
+  await must(c, { type: 'end_season' });
+}
+
+/** A member sent into a threatened region this season whose region turns unsafe at its end, so the season fails (`member_in_danger`). */
+function dangerOrder(campaign: sim.Campaign): { member: MemberId; order: Order } | null {
+  const turn = sim.referenceTurn(campaign.current);
+  let c = campaign;
+  for (const change of turn.design) {
+    const r = sim.changeDesign(c, change.section, change.values);
+    if (r.ok) c = r.campaign;
+  }
+  const map = sim.getMap();
+  const threatened = new Set(c.current.regions.filter((r) => r.status === 'threatened').map((r) => r.id));
+  for (const member of sim.MEMBERS) {
+    for (let hex = 0; hex < map.hexes.length; hex++) {
+      const region = map.hexes[hex]?.region;
+      if (region === undefined || !threatened.has(region)) continue;
+      for (const order of [{ task: 'explore', hex }, { task: 'warn', hex }] as Order[]) {
+        if (!sim.checkOrder(c, member, order).ok) continue;
+        const plan = { ...turn.plan, orders: { ...turn.plan.orders, [member]: order } };
+        const result = sim.endSeason(c, plan);
+        if (!result.ok && 'failure' in result && result.failure.id === 'member_in_danger') return { member, order };
+      }
+    }
+  }
+  return null;
+}
+
+it('makes a format-5 save with the published controller', async () => {
+  const stores = memorySaveStores();
+  const c = await createController({ stores, seed: SEED });
+  await must(c, { type: 'new_campaign', seed: SEED });
+  const log: string[] = [`seed ${SEED}`];
+  // 1. Play the careful player into year 6 at least, until a season can be made to fail.
+  let failedAt = -1;
+  for (let k = 0; k < 200; k++) {
+    const campaign = stored(stores);
+    if (campaign.current.turn >= 20) {
+      const danger = dangerOrder(campaign);
+      if (danger) {
+        await planReference(c, stores);
+        await must(c, { type: 'set_order', member: danger.member, order: danger.order });
+        await must(c, { type: 'end_season' });
+        expect(c.status().kind).toBe('failed');
+        failedAt = campaign.current.turn;
+        log.push(`failed at turn ${failedAt}: ${danger.member} ${JSON.stringify(danger.order)} -> ${JSON.stringify(c.status())}`);
+        break;
+      }
+    }
+    await season(c, stores);
+  }
+  expect(failedAt).toBeGreaterThan(0);
+  // 2. Back to an earlier year from the failure (section 15): later restore points are discarded.
+  const year = sim.yearOf(failedAt) - 2;
+  await must(c, { type: 'return_to_year', year });
+  log.push(`returned to year ${year} (turn ${stored(stores).current.turn})`);
+  // 3. On with the careful player for a year and a season, then the next season planned and not ended.
+  for (let k = 0; k < 5; k++) await season(c, stores);
+  await planReference(c, stores);
+  await c.flush();
+  const campaignText = (stores.campaign as unknown as { peek(): string | null }).peek();
+  const planText = (stores.plan as unknown as { peek(): string | null }).peek();
+  expect(campaignText).not.toBeNull();
+  expect(planText).not.toBeNull();
+  const final = stored(stores);
+  log.push(`saved at turn ${final.current.turn}, year ${sim.yearOf(final.current.turn)}, restore points ${final.restorePoints.length}`);
+  log.push(`design ${JSON.stringify(final.current.design)}`);
+  log.push(`passed ${JSON.stringify(final.current.passed)} built ${JSON.stringify(final.current.built)}`);
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(`${OUT}/campaign.json`, campaignText as string);
+  writeFileSync(`${OUT}/plan.json`, planText as string);
+  writeFileSync(`${OUT}/log.txt`, `${log.join('\n')}\n`);
+});

@@ -1,5 +1,4 @@
 import {
-  FIXTURES,
   FORMAT_VERSION,
   MEMBERS,
   PREPARE_TOPICS,
@@ -63,10 +62,8 @@ export interface ControllerOptions {
   readonly onListenerError?: (error: unknown) => void;
 }
 
-/** Whether a name is one of the simulation's fixtures (for `?fixture=`). */
-export function isFixtureName(name: string): name is FixtureName {
-  return (FIXTURES as readonly string[]).includes(name);
-}
+/** Whether a name is one of the simulation's fixtures (for `?fixture=`). Since step 32a it lives in the simulation (fixture-records.ts). */
+export { isFixtureName } from '../../sim/index.ts';
 
 /** What the controller holds. Replaced as a whole by each action that changes something. */
 interface Model {

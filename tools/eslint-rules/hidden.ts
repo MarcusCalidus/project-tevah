@@ -42,6 +42,8 @@ export const HOLDERS: readonly string[] = [
   // Prepared states and the scripted player.
   'fixtureState',
   'fixtureCampaign',
+  // Step 32a: a fixture's recorded campaign, as the text of a stored game.
+  'fixtureText',
   'referenceSeason',
   'referenceTurn',
   // The engine in real time (step 18): what makes and advances its state, the state itself, the region with its

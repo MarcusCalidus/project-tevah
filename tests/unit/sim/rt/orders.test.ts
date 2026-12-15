@@ -5,7 +5,6 @@ import { SMITH_PRICE } from '../../../../src/sim/data/tools.ts';
 import { HEX_COUNT, neighbours } from '../../../../src/sim/hex.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { newGame } from '../../../../src/sim/newgame.ts';
-import { resolveSeason } from '../../../../src/sim/resolve.ts';
 import { act } from '../../../../src/sim/rt/act.ts';
 import { checkOrder } from '../../../../src/sim/rt/errands.ts';
 import { centreOf, distanceMm } from '../../../../src/sim/rt/geometry.ts';
@@ -14,6 +13,7 @@ import type { RtAction, RtEvent, RtOrder, RtState } from '../../../../src/sim/rt
 import { sightFrom } from '../../../../src/sim/rt/walk.ts';
 import { withinReach } from '../../../../src/sim/rt/zones.ts';
 import { acting, allExplored, at, hexOf, member, patchRt, play, stillRegions, withMembers, withRegions, withoutRoutine } from './helpers.ts';
+import { frozenWarn } from './oracle.ts';
 
 const map = getMap();
 /** Seed 2968: no disagreement begins, and river_bend draws no threat, in seasons 0 to 55. */
@@ -69,7 +69,8 @@ describe('rules section 6: warn', () => {
   it('tells the response on arrival, drawn as tier 1 draws it for the same seed, season and member', () => {
     const g = newGame(SEED);
     const game = { ...g, turn: season, explored: g.explored.map(() => 1) };
-    const tier1 = resolveSeason(game, { worship: 'none', prepareTopic: null, rest: true, talk: false, comfort: false, focusSkill: null, orders: { noah: { task: 'warn', hex: SMITH } } });
+    // Tier 1's events, from the record of oracle.ts (held there to resolveSeason until step 32d).
+    const tier1 = frozenWarn(game, { worship: 'none', prepareTopic: null, rest: true, talk: false, comfort: false, focusSkill: null, orders: { noah: { task: 'warn', hex: SMITH } } });
     if (!tier1.ok) throw new Error('tier 1 failed');
     const expected = tier1.events.find((e) => e.id === 'warn_response');
     expect(arrived.event).toEqual({ id: 'warn_response', params: { ...expected?.params, hex: SMITH } });

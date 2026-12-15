@@ -1,4 +1,4 @@
-import { fixtureCampaign, rt, rtEngine, rtSaves, serializeCampaign } from '../../sim/index.ts';
+import { fixtureText, rt, rtEngine, rtSaves } from '../../sim/index.ts';
 import type { FixtureName, RtAction, RtCampaign, RtEvent, RtRestorePoint, RtView, SectionId } from '../../sim/index.ts';
 import { STORAGE_TIMEOUT_MS, createSlot, tokenOf } from '../controller/slot.ts';
 import { memorySaveStores } from '../controller/store.ts';
@@ -73,7 +73,10 @@ export interface RtControllerDeps {
   readonly newSeed: () => number;
   /** `?seed=`: the seed of the next new campaign that names none, once. */
   readonly seed?: number;
-  /** `?fixture=`: a campaign of the season engine carried over, on a slot in memory of its own; the player's save is neither read nor written. */
+  /**
+   * `?fixture=`: a fixture's recorded campaign of the season engine (`fixtureText`, step 32a) carried over, on a slot in memory of its
+   * own; the player's save is neither read nor written. Its record is loaded as the controller starts.
+   */
   readonly fixture?: FixtureName;
   /**
    * Tests only, never the page: starts from this campaign, paused (`start`), and licenses whatever text is
@@ -664,7 +667,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     if (read.ok) loadStored();
     let start: RtCampaign | undefined = deps.testCampaignOverStoredText;
     if (deps.fixture !== undefined) {
-      const loaded = rtSaves.loadRtCampaign(serializeCampaign(fixtureCampaign(deps.fixture)));
+      const loaded = rtSaves.loadRtCampaign(await fixtureText(deps.fixture));
       if (loaded.ok) start = loaded.campaign;
     }
     if (start) {
