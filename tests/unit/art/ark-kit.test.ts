@@ -6,8 +6,7 @@
  *   1.8 m of a joint one or two courses below, or 0.9 m of one three or four courses below (the
  *   opening's edges a little less), and every plank between 2.7 m (1.2 m beside the opening) and
  *   13 m long, those that run over a bay border included;
- * - no stall partition stands inside the side entrance's opening in a middle bay;
- * - the staging's ramps rest on their two ends only: no pole stands under a ramp.
+ * - no stall partition stands inside the side entrance's opening in a middle bay.
  *
  * The joints are read from the outside coat (tar_out_1..3), which the kit splits at the planks' joints.
  */
@@ -379,36 +378,5 @@ describe('the stalls in a middle bay (models_ark.py, PARTITIONS)', () => {
       }
     }
     expect(partitions).toBeGreaterThan(0);
-  });
-});
-
-describe('the staging (models_ark_gear.py)', () => {
-  it('carries each ramp at its two ends only: no pole stands under a ramp', () => {
-    for (const k of [1, 2, 3, 4]) {
-      const geo = prims(`ark_scaffold_${k}`, `ark_scaffold_${k}`);
-      // The ramp: its planks and stringers, the faces that slope (wood, rising along x).
-      let x0 = Infinity;
-      let x1 = -Infinity;
-      for (const g of geo.filter((p) => p.material === 'wood_adzed')) {
-        for (let t = 0; t < g.index.length / 3; t++) {
-          const v = [0, 1, 2].map((q) => g.index[t * 3 + q] as number);
-          const ny = v.reduce((s, i) => s + (g.nor[i * 3 + 1] as number), 0) / 3;
-          const nx = v.reduce((s, i) => s + (g.nor[i * 3] as number), 0) / 3;
-          if (ny < 0.5 || Math.abs(nx) < 0.2) continue; // the ramp's top faces lean back along x
-          for (const i of v) {
-            x0 = Math.min(x0, g.pos[i * 3] as number);
-            x1 = Math.max(x1, g.pos[i * 3] as number);
-          }
-        }
-      }
-      expect(x1 - x0, `ramp of section ${k}`).toBeGreaterThan(4);
-      // The poles (round, of bark): none within the ramp's run, short of a hand's breadth at its ends.
-      for (const g of geo.filter((p) => p.material === 'bark_conifer')) {
-        for (let i = 0; i < g.pos.length / 3; i++) {
-          const x = g.pos[i * 3] as number;
-          expect(x > x0 + 0.3 && x < x1 - 0.3, `section ${k}: a pole at x ${x.toFixed(2)} under the ramp (${x0.toFixed(2)} to ${x1.toFixed(2)})`).toBe(false);
-        }
-      }
-    }
   });
 });

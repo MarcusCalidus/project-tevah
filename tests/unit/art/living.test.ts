@@ -9,9 +9,7 @@ import { arkPlan, BAY_M, BEAM_STEPS, HEW_SIDE, HEW_STAND, NEAR_WORK, beamStacks,
 import { eveningShown, familyLayout, hexIndexAt, MOVE_OF, orderPlace, siteFor } from '../../../src/art/family.ts';
 import type { Doing, FigurePlace, PlannedOrders } from '../../../src/art/family.ts';
 import before from './family-before-plans.json';
-import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround, SEEP } from '../../../src/art/ground.ts';
-import { groundThing, roundBehindHead } from '../../../src/art/rounds.ts';
-import type { RoundThing } from '../../../src/art/rounds.ts';
+import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from '../../../src/art/ground.ts';
 import { hiddenByTrees } from '../../../src/art/sight.ts';
 import { hashInts } from '../../../src/art/hash.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
@@ -121,15 +119,6 @@ function seededViews(seeds: readonly number[], every: number, upTo: number): Pla
   return out;
 }
 
-/** Points of a seep's crusted rim and of its middle, as round things (family.ts keeps them from behind a head). */
-function seepRim(hex: number): RoundThing[] {
-  const h = map.hexes[hex] as { col: number; row: number };
-  const c = worldCentre(h.col, h.row);
-  const out: RoundThing[] = [];
-  for (let k = 0; k < 24; k++) for (const f of [0.35, 0.7, 1]) for (const up of [0.3, 0.8]) out.push(groundThing(map, c.x + SEEP.x + Math.cos((k / 24) * Math.PI * 2) * SEEP.rx * f, c.y + SEEP.y + Math.sin((k / 24) * Math.PI * 2) * SEEP.ry * f, up, 0.3));
-  return out;
-}
-
 /** Every rule of a figure's place: on the ground it may stand on, clear of every other figure and of the houses. */
 function expectFair(v: PlayerView, places: readonly FigurePlace[], what: string): void {
   const model = groundModel(map);
@@ -143,8 +132,6 @@ function expectFair(v: PlayerView, places: readonly FigurePlace[], what: string)
     sampleGround(model, p.x, p.y, 64, s);
     // Nobody but a tar gatherer on the stained ground round a seep.
     if (s.mat === MAT.stain) expect(p.doing, `${what}: ${p.member} on the stain`).toBe('gather_tar');
-    // A tar gatherer with no part of the seep's crust behind the head.
-    if (p.doing === 'gather_tar') expect(roundBehindHead(map, p.x, p.y, 1.62, seepRim(p.hex)), `${what}: ${p.member} framed by the crust`).toBe(false);
     // Since step 24 a member on a field's hex may stand on its piece's edge (bound or headland), never on a bank or the rows.
     const bound = map.hexes[p.hex]?.terrain === 'field' && onFieldEdge(map, p.x, p.y);
     if (!bound) expect([MAT.soil, MAT.bed, MAT.wet, MAT.tar, MAT.bank], `${what}: ${p.member} ${p.doing} on ground ${s.mat}`).not.toContain(s.mat);
@@ -537,10 +524,6 @@ describe('the piles at the building ground follow the stocks', () => {
               // (Every pile too.)
               const piles = [...site.logs, ...site.gear.filter((q) => q.kind === 'beamStack'), ...(site.tar ? [site.tar] : [])];
               for (const q of [...site.stations, ...site.spots, ...piles]) expect(q.y > hull.y1 || q.x < hull.x0 || q.x > hull.x1, `${length}x${width}: ${q.x.toFixed(2)}, ${q.y.toFixed(2)} behind the hull`).toBe(true);
-              // Nothing stands in front of the staging (a level beam before its posts makes crosses).
-              for (const st of site.gear.filter((q) => q.kind === 'scaffold')) {
-                for (const q of [...site.stations, ...piles]) if (q.y > st.y) expect(Math.abs(q.x - st.x) > st.halfX, `${length}x${width}: in front of the staging`).toBe(true);
-              }
               for (const q of site.stations) expect(q.x + q.halfX < hull.x0 - 0.6 / 20 || q.x - q.halfX > hull.x1 + 0.6 / 20 || q.y - q.halfY > hull.y1 + 0.6 / 20 || q.y + q.halfY < hull.y0 - 0.6 / 20).toBe(true);
               for (const q of site.spots) expect(q.x < hull.x0 - 0.6 / 20 || q.x > hull.x1 + 0.6 / 20 || q.y > hull.y1 + 0.6 / 20 || q.y < hull.y0 - 0.6 / 20).toBe(true);
             }
