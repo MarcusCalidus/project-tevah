@@ -227,6 +227,16 @@ export function hullPitch(hull: HullBox, x: number, z: number, target: number, y
   return Math.min(HULL_STEEPEST, want);
 }
 
+/**
+ * The height the camera looks at over a ground point (px, pz) on the hull, with the camera's ground position (cx, cz): the hull's top
+ * where both lie well inside the hull, fading to nothing HULL_EASE in from its sides (0 where either lies outside). Where the camera
+ * would stand outside the hull (as facing across it), nothing changes.
+ */
+export function hullLift(hull: HullBox, px: number, pz: number, cx: number, cz: number): number {
+  const k = smoothstep(0, HULL_EASE, insetOf(hull, px, pz)) * smoothstep(0, HULL_EASE, insetOf(hull, cx, cz));
+  return k > 0 ? hull.top * k : 0;
+}
+
 /** The camera's least height over a ground position because of the hull: HULL_CLEAR over its top over `wide`, fading out over HULL_EASE round it. */
 export function hullFloor(hull: HullBox, x: number, z: number): number {
   const out = -insetOf(grown(hull, HULL_EASE), x, z);
@@ -396,10 +406,13 @@ export class CameraRig {
     const fz = -Math.cos(yaw);
     const x = state.x - fx * back;
     const z = state.z - fz * back;
-    const y = target + state.dist * Math.sin(p);
+    // A point on the hull, with the camera over the hull too (turned along it): the camera looks at the hull's top above the point
+    // from the zoom's distance, so the ark is seen as the land is elsewhere, not from just over its roof (hullLift).
+    const looked = this.hull && flat > 0 ? Math.max(target, flat * hullLift(this.hull, state.x, state.z, x, z)) : target;
+    const y = looked + state.dist * Math.sin(p);
     const floor = this.floorAt(x, z, flat);
-    if (y >= floor) return { x, y, z, pitch: p, target };
-    return { x, y: floor, z, pitch: Math.atan2(floor - target, back), target };
+    if (y >= floor) return { x, y, z, pitch: p, target: looked };
+    return { x, y: floor, z, pitch: Math.atan2(floor - looked, back), target: looked };
   }
 
   /** The least height of the camera at a ground position: CLEARANCE over the highest land under it and round it. */
@@ -424,8 +437,9 @@ export class CameraRig {
     cam.updateMatrixWorld(true);
   }
 
-  /** The point the camera looks at, with its height. */
+  /** The point the camera looks at, with its height (over the ark's hull it may be the hull's top: eye). */
   target(state: CameraState): Vector3 {
+    if (this.hull) return new Vector3(state.x, this.eye(state).target, state.z);
     return new Vector3(state.x, this.groundLevel(state.x, state.z) * (1 - this.planningOf(state.dist)), state.z);
   }
 

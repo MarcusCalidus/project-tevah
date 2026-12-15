@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Box3, Ray, Vector3 } from 'three';
 import { arkShape } from '../../../src/art/ark.ts';
 import type { ArkView } from '../../../src/art/ark.ts';
-import { CameraRig, TURN } from '../../../src/render/camera.ts';
+import { CameraRig, HULL_EASE, TURN } from '../../../src/render/camera.ts';
 import type { CameraState, HullBox } from '../../../src/render/camera.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { getMap } from '../../../src/sim/index.ts';
@@ -103,6 +103,35 @@ describe('the camera keeps clear of the ark', () => {
         }
       }
     }
+  });
+
+  it("over a point on the hull, turned along it, the camera looks at the hull from the zoom's distance, not from just over its roof; facing north on the ark's row (the ark scenes) it stands where it stood", () => {
+    const hull = HULLS[2]![1];
+    const r = rigWith(hull);
+    const free = rigWith(null);
+    const cx = (hull.x0 + hull.x1) / 2;
+    const cz = (hull.z0 + hull.z1) / 2;
+    let lifted = 0;
+    for (const zoom of [0, 0.05, 0.12, 0.2, 0.35]) {
+      const dist = r.distOf(zoom);
+      // Turned along the ark at its middle: the camera stands over the hull, as high over its top as it would over the land.
+      for (const deg of [90, 270]) {
+        const state = { x: cx, z: cz, dist, yaw: (deg / 360) * TURN };
+        const e = r.eye(state);
+        const f = free.eye(state);
+        // Only where the camera stands well over the hull (at the far zooms it stands beyond its end).
+        if (!(f.x > hull.x0 + HULL_EASE && f.x < hull.x1 - HULL_EASE)) continue;
+        lifted++;
+        expect(e.target, `zoom ${zoom}, ${deg}°`).toBeCloseTo(hull.top, 9);
+        expect(e.y - hull.top, `zoom ${zoom}, ${deg}°`).toBeGreaterThanOrEqual(f.y - f.target - 1e-9);
+      }
+      // Facing north at the ark's row anywhere along it, at the zooms of the ark scenes (tools/checkpoint/views.ts: 0.12, 0.62).
+      for (const z of [0.12, 0.62]) {
+        const d = r.distOf(z);
+        for (let x = hull.x0 + 0.1; x < hull.x1; x += 0.5) expect(r.eye({ x, z: cz, dist: d, yaw: 0 })).toEqual(free.eye({ x, z: cz, dist: d, yaw: 0 }));
+      }
+    }
+    expect(lifted).toBeGreaterThanOrEqual(6);
   });
 
   it('the camera moves smoothly while the view pans across the ark and turns round it: no step anywhere', () => {
