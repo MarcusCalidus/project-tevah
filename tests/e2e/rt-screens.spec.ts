@@ -668,8 +668,6 @@ test('returning to an earlier year says what is lost and asks once; Escape leave
 
 test('the years to return to stand in reading order: no two buttons overlap, none is under 44 px, the dialog holds, with few years and with forty', async ({ page }) => {
   await openSide(page, 'restore', 'late');
-  // allowed skip, docs/progress.md: "Step 32b: forty years push the dialog of the earlier years out of a 320 px window"
-  test.fixme((page.viewportSize()?.width ?? 1440) < 400, 'with forty years the dialog of the earlier years reaches out of a 320 px window');
   // The late fixture has some years; the same list is tried with more (a late campaign has forty), and with odd and even counts.
   for (const count of [7, 15, 16, 23, 40]) {
     const found = await page.evaluate((wanted) => {
