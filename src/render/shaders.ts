@@ -506,8 +506,11 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
   };
 }
 
-/** The water's shimmer: two slow drifting ripple fields bend the normal. `uTime` stands still for reduced motion. */
-export function patchWater(material: Material): void {
+/**
+ * The water's shimmer: two slow drifting ripple fields bend the normal. `uTime` stands still for
+ * reduced motion. `glint`: the most light the sun's glint may add to the water (`shineCap`).
+ */
+export function patchWater(material: Material, glint: number): void {
   material.customProgramCacheKey = () => 'tevah-water';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared);
@@ -537,8 +540,23 @@ export function patchWater(material: Material): void {
   normal = normalize(normal + (viewMatrix * vec4(bend, 0.0)).xyz);
 }`,
       )
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${waterGlintGlsl(glint)}`)
       .replace('#include <dithering_fragment>', END_MIST);
   };
+}
+
+/**
+ * A shine `s` (linear light) eased into its ceiling `cap`: about `s` while it is faint, never more
+ * than `cap`. The water's glint of the sun goes through it (render/water.ts `WATER_GLINT`).
+ */
+export function shineCap(s: number, cap: number): number {
+  return cap * (1 - Math.exp(-s / cap));
+}
+
+/** The GLSL of `shineCap` for the sun's glint on the water, per colour channel. */
+export function waterGlintGlsl(cap: number): string {
+  const c = cap.toFixed(4);
+  return `reflectedLight.directSpecular = ${c} * (vec3(1.0) - exp(-reflectedLight.directSpecular / ${c}));`;
 }
 
 /**

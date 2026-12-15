@@ -71,7 +71,7 @@ import {
 } from '../../../src/render/fields.ts';
 import type { FieldInput, GroundFields } from '../../../src/render/fields.ts';
 import { HeightGrid, MIST_LEVEL } from '../../../src/render/heights.ts';
-import { riverLevels } from '../../../src/render/water.ts';
+import { riverLevels, WATER_GLINT } from '../../../src/render/water.ts';
 import { FIELD_EASE, fieldEase, Overlay } from '../../../src/render/overlay.ts';
 import { fieldChunk, MIST_DRIFT_GLSL, patchGround, patchWater, PLANNING_FIELDS, shared, threatMix } from '../../../src/render/shaders.ts';
 import { setThreatStyle, threatLook, threatStyle } from '../../../src/render/washstyle.ts';
@@ -667,7 +667,7 @@ describe('a change of the fields eases in', () => {
 /** The ground's fragment shader as the map compiles it. */
 function waterFragment(): string {
   const m = new MeshStandardMaterial();
-  patchWater(m);
+  patchWater(m, WATER_GLINT);
   const shader = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {}, defines: {} } as unknown as WebGLProgramParametersWithUniforms;
   m.onBeforeCompile(shader, undefined as never);
   return shader.fragmentShader;

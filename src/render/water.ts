@@ -14,6 +14,14 @@ import { patchWater } from './shaders.ts';
 import { tone } from './standins.ts';
 
 const ACROSS = 9;
+/**
+ * The most light the sun's glint may add to the water (linear, before tone mapping; render/shaders.ts
+ * `shineCap` eases the glint into it). Looking towards the sun (yaw 135) the glint of the smooth
+ * surface under a sun of 5.5 had turned the river white with blue blobs, like ice (the sweep of
+ * 2026-12-15); under this ceiling it stays a shine on blue water from every side, and a faint glint
+ * (looking away from the sun, as from the north) is left nearly as it was.
+ */
+export const WATER_GLINT = 0.08;
 /** How far the band reaches beyond the water's width on each side (it fades out where the land rises above it). */
 const OVERLAP = 0.09;
 
@@ -24,7 +32,7 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
 
 export function riverMesh(map: GameMap, heights: HeightGrid, env: Texture | null): Mesh {
   const mat = new MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.1, metalness: 0, envMap: env, envMapIntensity: 0.55, depthWrite: false });
-  patchWater(mat);
+  patchWater(mat, WATER_GLINT);
   const mesh = new Mesh(riverGeometry(map, heights), mat);
   mesh.name = 'river';
   mesh.renderOrder = 1;
