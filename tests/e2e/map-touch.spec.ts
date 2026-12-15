@@ -123,6 +123,47 @@ test('a plain pinch and a plain two-finger pan turn nothing: the yaw stays exact
   await pageNotZoomedOrScrolled(page);
 });
 
+test('a plain two-finger pan at the closest zoom keeps the zoom whichever finger the browser moves first: the right one first here', async ({ page }, testInfo) => {
+  // The test above with the pan's fingers in the other order (step 27b): the browser hands two touch points' moves over one pointer at a
+  // time, and the finger with the first id moves first. Before, the zoom drifted (0.000 to 0.099) when the first finger's step was
+  // clamped at the limit and the second's was not; the gestures now measure each touch move from where it began.
+  await openMapShown(page, testInfo, '&still=1&zoom=0.4');
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  const c = await centre(page);
+  const zoom = Number(await data(page, 'zoom'));
+  await touch(page, [
+    [
+      { x: c.x - 30, y: c.y },
+      { x: c.x - 130, y: c.y },
+    ],
+    [
+      { x: c.x + 30, y: c.y },
+      { x: c.x + 130, y: c.y },
+    ],
+  ]);
+  await expect.poll(async () => Number(await data(page, 'zoom'))).toBeLessThan(zoom);
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  const hex = await data(page, 'centre-hex');
+  const zoomed = await data(page, 'zoom');
+  // The pinch has brought the map to its closest zoom, where the clamp dropped one finger's step.
+  expect(zoomed).toBe('0.000');
+  await touch(page, [
+    [
+      { x: c.x + 60, y: c.y + 60 },
+      { x: c.x + 60 - 300, y: c.y - 60 },
+    ],
+    [
+      { x: c.x - 60, y: c.y + 60 },
+      { x: c.x - 60 - 300, y: c.y - 60 },
+    ],
+  ], 12);
+  await expect.poll(() => data(page, 'centre-hex')).not.toBe(hex);
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  expect(await data(page, 'zoom')).toBe(zoomed);
+  expect(await data(page, 'selected')).toBe('');
+  await pageNotZoomedOrScrolled(page);
+});
+
 test('two fingers twisted turn the view and keep the zoom, and two fingers pinching zoom and do not turn it', async ({ page }, testInfo) => {
   await openMapShown(page, testInfo, '&still=1&zoom=0.4');
   await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
