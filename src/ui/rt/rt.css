@@ -79,8 +79,10 @@
   min-height: 0;
 }
 
+/* The way to the overview keeps the room its words take (a translation a little longer than the English too); the heading beside it wraps. */
 .rt-drawer-toggle {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
   min-height: 44px;

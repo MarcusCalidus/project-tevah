@@ -514,8 +514,6 @@ test.describe('in the pseudo-language', () => {
   });
   test('failure shows only translated text', async ({ page }) => {
     await toFailure(page, 'xx');
-    // allowed skip, docs/progress.md: "Step 32b: in the pseudo-language the overview's button is wider than its box on the upright tablet"
-    test.fixme((await page.locator('.rt-play').getAttribute('data-layout')) === 'mid', "the overview's button is wider than its box in the pseudo-language on the upright tablet");
     await expectOnlyTranslatedText(page, 'failure');
     await expectLayout(page, 'failure');
     await expectTargets(page, 'failure');
