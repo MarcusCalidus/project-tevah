@@ -112,7 +112,7 @@ describe('the checkpoint from all round (step 26a)', () => {
         const ordinary = [...mapShots(fixture), ...homeShots(fixture)].find((s) => s.name === sheet.scene);
         expect(ordinary, `${fixture} ${sheet.scene}`).toBeDefined();
         for (const p of sheet.pictures) {
-          expect(p.query).toBe(`${ordinary?.query}&turn=1&yaw=${p.yaw}`);
+          expect(p.query).toBe(`${ordinary?.query}&yaw=${p.yaw}`);
           expect(p.query).toMatch(/^fixture=(midgame|late|complete)&still=1&quality=high/);
           // The one view that is the screen as the player gets it keeps its plan; the others close it.
           expect(/panel=none/.test(p.query)).toBe(sheet.scene !== 'player');
@@ -133,7 +133,7 @@ describe('the checkpoint from all round (step 26a)', () => {
         (['tablet', 'phone-landscape'] as const).flatMap((viewport) => ['planning', 'middle'].flatMap((scene) => [0, 90].map((yaw) => [viewport, `${fixture}-${scene}-${viewport}-yaw${String(yaw).padStart(3, '0')}.png`]))),
       );
       expect(plain.map((p) => p.yaw)).toEqual([0, 90, 0, 90, 0, 90, 0, 90]);
-      for (const p of plain) expect(p.query).toMatch(new RegExp(`^fixture=${fixture}&still=1&quality=high&hex=\\d+&zoom=(0\\.53|1)&panel=none&turn=1&yaw=(0|90)$`));
+      for (const p of plain) expect(p.query).toMatch(new RegExp(`^fixture=${fixture}&still=1&quality=high&hex=\\d+&zoom=(0\\.53|1)&panel=none&yaw=(0|90)$`));
     }
   });
 
@@ -154,7 +154,9 @@ describe('the checkpoint from all round (step 26a)', () => {
       'yaw 270° · faces west',
       'yaw 315° · faces north-west',
     ]);
-    expect(roundQuery('fixture=late&still=1', 135)).toBe('fixture=late&still=1&turn=1&yaw=135');
+    expect(roundQuery('fixture=late&still=1', 135)).toBe('fixture=late&still=1&yaw=135');
+    // Since step 26k the view turns without a hook of its own: no `turn` in any query of the round.
+    expect(roundQuery('fixture=late&still=1', 135)).not.toMatch(/turn/);
   });
 });
 
@@ -200,7 +202,8 @@ describe('the round mode’s filters (step 26a, second round)', () => {
       [135, 'late-ark-yaw135.png'],
       [90, 'late-ark-yaw090.png'],
     ]);
-    for (const p of sheet?.pictures ?? []) expect(p.query).toMatch(/&turn=1&yaw=(135|90)$/);
+    for (const p of sheet?.pictures ?? []) expect(p.query).toMatch(/[^n]&yaw=(135|90)$/);
+    for (const p of sheet?.pictures ?? []) expect(p.query).not.toMatch(/turn=/);
     const wrapped = roundPlan({ fixtures: ['late'], scenes: ['ark'], yaws: [-90, 450, 360, 90, 22.5, -22.1] }).sheets[0];
     expect(wrapped?.pictures.map((p) => p.yaw)).toEqual([270, 90, 0, 22.5, 337.9]);
     expect(wrapped?.pictures.map((p) => p.single.replace('late-ark-', ''))).toEqual(['yaw270.png', 'yaw090.png', 'yaw000.png', 'yaw022.5.png', 'yaw337.9.png']);
@@ -227,14 +230,14 @@ describe('the round mode’s filters (step 26a, second round)', () => {
     const plain = roundPlan({ fixtures: ['late'], at: home });
     expect(plain.sheets.map((s) => [s.fixture, s.scene, s.file])).toEqual([['late', `at-${home}`, `late-at-${home}-round.png`]]);
     expect(plain.sheets[0]?.pictures.map((p) => p.yaw)).toEqual([...ROUND_YAWS]);
-    expect(plain.sheets[0]?.pictures[3]?.query).toBe(`fixture=late&still=1&quality=high&hex=${home}&zoom=0.06&panel=none&turn=1&yaw=135`);
+    expect(plain.sheets[0]?.pictures[3]?.query).toBe(`fixture=late&still=1&quality=high&hex=${home}&zoom=0.06&panel=none&yaw=135`);
     expect(plain.sheets[0]?.pictures[3]?.single).toBe(`late-at-${home}-yaw135.png`);
     expect(plain.plain).toEqual([]);
     const near = roundPlan({ fixtures: ['complete', 'late'], at: 17, zoom: 0.02, query: '?foo=1&bar=2', yaws: [0] });
     expect(near.sheets.map((s) => s.scene)).toEqual(['at-17', 'at-17']);
     expect(near.sheets.map((s) => s.fixture)).toEqual(['complete', 'late']);
-    expect(near.sheets[0]?.pictures[0]?.query).toBe('fixture=complete&still=1&quality=high&hex=17&zoom=0.02&panel=none&foo=1&bar=2&turn=1&yaw=0');
-    expect(parseMapHooks(`?${near.sheets[0]?.pictures[0]?.query}`)).toMatchObject({ hex: 17, zoom: 0.02, still: true, turn: true, yaw: 0, quality: 'high' });
+    expect(near.sheets[0]?.pictures[0]?.query).toBe('fixture=complete&still=1&quality=high&hex=17&zoom=0.02&panel=none&foo=1&bar=2&yaw=0');
+    expect(parseMapHooks(`?${near.sheets[0]?.pictures[0]?.query}`)).toMatchObject({ hex: 17, zoom: 0.02, still: true, yaw: 0, quality: 'high' });
     expect(roundPlan({ fixtures: ['late'], at: 3, zoom: 0 }).sheets[0]?.pictures[0]?.query).toContain('&zoom=0&');
     expect(roundPlan({ fixtures: ['late'], at: 3, zoom: 1 }).sheets[0]?.pictures[0]?.query).toContain('&zoom=1&');
     const both = roundPlan({ fixtures: ['late'], scenes: ['market'], at: 9, yaws: [90] });
@@ -272,7 +275,7 @@ describe('the round mode’s query and output folder (step 26a, third round)', (
   const home = getMap().home;
 
   it('refuses in --query every hook the plan sets itself, naming the key, whatever its place or value', () => {
-    expect([...ROUND_OWN_HOOKS].sort()).toEqual(['fixture', 'hex', 'lang', 'nosave', 'panel', 'quality', 'still', 'turn', 'yaw', 'zoom']);
+    expect([...ROUND_OWN_HOOKS].sort()).toEqual(['fixture', 'hex', 'lang', 'nosave', 'panel', 'quality', 'still', 'yaw', 'zoom']);
     for (const key of ROUND_OWN_HOOKS) {
       for (const query of [`${key}=1`, `rt=1&${key}=0`, `?${key}=x&rt=1`, `&${key}`]) {
         expect(() => roundPlan({ fixtures: ['late'], at: home, query }), `${query}`).toThrow(new RegExp(`--query cannot set "${key}"`));
@@ -280,10 +283,10 @@ describe('the round mode’s query and output folder (step 26a, third round)', (
     }
   });
 
-  it('lets other hooks through, in the query of every picture, before the turn and the yaw', () => {
+  it('lets other hooks through, in the query of every picture, before the yaw', () => {
     const plan = roundPlan({ fixtures: ['late'], at: home, query: 'rt=1&marks=demo', yaws: [90] });
-    expect(plan.sheets[0]?.pictures[0]?.query).toBe(`fixture=late&still=1&quality=high&hex=${home}&zoom=0.06&panel=none&rt=1&marks=demo&turn=1&yaw=90`);
-    expect(parseMapHooks(`?${plan.sheets[0]?.pictures[0]?.query}`)).toMatchObject({ turn: true, yaw: 90, marks: 'demo' });
+    expect(plan.sheets[0]?.pictures[0]?.query).toBe(`fixture=late&still=1&quality=high&hex=${home}&zoom=0.06&panel=none&rt=1&marks=demo&yaw=90`);
+    expect(parseMapHooks(`?${plan.sheets[0]?.pictures[0]?.query}`)).toMatchObject({ yaw: 90, marks: 'demo' });
     // A name that only contains a forbidden one is another hook.
     expect(() => roundPlan({ fixtures: ['late'], at: home, query: 'yaws=1&turns=2&hexes=3' })).not.toThrow();
   });

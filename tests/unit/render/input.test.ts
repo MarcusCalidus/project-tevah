@@ -70,7 +70,8 @@ class FakeKey extends Event {
   readonly metaKey: boolean;
   readonly altKey: boolean;
   private readonly stamp: number;
-  constructor(type: string, key: string, t: number, repeat = false, mods: { ctrl?: boolean; meta?: boolean; alt?: boolean } = {}) {
+  private readonly at: unknown;
+  constructor(type: string, key: string, t: number, repeat = false, mods: { ctrl?: boolean; meta?: boolean; alt?: boolean } = {}, at?: unknown) {
     super(type, { cancelable: true });
     this.key = key;
     this.repeat = repeat;
@@ -78,10 +79,20 @@ class FakeKey extends Event {
     this.ctrlKey = mods.ctrl === true;
     this.metaKey = mods.meta === true;
     this.altKey = mods.alt === true;
+    this.at = at;
   }
   override get timeStamp(): number {
     return this.stamp;
   }
+  /** What has the focus, where a test says (else the window the event is dispatched on). */
+  override get target(): EventTarget | null {
+    return (this.at as EventTarget | undefined) ?? super.target;
+  }
+}
+
+/** An element with the focus, as the map's keys read it: its tag, and whether it lies inside a dialog (`closest`). */
+function focused(tagName: string, inDialog: boolean): unknown {
+  return { tagName, isContentEditable: false, closest: (selector: string) => (inDialog && selector.includes('dialog') ? {} : null) };
 }
 
 interface Mounted {
@@ -94,7 +105,8 @@ interface Mounted {
   spins: { dir: number; t: number }[];
 }
 
-async function mount(reduced = false, canTurn = true): Promise<Mounted> {
+/** `held`: something covers the map (`MapView.holdTurn`). */
+async function mount(reduced = false, held = false): Promise<Mounted> {
   const { MapInput } = (await import(INPUT_MODULE)) as { MapInput: MapInputCtor };
   const el = new FakeCanvas();
   const taps: { x: number; y: number }[] = [];
@@ -105,6 +117,8 @@ async function mount(reduced = false, canTurn = true): Promise<Mounted> {
     clamp: (s: CameraState) => s,
     holding: (s: CameraState) => s,
     turn: (s: CameraState, d: number) => ({ ...s, yaw: (s.yaw ?? 0) + d }),
+    panBy: (s: CameraState) => s,
+    zoomAt: (s: CameraState) => s,
     size: { width: 800, height: 600 },
   } as unknown as CameraRig;
   const input = new MapInput(el, {
@@ -114,7 +128,7 @@ async function mount(reduced = false, canTurn = true): Promise<Mounted> {
     glide: () => {},
     anchor: () => ({ x: 0, y: 0, z: 0 }) as Vector3,
     tap: (x, y) => taps.push({ x, y }),
-    canTurn,
+    turnHeld: () => held,
     reduced: () => reduced,
     spin: (dir, t) => spins.push({ dir, t }),
   });
@@ -221,7 +235,7 @@ describe('the click after a finger’s tap (step 29b)', () => {
   });
 });
 
-describe('turning the view from the mouse and the keyboard, where it may turn (`?turn=1`)', () => {
+describe('turning the view from the mouse and the keyboard (on every map since step 26k)', () => {
   const key = (type: string, k: string, t: number, repeat = false): FakeKey => {
     const e = new FakeKey(type, k, t, repeat);
     (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(e);
@@ -291,7 +305,7 @@ describe('turning the view from the mouse and the keyboard, where it may turn (`
   });
 });
 
-describe('where the view may not turn (no `?turn=1`)', () => {
+describe('while something covers the map (MapView.holdTurn: a panel, the closing, another screen)', () => {
   const key = (type: string, k: string, t: number): FakeKey => {
     const e = new FakeKey(type, k, t);
     (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(e);
@@ -300,7 +314,7 @@ describe('where the view may not turn (no `?turn=1`)', () => {
 
   it('Q and E do nothing and are left to the page, also where motion is reduced', async () => {
     for (const reduced of [false, true]) {
-      const { jumps, spins } = await mount(reduced, false);
+      const { jumps, spins } = await mount(reduced, true);
       for (const k of ['q', 'e', 'Q', 'E']) {
         expect(key('keydown', k, 100).defaultPrevented).toBe(false);
         key('keyup', k, 200);
@@ -310,8 +324,8 @@ describe('where the view may not turn (no `?turn=1`)', () => {
     }
   });
 
-  it('a right-drag does nothing on the map, as before, and still opens no context menu', async () => {
-    const { el, jumps, taps } = await mount(false, false);
+  it('a right-drag does nothing on the map, and still opens no context menu', async () => {
+    const { el, jumps, taps } = await mount(false, true);
     const menu = new Event('contextmenu', { cancelable: true });
     el.dispatchEvent(menu);
     expect(menu.defaultPrevented).toBe(true);
@@ -320,6 +334,29 @@ describe('where the view may not turn (no `?turn=1`)', () => {
     el.dispatchEvent(new FakePointer('pointerup', { x: 470, y: 330, t: 130, kind: 'mouse', button: 2 }));
     expect(jumps).toEqual([]);
     expect(taps).toEqual([]);
+  });
+});
+
+describe('the map\'s keys do nothing while a field, a button or a dialog has the focus', () => {
+  const key = (k: string, t: number, at: unknown): FakeKey => {
+    const e = new FakeKey('keydown', k, t, false, {}, at);
+    (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(e);
+    return e;
+  };
+
+  it('Q, E, the arrows and + and - are left to a text field, a button and anything inside a dialog; with the focus elsewhere they are the map\'s', async () => {
+    for (const reduced of [false, true]) {
+      const { jumps, spins } = await mount(reduced);
+      for (const at of [focused('INPUT', false), focused('TEXTAREA', false), focused('BUTTON', false), focused('DIV', true), focused('A', true), focused('H2', true)]) {
+        for (const k of ['q', 'e', 'ArrowLeft', '+', '-']) expect(key(k, 100, at).defaultPrevented).toBe(false);
+      }
+      expect(spins).toEqual([]);
+      expect(jumps).toEqual([]);
+      // The same keys with the focus on the map (or on nothing inside a dialog) are taken.
+      expect(key('e', 200, focused('CANVAS', false)).defaultPrevented).toBe(true);
+      expect(key('ArrowLeft', 210, focused('DIV', false)).defaultPrevented).toBe(true);
+      expect(key('+', 220, focused('DIV', false)).defaultPrevented).toBe(true);
+    }
   });
 });
 

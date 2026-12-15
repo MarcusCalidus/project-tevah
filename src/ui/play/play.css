@@ -2942,7 +2942,7 @@ button.hud-season-chip[aria-expanded='true'] {
 }
 
 /*
- * The compass (src/ui/play/compass.ts), there only where the view may turn (`?turn=1`): a soft-cornered clay tile with a needle, one kite
+ * The compass (src/ui/play/compass.ts), on every play screen (decision 162): a soft-cornered clay tile with a needle, one kite
  * in one piece, long towards north, in the fired-clay accent, with one outline round the whole. No rose, no tick marks, no second colour, no
  * seam, no dot, no letter (CONTRIBUTING section 3).
  * It is 48 px, never smaller on a touch screen, and it does not scale with the map. The needle is turned by an SVG attribute, and nothing

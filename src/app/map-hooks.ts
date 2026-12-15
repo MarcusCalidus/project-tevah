@@ -9,13 +9,11 @@ import type { QualityName } from '../render/quality.ts';
 
 export interface MapHooks {
   readonly still: boolean;
-  /** The view may turn (`turn=1`); off by default until step 26. */
-  readonly turn: boolean;
   readonly quality: QualityName | undefined;
   readonly hex: number | undefined;
   readonly toward: number | undefined;
   readonly zoom: number | undefined;
-  /** `yaw=<degrees>`: the camera starts facing that way (0 north, 90 east, clockwise seen from above), wrapped into [0, 360); the map takes it only with `turn=1`. */
+  /** `yaw=<degrees>`: the camera starts facing that way (0 north, 90 east, clockwise seen from above), wrapped into [0, 360). The view turns on every map the player moves (step 26k): no other hook is needed. */
   readonly yaw: number | undefined;
   /** The new marks at fixed places (`marks=demo|water|mist`), for pictures and tests; none by default. */
   readonly marks: MarksDemo | undefined;
@@ -36,7 +34,6 @@ export function parseMapHooks(search: string): MapHooks {
   const marks = params.get('marks');
   return {
     still: params.get('still') === '1',
-    turn: params.get('turn') === '1',
     quality: q === 'low' || q === 'medium' || q === 'high' ? q : undefined,
     hex: hex !== null && /^\d{1,4}$/.test(hex) ? Number(hex) : undefined,
     toward: toward !== null && /^\d{1,4}$/.test(toward) ? Number(toward) : undefined,

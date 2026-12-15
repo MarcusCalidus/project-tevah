@@ -240,7 +240,7 @@ export function titleShots(): MapShot[] {
 
 /**
  * The checkpoint from all round (`npm run checkpoint -- round`, step 26a; docs/rtwp-plan.md section 5, "All round"): the map's scenes
- * from eight directions with the view turned (`turn=1&yaw=<degrees>`), to see from behind and from the side what the rules of
+ * from eight directions with the view turned (`yaw=<degrees>`: since step 26k the view turns without another hook), to see from behind and from the side what the rules of
  * CONTRIBUTING section 3 ask for "from every angle the camera can reach". Per fixture and scene at the desktop size one sheet of the
  * eight pictures, four across and two down, each labelled with its direction (`directionLabel`); and for the tablet and the phone held
  * sideways the planning view and the middle zoom from the north and from the east as plain pictures.
@@ -268,9 +268,9 @@ export function directionLabel(yaw: number): string {
   return `yaw ${yaw}° · faces ${POINTS[Math.round((((yaw % 360) + 360) % 360) / 45) % 8]}`;
 }
 
-/** The page query of a scene with the view turned, without the language: the scene's own query, then the hooks that turn the view. */
+/** The page query of a scene with the view turned, without the language: the scene's own query, then the hook that turns the view. */
 export function roundQuery(sceneQuery: string, yaw: number): string {
-  return `${sceneQuery}&turn=1&yaw=${yaw}`;
+  return `${sceneQuery}&yaw=${yaw}`;
 }
 
 /** One picture of a sheet: a direction, the page query that gives it, and the name it gets as a single full-size file (`--single`). */
@@ -380,7 +380,7 @@ export function wrapYaw(degrees: number): number {
 }
 
 /** The page hooks the round mode sets itself on every picture: `--query` may not carry any of them (the first one wins on the page, so the caption would lie). */
-export const ROUND_OWN_HOOKS = ['lang', 'nosave', 'fixture', 'still', 'quality', 'hex', 'zoom', 'panel', 'turn', 'yaw'] as const;
+export const ROUND_OWN_HOOKS = ['lang', 'nosave', 'fixture', 'still', 'quality', 'hex', 'zoom', 'panel', 'yaw'] as const;
 
 /** Where the round mode writes: `TEVAH_CHECKPOINT_DIR` if set, else `tools/out/checkpoint-round`; never under `docs/` (the sheets of a full run are ~190 MiB). */
 export const ROUND_OUT_DEFAULT = ['tools', 'out', 'checkpoint-round'] as const;

@@ -41,6 +41,8 @@ let h: Harness;
 let controller: RtController;
 let root: FakeElement;
 let dispose: () => void;
+/** The screen as mounted last (its `setClosing` and `setActive`, which the shell calls). */
+let mountedScreen: { root: FakeElement; dispose(): void };
 /** The window's size, changed by a test to see another layout. */
 let windowSize = { width: 1440, height: 900 };
 
@@ -48,7 +50,8 @@ let windowSize = { width: 1440, height: 900 };
 function mount(map?: unknown): void {
   const host = fakeDocument.createElement('div');
   fakeDocument.body.append(host);
-  ({ root, dispose } = mountRtScreen(host, { controller, size: () => windowSize, ...(map ? { map } : {}) }));
+  mountedScreen = mountRtScreen(host, { controller, size: () => windowSize, ...(map ? { map } : {}) });
+  ({ root, dispose } = mountedScreen);
 }
 
 beforeEach(async () => {
@@ -240,7 +243,7 @@ const noMap = () => ({
   pickPoint: (): Promise<RtPoint | null> => Promise.resolve(null),
   cancelPick: () => undefined,
   moveTo: () => undefined,
-  canTurn: false,
+  holdTurn: () => undefined,
   yaw: 0,
   facingNorth: true,
   turnNorth: () => undefined,
@@ -555,6 +558,29 @@ describe('a list of places', () => {
     q('.rt-member[data-member="ham"]').click();
     await settle();
     expect(covered()).toBe(false);
+  });
+
+  it('shows the compass over a map and none without one; holds the map\'s turn under a panel, the closing and another screen, and lets it go once it is free', async () => {
+    // Without a map (the screen's own stand-in) there is no compass.
+    expect(root.querySelectorAll('.hud-compass')).toHaveLength(0);
+    dispose();
+    const held: boolean[] = [];
+    mount({ ...noMap(), holdTurn: (on: boolean) => held.push(on) });
+    expect(root.querySelectorAll('.hud-compass')).toHaveLength(1);
+    // The commission's panel stands at the start: the turn is held.
+    expect(root.dataset['panel']).not.toBe('');
+    expect(held.at(-1)).toBe(true);
+    await closePanels();
+    expect(held.at(-1)).toBe(false);
+    const screen = (mountedScreen as unknown as { setClosing(on: boolean): void; setActive(on: boolean): void });
+    screen.setClosing(true);
+    expect(held.at(-1)).toBe(true);
+    screen.setClosing(false);
+    expect(held.at(-1)).toBe(false);
+    screen.setActive(false);
+    expect(held.at(-1)).toBe(true);
+    screen.setActive(true);
+    expect(held.at(-1)).toBe(false);
   });
 
   it('asks the controller again on every change but time, not only now and then while time runs', async () => {

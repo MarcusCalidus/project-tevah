@@ -304,7 +304,6 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
           map = mountMap(container, {
             quality: mapHooks.quality ?? 'auto',
             still: mapHooks.still,
-            turn: mapHooks.turn,
             start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}), ...(mapHooks.yaw !== undefined ? { yaw: yawRadians(mapHooks.yaw) } : {}) },
           });
           // For the browser tests and the pictures: the map, whose `rtFigures()` and `screenOfPoint` let a test tap a figure or a place.

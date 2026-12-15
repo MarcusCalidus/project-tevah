@@ -11,9 +11,10 @@
  * - the right mouse button held and dragged sideways turns the view round its ground point (TURN_PER_PX);
  * - a short tap or click that does not move is a tap: it selects and never pans.
  *
- * Turning (the twist, the right-drag and their dead zones) is there only where the map may turn
- * (`InputTarget.canTurn`, the page's `?turn=1` until step 26). Without it two fingers pinch and pan
- * as they always did, with no dead zone, and the right button does nothing.
+ * The view turns on every map the player moves and zooms (decision 162, opened in step 26k). While
+ * something covers the map (`InputTarget.turnHeld`: a panel over the game, the closing's panels,
+ * another screen) the right button does nothing on it and two fingers do not turn it; they still
+ * pinch and pan, with the same dead zone for the pinch.
  *
  * A tap is judged by what the finger or the mouse did: the distance between the events' own
  * positions and the time between their own time stamps (`PointerAt.t`, the event's `timeStamp`).
@@ -54,8 +55,11 @@ export interface InputTarget {
   anchor(px: number, py: number): Vector3 | null;
   /** A short tap or click at a view pixel; `type` is the pointer's kind as the browser names it (`mouse`, `touch`, `pen`). */
   tap(px: number, py: number, type?: string): void;
-  /** Whether the view may turn (the page's `?turn=1`); without it nothing here turns it, and two fingers zoom with no dead zone. */
-  readonly canTurn?: boolean;
+  /**
+   * Whether something covers the map now (a panel over the game, the closing's panels, another screen): then the player's input does not
+   * turn the view (the right button, the twist, Q and E do nothing). Not held when not given.
+   */
+  turnHeld?(): boolean;
   /** Whether the device asks for reduced motion (or the map is still): the keys turn the view by steps then. */
   reduced(): boolean;
   /** A steady turn while a key is held: -1 to the left (Q), 1 to the right (E), 0 to stop; `t` the key event's time (ms). */
@@ -124,8 +128,8 @@ export class Gestures {
 
   down(e: PointerAt): void {
     if (e.type === 'mouse' && e.button === 2) {
-      // Where the view may not turn, the right button does nothing on the map, as before.
-      if (this.target.canTurn !== true) return;
+      // While something covers the map, the right button does nothing on it.
+      if (this.target.turnHeld?.() === true) return;
       // The right button turns the view; never while another pointer is down.
       if (this.pointers.size > 0) return;
       this.pointers.set(e.id, { x: e.x, y: e.y });
@@ -178,19 +182,11 @@ export class Gestures {
       const span = Math.max(8, Math.hypot(a.x - b.x, a.y - b.y));
       const angle = Math.atan2(b.y - a.y, b.x - a.x);
       const p = this.pinch;
-      if (this.target.canTurn !== true) {
-        // The view may not turn: the fingers zoom by the ratio of their spans at once, as they always did.
-        const s = this.target.state();
-        const dist = Math.min(rig.limits.max, Math.max(rig.limits.min, (s.dist * p.span) / span));
-        p.span = span;
-        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        const next = { x: s.x, z: s.z, dist };
-        this.target.jump(rig.clamp(this.anchor ? rig.holding(next, this.anchor, mid.x, mid.y) : next));
-        return;
-      }
-      // Each starts once the fingers have done enough of it since they came down; the other needs more then.
+      // Each starts once the fingers have done enough of it since they came down; the other needs more then. While something covers the
+      // map the twist never starts (a twist that had started stops turning too).
+      const held = this.target.turnHeld?.() === true;
       const zoom = p.zoom || Math.abs(Math.log(span / p.span0)) >= (p.twist ? PINCH_DEAD_LATE : PINCH_DEAD);
-      const twist = p.twist || Math.abs(angleStep(p.angle0, angle)) >= (p.zoom ? TWIST_DEAD_LATE : TWIST_DEAD);
+      const twist = !held && (p.twist || Math.abs(angleStep(p.angle0, angle)) >= (p.zoom ? TWIST_DEAD_LATE : TWIST_DEAD));
       const s = this.target.state();
       // Only what the fingers did since the last move, once it has started: what lay inside the dead zone is dropped.
       const factor = zoom ? p.span / span : 1;

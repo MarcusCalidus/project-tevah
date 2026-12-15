@@ -15,8 +15,11 @@ export interface MapPort {
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
   screenOf(hex: number): { x: number; y: number; visible: boolean } | null;
   onHexTapped(fn: (hex: number) => void): () => void;
-  /** Whether the view may turn (the page's `?turn=1`): the compass is there only then. */
-  readonly canTurn: boolean;
+  /**
+   * Something covers the map (a panel over the game, the closing's panels, another screen): while held the player's input does not turn
+   * the view (decision 162: it turns wherever the player moves and zooms the map, and the compass shows there).
+   */
+  holdTurn(held: boolean): void;
   /** Which way the view faces, radians in [0, 2π): 0 north, a quarter turn east. */
   readonly yaw: number;
   readonly facingNorth: boolean;
@@ -54,7 +57,7 @@ export interface UiState {
   notice: string | null;
 }
 
-/** The compass over the map, which the play screen keeps (there is none where the view cannot turn): `src/ui/play/compass.ts`. */
+/** The compass over the map, which the play screen keeps: `src/ui/play/compass.ts`. */
 export interface CompassHandle {
   readonly node: HTMLElement;
   /** Reads the label and the needle again (the language may have changed since it was made). */
@@ -63,7 +66,7 @@ export interface CompassHandle {
 
 export interface Ctx {
   readonly host: Controller;
-  /** The compass button, or null where the view cannot turn: with null the interface is as it was before the view could turn. */
+  /** The compass button (null only where a screen has no map, as in a unit test's context). */
   readonly compass: CompassHandle | null;
   readonly ui: UiState;
   /** Which of the five layouts the window has: what stands where and what is folded away (docs/development.md). */

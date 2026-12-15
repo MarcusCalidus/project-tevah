@@ -13,7 +13,7 @@ import type { RtHooks } from './rt/page.ts';
  * every tick it reports is handed to the map through `MapView.setRtView`. `window.__tevahRt` is the
  * same as on `?rt=1` (step, tick, places, clock, view, dispatch, flush, the controller), and
  * `window.__tevahMap` is the map, whose `rtFigures()` says where each figure is drawn and what it
- * plays. The map's hooks apply: `still=1`, `quality=`, `hex=`, `zoom=`, `turn=1` with `yaw=` (step 25c); `seed=` starts the
+ * plays. The map's hooks apply: `still=1`, `quality=`, `hex=`, `zoom=`, `yaw=` (step 25c; the view turns without a hook since step 26k); `seed=` starts the
  * campaign from a seed, `fixture=` a fixture of the season engine carried over, and a saved game set as
  * `window.__tevahRtSaved` before the page loads is played as a loaded one (pictures of a given moment).
  */
@@ -35,7 +35,6 @@ export async function startRtMap(app: HTMLElement, hooks: Hooks, mapHooks: MapHo
   const map = mountMap(host, {
     quality: mapHooks.quality ?? 'auto',
     still: mapHooks.still,
-    turn: mapHooks.turn,
     start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}), ...(mapHooks.yaw !== undefined ? { yaw: yawRadians(mapHooks.yaw) } : {}) },
   });
   map.onHexTapped((hex) => map.setSelection(hex));

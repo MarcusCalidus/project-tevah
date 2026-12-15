@@ -17,7 +17,7 @@ import { buildSelection } from './selection.ts';
 import { buildTop, focusSeasonCard } from './top.ts';
 import { buildTracker } from './tracker.ts';
 
-/** The compass, ready to be put where it stands (nothing where the view cannot turn). `alone`: no tracker is shown. */
+/** The compass, ready to be put where it stands (nothing in a context without one, as a unit test's). `alone`: no tracker is shown. */
 function compassNode(ctx: Ctx, alone: boolean): HTMLElement | null {
   if (!ctx.compass) return null;
   ctx.compass.refresh();

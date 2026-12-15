@@ -19,18 +19,16 @@ interface Made {
   dispose(): void;
 }
 interface CompassModule {
-  compassFor(port: CompassPort & { readonly canTurn: boolean }): Made | null;
   compassPlace(layout: Layout): 'tracker' | 'head';
   createCompass(port: CompassPort): Made;
   needleDegrees(yaw: number): number;
 }
 const MODULE = '../../../src/ui/play/compass.ts';
-let compassFor: CompassModule['compassFor'];
 let compassPlace: CompassModule['compassPlace'];
 let createCompass: CompassModule['createCompass'];
 let needleDegrees: CompassModule['needleDegrees'];
 beforeAll(async () => {
-  ({ compassFor, compassPlace, createCompass, needleDegrees } = (await import(/* @vite-ignore */ MODULE)) as CompassModule);
+  ({ compassPlace, createCompass, needleDegrees } = (await import(/* @vite-ignore */ MODULE)) as CompassModule);
 });
 
 /*
@@ -133,14 +131,13 @@ afterEach(() => {
 });
 
 describe('where the compass is', () => {
-  it('there is none where the view cannot turn, and one where it can', () => {
+  it('is made for every map (the view turns wherever the player moves it: step 26k), listens to its camera once, and lets go when disposed', () => {
     const port = portAt(0);
-    expect(compassFor({ ...port, canTurn: false, onCameraChanged: port.onCameraChanged })).toBeNull();
-    // Not even a listener on the camera is left behind.
-    expect(port.subscribers.size).toBe(0);
-    const made = compassFor({ ...port, canTurn: true, onCameraChanged: port.onCameraChanged });
-    expect(made).not.toBeNull();
+    const made = createCompass(port);
+    expect(made.node).not.toBeNull();
     expect(port.subscribers.size).toBe(1);
+    made.dispose();
+    expect(port.subscribers.size).toBe(0);
   });
 
   it('every layout has its place: beside the tracker in the landscape ones, in the head in the upright ones', () => {
