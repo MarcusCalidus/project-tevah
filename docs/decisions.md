@@ -871,6 +871,37 @@ The lead's readings, none of them decided:
 | The hard rule of 2026-12-05 on accidental halos (`CONTRIBUTING.md` section 3; `docs/rules-extract.md`, I3) | A round thing just behind a head is given another shape or moved | 241: no longer searched for; its checks may be removed |
 | 162, as the lead planned it (U55) | The turn is opened after a sweep from eight directions against the rules on symbols | The sweep no longer gates the turn on cross shapes |
 
+## 2026-12-15: the seasons before the Flood, read again
+
+The maintainer asked the lead to revisit the season decision (21) and to look in the publications at how seasons showed before the Flood: he assumed no rain, no snow and no winter seasons. (What set it off was a fault of the water's shine, described by a reviewer as reading like ice; the game has never shown winter.) The `content` agent read the Study Edition and the publications on wol.jw.org and jw.org again that day; what it found, and how firm each point is, stands in `docs/history-notes.md`, B5. In short, as B5 has it: the Study Edition and the newer publications that were read do not state for Noah's days that no rain fell or that there was no snow or no winter; statements that go that way (no rain clouds, an even and mild climate, seasons that came with the Flood) were found only in older publications; and nothing the game shows or says goes against what was read. Three questions followed with the question tool. His answers are the labels of the options he chose, in bold and whole; what follows a label is the description the option carried, shortened by the lead.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 243 | The notes-view entry on the seasons says the account doesn't describe the seasons or weather "of Noah's time". The Flood's rain and Genesis 8:22 fall in his lifetime. How should the entry change? | **"Narrow it (Recommended)"**: the entry says that four seasons, one harvest a year and a time without field work are game assumptions, and that the account doesn't describe the weather before the Flood. It rests on the verses alone | "Narrow it and add the rain point"; "Leave it as it is" |
+| 244 | The fourth season is called "Fallow" (German „Brache“). Nothing in the sources supports or contradicts a time of year without field work before the Flood. What should happen to the name? | **"Keep, labelled (Recommended)"**: the name stays; the notes entry says that a time without field work after the harvest is the game's assumption | "Rename to \"After harvest\"" |
+| 245 | The older publications describe a mild, even climate before the Flood; today's sources leave the weather open. The game shows no rain, snow, cold or winter (decision 21). Keep that rule as it stands? | **"Keep decision 21 (Recommended)"**: nothing is shown that the sources don't state, and the game states nothing about the climate either way | "Keep it, and say more" |
+
+Carried out in step 26p: `note.assumption.seasons.body` is reworded in English and German under its old key and is `needs-check` again; question 37 of `docs/content-check.md` is noted as answered. Decision 21 and `CONTRIBUTING.md` section 3 are unchanged.
+
+**The lead's readings, not decided.** The game never states that it did not rain, that there was no winter or that the climate was mild everywhere: those would be claims that what was read does not carry.
+
+He answered the three points that were left the same day, in his own words:
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 246 | **"In German call it "Flut". see https://wol.jw.org/de/wol/d/r10/lp-x/1102025902#h=7:0-8:0"** | The Flood is „Flut“ in German. The lead had asked whether the new entry should say „Sintflut“, as other German lines did, or „Flut“, as the agent had reported for 1. Mose 7 |
+| 247 | **"there is no study note in the German NWT for Hebrews 11:7 yet. translate the english and use translation accordingly"** | Where the German Study Edition has no study note yet, a German text may rest on the English one |
+| - | "what about Insight replaces Aid?" | A question back to the lead, answered from the library: see below |
+
+**The lead's readings of 246 and 247, not decided.**
+
+- **246 holds for all of the game's own German texts,** not only for the new entry: seven lines were changed, five of them cleared before, and they are `needs-check` again as section 1 asks. The lead reads it like the rule for „Hausgemeinschaft“: **a line that tells a verse whose German text has „Sintflut“ keeps the verse's word.** Read on the page that day: 1. Mose 7:7, 17 have „Flut“; Matthäus 24:38, 39 and 1. Mose 10:1, 32 have „Sintflut“. So `note.assumption.settlement_people` and `note.assumption.trade`, which tell Matthäus 24:38, 39, are unchanged and wait for his word. The page he named says „Flut“ in its narrative.
+- **247 is no licence to reproduce the note:** the German text tells it in the game's own words, as section 1 asks of every publication text, and never as a translation of its sentences. No game text rests on that note today: by decision 243 the entry rests on the verses alone.
+- ***Insight* and *Aid*.** Read on the page: *The Watchtower* of 15 March 1989, pp. 10-11, presents *Insight on the Scriptures* as taking in much of *Aid to Bible Understanding*, revised and updated; the `content` agent read *Aid*'s release reported for 1971 and *Insight*'s for 1988. No page was found that says in so many words that the one replaced the other. Where the two differ, B5 gives *Insight* the weight as the later, revised work.
+- **The points B5 had listed as doubtful** (read only through a fetch tool's summary) were read on the pages by the lead in a browser the same day and held; what remains unread on the page are the older articles seen as search results.
+
+Written into `CONTRIBUTING.md` section 8 (the fixed word; the study note) and `docs/glossary.md` (the row for the Flood, which had named „Sintflut“ for 1. Mose 7).
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
