@@ -60,7 +60,7 @@ import { batchable, partsOf } from './modelfiles.ts';
 import type { ModelPart } from './models.ts';
 import type { Quality } from './quality.ts';
 import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarOrigin } from './tarcoat.ts';
-import { evenFloor } from './arkfloor.ts';
+import { evenFloor, shiftGrain } from './arkfloor.ts';
 import { matchUpColour } from './arkroof.ts';
 import { capShine } from './shaders.ts';
 
@@ -513,8 +513,9 @@ export class ArkLayer {
             // each deck with both its steps. The low-detail files draw a floor in one tone already.
             if (low === '') {
               const planks = (node: string): BufferGeometry[] => (plain.get(node) ?? []).filter((p) => p.material.name === 'wood_adzed').map((p) => p.geometry);
-              evenFloor(planks('frame_1'));
-              for (let k = 1; plain.has(`deck${k}_1`); k++) evenFloor([...planks(`deck${k}_1`), ...planks(`deck${k}_2`)]);
+              // Each piece's grain slides by a length of its own, so the texture's tile does not show (arkfloor.ts shiftGrain).
+              shiftGrain(evenFloor(planks('frame_1')));
+              for (let k = 1; plain.has(`deck${k}_1`); k++) shiftGrain(evenFloor([...planks(`deck${k}_1`), ...planks(`deck${k}_2`)]));
             }
             for (const [node, own] of [...plain]) {
               // A deck's second step also as its two halves (art/ark.ts `HALF_LO`, `HALF_HI`).
