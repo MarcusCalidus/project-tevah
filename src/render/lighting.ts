@@ -66,9 +66,12 @@ export const SHADOW_INTENSITY = 1;
  * inside of a stand of trees stay green instead of going black (step 27). The conifers' bark takes it
  * too: a trunk stands inside the crowns' shade, where the light between the trees reaches it (the trunks
  * were the larger part of what stayed under L* 8 in a stand of trees). The sun's own light on them is as
- * on anything else.
+ * on anything else. Round 2 of step 27 (2.2 before): the sky's blue-grey tone (art/light.ts) has less green
+ * than the cyan-grey it replaced, about 12 % less of it for the same strength, and the stands of trees
+ * went darker (pixels under L* 8 in the forest views up from 0.8-4.0 % to 1.0-5.7 %); 2.5 gives the
+ * green back (0.8-4.5 %).
  */
-export const FOLIAGE_SKY = 2.2;
+export const FOLIAGE_SKY = 2.5;
 
 /** A palette colour's luminance in linear light. */
 function lumaOf(c: Rgb): number {
