@@ -296,6 +296,7 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
   const onSite = onFootprint(map, hex);
   const rounds = onSite ? [...roundThingsAt(map, hex), ...env.siteRounds] : [...roundThingsAt(map, hex)];
   // With a plan, the seep's crusted rim (tar_seep.glb, an arc as high as a hip) is a round thing: no part of it behind a head.
+  // The map no longer draws that model (step 26l: render/objects.ts); the rule stays, so that the places stay as they were.
   if (planned && h.terrain === 'tarpit') {
     const sx = c.x + SEEP.x;
     const sy = c.y + SEEP.y;

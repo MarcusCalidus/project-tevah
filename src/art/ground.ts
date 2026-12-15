@@ -115,6 +115,8 @@ const PATH_SINK = 0.005;
 /** Tar seep: centre offset from the hex centre (below and right, away from a figure's head), radii, hollow. */
 export const SEEP = { x: 0.06, y: 0.15, rx: 0.27, ry: 0.15, depth: 0.035 } as const;
 export const SEEP_SMALL = { x: 0.26, y: -0.14, rx: 0.08, ry: 0.05 } as const;
+/** The least roughness of a seep's tar (roughnessOf): a dull sheen that throws no white glint of the sun from any side. */
+export const TAR_ROUGHNESS = 0.6;
 /** The stain round a seep, as a share of the seep's radii beyond it. */
 const STAIN = 0.55;
 /** Stones as flecks: cell size of their grid, the share of cells that hold one, their radius. */
@@ -1034,13 +1036,14 @@ export function colourOf(s: Sample, wx: number, wy: number, scale: number, field
   out[o + 3] = 255;
 }
 
-/** Roughness for the 3D material, 0 (shiny) to 1 (matt): water-bed and tar shiny, wet edges a little, the rest matt. */
+/** Roughness for the 3D material, 0 (shiny) to 1 (matt): the water-bed shiny, tar and wet edges a little, the rest matt. */
 export function roughnessOf(s: Sample, wx: number, wy: number): number {
   switch (s.mat) {
     case MAT.bed:
       return 0.08 + s.bar * 0.5;
     case MAT.tar:
-      return 0.18 + smoothstep(0.3, 0.8, fbm(wx * 4, wy * 10, NOISE.tar + 1, 2)) * 0.15;
+      // A dull sheen, never a glint: smoother, it threw the sun back white from the south-east (step 26l).
+      return TAR_ROUGHNESS + smoothstep(0.3, 0.8, fbm(wx * 4, wy * 10, NOISE.tar + 1, 2)) * 0.1;
     case MAT.wet:
       return 0.45;
     case MAT.sand:
