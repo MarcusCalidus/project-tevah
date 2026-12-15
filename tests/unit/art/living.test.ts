@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SiteWork } from '../../../src/art/ark.ts';
 import { arkPlan, BAY_M, BEAM_STEPS, HEW_SIDE, HEW_STAND, NEAR_WORK, beamStacks, LOG_STEPS, logPiles, siteWork, STATIONS, TAR_STEPS, tarHeapSize } from '../../../src/art/ark.ts';
-import { eveningShown, familyLayout, hexIndexAt, MOVE_OF, orderPlace, siteFor } from '../../../src/art/family.ts';
+import { eveningShown, familyLayout, hexIndexAt, MOVE_OF, orderPlace, placesAt, siteFor } from '../../../src/art/family.ts';
+import { rtKindsAt } from '../../../src/art/rt-family.ts';
 import type { Doing, FigurePlace, PlannedOrders } from '../../../src/art/family.ts';
 import before from './family-before-plans.json';
 import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround, SEEP } from '../../../src/art/ground.ts';
@@ -394,6 +395,41 @@ describe('a warning', () => {
       }
     }
     expect(checked).toBeGreaterThan(8);
+  });
+
+  /**
+   * The sweep of 2026-12-15 read a woman at arm's length in front of "Noah" at the midgame market: she and the man are the
+   * settlement's two who talk (`talk_a`, `talk_b`, art/people.ts), and nobody of the family is on that hex in the fixture. This holds
+   * what section 4 asks wherever a member of the family stands at a settlement, on the play screen (any plan, the empty one too) and in
+   * real time (`placesAt`): every settlement figure's place and every point of its walk at least 4 m (0.2) away, and none within 7 m
+   * (0.35) turned to the member. Only the smith's customer may come closer (section 2), and only to the smith.
+   */
+  it('keeps every member at a settlement apart from its people: the fixtures and seeded campaigns, with no orders, warning, looking about and staying, and in real time', () => {
+    const views = [...FIXTURES.map(view), ...seededViews([11, 23, 37], 6, 160)];
+    let checked = 0;
+    const expectApart = (p: Pick<FigurePlace, 'x' | 'y' | 'hex' | 'doing'>, what: string): void => {
+      if (map.hexes[p.hex]?.terrain !== 'settlement' || p.doing === 'visit_smith') return;
+      for (const q of villageLayout(map, p.hex)) {
+        const d = Math.min(...[q, ...(q.route ?? [])].map((r) => Math.hypot(r.x - p.x, r.y - p.y)));
+        expect(d * 20, `${what}: beside ${q.key} (${q.move})`).toBeGreaterThanOrEqual(4);
+        const at = Math.hypot(q.x - p.x, q.y - p.y);
+        if (at < 0.35) expect((Math.sin(q.rotation) * (p.x - q.x) + Math.cos(q.rotation) * (p.y - q.y)) / at, `${what}: ${q.key} (${q.move}) faces the member`).toBeLessThanOrEqual(0.5);
+      }
+      checked++;
+    };
+    views.forEach((v, vi) => {
+      for (const p of familyOf(map, v, 'auto', {})) expectApart(p, `view ${vi}, no orders, ${p.member}`);
+      for (const st of map.settlements.filter((i) => shownIn(v, i))) {
+        for (const task of ['warn', 'explore'] as const) {
+          const plan = Object.fromEntries(MEMBERS.map((m) => [m, orderOf(task, st)])) as PlannedOrders;
+          for (const p of familyOf(map, v, 'auto', plan)) expectApart(p, `view ${vi}, all ${task} at ${st}, ${p.member}`);
+        }
+        for (const [mi, table] of placesAt(map, v, MEMBERS, st, rtKindsAt(map, st), shownAtFor(map, v)).entries()) {
+          for (const [doing, p] of table) expectApart(p, `view ${vi}, real time at ${st}, ${MEMBERS[mi]} ${doing}`);
+        }
+      }
+    });
+    expect(checked).toBeGreaterThan(1000);
   });
 });
 
