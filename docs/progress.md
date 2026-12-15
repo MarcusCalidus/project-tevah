@@ -108,7 +108,9 @@ Marco asked the lead to work through the night of 2026-12-05 without him, to tak
 
 **Checks.** `npm run strings` ok; `npm run content:sync` up to date; lint clean; the seven unit test files that read the documents, the language files and the content status: 199 tests passed. No rule, no drawing and no other text changed.
 
-**Open.** For the maintainer: the entry's check on wol.jw.org; the doubtful points at the end of B5 (first of all the study note on Hebrews 11:7, and its German counterpart, which was not found); „Sintflut“ or „Flut“; whether *Insight* replaced *Aid*.
+**Later the same day (decisions 246 and 247).** The maintainer answered the open points: the Flood is „Flut“ in German, and where the German Study Edition has no study note yet a German text may rest on the English one. Seven German lines changed that one word (five of them cleared before: `needs-check` again); two lines that tell Matthäus 24:38, 39 keep „Sintflut“, the verse's word, as the lead's reading. The glossary's row for the Flood was corrected. With a browser the maintainer opened for it, the lead read on the pages themselves what B5 had listed as doubtful; all of it held. *Insight* is the later, revised work beside *Aid* (*The Watchtower*, 15 March 1989).
+
+**Open.** For the maintainer: the changed entries' check on wol.jw.org (seven items); whether the two lines that tell Matthäus 24:38, 39 keep „Sintflut“.
 
 ## 2026-12-15 · Decisions 239 to 242: accidental cross and plus shapes and halos are no longer hunted, and their checks may go
 
