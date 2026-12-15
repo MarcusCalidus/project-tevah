@@ -11,13 +11,14 @@
  * exploring), so the features are made from the hexes that may be told (explored, home and the
  * building ground) and from nothing of a hidden hex but that it is hidden: the river from told water
  * and fords only, running on into hidden land as its last told stretch heads (`toldRiver`, the same
- * course as the planning view's); the worn paths over told land only, to told places. The masses of
- * hills and woods are still the map's own (`EVERY_MASS`): a told hill's mass reaching into land
- * already seen when it is told would move a mass's edge there by up to 0.4 of a hex, which step 26i
- * leaves for the lead to decide (its test, tests/unit/render/hidden-land.test.ts, holds what this
- * leaves showing). `toldFeatures(map, told)` gives them for a set of told hexes;
- * `features(map)` for the set the map's layers last showed (`showLand`, which plots.ts `showPlots`
- * calls), every hex until then. With every hex told they are the map's own, as before.
+ * course as the planning view's); the masses of told hills and woods only, which reach into hidden
+ * land as level ground does there (heights.ts lays it level under the mist); the worn paths over told
+ * land only, to told places. When a hill or a wood beside told land is told, its mass grows into the
+ * land told before, within about 0.6 of a hex of the border, where the land's easing toward the mist
+ * moves with the border anyway: the picture is completed, not shifted (the lead's reading, step 26i).
+ * `toldFeatures(map, told)` gives them for a set of told hexes; `features(map)` for the set the map's
+ * layers last showed (`showLand`, which plots.ts `showPlots` calls), every hex until then. With every
+ * hex told they are the map's own, as before.
  */
 
 import type { GameMap, TerrainId } from '../sim/index.ts';
@@ -709,17 +710,6 @@ function keyOf(map: GameMap, told: ((index: number) => boolean) | null): string 
   return all ? ALL : key;
 }
 
-/**
- * Whether the masses of hills and woods are made from every hex of the map, hidden ones too (as before
- * step 26i), rather than from told hexes only. Made from told hexes only, they tell nothing of hidden
- * land, but a hill's or a wood's mass reaches about 0.4 of a hex into each neighbour: when a hidden
- * neighbour of seen land is told, its mass rises there, on land the player has already seen (step 26i,
- * point 3: up to 0.40 of a hex from the border, the drawn land up to 0.045 higher or lower than it
- * changed before, clear of the mist). The lead decides which of the two the map does.
- */
-const EVERY_MASS = true;
-const ALL_TOLD = (): boolean => true;
-
 function featuresFor(map: GameMap, told: (index: number) => boolean): Features {
   const river = toldRiver(map, told);
   const fords: { curve: number; s: number }[] = [];
@@ -738,8 +728,8 @@ function featuresFor(map: GameMap, told: (index: number) => boolean): Features {
     fords,
     paths,
     pathNear: bucket(map, paths, 0.8),
-    hills: massBumps(map, 'hill', SALT.hill, HILL_HEIGHT, EVERY_MASS ? ALL_TOLD : told),
-    woods: massBumps(map, 'forest', SALT.trees, [1, 1], EVERY_MASS ? ALL_TOLD : told),
+    hills: massBumps(map, 'hill', SALT.hill, HILL_HEIGHT, told),
+    woods: massBumps(map, 'forest', SALT.trees, [1, 1], told),
     plots: plots(map),
   };
   pathNetworks.set(out, net);

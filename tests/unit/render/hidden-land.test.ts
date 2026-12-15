@@ -14,7 +14,6 @@
  *   - the water mesh's vertices over told land (render/water.ts).
  * Zero differences is the rule. Where a difference lies under the mist at full cover at every phase of
  * its drift, it can never be seen; `UNDER_MIST` says so per kind with its measured size (none today).
- * The masses of hills and woods are left as they were, for the lead to decide: `MASSES_LEFT`.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -319,56 +318,11 @@ function compare(a: Shown, b: Shown, m: GameMap, told: (h: number) => boolean): 
  */
 const UNDER_MIST: Readonly<Record<string, number>> = {};
 
-/**
- * What the masses of hills and woods still show of hidden land (art/features.ts EVERY_MASS): they are
- * made from every hex, so a hidden hill or wood beside told land raises or lowers the told land within
- * about 0.4 of a hex of the border. Made from told hexes only, this table is empty and the test passes
- * with nothing left (step 26i measured it so); but then a mass's edge moves on land already seen when
- * its hex is told (point 3 of step 26i: up to 0.40 of a hex), which the lead decides on. Until then the
- * leak is held here at its measured size, kind by kind: any other difference, or one of these that
- * grows or shrinks, fails.
- */
-const MASSES_LEFT: Readonly<Record<string, string>> = {
-  "late / woods and hills flattened / ground colour": "1502 (1502 not under full mist)",
-  "late / woods and hills flattened / heights": "1150 (1150 not under full mist)",
-  "late / woods and hills flattened / normals": "1581 (1581 not under full mist)",
-  "late / woods and hills flattened / photo detail": "400 (400 not under full mist)",
-  "late / woods and hills flattened / placed": "8 (8 not under full mist)",
-  "late / woods and hills swapped / ground colour": "1933 (1933 not under full mist)",
-  "late / woods and hills swapped / heights": "1654 (1654 not under full mist)",
-  "late / woods and hills swapped / normals": "2358 (2358 not under full mist)",
-  "late / woods and hills swapped / photo detail": "496 (496 not under full mist)",
-  "late / woods and hills swapped / placed": "10 (10 not under full mist)",
-  "midgame / woods and hills flattened / ground colour": "1622 (1607 not under full mist)",
-  "midgame / woods and hills flattened / ground roughness": "1 (0 not under full mist)",
-  "midgame / woods and hills flattened / heights": "1256 (1256 not under full mist)",
-  "midgame / woods and hills flattened / normals": "1771 (1771 not under full mist)",
-  "midgame / woods and hills flattened / photo detail": "444 (438 not under full mist)",
-  "midgame / woods and hills flattened / placed": "9 (9 not under full mist)",
-  "midgame / woods and hills swapped / ground colour": "2238 (2223 not under full mist)",
-  "midgame / woods and hills swapped / ground roughness": "1 (0 not under full mist)",
-  "midgame / woods and hills swapped / heights": "2109 (2101 not under full mist)",
-  "midgame / woods and hills swapped / normals": "3022 (3006 not under full mist)",
-  "midgame / woods and hills swapped / photo detail": "564 (558 not under full mist)",
-  "midgame / woods and hills swapped / placed": "12 (12 not under full mist)",
-  "midgame / woods and hills swapped / water mesh": "144 (144 not under full mist)",
-  "start / woods and hills flattened / ground colour": "388 (388 not under full mist)",
-  "start / woods and hills flattened / heights": "188 (188 not under full mist)",
-  "start / woods and hills flattened / normals": "343 (343 not under full mist)",
-  "start / woods and hills flattened / photo detail": "116 (116 not under full mist)",
-  "start / woods and hills swapped / ground colour": "896 (896 not under full mist)",
-  "start / woods and hills swapped / heights": "458 (458 not under full mist)",
-  "start / woods and hills swapped / normals": "807 (807 not under full mist)",
-  "start / woods and hills swapped / photo detail": "260 (260 not under full mist)",
-  "start / woods and hills swapped / placed": "1 (1 not under full mist)",
-};
-
 describe('the map shows nothing of land still hidden (step 26i)', () => {
   it('draws the same told land whatever the hidden hexes hold, on the start, midgame and late fixtures', async () => {
     const terrainPath = '../../../src/render/terrain.ts';
     const painter = { ...((await import(/* @vite-ignore */ painterPath)) as object), ...((await import(/* @vite-ignore */ terrainPath)) as object) } as Painter;
     const found: Record<string, string> = {};
-    const left = new Set<string>();
     for (const fixture of FIXTURES) {
       const view = playerView(fixtureState(fixture as Fixture));
       const told = (h: number): boolean => shownHex(map, view, h);
@@ -381,20 +335,12 @@ describe('the map shows nothing of land still hidden (step 26i)', () => {
           if (d.n === 0) continue;
           const key = `${fixture} / ${variant} / ${kind}`;
           if (d.seen === 0 && UNDER_MIST[key] === d.n) continue;
-          const size = `${d.n} (${d.seen} not under full mist)`;
-          if (MASSES_LEFT[key] === size) {
-            left.add(key);
-            continue;
-          }
-          found[key] = size;
+          found[key] = `${d.n} (${d.seen} not under full mist)`;
         }
         // Restore what the plots were shown for the base map (each map keeps its own).
         showPlots(map, told);
       }
     }
     expect(found).toEqual({});
-    // Every leak held as left is still there at its size: none may vanish unnoticed either.
-    expect([...left].sort()).toEqual(Object.keys(MASSES_LEFT).sort());
-    for (const key of left) expect(key).toMatch(/ \/ woods and hills (swapped|flattened) \/ /);
   });
 });
