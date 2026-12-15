@@ -832,6 +832,35 @@ The lead's notes, none of them decided:
 | 115, the lead's reading (b), never decided | A device that reports little memory starts with the synthesized music; the code takes that as less than 4 GB | 236: kept until a real tablet is measured |
 | 151 | With every item cleared, the title says only that the game is an unfinished prototype | Unchanged; 237 adds an item that is `needs-check` until he clears it |
 
+## 2026-12-15: accidental cross and plus shapes are no longer hunted
+
+Said by Marco on 2026-12-15 in the session of the refactor, unasked, while the lead was having the findings of a look at the map from eight directions cured one by one (36 sheets, three reviewers and a second model; four steps under way for what they found):
+
+| # | What he said | What it decides |
+| --- | --- | --- |
+| 239 | **"from now on, I would drop the requirement to remove every plus and cross shape. I think this is somehow getting ridiculous, specifically when looking at stuff from specific angles, it will always be possible that cross or plus shapes appear. If severe cases appear, I will manually reflect them after manual gameplay"** | The requirement to remove every cross or plus shape that comes about by accident is dropped from that day on. He plays the game and names the severe cases himself; those are cured |
+
+Written into `CONTRIBUTING.md` (section 3, and section 4's sentence on shapes in 3D), `AGENTS.md`, the instructions of the `reviewer`, `art-audio`, `renderer` and `ui-layout` agents, and `docs/rules-extract.md` (A7, I2) in the same change.
+
+The lead's readings, none of them decided:
+
+- **What is dropped is the search**, at every zoom level and from every direction, for shapes that come about by accident, and the cure of each one found. **What stays:** nothing is drawn as a cross on purpose (section 3's first rule; no weapon with a cross-guard, section 2; no "+" or "x" shaped marker on the map, decision 14); a halo by accident, a conifer as a stack of triangles, snow and frost, a light beam, and a temple, altar or idol in a settlement are looked for as before, from every direction.
+- **Forms already chosen stay as they are drawn** (the selection mark, the end of a path, uneven outlines of zones and fields, a tool in a hand or at a slant, a beam on one shoulder, posts at the ends, staggered plank joints), and **the tests that hold them stay**: CLAUDE.md lets no check be deleted to get past it, and none is in anyone's way today. If one of them later blocks a change for the sake of a shape alone, that goes to him.
+- **What was merged for this rule stays** (steps 26b to 26j, step 26i's rule for the forks of worn paths).
+- **Stopped the same day:** step 26m (the forks of worn paths made to read as a Y in the picture from every direction; two commits on a local branch, not pushed, not merged); in step 26l the seller moved to the end of a stall's board and the drain spouts moved to the roof's corner; in step 26n the staggered front of a deck being laid and the gaps between the ark's rooms. What those steps keep is not about crosses: the river that turned white toward the sun, the tar pits, a figure standing inside the hull's wall, the roof's glare.
+- **The camera's turn (decision 162) no longer waits for a look from eight directions that is clean of cross shapes.** It waits for its own review and for the plain faults that look found (the camera standing inside the ark, the planning view's framing when turned, sky in the corners at the farthest zoom).
+- **What that look found and is now left** is listed in `docs/progress.md`, U89, so that he knows where to look when he plays.
+
+### What decision 239 does to earlier decisions
+
+| Earlier | What it said | Changed by 239 |
+| --- | --- | --- |
+| The hard rule of 2026-12-05 (`CONTRIBUTING.md` section 3, taken over from the Paul of Tarsus project: `docs/rules-extract.md`, I2) | Cross shapes that come about by accident are removed, at every zoom level | Dropped as a requirement; severe cases are his to name |
+| 14 | "+", "−" and "×" on buttons are letters; drawn markers, cursors and highlights on the map still avoid cross shapes | Unchanged: a marker is drawn on purpose |
+| 42 and its reading | No weapon is drawn with a cross-guard or in a way that makes a cross | Unchanged: drawn on purpose |
+| R75 (the lead's reading, never decided) | Shapes are checked for crosses from at least eight directions | Withdrawn for cross shapes; halos and conifers are still looked at from every side |
+| 162, as the lead planned it (U55) | The turn is opened after a sweep from eight directions against the rules on symbols | The sweep no longer gates the turn on cross shapes |
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

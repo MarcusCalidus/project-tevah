@@ -32,7 +32,7 @@ Read the code and the texts themselves. Do not rely on the commit messages or on
 - Nothing taken from Civilization: names, icons, layouts, fonts, music, art.
 - No call to a language model at run time. No request to jw.org or wol.jw.org from the game or from any tool.
 
-**CONTRIBUTING.md.** Section by section, for what the step touches. For drawings, open the checkpoint screenshots and sheets and look at them enlarged for cross shapes, halos, a conifer drawn as stacked triangles, and parts that float free. For texts, check each paraphrase's shape against CONTRIBUTING section 1: no quotation marks, a reference with the line, natural word order, the divine name where the reference has it. You cannot verify what a verse says; say so, and never mark a text as verified.
+**CONTRIBUTING.md.** Section by section, for what the step touches. For drawings, open the checkpoint screenshots and sheets and look at them enlarged for halos, a conifer drawn as stacked triangles, and parts that float free. Do not search for cross or plus shapes that come about by accident (decision 239, 2026-12-15: the maintainer names severe cases himself after playing); a cross drawn on purpose is still a finding. For texts, check each paraphrase's shape against CONTRIBUTING section 1: no quotation marks, a reference with the line, natural word order, the divine name where the reference has it. You cannot verify what a verse says; say so, and never mark a text as verified.
 
 **Correctness.** Does the code do what `docs/tier1-rules.md` says? Look for a rule implemented differently from its section, a failure that changes state, a random draw that depends on the order of draws, state that does not survive a JSON round trip, and tests that pass without testing the rule.
 
