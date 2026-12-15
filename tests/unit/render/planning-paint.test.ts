@@ -34,7 +34,7 @@ interface PlanningModule {
   costStripJob(painter: (ctx: unknown, req: { x: number; y: number; width: number; height: number }) => void, base: () => object, rect: { x: number; y: number; width: number; height: number }, target: unknown, dx: number, dy: number, opts: { priority: () => number; done: () => void; cost: Cost; ready: () => boolean; prepare: () => void; strip: (w: number, h: number) => { canvas: unknown; ctx: unknown }; now?: () => number }): Job;
 }
 interface QueueClass {
-  new (budget: number, idle: () => void): { add(job: Job, tag?: string): void; flush(): void; readonly busy: boolean };
+  new (budget: number, idle: () => void): { add(job: Job, tag?: string): void; flush(): void; readonly busy: boolean; readonly counts: Record<string, { jobs: number; ms: number }> };
 }
 
 let planning: PlanningModule;
@@ -57,14 +57,27 @@ const told = (fixture: 'start' | 'early' | 'midgame') => {
   return (i: number): boolean => bits[i] === true;
 };
 
-/** A planning view at a small scale, its canvas, and its queue. */
+/** A planning view at a small scale, its canvas, its queue, and how often it asked for a frame. */
 function make(scale = 10) {
   const queue = new PaintQueue(10, () => undefined);
   const rect = mapRect(map);
   const r = planning.PLANNING_RIM;
-  const p = new planning.Planning(map, { x0: rect.x0 - r, z0: rect.z0 - r, x1: rect.x1 + r, z1: rect.z1 + r }, scale, queue, () => undefined);
+  const frames = { asked: 0 };
+  const p = new planning.Planning(map, { x0: rect.x0 - r, z0: rect.z0 - r, x1: rect.x1 + r, z1: rect.z1 + r }, scale, queue, () => frames.asked++);
   const canvas = (p as unknown as { canvas: FakeCanvas }).canvas;
-  return { p, queue, canvas };
+  return { p, queue, canvas, frames };
+}
+
+/** Runs the queue's jobs one step at a time, and counts the steps. */
+function drain(queue: unknown): number {
+  const jobs = (queue as { jobs: Job[] }).jobs;
+  let steps = 0;
+  while (jobs.length > 0 && steps < 1000000) {
+    const job = jobs[0] as Job;
+    steps++;
+    if (job.step()) jobs.shift();
+  }
+  return steps;
 }
 
 describe('the planning picture is painted right when what may be told changes while it is first painted (step 26h)', () => {
@@ -93,6 +106,65 @@ describe('the planning picture is painted right when what may be told changes wh
     raced.p.setShown(later, opened);
     raced.queue.flush();
     expect(differing(raced.canvas, ref.canvas)).toBe(0);
+  });
+});
+
+describe('the planning picture is painted once at the first mount, and a reveal in tiles (step 26h, round 3)', () => {
+  it('a view that comes before the first strip is painted by the whole picture itself: no hex is painted twice', () => {
+    const later = told('midgame');
+    const ref = make();
+    ref.p.setShown(later, []);
+    ref.p.paint(30);
+    ref.queue.flush();
+    // As the map mounts: the picture is queued with nothing told, and the player's view comes before its first strip.
+    const mount = make();
+    mount.p.paint(30);
+    const opened = map.hexes.filter((h) => later(h.index)).map((h) => h.index);
+    mount.p.setShown(later, opened);
+    const queued = (mount.queue as unknown as { jobs: Job[] }).jobs.length;
+    mount.queue.flush();
+    expect(queued).toBe(1);
+    expect(mount.queue.counts.planning.jobs).toBe(1);
+    expect(differing(mount.canvas, ref.canvas)).toBe(0);
+  });
+
+  it('a reveal of many hexes is painted as one job over the tiles it touches, each pixel once, as if painted whole', () => {
+    const start = told('start');
+    const later = told('midgame');
+    const ref = make();
+    ref.p.setShown(later, []);
+    ref.p.paint(30);
+    ref.queue.flush();
+    const shown = make();
+    shown.p.setShown(start, []);
+    shown.p.paint(30);
+    shown.queue.flush();
+    const opened = map.hexes.filter((h) => start(h.index) !== later(h.index)).map((h) => h.index);
+    expect(opened.length).toBeGreaterThan(50);
+    const jobs = shown.queue.counts.planning.jobs;
+    let painted = 0;
+    const real = (shown.p as unknown as { strip: (w: number, h: number) => unknown }).strip.bind(shown.p);
+    (shown.p as unknown as { strip: (w: number, h: number) => unknown }).strip = (w, h) => ((painted += w * h), real(w, h));
+    shown.p.setShown(later, opened);
+    shown.queue.flush();
+    // The hexes' tiles, the marks' working out (markChanges), and the tiles of the marks that changed.
+    expect(shown.queue.counts.planning.jobs - jobs).toBeLessThanOrEqual(3);
+    // Each tile once for the hexes and at most once more for the marks.
+    expect(painted).toBeLessThanOrEqual(2 * shown.canvas.width * shown.canvas.height);
+    expect(differing(shown.canvas, ref.canvas)).toBe(0);
+  });
+
+  it('asks for no frame while the picture is out of view, and for one when it is painted in view', () => {
+    const v = make();
+    v.p.paint(30);
+    drain(v.queue);
+    v.p.setShown(told('midgame'), map.hexes.map((h) => h.index));
+    drain(v.queue);
+    expect(v.frames.asked).toBe(0);
+    (v.p as unknown as { setAmount(a: number): void }).setAmount(1);
+    v.p.setShown(told('start'), map.hexes.map((h) => h.index));
+    drain(v.queue);
+    expect(v.frames.asked).toBeGreaterThan(0);
   });
 });
 
