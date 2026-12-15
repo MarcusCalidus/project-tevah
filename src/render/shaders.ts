@@ -563,6 +563,22 @@ export function waterGlintGlsl(cap: number): string {
 }
 
 /**
+ * Eases the sun's glint off a material under a ceiling (`waterGlintGlsl`, as on the river), after
+ * whatever the material already does before it compiles; its program is told apart from the same
+ * material's without. The ark's coat of tar and its timber take it (render/ark.ts `shineArk`).
+ */
+export function capShine(material: Material, cap: number): void {
+  const before = material.onBeforeCompile.bind(material);
+  const key = material.customProgramCacheKey.bind(material);
+  const code = waterGlintGlsl(cap);
+  material.customProgramCacheKey = () => `${key()}-glint-${cap.toFixed(4)}`;
+  material.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${code}`);
+  };
+}
+
+/**
  * The threatened wash laid on a colour (GLSL, linear), by the look in use (render/washstyle.ts): its
  * colour mixed in by the byte `g` times its strength (`boost` more in the planning view), the byte's
  * inside (threatInner) counting as the full strength.

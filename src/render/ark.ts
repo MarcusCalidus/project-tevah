@@ -59,9 +59,31 @@ import { batchable, partsOf } from './modelfiles.ts';
 import type { ModelPart } from './models.ts';
 import type { Quality } from './quality.ts';
 import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarOrigin } from './tarcoat.ts';
+import { evenFloor } from './arkfloor.ts';
+import { capShine } from './shaders.ts';
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
+
+/**
+ * The ceiling on the sun's glint off the ark's coat of tar and its timber (shaders.ts `capShine`, the
+ * river's ceiling `WATER_GLINT`): looking towards the sun the roof and the hull no longer wash out
+ * pale grey (step 26n; the sweep of 2026-12-15, complete, yaw 135). With the sun behind the camera
+ * the glint stays far under it and the look is as before.
+ */
+export const ARK_GLINT = 0.08;
+/**
+ * The materials whose glint is eased, by name. The kit shares one material per name between the bay
+ * files and the gear files (`loadKit`), so the gear drawn with them is eased too: the scaffolds, the
+ * chips, the climbing pole, the hewing log and the ends of the beam and plank stacks. A dwelling's
+ * material of the same name is another instance and is left as it is.
+ */
+export const ARK_SHINE: ReadonlySet<string> = new Set(['tar_coat', 'wood_adzed', 'wood_end']);
+
+/** Eases the sun's glint off one of the ark's materials (ARK_SHINE) under ARK_GLINT; others are left as they are. */
+export function shineArk(material: Material): void {
+  if (ARK_SHINE.has(material.name)) capShine(material, ARK_GLINT);
+}
 
 /** The kit's files. */
 export const ARK_FILES = { mid: 'ark_bay_mid', end: 'ark_bay_end', far: 'ark_far' } as const;
@@ -444,6 +466,7 @@ export class ArkLayer {
       this.tune(material);
       prepare(material, d ? d.mean : null);
       if (material.name === 'tar_coat') patchTarCoat(material, this.quality.name !== 'low');
+      shineArk(material);
       material.needsUpdate = true;
     });
   }
@@ -481,9 +504,15 @@ export class ArkLayer {
             const nodes = nodesOf(scene);
             const plain: NodeParts = new Map();
             const mirror: NodeParts = new Map();
-            for (const [node, parts] of nodes) {
-              const own = share(parts, low === LOW);
-              plain.set(node, own);
+            for (const [node, parts] of nodes) plain.set(node, share(parts, low === LOW));
+            // The floors' pieces take tones close round each floor's mean (arkfloor.ts): the bottom, and
+            // each deck with both its steps. The low-detail files draw a floor in one tone already.
+            if (low === '') {
+              const planks = (node: string): BufferGeometry[] => (plain.get(node) ?? []).filter((p) => p.material.name === 'wood_adzed').map((p) => p.geometry);
+              evenFloor(planks('frame_1'));
+              for (let k = 1; plain.has(`deck${k}_1`); k++) evenFloor([...planks(`deck${k}_1`), ...planks(`deck${k}_2`)]);
+            }
+            for (const [node, own] of [...plain]) {
               // A deck's second step also as its two halves (art/ark.ts `HALF_LO`, `HALF_HI`).
               if (halved(node)) {
                 for (const half of [HALF_LO, HALF_HI]) {
@@ -1166,6 +1195,11 @@ export class ArkLayer {
   /** Whether a piece is still coming up, or one it hides still waits to go. */
   get growing(): boolean {
     return this.fading.size > 0 || this.leaving.size > 0;
+  }
+
+  /** A node's parts in a file of the kit as loaded ('mid', 'end~', 'mid_lod1', ...), with their material's name and the material they are drawn with (for the unit tests). */
+  kitNode(file: string, node: string): { material: string; geometry: BufferGeometry; drawnWith: Material }[] {
+    return (this.kit?.bays.get(file)?.get(node) ?? []).map((p) => ({ material: p.material.name, geometry: p.geometry, drawnWith: p.material }));
   }
 
   /**
