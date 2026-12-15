@@ -1,6 +1,8 @@
 import { getMap, rt } from '../../sim/index.ts';
 import type { MemberId, RtPoint, RtRoleId, RtView } from '../../sim/index.ts';
 import type { RtController } from './types.ts';
+import { frameArkIn, freeBeside } from '../../ui/frame-ark.ts';
+import type { ArkRoom } from '../../ui/frame-ark.ts';
 
 /*
  * Step 29b: the map of the game in real time behind its play screen. The play screen speaks to a map only through `RtMapPort`
@@ -20,7 +22,9 @@ import type { RtController } from './types.ts';
  *   the play screen's (it closes the list, which ends the picking).
  * - **Nothing hidden**: the point picked is handed on as it is; the adapter reads the player's view and the map's ground point, never the
  *   kind of land under the mist.
- * - **The camera is the player's**: `moveTo` moves it only when the play screen asks.
+ * - **The camera is the player's**: `moveTo` moves it only when the play screen asks. The one exception is the closing (step 32b, as the
+ *   published game's closing): `frameArk` puts the camera on the whole finished ark in the part of the map the closing leaves free, at the
+ *   yaw the view has (it never turns it), once the map has drawn its first frame; nothing else moves it afterwards.
  */
 
 /*
@@ -53,7 +57,9 @@ export interface RtMapSurface {
   figureAt(x: number, y: number, touch: boolean): string | null;
   pickPoint(clientX: number, clientY: number): GroundPoint | null;
   screenOfPoint(point: RtPoint): { readonly x: number; readonly y: number; readonly visible: boolean } | null;
-  moveTo(hex: number, options?: { instant?: boolean }): void;
+  moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
+  /** Where a hex's middle is on the screen, CSS pixels of the container (the closing frames the ark with it). */
+  screenOf(hex: number): { readonly x: number; readonly y: number; readonly visible: boolean } | null;
   /** Something covers the map: the player's input does not turn the view while held. */
   holdTurn(held: boolean): void;
   readonly yaw: number;
@@ -81,6 +87,8 @@ export interface RtMapAdapterPort<C> {
   pickPoint(options?: { readonly aimed?: (point: RtPoint) => void }): Promise<RtPoint | null>;
   cancelPick(): void;
   moveTo(point: RtPoint, options?: { readonly instant?: boolean }): void;
+  /** The closing: the camera on the whole ark in the room `room` names (`RtMapPort.frameArk`); true once the map has drawn it. */
+  frameArk(room: (frame: ArkFrameRect) => ArkRoom | null): Promise<boolean>;
   /** Something covers the map (a panel over the game, the closing, another screen): the player's input does not turn the view while held. */
   holdTurn(held: boolean): void;
   readonly yaw: number;
@@ -120,6 +128,24 @@ export interface RtMapAdapterDeps<C extends RtMapContainer> {
   readonly shown?: () => boolean;
   /** A zone's reach for a role, millimetres (the simulation's, `rt.zoneReachOf`; a test may hand in its own). */
   readonly reach?: (role: RtRoleId) => number | null;
+  /**
+   * Whether the map has drawn its first frame, and how many it has drawn (the renderer's `data-map-ready` and `data-frames` on the
+   * container). The closing waits for the first frame, since the map's opening view would take the camera back before it. Without it the
+   * map counts as drawn.
+   */
+  readonly drawn?: () => { readonly ready: boolean; readonly frames: number };
+  /** The address put the camera somewhere (`?hex=` or `?zoom=` with a fixture, for pictures): the closing leaves it there. */
+  readonly keepCamera?: boolean;
+  /** Runs a function later (the page's `setTimeout`; a test hands in its own). */
+  readonly later?: (fn: () => void, ms: number) => void;
+}
+
+/** The map's container on the screen when the closing frames the ark: client pixels. */
+export interface ArkFrameRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface RtMapAdapter<C> {
@@ -292,6 +318,52 @@ export function rtMapAdapter<C extends RtMapContainer>(deps: RtMapAdapterDeps<C>
   /** What the play screen subscribed to through the port: dropped when the screen lets the port go. */
   let screenStops: (() => void)[] = [];
 
+  // ---- The closing frames the ark (step 32b).
+  const drawn = deps.drawn ?? (() => ({ ready: true, frames: Infinity }));
+  const later = deps.later ?? ((fn: () => void, ms: number) => void setTimeout(fn, ms));
+  /** The framing under way: a newer one, or the port let go, ends an older one where it stands. */
+  let framing = 0;
+  const frameArk = (room: (frame: ArkFrameRect) => ArkRoom | null): Promise<boolean> => {
+    const token = ++framing;
+    return new Promise<boolean>((resolve) => {
+      if (deps.keepCamera === true) {
+        resolve(false);
+        return;
+      }
+      // After the camera was put on the ark, the mark waits until the map has drawn a frame with it (a slow renderer can take seconds).
+      const settle = (before: number, tries: number): void => {
+        if (token !== framing) resolve(false);
+        else if (drawn().frames > before || tries >= 1200) resolve(true);
+        else later(() => settle(before, tries + 1), 50);
+      };
+      const attempt = (tries: number): void => {
+        if (token !== framing) {
+          resolve(false);
+          return;
+        }
+        if (!drawn().ready && tries < 200) {
+          later(() => attempt(tries + 1), 50);
+          return;
+        }
+        const r = container.getBoundingClientRect();
+        const rect = { left: r.left, top: r.top, width: r.width, height: r.height };
+        const where = room(rect);
+        // The panel it was to stand beside is gone: nothing is moved.
+        if (where === null || rect.width < 1 || rect.height < 1) {
+          resolve(false);
+          return;
+        }
+        // As the published closing frames it; at the yaw the view has, where that does not hold the whole ark in a turned view, every place
+        // is tried.
+        const c = where.panel;
+        const free = freeBeside(rect, where.top, c ? { left: c.left, top: c.top, height: c.bottom - c.top } : null);
+        frameArkIn(map, rect, free, { search: where });
+        settle(drawn().frames, 0);
+      };
+      attempt(0);
+    });
+  };
+
   const port: RtMapAdapterPort<C> = {
     // The adapter feeds the map on every change and tick itself; the screen's view would be a second path for the same view.
     setView: () => undefined,
@@ -316,6 +388,7 @@ export function rtMapAdapter<C extends RtMapContainer>(deps: RtMapAdapterDeps<C>
     },
     cancelPick: () => endPick(null),
     moveTo: (point, options) => map.moveTo(rt.hexAt(point), options?.instant ? { instant: true } : {}),
+    frameArk,
     holdTurn: (held) => map.holdTurn(held),
     get yaw() {
       return map.yaw;
@@ -349,6 +422,7 @@ export function rtMapAdapter<C extends RtMapContainer>(deps: RtMapAdapterDeps<C>
     // The play screen lets the port go (a new game makes a new play screen): its picking ends and its marks go; the map stays.
     dispose: () => {
       endPick(null);
+      framing++;
       for (const stop of screenStops) stop();
       screenStops = [];
       memberTapped.clear();

@@ -61,6 +61,11 @@ export interface RtScreen {
   setActive(active: boolean): void;
   /** The closing's panels stand over the screen (`data-closing`): the stage stays and the interface steps back (play.css). */
   setClosing(closing: boolean): void;
+  /**
+   * Puts the camera on the whole finished ark in the part of the map that `panel` (the closing's) leaves free, or below the strip without
+   * one (step 32b, as the published game's closing), at the yaw the view has. `data-ark-framed` is "0" until the map has drawn it, then "1".
+   */
+  frameArk(panel: HTMLElement | null): void;
   /** The content ids of the texts its panel shows now, for the sound (`sound.ts`). */
   texts(): readonly string[];
   dispose(): void;
@@ -718,6 +723,23 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   let active = true;
   /** The closing stands over the screen (the shell's): its keys do nothing under it either. */
   let underClosing = false;
+
+  /** The closing frames the ark (the map's port does it, once the map has drawn its first frame). */
+  function frameArk(panel: HTMLElement | null): void {
+    if (!map.frameArk) return;
+    root.dataset['arkFramed'] = '0';
+    void map
+      .frameArk((frame) => {
+        if (panel && !panel.isConnected) return null;
+        // Below the strip once the closing's panels are gone; beside or above the panel while it stands.
+        const top = underClosing ? 0 : Math.max(0, head.getBoundingClientRect().bottom - frame.top);
+        const r = panel?.getBoundingClientRect();
+        return { top, panel: r ? { left: r.left - frame.left, top: r.top - frame.top, right: r.right - frame.left, bottom: r.bottom - frame.top } : null };
+      })
+      .then((framed) => {
+        if (framed) root.dataset['arkFramed'] = '1';
+      });
+  }
   update(true);
   root.dataset['layout'] = layout;
   fitUnderStrip();
@@ -752,10 +774,15 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       fitUnderStrip();
     },
     setClosing: (next) => {
+      const was = underClosing;
       underClosing = next;
       root.dataset['closing'] = String(next);
       map.holdTurn(covered());
+      // The closing's panels are gone and the ark is looked at: it is framed once more, in the whole map below the strip. Nothing moves the
+      // camera after that.
+      if (was && !next && controller.status().kind === 'complete') frameArk(null);
     },
+    frameArk,
     texts: () => shownTexts,
     dispose: () => {
       stay.dispose();

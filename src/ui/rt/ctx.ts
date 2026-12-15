@@ -8,6 +8,7 @@ import type { Layout } from '../play/logic.ts';
 import type { Said } from './keys.ts';
 import type { RtScreenName } from './shell-logic.ts';
 import type { StayLines } from './stay.ts';
+import type { ArkRoom } from '../frame-ark.ts';
 
 /**
  * The map, as far as the interface of the game in real time needs it (step 29b mounts the map behind this port; until then the screen
@@ -33,6 +34,14 @@ export interface RtMapPort {
   cancelPick(): void;
   /** Moves the camera to a point, when the player asks for it (the camera never moves by itself). */
   moveTo(point: RtPoint, options?: { readonly instant?: boolean }): void;
+  /**
+   * The closing (step 32b, as the published game's): puts the camera on the whole finished ark below the bar and clear of the closing's
+   * panel, as `room` names them (CSS pixels of the map's container, whose box it is given in client pixels; null: the panel is gone, nothing
+   * moves), once the map has drawn its first frame, at the yaw the view has: it never turns the view. Resolves true once the map has drawn a
+   * frame with it; false when it did not move the camera (the address keeps it, or a newer framing took over). A map that shows nothing has
+   * none.
+   */
+  frameArk?(room: (frame: { readonly left: number; readonly top: number; readonly width: number; readonly height: number }) => ArkRoom | null): Promise<boolean>;
   /** Something covers the map (a panel over the game, the closing, another screen): the player's input does not turn the view while held (as `MapPort`). */
   holdTurn(held: boolean): void;
   /** Which way the view faces, radians in [0, 2π): 0 north, a quarter turn east. */

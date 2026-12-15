@@ -31,6 +31,10 @@ async function openClosing(page: Page, lang: Lang): Promise<void> {
   await openGame(page, `rt=1&lang=${lang}&fixture=complete&quality=low`);
   await expect(page.locator('.aside-complete')).toBeVisible();
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+  // The closing puts the camera on the ark once the map is ready, and the map then has to draw a frame with it. On a slow software
+  // renderer that frame can be seconds away: wait for the screen's own mark that it has been drawn (as closing.spec.ts does), so that
+  // the tests' short waits measure the camera and not the machine.
+  await expect(play(page)).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });
 }
 
 /** Where the ark's eight hexes are on screen and where the panel is: every hex must be in view and clear of the panel. */
@@ -89,8 +93,7 @@ for (const lang of LANGS) {
     expect(await withWideFont(page, () => panelProblems(page))).toEqual([]);
   });
 
-  // allowed skip, docs/progress.md: "Step 32b: the closing of the game in real time leaves the camera where it is"
-  test.fixme(`the closing shows the map with the whole ark behind its first panel, in ${lang}`, async ({ page }) => {
+  test(`the closing shows the map with the whole ark behind its first panel, in ${lang}`, async ({ page }) => {
     await openClosing(page, lang);
     await expect(page.locator('#complete-title')).toHaveText(text('event.complete.title', lang));
     await expect(map(page)).toHaveAttribute('data-ark-detail', /^(near|low|far)$/);
@@ -104,8 +107,7 @@ for (const lang of LANGS) {
   });
 }
 
-// allowed skip, docs/progress.md: "Step 32b: the closing of the game in real time leaves the camera where it is"
-test.fixme('under reduced motion the camera is on the ark at once and stays there', async ({ page }) => {
+test('under reduced motion the camera is on the ark at once and stays there', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openClosing(page, 'en');
   expect(await arkProblems(page, '.aside-complete .panel-wrap')).toEqual([]);
@@ -169,12 +171,13 @@ test('"Look at the ark": the map moves and zooms, and nothing can be ordered', a
   await expect(page.locator('[data-role="back"]')).toBeVisible();
 });
 
-// allowed skip, docs/progress.md: "Step 32b: the closing of the game in real time leaves the camera where it is"
-test.fixme('"Look at the ark": the whole ark is in the window, below the bar', async ({ page }) => {
+test('"Look at the ark": the whole ark is in the window, below the bar', async ({ page }) => {
   await openClosing(page, 'en');
   await page.locator('[data-role="next"]').click();
   await page.locator('[data-role="look"]').click();
   await expect(play(page)).toHaveAttribute('data-closing', 'false');
+  // Leaving the panels takes the mark back and sets it again once the map has drawn a frame with the new framing (as closing.spec.ts).
+  await expect(play(page)).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });
   expect(await arkProblems(page, null)).toEqual([]);
 });
 

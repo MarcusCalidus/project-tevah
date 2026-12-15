@@ -23,6 +23,7 @@ import type { ArrowKey } from './logic.ts';
 import { commissionTextIds, placeText, regionTexts, sameOrder } from './places.ts';
 import { contentIdOfEvent } from './logic.ts';
 import { getMap } from '../../sim/index.ts';
+import { frameArkIn, freeBeside } from '../frame-ark.ts';
 
 export interface PlayScreenOptions {
   readonly host: Controller;
@@ -490,9 +491,6 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     wasReport = reportNow;
   }
 
-  /** Zooms tried, nearest first (0 closest, 1 the planning view); the first at which the whole ark fits is used. */
-  const ARK_ZOOMS = [0.62, 0.7, 0.78, 0.86, 0.94] as const;
-
   /** Frames the ark once the map has drawn its first frame (before that its own opening view would take the camera back). */
   function frameArk(panel: HTMLElement | null, tries = 0): void {
     if (options.keepCamera === true) return;
@@ -519,73 +517,12 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   }
 
   function placeArk(panel: HTMLElement | null): void {
-    const row = getMap().arkRow;
-    const mid = row[Math.floor(row.length / 2)];
-    if (mid === undefined) return;
-    const width = mapHost.clientWidth;
-    const height = mapHost.clientHeight;
     const frame = mapHost.getBoundingClientRect();
+    const size = { width: mapHost.clientWidth, height: mapHost.clientHeight };
     // The part of the map that is free: below the bar, and beside or above the panel.
-    const free = { x0: 0, y0: closing ? 0 : (hudHost.querySelector<HTMLElement>('.hud-top')?.offsetHeight ?? 0), x1: width, y1: height };
-    if (panel) {
-      const r = panel.getBoundingClientRect();
-      // A panel that is as tall as the window stands at the side; otherwise it stands low.
-      if (r.height < height * 0.8) free.y1 = Math.max(free.y0 + 40, r.top - frame.top);
-      else free.x1 = Math.max(40, r.left - frame.left);
-    }
-    const spans = (zoom: number): { w: number; h: number } => {
-      map.moveTo(mid, { zoom, instant: true });
-      const points = row.map((hex) => map.screenOf(hex)).filter((p): p is { x: number; y: number; visible: boolean } => p !== null);
-      const xs = points.map((p) => p.x);
-      const ys = points.map((p) => p.y);
-      return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
-    };
-    const room = { w: free.x1 - free.x0 - 100, h: free.y1 - free.y0 - 100 };
-    let zoom: number = ARK_ZOOMS[ARK_ZOOMS.length - 1] ?? 0.94;
-    for (const candidate of ARK_ZOOMS) {
-      const span = spans(candidate);
-      if (span.w <= room.w && span.h <= room.h) {
-        zoom = candidate;
-        break;
-      }
-    }
-    // Which hex to put in the middle of the window, so that the ark ends up in the middle of the free part. (The camera
-    // cannot always centre the ark, near the edge of the map, so where the ark stands now is measured, not assumed.) The camera
-    // can only stand on a hex, so the ark may end up a half hex to one side: when an end of the row would then lie outside the free
-    // part, the next zoom (farther away) is tried.
-    const centreOn = (at: number): number => {
-      spans(at);
-      const centre = { x: width / 2, y: height / 2 };
-      const aim = { x: (free.x0 + free.x1) / 2, y: (free.y0 + free.y1) / 2 };
-      const now = map.screenOf(mid) ?? centre;
-      const want = { x: now.x + centre.x - aim.x, y: now.y + centre.y - aim.y };
-      let best = mid;
-      let bestD = Infinity;
-      for (const hex of getMap().hexes) {
-        const p = map.screenOf(hex.index);
-        if (!p) continue;
-        const d = Math.hypot(p.x - want.x, p.y - want.y);
-        if (d < bestD) {
-          bestD = d;
-          best = hex.index;
-        }
-      }
-      return best;
-    };
-    const holds = (at: number, hex: number): boolean => {
-      map.moveTo(hex, { zoom: at, instant: true });
-      return row.every((index) => {
-        const p = map.screenOf(index);
-        return p !== null && p.visible && p.x >= free.x0 + 6 && p.x <= free.x1 - 6 && p.y >= free.y0 + 6 && p.y <= free.y1 - 6;
-      });
-    };
-    let best = centreOn(zoom);
-    for (const farther of ARK_ZOOMS.filter((candidate) => candidate > zoom)) {
-      if (holds(zoom, best)) break;
-      zoom = farther;
-      best = centreOn(zoom);
-    }
-    map.moveTo(best, { zoom });
+    const top = closing ? 0 : (hudHost.querySelector<HTMLElement>('.hud-top')?.offsetHeight ?? 0);
+    const r = panel?.getBoundingClientRect();
+    frameArkIn(map, size, freeBeside(size, top, r ? { left: r.left - frame.left, top: r.top - frame.top, height: r.height } : null));
   }
 
   // ------------------------------------------------------------ Keys

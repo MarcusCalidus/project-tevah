@@ -319,6 +319,9 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
               window.addEventListener('keydown', listener, true);
               return () => window.removeEventListener('keydown', listener, true);
             },
+            // The closing frames the ark once the map has drawn (step 32b); a camera the address placed with a fixture stays (as on the turn page).
+            drawn: () => ({ ready: container.dataset['mapReady'] === '1', frames: Number(container.dataset['frames'] ?? '0') }),
+            ...(fixture !== undefined && (mapHooks.hex !== undefined || mapHooks.zoom !== undefined) ? { keepCamera: true } : {}),
           });
         })();
   mountRtShell(root, {

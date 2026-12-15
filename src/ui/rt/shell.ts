@@ -321,6 +321,9 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
     if (screen === 'design') node.className = 'screen game-screen design-screen';
     slot.append(node);
     other = { key, node, ...mountSide(screen, node) };
+    // The closing stands over the map: the camera shows the whole ark in the part that the panel leaves free (step 32b, as the published
+    // game's closing). The view's direction stays the player's.
+    if (screen === 'complete') play?.frameArk(node.querySelector<HTMLElement>('.panel-wrap'));
     // Every covering screen takes the focus when it opens: the control it gave itself, else its way back (the design gives itself none).
     if (covers(screen) && !node.contains(document.activeElement)) node.querySelector<HTMLElement>('.step-back, [data-role="back"], button')?.focus({ preventScroll: true });
   }
