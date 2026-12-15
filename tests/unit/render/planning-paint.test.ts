@@ -34,7 +34,7 @@ interface PlanningModule {
   costStripJob(painter: (ctx: unknown, req: { x: number; y: number; width: number; height: number }) => void, base: () => object, rect: { x: number; y: number; width: number; height: number }, target: unknown, dx: number, dy: number, opts: { priority: () => number; done: () => void; cost: Cost; ready: () => boolean; prepare: () => void; strip: (w: number, h: number) => { canvas: unknown; ctx: unknown }; now?: () => number }): Job;
 }
 interface QueueClass {
-  new (budget: number, idle: () => void): { add(job: Job, tag?: string): void; flush(): void; readonly busy: boolean; readonly counts: Record<string, { jobs: number; ms: number }> };
+  new (budget: number, idle: () => void): { add(job: Job, tag?: string): void; flush(): void; readonly busy: boolean; readonly counts: Record<'tile' | 'detail' | 'hex' | 'planning', { jobs: number; ms: number }> };
 }
 
 let planning: PlanningModule;
