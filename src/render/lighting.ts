@@ -49,7 +49,13 @@ export interface Light {
  * in the balance of light and shade.
  */
 export const SUN = 4.25;
-export const HEMI = 1.27;
+/**
+ * The hemisphere's strength. Round 2 of step 27 gave the sky and the bounce darker tones (art/light.ts
+ * SKY_SHADE_TONE and BOUNCE_TONE, luma 0.30 and 0.13 against 0.77 and 0.29 before); this strength keeps
+ * a wall turned from the sun as light as before (HEMI x HEMI_WALL as with 1.27 and the old tones), and the
+ * sky's own share, which lights a cast shadow on open land, within about 5 %.
+ */
+export const HEMI = 3.15;
 export const ENV = 0.06;
 /** The share of the sun a cast shadow takes away: all of it, so a cast shadow is lit by the sky as a face turned from the sun is. */
 export const SHADOW_INTENSITY = 1;

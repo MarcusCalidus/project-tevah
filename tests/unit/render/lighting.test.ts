@@ -165,6 +165,46 @@ describe('a warm sun and a cool shade that is not black (art/light.ts, step 13a;
     });
   }
 
+  /*
+   * Step 27, round 2: shade is the same brown as the sun shows, darker and a touch cooler, never greener
+   * or yellower. The sky's tone had more green than red in linear light (a cyan-grey), and shaded wood,
+   * mud and earth leaned olive: hue angles 6 to 11 degrees yellower than in the sun, measured on the map.
+   * Worked out here for the palette's browns, on a wall turned from the sun and on level ground in a cast
+   * shadow: the hue angle (CIE Lab) within 8 degrees of the sunlit one, never towards yellow by more than
+   * a trace, and b* no larger a share of the chroma than in the sun.
+   */
+  it('keeps a brown in the shade the same brown: no olive, no yellow cast', () => {
+    const sky = lin(SKY_SHADE_TONE);
+    // The sky in the shade has less green than red: a cyan light turns brown olive.
+    expect(sky[1] / sky[0]).toBeLessThanOrEqual(1);
+    const lab = (r: readonly number[]): [number, number, number] => {
+      const [R, G, B] = r as [number, number, number];
+      const f = (t: number): number => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
+      const fx = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.9505);
+      const fy = f(0.2126 * R + 0.7152 * G + 0.0722 * B);
+      const fz = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.089);
+      return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+    };
+    const hue = (c: readonly number[]): number => (Math.atan2(c[2] as number, c[1] as number) * 180) / Math.PI;
+    const bc = (c: readonly number[]): number => (c[2] as number) / Math.hypot(c[1] as number, c[2] as number);
+    for (const level of ['medium', 'high'] as const) {
+      const lit = faceLight(level, { east: 0, up: 0, south: 1 });
+      const away = faceLight(level, { east: 0, up: 0, south: -1 });
+      const ground = faceLight(level, { east: 0, up: 1, south: 0 });
+      const shadow = faceLight(level, { east: 0, up: 1, south: 0 }, true);
+      for (const [name, tone] of [['wall', PALETTE.wall.base], ['wood', PALETTE.wood.base], ['earth', PALETTE.earth.base], ['clay', PALETTE.clay.base]] as const) {
+        const a = lin(tone);
+        const under = (light: readonly number[]): [number, number, number] => lab(a.map((x, i) => x * (light[i] as number) * 0.25));
+        for (const [sun, shade, what] of [[under(lit), under(away), 'a wall'], [under(ground), under(shadow), 'level ground']] as const) {
+          const dh = hue(shade) - hue(sun);
+          expect(dh, `${name}, ${what} at the ${level} level`).toBeLessThanOrEqual(1);
+          expect(dh, `${name}, ${what} at the ${level} level`).toBeGreaterThanOrEqual(-8);
+          expect(bc(shade), `${name}, ${what} at the ${level} level`).toBeLessThanOrEqual(bc(sun) + 0.002);
+        }
+      }
+    }
+  });
+
   it('lights a cast shadow on open land by the sky alone, as a face turned away is, and keeps it clearly readable', () => {
     expect(SHADOW_INTENSITY).toBe(1);
     for (const level of ['medium', 'high'] as const) {
