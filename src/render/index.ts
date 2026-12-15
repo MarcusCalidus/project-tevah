@@ -1530,7 +1530,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       opening.release();
       const c = hexCentre(map, hex);
       // The view keeps facing the way the player turned it.
-      driver.glide({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distOf(opts.zoom) : driver.state.dist, yaw: driver.yaw }, opts?.instant === true || reduced());
+      driver.glide({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distAt(opts.zoom, driver.yaw) : driver.state.dist, yaw: driver.yaw }, opts?.instant === true || reduced());
       invalidate();
     },
     holdTurn(held: boolean): void {

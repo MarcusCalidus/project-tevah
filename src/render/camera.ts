@@ -212,6 +212,14 @@ export class CameraRig {
     return this.dMin * Math.pow(this.dRef / this.dMin, z / ZOOM_CLOSE);
   }
 
+  /**
+   * The distance of a zoom at a yaw: distOf, except that zoom 1 is the farthest distance at that yaw (maxAt), where the whole map is
+   * in view however the view faces (step 26k). Facing north the two are the same.
+   */
+  distAt(zoom: number, yaw: number): number {
+    return zoom >= 1 ? this.maxAt(yaw) : this.distOf(zoom);
+  }
+
   /** The zoom of the range above the people's stretch (0 at the old closest, 1 at the farthest). */
   private upper(dist: number): number {
     return Math.max(0, (this.zoomOf(dist) - ZOOM_CLOSE) / (1 - ZOOM_CLOSE));
@@ -623,7 +631,7 @@ export class OpeningView {
 
   /** The opening camera at the rig's current size. */
   opening(): CameraState {
-    return this.rig.clamp({ x: this.start.x, z: this.start.z, dist: this.rig.distOf(this.start.zoom), yaw: this.start.yaw ?? 0 });
+    return this.rig.clamp({ x: this.start.x, z: this.start.z, dist: this.rig.distAt(this.start.zoom, this.start.yaw ?? 0), yaw: this.start.yaw ?? 0 });
   }
 
   /** The camera after the rig was resized: the opening view again while it is held, else the same state within the new limits. */
