@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { deserializeCampaign, newCampaign, serializeCampaign } from '../../../src/sim/campaign.ts';
+import { deserializeCampaign, serializeCampaign } from '../../../src/sim/campaign.ts';
+import { newCampaign } from '../../../src/sim/season-campaign.ts';
 import { setDesign } from '../../../src/sim/design.ts';
 import type { Campaign } from '../../../src/sim/campaign.ts';
 import { distance } from '../../../src/sim/hex.ts';

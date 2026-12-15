@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { deserializeCampaign, endSeason, newCampaign, serializeCampaign } from '../../../src/sim/campaign.ts';
-import type { Campaign, EndSeasonResult } from '../../../src/sim/campaign.ts';
+import { deserializeCampaign, serializeCampaign } from '../../../src/sim/campaign.ts';
+import type { Campaign } from '../../../src/sim/campaign.ts';
+import { endSeason, newCampaign } from '../../../src/sim/season-campaign.ts';
+import type { EndSeasonResult } from '../../../src/sim/season-campaign.ts';
 import { FIXTURE_SEED, FIXTURE_STAGE_END } from '../../../src/sim/data/fixtures.ts';
 import { currentStage, stageList } from '../../../src/sim/design.ts';
 import { FIXTURES } from '../../../src/sim/ids.ts';

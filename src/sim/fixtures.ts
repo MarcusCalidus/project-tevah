@@ -1,5 +1,5 @@
-import { changeDesign, newCampaign } from './campaign.ts';
 import type { Campaign } from './campaign.ts';
+import { changeDesign, newCampaign } from './season-campaign.ts';
 import { FIXTURE_EARLY_TURN, FIXTURE_QUIET_TASKS, FIXTURE_SEED, FIXTURE_STAGE_END, REFERENCE_TURN_LIMIT } from './data/fixtures.ts';
 import { currentStage } from './design.ts';
 import type { FixtureName, MemberId } from './ids.ts';
