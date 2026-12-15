@@ -65,7 +65,9 @@ function fieldsForFlags(map: GameMap, view: GroundView | null): GroundFields {
   const hit = list.find((e) => e.key === key);
   if (hit) return hit.fields;
   const state = stateOf(map, view);
-  const rivers = riverCourse(map).rivers;
+  // The river as told (art/features.ts, step 26i): its tongue of mist and its channel follow told water
+  // and fords only, as the water and the 3D ground do.
+  const rivers = riverCourse(map, (h) => shownHex(map, view, h)).rivers;
   // Made from the last picture where few hexes changed (land opening while the clock runs): the same bytes.
   const work = groundFieldsWork(map, { shown: (h) => shownHex(map, view, h), state, rivers }, lastWork.get(map) ?? null);
   lastWork.set(map, work);

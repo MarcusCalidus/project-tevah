@@ -2,7 +2,7 @@ import { expect, test } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectStockNames } from './hud-helpers.ts';
 import { compassClashesEverywhere } from './compass-helpers.ts';
-import { checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayLines, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
+import { checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
 
 /**
  * The play screen of the game in real time (step 29a), and its other screens (step 29c), in the compact wide layout: a window 1100 px wide or more and 600 to 739 px high, as
@@ -59,9 +59,16 @@ for (const size of SIZES) {
       await expect(play(page)).toHaveAttribute('data-layout', 'compact');
     });
 
-    test(`what a stay at home would keep the family from fits at ${where}, in the four places (decision 204)`, async ({ page }) => {
+    // Decision 204's four places are two tests (step 22l), as in rt-play.spec.ts: each opens its own game, and the two together ran to 22 s here.
+    test(`what a stay at home would keep the family from fits at ${where}, in the first place, the evening's switches (decision 204)`, async ({ page }) => {
       await page.setViewportSize(size);
-      await checkStayLines(page, lang);
+      await checkStayEvening(page, lang);
+      await expect(play(page)).toHaveAttribute('data-layout', 'compact');
+    });
+
+    test(`what a stay at home would keep the family from fits at ${where}, in the other three places, comfort (decision 204)`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await checkStayComfort(page, lang);
       await expect(play(page)).toHaveAttribute('data-layout', 'compact');
     });
 

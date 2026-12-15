@@ -65,9 +65,9 @@ function findingsOf(source: ts.SourceFile): Finding[] {
   return out;
 }
 
-function closure(): string[] {
-  const seen = new Set<string>([ENTRY]);
-  const queue = [ENTRY];
+function closure(entry = ENTRY): string[] {
+  const seen = new Set<string>([entry]);
+  const queue = [entry];
   for (let k = 0; k < queue.length; k++) {
     for (const next of importsOf(parse(queue[k] as string))) {
       if (!seen.has(next)) {
@@ -104,5 +104,18 @@ describe('rules section 16: exact arithmetic in every file a tick runs through',
     expect(open).toEqual([]);
     // Every exemption still stands where it says.
     for (const e of EXEMPT) expect(findings, `${e.file}:${e.line} ${e.why}`).toContainEqual({ file: e.file, line: e.line, what: e.what });
+  });
+});
+
+describe('step 32a: loading a save of the season engine runs through none of the season’s resolution', () => {
+  it('walks the import closure of src/sim/rt/saves.ts: the loader and its migrations are in it, the season engine is not', () => {
+    const files = closure(resolve(ROOT, 'src/sim/rt/saves.ts'));
+    for (const f of ['src/sim/campaign.ts', 'src/sim/validate.ts', 'src/sim/reseat.ts', 'src/sim/data/map-format3.ts', 'src/sim/data/stages-format4.ts', 'src/sim/rt/validate.ts']) {
+      expect(files).toContain(f);
+    }
+    for (const f of ['src/sim/resolve.ts', 'src/sim/season-campaign.ts', 'src/sim/queries.ts', 'src/sim/strategy.ts', 'src/sim/fixtures.ts', 'src/sim/outlook.ts', 'src/sim/orders.ts', 'src/sim/api.ts', 'src/sim/view.ts']) {
+      expect(files).not.toContain(f);
+    }
+    expect(files.filter((f) => !f.startsWith('src/sim/'))).toEqual([]);
   });
 });

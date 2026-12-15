@@ -1,10 +1,10 @@
 import { arkPlan } from '../../art/ark-plan.ts';
 import { paletteCssText } from '../../art/palette.ts';
 import { getLanguage, setLanguage, t } from '../../i18n/index.ts';
-import { rt } from '../../sim/index.ts';
+import { isFixtureName, rt } from '../../sim/index.ts';
 import { mountRtShell } from '../../ui/rt/index.ts';
 import type { RtView } from '../../sim/index.ts';
-import { isFixtureName, memorySaveStores, randomSeed } from '../controller/index.ts';
+import { memorySaveStores, randomSeed } from '../controller/index.ts';
 import { settleFonts } from '../fonts.ts';
 import { parseMapHooks, yawRadians } from '../map-page.ts';
 import { mountMap } from '../../render/index.ts';

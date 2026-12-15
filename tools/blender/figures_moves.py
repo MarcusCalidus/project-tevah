@@ -58,6 +58,7 @@ def skeleton():
     if "j" not in _SKEL:
         body = F.fit_body("male", 1.72)
         _SKEL["j"] = body["joints"]
+        _SKEL["body"] = body
     return _SKEL["j"]
 
 
@@ -93,6 +94,44 @@ def fk(local, root=(0.0, 0.0, 0.0)):
 def pos(S, bone, offset=(0.0, 0.0, 0.0)):
     J = skeleton()
     return S[bone] @ (Vector(J[bone]) + Vector(offset))
+
+
+# ----- long hair down the back (step 26j, decision 218) ----------------------------------------------
+# The hair's joints (models_figures.HAIR_JOINTS): `hair` hangs from the head where the hair leaves it,
+# `hair_low` rides on the chest where the hair comes down onto the back. In every frame of every move
+# `hair` is turned so that the line from it to `hair_low` lies where the chest has taken `hair_low`: the
+# hair falls from the head onto the back, whatever the neck and the head do (they once levered it off
+# the back as a fin, seen from the side, in the stoop and the hew). And `hair_low` is turned so that the
+# line from it down the back to the small of the back (`F.HAIR_WAIST` below the chest's joint, a point
+# the spine carries, as it carries the cloth there) lies as the chest and the spine have bent the back:
+# the hair lies along the back where it bends, instead of going on straight from the shoulder blades and
+# standing off it. Only the figures with long hair down the back carry the joints; the renderer leaves
+# their tracks out for the others.
+
+
+def hair_points():
+    """The hair's joints and the point at the small of the back, on the canonical body at rest."""
+    if "hair" not in _SKEL:
+        J = skeleton()
+        body = _SKEL["body"]
+        C = F.back_point(body["V"], body["F"], J["chest"].z - F.HAIR_WAIST)
+        _SKEL["hair"] = (Vector(J[F.HAIR_JOINT]), Vector(J[F.HAIR_LOW]), C)
+    return _SKEL["hair"]
+
+
+def hang_hair(L, root=(0.0, 0.0, 0.0)):
+    """Sets the hair joints' turns in the local rotations L of one frame."""
+    P, B, C = hair_points()
+    for b in F.HAIR_JOINTS:
+        L.pop(b, None)
+    S, Rw = fk(L, root)
+    Rc = Rw["chest"]
+    b_now = S["chest"] @ B
+    fall = F.rot_between(Rc @ (B - P), b_now - S[F.HAIR_JOINT] @ P) @ Rc
+    lie = F.rot_between(Rc @ (C - B), S["spine"] @ C - b_now) @ Rc
+    L[F.HAIR_JOINT] = Rw["head"].inverted() @ fall
+    L[F.HAIR_LOW] = Rc.inverted() @ lie
+    return L
 
 
 # ----- legs and the ground -------------------------------------------------------------------------
@@ -682,7 +721,7 @@ def sample(move):
     for i in range(n + 1):
         u = (i % n) / n
         L, root = FUNCS[move](u)
-        out.append((L, root))
+        out.append((hang_hair(L, root), root))
     return out, n
 
 

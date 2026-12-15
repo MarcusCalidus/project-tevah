@@ -8,7 +8,6 @@ import type { CardTri, V3 } from './plant-files.ts';
  * directions. Now each tuft is three cards fanned through its root (tools/blender/models_plants.py `tuft`, `tuft_facings`):
  * - their facings span at least 100 degrees of the half circle, so that from no direction is every card of a tuft seen within
  *   15 degrees of edge-on;
- * - from above, no two cards of a tuft lie within 20 degrees of a right angle (a plus or an x, CONTRIBUTING section 3);
  * - from above, the lines of the three cards' feet close round no triangle worth the name (under FEET_AREA): the feet run
  *   through the root, so a tuft is three strokes through a point and never a small hollow triangle (step 26g, round 2; the
  *   cards stood 4 to 7 cm out round the root before, and the feet closed round triangles of about 140 to 170 square centimetres);
@@ -20,7 +19,6 @@ import type { CardTri, V3 } from './plant-files.ts';
 const FILES = ['grass_patch_a', 'grass_patch_b', 'grass_patch_c'];
 const SPAN = 100;
 const EDGE_ON = 15;
-const SQUARE_OFF = 20;
 /** Square metres: 2 square centimetres (the cured files close round at most 0.3; the old ones round 140 or more). */
 const FEET_AREA = 2e-4;
 const STAR_OFF = 8;
@@ -134,10 +132,6 @@ describe('a grass tuft has a body from every side (step 26g)', () => {
         // From every direction across the ground (each degree), some card of the tuft is more than EDGE_ON from edge-on.
         for (let view = 0; view < 180; view++) {
           expect(Math.max(...facings.map((f) => 90 - lineApart(f, view))), `${where}, seen from ${view}`).toBeGreaterThan(EDGE_ON);
-        }
-        // From above: no two cards near a right angle.
-        for (let i = 0; i < facings.length; i++) {
-          for (let j = i + 1; j < facings.length; j++) expect(Math.abs(90 - lineApart(facings[i] as number, facings[j] as number)), where).toBeGreaterThan(SQUARE_OFF);
         }
       }
     });

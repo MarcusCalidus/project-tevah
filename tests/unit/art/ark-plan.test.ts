@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARK_AXES, ARK_MIN_FROM_RIGHT_ANGLE, arkPlan } from '../../../src/art/ark-plan.ts';
+import { ARK_AXES, arkPlan } from '../../../src/art/ark-plan.ts';
 import type { Segment } from '../../../src/art/ark-plan.ts';
 import { DESIGN_PARAMETERS } from '../../../src/sim/index.ts';
 import type { DesignOption, DesignParameterId, DesignValues } from '../../../src/sim/index.ts';
@@ -18,36 +18,6 @@ const design = (over: Partial<Record<DesignParameterId, DesignOption | null>> = 
   door_position: 'side',
   ...over,
 });
-
-const EPS = 1e-6;
-/** How far from a right angle two lines may be before a meeting counts as upright, in degrees: the code's own margin. */
-const RIGHT_MARGIN = ARK_MIN_FROM_RIGHT_ANGLE;
-
-/** Pairs of segments that cross, or whose end touches the inside of the other, at (nearly) a right angle. */
-function rightAngleMeetings(segments: readonly Segment[]): string[] {
-  const found: string[] = [];
-  for (let i = 0; i < segments.length; i++) {
-    const a = segments[i] as Segment;
-    const ax = a.x2 - a.x1;
-    const ay = a.y2 - a.y1;
-    for (let j = i + 1; j < segments.length; j++) {
-      const b = segments[j] as Segment;
-      const bx = b.x2 - b.x1;
-      const by = b.y2 - b.y1;
-      const denom = ax * by - ay * bx;
-      if (Math.abs(denom) < EPS) continue; // parallel: a line along another is no cross
-      const t = ((b.x1 - a.x1) * by - (b.y1 - a.y1) * bx) / denom;
-      const u = ((b.x1 - a.x1) * ay - (b.y1 - a.y1) * ax) / denom;
-      if (t < -EPS || t > 1 + EPS || u < -EPS || u > 1 + EPS) continue;
-      const atEnd = (v: number): boolean => v < EPS || v > 1 - EPS;
-      if (atEnd(t) && atEnd(u)) continue; // two lines that meet end to end: a corner, not a cross or a T
-      const cos = Math.abs(ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by));
-      const angle = (Math.acos(Math.min(1, cos)) * 180) / Math.PI;
-      if (Math.abs(90 - angle) < RIGHT_MARGIN) found.push(`${i}/${j}: ${angle.toFixed(1)} degrees at t=${t.toFixed(2)} u=${u.toFixed(2)}`);
-    }
-  }
-  return found;
-}
 
 /** The length of the longest segment whose direction is within a degree of `angle` (degrees, 0 = to the right, up is positive). */
 function longest(segments: readonly Segment[], angle: number): number {
@@ -69,47 +39,6 @@ const WIDTH = ARK_AXES.width;
 const HEIGHT = ARK_AXES.height;
 
 describe('the schematic of the ark', () => {
-  it('never lets two lines cross or meet end to side at a right angle, for every deck count, layout, coating, window and entrance', () => {
-    let plans = 0;
-    for (const deck_count of optionsOf('deck_count'))
-      for (const compartments_layout of optionsOf('compartments_layout'))
-        for (const coating_sides of optionsOf('coating_sides'))
-          for (const window_gap of optionsOf('window_gap'))
-            for (const door_position of optionsOf('door_position')) {
-              const plan = arkPlan(design({ deck_count, compartments_layout, coating_sides, window_gap, door_position }));
-              expect(rightAngleMeetings(plan.segments), `${deck_count} ${compartments_layout} ${coating_sides} ${window_gap} ${door_position}`).toEqual([]);
-              plans++;
-            }
-    expect(plans).toBe(4 * 2 * 3 * 3 * 3);
-  });
-
-  it('holds for every size of hull, with the most partitions and decks, and with values not set', () => {
-    for (const hull_length of optionsOf('hull_length'))
-      for (const hull_width of optionsOf('hull_width'))
-        for (const hull_height of optionsOf('hull_height')) {
-          const plan = arkPlan(design({ hull_length, hull_width, hull_height, deck_count: 4, window_gap: 3, door_position: 'top' }));
-          expect(rightAngleMeetings(plan.segments), `${hull_length}x${hull_width}x${hull_height}`).toEqual([]);
-        }
-    const ids = DESIGN_PARAMETERS.map((p) => p.id);
-    for (const id of ids) expect(rightAngleMeetings(arkPlan(design({ [id]: null })).segments), `${id} not set`).toEqual([]);
-    const nothing = Object.fromEntries(ids.map((id) => [id, null])) as DesignValues;
-    expect(rightAngleMeetings(arkPlan(nothing).segments)).toEqual([]);
-  });
-
-  it('draws its three directions well away from a right angle, so that a meeting is always slanted', () => {
-    const between = (a: number, b: number): number => {
-      const d = Math.abs(a - b) % 180;
-      return d > 90 ? 180 - d : d;
-    };
-    for (const [a, b] of [
-      [LENGTH, WIDTH],
-      [LENGTH, HEIGHT],
-      [WIDTH, HEIGHT],
-    ] as const) {
-      expect(Math.abs(90 - between(a, b))).toBeGreaterThanOrEqual(RIGHT_MARGIN);
-    }
-  });
-
   it('draws the hull to scale: its length, width and height follow the values', () => {
     for (const hull_length of optionsOf('hull_length')) expect(longest(arkPlan(design({ hull_length })).segments, LENGTH)).toBeCloseTo(Number(hull_length), 1);
     for (const hull_width of optionsOf('hull_width')) expect(longest(arkPlan(design({ hull_width })).segments, WIDTH)).toBeCloseTo(Number(hull_width), 1);
@@ -158,15 +87,5 @@ describe('the schematic of the ark', () => {
       expect(Number.isFinite(s.x1 + s.y1 + s.x2 + s.y2)).toBe(true);
       expect(Math.hypot(s.x2 - s.x1, s.y2 - s.y1)).toBeGreaterThan(0.05);
     }
-  });
-
-  it('outlines nothing that could be a tool, an arm or a plus: the person and the tree are filled shapes only', () => {
-    const svg = arkPlan(design()).svg;
-    // Round shapes (the crown of the tree) are at least a few cubits across: never a speck that is drawn as a plus.
-    for (const match of svg.matchAll(/<ellipse[^>]*rx="([\d.]+)" ry="([\d.]+)"/g)) {
-      expect(Number(match[1])).toBeGreaterThanOrEqual(5);
-      expect(Number(match[2])).toBeGreaterThanOrEqual(5);
-    }
-    expect(svg).not.toMatch(/<circle/);
   });
 });

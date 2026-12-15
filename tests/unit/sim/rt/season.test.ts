@@ -6,13 +6,13 @@ import { NAMED_UNSAFE_MAX_SEASONS, NAMED_UNSAFE_MIN_SEASONS, UNSAFE_MAX_SEASONS,
 import { REGIONS } from '../../../../src/sim/ids.ts';
 import type { RegionId } from '../../../../src/sim/ids.ts';
 import { newGame } from '../../../../src/sim/newgame.ts';
-import { resolveSeason } from '../../../../src/sim/resolve.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
 import { endSeason } from '../../../../src/sim/rt/season.ts';
 import type { RtEvent, RtRegion, RtState } from '../../../../src/sim/rt/types.ts';
 import type { GameState, SeasonPlan } from '../../../../src/sim/types.ts';
 import { map } from '../helpers.ts';
 import { lastTickOf, patchRt, withoutRoutine } from './helpers.ts';
+import { frozenSeason } from './oracle.ts';
 
 /** Every member stays; worship and rest are kept, so that they can be set aside in the comparison. */
 const STAY: SeasonPlan = { worship: 'account', prepareTopic: null, rest: true, talk: false, comfort: false, focusSkill: null, orders: {} };
@@ -62,11 +62,12 @@ const STARTS: readonly Start[] = [
 describe('rules section 14: a season’s end keeps the arithmetic of tier 1', () => {
   it.each(STARTS)('gives the numbers of resolveSeason for the same stocks with everybody at home: %o', (start) => {
     const { game, rt } = pair(start);
-    const tier1 = resolveSeason(game, STAY);
+    // Tier 1's numbers, from the record of oracle.ts (held there to resolveSeason until step 32d).
+    const tier1 = frozenSeason(game, STAY);
     const result = endSeason(rt);
     expect(tier1.ok && result.ok).toBe(true);
     if (!tier1.ok || !result.ok) return;
-    const a = tier1.state;
+    const a = tier1;
     const b = result.state;
     // Eating and spoilage, with and without store_keeping.
     expect(b.stock).toEqual(a.stock);
@@ -85,7 +86,7 @@ describe('rules section 14: a season’s end keeps the arithmetic of tier 1', ()
     // The draws of the events: a disagreement and a named event, and the regions that become threatened.
     expect(b.disagreement).toEqual(a.disagreement);
     expect(b.namedEvents).toBe(a.namedEvents);
-    expect(b.regions.map((r) => r.status)).toEqual(a.regions.map((r) => r.status));
+    expect(b.regions.map((r) => r.status)).toEqual(a.regions);
     // Unity: the same, the worship evening counted as kept in a different format and rest as kept.
     expect(b.unity).toBe(a.unity);
     expect([b.worshipNeglect, b.restNeglect]).toEqual([a.worshipNeglect, a.restNeglect]);

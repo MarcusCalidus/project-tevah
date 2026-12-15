@@ -61,7 +61,7 @@ export const RULES = Object.freeze({
   SMITH_PRICE: 6,
   /** data/warning.ts: a year that begins after this many seasons without a warning visit shows the reminder. */
   WARN_REMINDER_SEASONS: 4,
-  /** data/strategy.ts: the season engine's careful player aims for a harvest of a year's need times this margin. */
+  /** data/rt.ts (step 32a; it was data/strategy.ts's): a careful player aims for a harvest of a year's need times this margin. */
   REFERENCE_FOOD_MARGIN: 1.25,
 });
 

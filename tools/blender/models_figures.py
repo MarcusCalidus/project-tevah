@@ -67,6 +67,11 @@ BONES = [
     ("shin_r", "thigh_r"),
     ("foot_r", "shin_r"),
     ("toe_r", "foot_r"),
+    # long hair down the back (decision 218): `hair` where it leaves the head, `hair_low` where it comes
+    # down onto the back. Only the figures with such hair carry these two joints (`HAIR_JOINTS`); every
+    # other file keeps the 25 above
+    ("hair", "head"),
+    ("hair_low", "chest"),
 ]
 BONE_NAMES = [b for b, _p in BONES]
 PARENT = dict(BONES)
@@ -74,6 +79,48 @@ NB = len(BONES)
 BI = {b: i for i, b in enumerate(BONE_NAMES)}
 # bones that carry no weight: joints for props and for the whole body's motion
 NO_WEIGHT = {"root", "load", "grip_l", "grip_r"}
+# The joints of long hair down the back (step 26j, decision 218). `hair`, a child of the head, sits
+# where the hair leaves the back of the head; `hair_low`, a child of the chest, where the hair comes
+# down onto the back at rest (on the back's middle line, the cloth's thickness out from the skin). The
+# hair between them goes over from the one to the other evenly with its height; below `hair_low` it
+# follows `hair_low` alone. The moves turn `hair` so that the hair falls from the head to the point where
+# the chest has taken `hair_low`, and `hair_low` so that below it the hair lies along the back down to
+# the waist, as the chest and the spine bend it (figures_moves.hang_hair), whatever the neck and the
+# head do.
+HAIR_JOINT = "hair"
+HAIR_LOW = "hair_low"
+HAIR_JOINTS = (HAIR_JOINT, HAIR_LOW)
+# where `hair` sits, from the head joint (the top of the neck), in the base body's units before scaling:
+# behind the skull's lower back, where the women's long hair leaves the head (measured on the three)
+HAIR_FROM_HEAD = (0.0, 0.057, 0.069)
+# how far below `hair` the hair comes down onto the back (base units), and how far out from the skin the
+# cloth under it lies (metres)
+HAIR_LAND = 0.15
+HAIR_CLOTH = 0.015
+# where the hair below `hair_low` is aimed (metres below the chest's joint, on the back): at the small of
+# the back, which the spine carries (figures_moves.hang_hair)
+HAIR_WAIST = 0.12
+# how fully the long hair with one lock forward (Japheth's wife) follows `hair_low` down the back; the
+# rest of it rides on the chest. It reaches further down than the others' and lies on the folds of her
+# shawl: with the whole turn that lays the others' hair onto the bent back, the shawl came through its
+# end in the stoop, the felling and the hew; with a quarter of it, it does not, and the end still lies
+# nearer the back in the felling than on the chest alone (measured on the built files, step 26j)
+HAIR_LIE_LONG = 0.25
+
+
+def bones_of(W):
+    """The skeleton a figure's file carries: the hair's joints only where some vertex follows them."""
+    W = np.asarray(W)
+    if any(np.any(W[:, BI[b]] > 1e-6) for b in HAIR_JOINTS):
+        return list(BONE_NAMES)
+    return [b for b in BONE_NAMES if b not in HAIR_JOINTS]
+
+
+def back_point(V, F_, z):
+    """The middle of the back at height z (seen from behind: +y), the cloth's thickness out, or None."""
+    tree = BVHTree.FromPolygons([Vector(v) for v in V], [list(f) for f in F_])
+    hit = tree.ray_cast(Vector((0.0, 1.0, z)), Vector((0.0, -1.0, 0.0)), 2.0)
+    return Vector((0.0, hit[0].y + HAIR_CLOTH, z)) if hit[0] is not None else None
 
 
 def _map_base(name):
@@ -174,6 +221,11 @@ def base_body(sex):
         tails["grip" + side] = knuckle
     heads["root"] = Vector((0.0, 0.0, 0.0))
     tails["root"] = Vector((0.0, 0.0, 0.1))
+    heads[HAIR_JOINT] = heads["head"] + Vector(HAIR_FROM_HEAD)
+    tails[HAIR_JOINT] = heads[HAIR_JOINT] + Vector((0.0, 0.0, -0.1))
+    # placed on the back by fit_body
+    heads[HAIR_LOW] = heads[HAIR_JOINT] - Vector((0.0, 0.0, HAIR_LAND))
+    tails[HAIR_LOW] = heads[HAIR_LOW] + Vector((0.0, 0.0, -0.1))
     # the load rests on the right shoulder, over the joint of the upper arm
     ua = heads["upper_arm_r"]
     heads["load"] = Vector((ua.x * 0.8, ua.y + 0.05, ua.z + 0.07))
@@ -236,11 +288,17 @@ def fit_body(sex, height, wide=1.0, deep=1.0, bulk=0.0, v_shape=False):
     for b in BONE_NAMES:
         for src, dst in ((base["joints"], joints), (base["tails"], tails)):
             p = Vector(src[b]) * k
-            tb = 0.0 if b in ("head", "neck") else 1.0
+            tb = 0.0 if b in ("head", "neck") + HAIR_JOINTS else 1.0
             p.x *= 1.0 + (wide - 1.0) * tb
             p.y *= 1.0 + (deep - 1.0) * tb
             dst[b] = p
     joints["root"] = Vector((0, 0, 0))
+    # the hair comes down onto the back on its middle line: the skin there, seen from behind (+y), and
+    # the cloth's thickness out from it
+    land = back_point(V, base["F"], joints[HAIR_JOINT].z - HAIR_LAND * k)
+    if land is not None:
+        joints[HAIR_LOW] = land
+        tails[HAIR_LOW] = land + Vector((0.0, 0.0, -0.1))
     if bulk:
         # thicker arms and legs: each limb vertex moves away from its bone's line
         for i in range(len(V)):
@@ -2219,7 +2277,7 @@ def _sheets(cfg, spec):
 
         a0, a1 = (98, 262) if sg > 0 else (-262, -98)
         return [dict(a0=a0, a1=a1, nu=15, rest=rest, drop=0.32, drop_fn=drop, t=0.022, wave=0.006, waves=1.2, rise=0.0, tip=0.08,
-                     relief=0.35, groove=1.2, back=True)]
+                     relief=0.35, groove=1.2, back=True, lie=HAIR_LIE_LONG)]
     if style == "long":
         return [dict(a0=70, a1=290, nu=15, rest=back_rest(0.45), drop=0.32, t=0.022, wave=0.008, waves=1.3, rise=0.07, tip=0.1, back=True)]
     if style == "wavy":
@@ -2384,7 +2442,38 @@ def _hair_sheet(p, H, body, cfg, spec, sm, hcol, seed, sd, tag):
                 row = np.zeros(NB)
                 row[BI["chest"]] = 1.0
                 W[i] = (1.0 - bl) * W[i] + bl * row
+        # the hair's own joints (step 26j, decision 218): what hangs behind the shoulders follows
+        # `hair` where it leaves the head and goes over to `hair_low` evenly down to where it comes
+        # onto the back, and below that follows `hair_low`; the moves turn both so that it lies on the
+        # back as the trunk lies (`HAIR_JOINTS`). Where it leaves the head the head carries it. A column
+        # that comes to rest in front of a shoulder (the forward lock) keeps the weights above: it lies
+        # on the body
+        fall_row = np.eye(NB)[BI[HAIR_JOINT]]
+        # how fully it follows `hair_low` down the back, the rest on the chest (`HAIR_LIE_LONG`)
+        lie_k = sd.get("lie", 1.0)
+        lie_row = lie_k * np.eye(NB)[BI[HAIR_LOW]] + (1.0 - lie_k) * np.eye(NB)[BI["chest"]]
+        z_top, z_land = J[HAIR_JOINT].z, J[HAIR_LOW].z
+        for ri, s in enumerate(rows):
+            on_joint = smoothstep(HAIR_ROWS[0], HAIR_ROWS[1], s)
+            for ci in range(nu):
+                u = ci / (nu - 1)
+                a = a0 + (a1 - a0) * u
+                behind = abs(_wrap(sd["rest"](a, u)))
+                k = on_joint * smoothstep(HAIR_BEHIND[0], HAIR_BEHIND[1], math.degrees(behind))
+                if k <= 0:
+                    continue
+                for j in (0, 1):
+                    i = (ri * nu + ci) * 2 + j
+                    lie = min(1.0, max(0.0, (z_top - X[i][2]) / (z_top - z_land)))
+                    W[i] = (1.0 - k) * W[i] + k * ((1.0 - lie) * fall_row + lie * lie_row)
     p.set_weights(start, limit4(W))
+
+
+# Long hair down the back on the hair's joint (step 26j): from which row of the sheet (0 where it leaves
+# the head, 1 at its end) it follows the joint fully, and from which angle round the body (degrees from
+# the face) a column counts as lying behind the shoulders
+HAIR_ROWS = (0.14, 0.3)
+HAIR_BEHIND = (70.0, 115.0)
 
 
 TRUNK = ("hips", "spine", "chest", "neck", "head")
@@ -2769,13 +2858,16 @@ def build_parts(name):
     return p, body, cfg
 
 
-def make_armature(joints, name="figure_rig"):
+def make_armature(joints, name="figure_rig", bones=None):
+    """The figure's armature: every joint of `BONES`, or only those named in `bones` (`bones_of`)."""
     arm = bpy.data.armatures.new(name)
     ob = bpy.data.objects.new(name, arm)
     bpy.context.scene.collection.objects.link(ob)
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.mode_set(mode="EDIT")
     for b, parent in BONES:
+        if bones is not None and b not in bones:
+            continue
         eb = arm.edit_bones.new(b)
         h = Vector(joints[b])
         eb.head = h
@@ -2804,7 +2896,7 @@ def to_skinned_object(p, name, rig):
     W = limit4(W)
     groups = {}
     for j, b in enumerate(BONE_NAMES):
-        if b in NO_WEIGHT:
+        if b in NO_WEIGHT or b not in rig.data.bones:
             continue
         groups[j] = obj.vertex_groups.new(name=b)
     for i in range(len(W)):
@@ -2817,8 +2909,9 @@ def to_skinned_object(p, name, rig):
     return obj
 
 
-def lod_object(obj, rig, target_tris):
-    """A low-detail copy by collapsing edges (keeps weights, colours and the outline)."""
+def lod_object(obj, rig, target_tris, max_tris=None):
+    """A low-detail copy by collapsing edges (keeps weights, colours and the outline). With `max_tris`,
+    a body with long hair down the back keeps the curve of its back under it (`lod_back_under_hair`)."""
     tris = sum(len(pl.vertices) - 2 for pl in obj.data.polygons)
     cp = obj.copy()
     cp.data = obj.data.copy()
@@ -2838,9 +2931,108 @@ def lod_object(obj, rig, target_tris):
     cp.data = me
     cp.name = obj.name + "_lod1"
     cp.parent = rig
+    if max_tris:
+        lod_back_under_hair(cp, obj, max_tris)
     am = cp.modifiers.new("skeleton", "ARMATURE")
     am.object = rig
     return cp
+
+
+def _weights_at(me, names, tree, faces, co):
+    """The vertex weights (by joint name) at the nearest point to `co` on the given faces of a mesh,
+    the corners' weights mixed by where that point lies."""
+    from mathutils.interpolate import poly_3d_calc
+
+    hit = tree.find_nearest(co)
+    pl = faces[hit[2]]
+    share = poly_3d_calc([me.vertices[k].co for k in pl.vertices], hit[0])
+    w = {}
+    for k, s in zip(pl.vertices, share):
+        for g in me.vertices[k].groups:
+            if g.weight > 0:
+                w[names[g.group]] = w.get(names[g.group], 0.0) + s * g.weight
+    return w
+
+
+def lod_back_under_hair(cp, full, max_tris):
+    """A low-detail body keeps the curve of its back under long hair (step 26j).
+
+    The collapse leaves the back of a low-detail body one large triangle or two, from the shoulders down
+    to the hips; when the figure stoops, their middle cuts some 6 cm under the full body's curve, and the
+    hair, which follows the back as on the full body, stands off above it. So each of those triangles
+    under the hair down the back gets one corner more, in its middle (it lies in the triangle's plane, so
+    the body at rest keeps its shape), which follows the joints the full body's cloth at that place
+    follows. Two triangles more for each, within `max_tris`."""
+    me = cp.data
+    names = {g.index: g.name for g in cp.vertex_groups}
+    if HAIR_LOW not in names.values():
+        return
+    mats = [m.name if m else "" for m in me.materials]
+    cloth = [pl for pl in me.polygons if mats[pl.material_index] not in ("hair", "skin")]
+    tree = BVHTree.FromPolygons([v.co.copy() for v in me.vertices], [list(pl.vertices) for pl in cloth])
+    low = {}
+    hair_verts = {i for pl in me.polygons if mats[pl.material_index] == "hair" for i in pl.vertices}
+    for i in sorted(hair_verts):
+        v = me.vertices[i]
+        w = {names[g.group]: g.weight for g in v.groups}
+        # the hair lying down the back (it follows `hair_low` and the chest more than the head), behind the body's middle
+        if w.get(HAIR_LOW, 0.0) > 0 and w.get(HAIR_LOW, 0.0) + w.get("chest", 0.0) >= 0.5 and v.co.y > 0:
+            fi = cloth[tree.find_nearest(v.co)[2]].index
+            low[fi] = min(low.get(fi, v.co.z), v.co.z)
+    # where there is not room for all of them, those under the hair's free end first
+    room = (max_tris - triangles(cp)) // 2
+    under = sorted(low, key=lambda f: (low[f], f))[:max(0, room)]
+    if not under:
+        return
+    fm = full.data
+    fnames = {g.index: g.name for g in full.vertex_groups}
+    fmats = [m.name if m else "" for m in fm.materials]
+    fcloth = [pl for pl in fm.polygons if fmats[pl.material_index] not in ("hair", "skin")]
+    ftree = BVHTree.FromPolygons([v.co.copy() for v in fm.vertices], [list(pl.vertices) for pl in fcloth])
+    gi = {g.name: g.index for g in cp.vertex_groups}
+    # the shading stays as it was: each corner keeps its normal, and a new corner gets the normal the
+    # triangle had in its middle (the mean of its corners'), so the light across it is unchanged
+    before = {(pl.index, me.loops[li].vertex_index): me.corner_normals[li].vector.copy()
+              for pl in me.polygons for li in pl.loop_indices}
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    bm.verts.ensure_lookup_table()
+    f_tag = bm.faces.layers.int.new("lod_face")
+    v_tag = bm.verts.layers.int.new("lod_vert")
+    for f in bm.faces:
+        f[f_tag] = f.index
+    for v in bm.verts:
+        v[v_tag] = v.index
+    dl = bm.verts.layers.deform.verify()
+    res = bmesh.ops.poke(bm, faces=[bm.faces[f] for f in sorted(under)], center_mode="MEAN")
+    for v in res["verts"]:
+        v[v_tag] = -1
+        w = _weights_at(fm, fnames, ftree, fcloth, v.co)
+        top = sorted(w.items(), key=lambda e: (-e[1], e[0]))[:4]
+        total = sum(x for _, x in top)
+        v[dl].clear()
+        for n, x in top:
+            v[dl][gi[n]] = x / total
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    faces_of = me.attributes["lod_face"].data
+    verts_of = me.attributes["lod_vert"].data
+    normals = []
+    for pl in me.polygons:
+        of = faces_of[pl.index].value
+        for li in pl.loop_indices:
+            ov = verts_of[me.loops[li].vertex_index].value
+            if ov >= 0:
+                normals.append(before[(of, ov)])
+            else:
+                mean = sum((n for (f, _), n in before.items() if f == of), Vector())
+                normals.append(mean.normalized())
+    me.attributes.remove(me.attributes["lod_face"])
+    me.attributes.remove(me.attributes["lod_vert"])
+    me.normals_split_custom_set([tuple(n) for n in normals])
+    me.update()
 
 
 def triangles(obj):

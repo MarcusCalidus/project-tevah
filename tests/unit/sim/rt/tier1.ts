@@ -1,17 +1,18 @@
 import { RT_WORK_FACTOR } from '../../../../src/sim/data/rt.ts';
 import type { MemberId, PracticeGroup, SkillId, TaskId } from '../../../../src/sim/ids.ts';
 import { newGame } from '../../../../src/sim/newgame.ts';
-import { doWork } from '../../../../src/sim/resolve.ts';
 import { centreOf } from '../../../../src/sim/rt/geometry.ts';
 import { membersTick } from '../../../../src/sim/rt/members.ts';
 import type { RtMember, RtState } from '../../../../src/sim/rt/types.ts';
 import type { GameState, Order, SeasonPlan } from '../../../../src/sim/types.ts';
 import { travelFactor } from '../../../../src/sim/work.ts';
 import { allExplored, at, fedGame, patchRt, withMembers } from './helpers.ts';
+import { frozenWork } from './oracle.ts';
 
 /*
  * Rules section 9: a whole season of work in ticks is held against tier 1's `doWork` for one season,
- * with the same practice, unity, skills and tools, and the travel and plan factors set aside.
+ * with the same practice, unity, skills and tools, and the travel and plan factors set aside. Since
+ * step 32a tier 1's answers come from the record of oracle.ts (held there to `doWork` until step 32d).
  */
 
 export const ZERO: Record<PracticeGroup, number> = { fell: 0, haul: 0, hew: 0, join: 0, tar: 0, farm: 0, store: 0 };
@@ -68,13 +69,12 @@ export function pair(setting: Setting, extra: Partial<RtState> = {}, gameExtra: 
  * 22b; a hauler's load has none): what a season of work in ticks gives.
  */
 export function tier1(game: GameState, orders: Partial<Record<MemberId, Order>>): number {
-  const result = doWork(game, { ...NO_PLAN, orders });
+  const answers = frozenWork(game, { ...NO_PLAN, orders });
   let sum = 0;
   for (const [m, o] of Object.entries(orders)) {
-    const out = result.outputs.find((x) => x.member === m && x.task === (o.task as TaskId));
-    const e = result.effective[m as MemberId];
-    if (e.order.task !== o.task) throw new Error(`tier 1 refused ${o.task}: ${JSON.stringify(result.report.find((r) => r.id === 'order_refused'))}`);
-    sum += o.task === 'haul' ? (out?.amount ?? 0) : ((out?.amount ?? 0) * RT_WORK_FACTOR[o.task as TaskId]) / travelFactor(e.cost);
+    const a = answers.find((x) => x.member === m);
+    if (!a || a.task !== o.task) throw new Error(`tier 1 refused ${o.task}: ${JSON.stringify(a?.refused ?? null)}`);
+    sum += o.task === 'haul' ? a.amount : (a.amount * RT_WORK_FACTOR[o.task as TaskId]) / travelFactor(a.cost);
   }
   return sum;
 }

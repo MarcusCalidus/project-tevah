@@ -164,6 +164,7 @@ import { fieldsFor, shownAt, shownAtFor, shownHex } from './explored.ts';
 import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
 import { setContactLevel } from './contact.ts';
 import { riverCourse } from '../art/placement.ts';
+import { showPlots } from '../art/plots.ts';
 import { plannedOrders } from '../art/family.ts';
 import type { Phase, PlannedOrders } from '../art/family.ts';
 import { riverGeometry, riverMesh, skyEnvironment } from './water.ts';
@@ -615,12 +616,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   });
   const ground = new Group();
   const groundRect = { x0: rect.x0 - MARGIN, z0: rect.z0 - MARGIN, x1: rect.x1 + MARGIN, z1: rect.z1 + MARGIN };
+  // Hidden land lies level under the mist (heights.ts reveal): before any view, all but home and the building ground.
+  let shownNow = (hex: number): boolean => shownHex(map, null, hex);
+  // The land's features as told (art/features.ts, step 26i), before the land is sampled from them.
+  showPlots(map, shownNow);
   let heights = HeightGrid.forMap(map, groundRect, quality.meshStep);
   const level = heights.smoothed();
   const overlay = new Overlay(map, invalidate);
   overlay.set(fieldsFor(map, null), true);
-  // Hidden land lies level under the mist (heights.ts reveal): before any view, all but home and the building ground.
-  let shownNow = (hex: number): boolean => shownHex(map, null, hex);
   heights.reveal(map, shownNow, plainOf(fieldsFor(map, null)));
   const terrain = new Terrain(map, heights, quality, queue, overlay.rect, invalidateSoon);
   terrain.setShown(shownNow, []);
@@ -683,7 +686,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   scene.add(planning.mesh);
   const marks = new Marks(map, heights, 0);
   // The marks of the game in real time, beside the old ones (groundmarks.ts); nothing is drawn until one is set.
-  const groundMarks = new GroundMarks(heights, 0, zoneGround(map, null), wornWays(map).beside);
+  // The worn paths as the land is told at each moment (art/features.ts).
+  const groundMarks = new GroundMarks(heights, 0, zoneGround(map, null), (x, z, tx, tz) => wornWays(map).beside(x, z, tx, tz));
   scene.add(groundMarks.group);
   /** The page's `?marks=` hook (marks-demo.ts): only then are the marks' data attributes written. */
   const marksHook = options.marks;
@@ -798,7 +802,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   // ----- Shimmer and frames -----
   let shimmerTimer = 0;
   // The shimmer is drawn only while explored water is in view (and the page is shown and motion allowed).
-  const waterPoints = riverCourse(map).rivers.flat().map((p) => new Vector3(p.x, heights.at(p.x, p.y), p.y));
+  // The river as told (art/features.ts): found again when land is told (landFrom).
+  const riverPoints = (): Vector3[] => riverCourse(map).rivers.flat().map((p) => new Vector3(p.x, heights.at(p.x, p.y), p.y));
+  let waterPoints = riverPoints();
   const viewFrustum = new Frustum();
   const viewMatrix = new Matrix4();
   let waterInView = false;
@@ -1311,11 +1317,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (reshaped) {
         terrain.reshape(first ? null : heights.lastWindow);
         lap('reshape');
-        // The water lies in its channel on the land as now shown (water.ts).
-        river.geometry.dispose();
-        river.geometry = riverGeometry(map, heights);
-        lap('river');
       }
+      // The water lies in its channel on the land as now shown, along the river as told (water.ts,
+      // art/features.ts): laid again whenever land is told (a few thousand points, well under a millisecond).
+      river.geometry.dispose();
+      river.geometry = riverGeometry(map, heights);
+      waterPoints = riverPoints();
+      lap('river');
       terrain.setShown(next, opened);
       planning.setShown(next, opened);
       lap('shown');

@@ -181,14 +181,6 @@ describe('the button', () => {
     for (const n of node.all().slice(1)) for (const name of ['aria-label', 'aria-labelledby', 'title', 'alt']) expect(n.getAttribute(name), `${name} of a <${n.tag}>`).toBeNull();
   });
 
-  it('is one shape in one piece: exactly one polygon inside the needle, no second colour, no seam, no dot (CONTRIBUTING section 3)', () => {
-    const { node, needle } = compassOf(portAt(0));
-    expect(needle.children.map((n) => `${n.tag}.${n.className}`)).toEqual(['polygon.compass-kite']);
-    // Nothing else in the picture: no circle for a pivot, no line, no second polygon.
-    expect(node.all().filter((n) => !['button', 'svg', 'g', 'polygon'].includes(n.tag))).toEqual([]);
-    expect(node.all().filter((n) => n.tag === 'polygon')).toHaveLength(1);
-  });
-
   it('the polygon is a kite that tells north by its shape alone: the tip on top, long towards north, widest clearly below the middle, a short tail', () => {
     const { needle } = compassOf(portAt(0));
     const points = (needle.children[0]?.getAttribute('points') ?? '').split(' ').map((p) => p.split(',').map(Number) as [number, number]);

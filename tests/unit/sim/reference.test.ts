@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newCampaign } from '../../../src/sim/campaign.ts';
+import { newCampaign } from '../../../src/sim/season-campaign.ts';
 import type { Campaign } from '../../../src/sim/campaign.ts';
 import { STAGE_DEFS } from '../../../src/sim/data/stages.ts';
 import { REFERENCE_MIN_BATCH } from '../../../src/sim/data/strategy.ts';

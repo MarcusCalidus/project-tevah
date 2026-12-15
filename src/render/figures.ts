@@ -150,6 +150,8 @@ const WALK_SPEED: Readonly<Record<string, number>> = { walk: 0.63, carry: 0.44 }
 interface Body {
   readonly root: Object3D;
   readonly mixer: AnimationMixer;
+  /** Whether the body carries the joints of long hair (`HAIR_JOINTS`): the movements' hair tracks are left out for a body without them. */
+  readonly hair: boolean;
   action: AnimationAction | null;
   prop: Object3D | null;
   /** The movement it leaves while it blends into `action` (between the walk and the pull only: `BLENDS`), and how far the blend has come (0 to 1). */
@@ -175,6 +177,21 @@ export function dragWeight(b: Pick<Body, 'action' | 'leaving' | 'blend'>): numbe
   const from = b.leaving?.getClip().name === 'drag';
   if (!b.leaving) return into ? 1 : 0;
   return (into ? b.blend : 0) + (from ? 1 - b.blend : 0);
+}
+
+/**
+ * The joints of long hair down the back (step 26j, decision 218): `hair` where it leaves the head and
+ * `hair_low` where it comes down onto the back. Only the figures with such hair carry them
+ * (tools/blender/models_figures.py `HAIR_JOINTS`), and every movement turns them so that the hair lies
+ * on the back as the trunk lies. A body without them plays the movements without their tracks, so that
+ * three.js never looks for a joint that is not there.
+ */
+export const HAIR_JOINTS: readonly string[] = ['hair', 'hair_low'];
+
+/** A movement without its tracks for the hair's joints (for the bodies that have none). */
+export function withoutHair(clip: AnimationClip): AnimationClip {
+  const tracks = clip.tracks.filter((t) => !HAIR_JOINTS.includes(t.name.slice(0, t.name.lastIndexOf('.'))));
+  return tracks.length === clip.tracks.length ? clip : new AnimationClip(clip.name, clip.duration, tracks);
 }
 
 /** The joints that hold the rope (the right hand's grip), the shoulder it runs over, and the chest whose frame the rope's way over the shoulder is in. */
@@ -261,6 +278,8 @@ interface Figure {
 interface Loaded {
   readonly figures: Map<string, { near: Object3D; far: Object3D | null }>;
   readonly clips: Map<string, AnimationClip>;
+  /** The same movements without the hair's tracks, for the bodies without the hair's joints. */
+  readonly bare: Map<string, AnimationClip>;
   readonly props: Map<string, Object3D>;
   /** For each movement that uses a prop: the joint and the prop's name. */
   readonly propOf: Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -416,7 +435,8 @@ export class Figures {
           }
         }),
     );
-    this.loaded = { figures, clips, props, propOf, walkSpeed, materials: [...materials.values()] };
+    const bare = new Map([...clips].map(([name, clip]) => [name, withoutHair(clip)]));
+    this.loaded = { figures, clips, bare, props, propOf, walkSpeed, materials: [...materials.values()] };
     if (this.view) this.update(this.view);
     else if (this.villagerGround) this.setVillagers(this.villagerGround);
   }
@@ -509,7 +529,7 @@ export class Figures {
   private body(source: Object3D, move: string): Body {
     const root = cloneSkinned(source);
     const mixer = new AnimationMixer(root);
-    const b: Body = { root, mixer, action: null, prop: null, leaving: null, blend: 1 };
+    const b: Body = { root, mixer, hair: HAIR_JOINTS.every((j) => root.getObjectByName(j) !== undefined), action: null, prop: null, leaving: null, blend: 1 };
     this.setMove(b, move);
     return b;
   }
@@ -525,7 +545,8 @@ export class Figures {
       b.prop.removeFromParent();
       b.prop = null;
     }
-    const clip = loaded.clips.get(move) ?? loaded.clips.get('stand');
+    const clips = b.hair ? loaded.clips : loaded.bare;
+    const clip = clips.get(move) ?? clips.get('stand');
     b.action = clip ? b.mixer.clipAction(clip) : null;
     b.action?.play();
     for (const [joint, prop] of Object.entries(loaded.propOf[move] ?? {})) {
@@ -545,7 +566,7 @@ export class Figures {
   /** Blends a body from its movement into `move` (`BLENDS`): the new clip starts where the old one is and takes over within `BLEND_S`. */
   private blendTo(b: Body, move: string): void {
     const loaded = this.loaded as Loaded;
-    const clip = loaded.clips.get(move);
+    const clip = (b.hair ? loaded.clips : loaded.bare).get(move);
     const from = b.action;
     if (!clip || !from) {
       this.setMove(b, move);

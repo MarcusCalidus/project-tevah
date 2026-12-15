@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { endSeason, newCampaign, changeDesign, campaignFromState } from '../../../src/sim/campaign.ts';
+import { campaignFromState } from '../../../src/sim/campaign.ts';
+import { endSeason, newCampaign, changeDesign } from '../../../src/sim/season-campaign.ts';
 import { DESIGN_PARAMETERS } from '../../../src/sim/data/design.ts';
 import {
   commandedDesign,

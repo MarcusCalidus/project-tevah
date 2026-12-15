@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { fixtureCampaign, rtSaves, serializeCampaign } from '../../../../src/sim/index.ts';
+import { rtSaves } from '../../../../src/sim/index.ts';
 import type { FixtureName, RtCampaign } from '../../../../src/sim/index.ts';
 import { memoryPair, memorySaveStore } from '../../../../src/app/controller/store.ts';
 import type { MemorySaveStore, ReplaceResult, SaveStores } from '../../../../src/app/controller/store.ts';
@@ -131,9 +131,17 @@ export async function stepThrough(controller: RtController, n: number): Promise<
   return seen;
 }
 
-/** A fixture of the season engine carried over into real time. */
+/**
+ * The recorded campaign of a fixture (src/sim/fixture-records/, step 32a) as the text of a stored game: the bytes `fixtureText(name)`
+ * gives (tests/unit/sim/fixture-records.test.ts), read here at once so that a test need not wait for it.
+ */
+export function fixtureRecord(name: FixtureName): string {
+  return readFileSync(new URL(`../../../../src/sim/fixture-records/${name}.json`, import.meta.url), 'utf8');
+}
+
+/** A fixture of the season engine, as recorded, carried over into real time. */
 export function carried(name: FixtureName): RtCampaign {
-  const loaded = rtSaves.loadRtCampaign(serializeCampaign(fixtureCampaign(name)));
+  const loaded = rtSaves.loadRtCampaign(fixtureRecord(name));
   if (!loaded.ok) throw new Error(`fixture ${name} refused: ${loaded.reason}`);
   return loaded.campaign;
 }

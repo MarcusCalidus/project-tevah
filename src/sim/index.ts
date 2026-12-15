@@ -8,17 +8,19 @@
 /** Version of the saved-game format. Raised, with a migration, whenever the format changes. */
 export { FORMAT_VERSION } from './campaign.ts';
 /** Campaign: current state, state at the season's start, one restore point per year. */
-export type { Campaign, EndSeasonResult, LoadResult } from './campaign.ts';
+export type { Campaign, LoadResult } from './campaign.ts';
+export type { EndSeasonResult } from './season-campaign.ts';
 /** newCampaign(seed): a new campaign at turn 0. campaignFromState(state): a campaign that starts from a state. */
-export { newCampaign, campaignFromState } from './campaign.ts';
+export { campaignFromState } from './campaign.ts';
+export { newCampaign } from './season-campaign.ts';
 /** endSeason(campaign, plan): resolves the season; on a failure (or the refusal campaign_complete) the campaign is returned unchanged. */
-export { endSeason } from './campaign.ts';
+export { endSeason } from './season-campaign.ts';
 /** changeDesign(campaign, section, values): a design change on the current state (section 8). */
-export { changeDesign } from './campaign.ts';
+export { changeDesign } from './season-campaign.ts';
 /** restartSeason(campaign): back to the state at the start of the current season. */
-export { restartSeason } from './campaign.ts';
+export { restartSeason } from './season-campaign.ts';
 /** returnToYear(campaign, year): back to the start of an earlier year; later restore points are discarded. restoreYears lists the years. */
-export { returnToYear, restoreYears } from './campaign.ts';
+export { returnToYear, restoreYears } from './season-campaign.ts';
 /** serializeCampaign / deserializeCampaign: versioned JSON text; MIGRATIONS[v] turns format v into v + 1. */
 export { serializeCampaign, deserializeCampaign, MIGRATIONS } from './campaign.ts';
 
@@ -227,6 +229,12 @@ export type { ReferenceTurn, DesignChange, ReferenceOptions } from './strategy.t
  * fixturePlan(name): the plan a fixture comes with for its season (`stage_end`, `lamech`), or null.
  */
 export { fixtureCampaign, fixturePlan, fixtureState } from './fixtures.ts';
+/**
+ * The fixtures as recorded data (step 32a): fixtureText(name) loads, on demand, the recorded campaign of a fixture
+ * as the text of a stored game (format 5), to be read with deserializeCampaign or rtSaves.loadRtCampaign.
+ * isFixtureName(name): whether a name is one of FIXTURES (for `?fixture=`).
+ */
+export { fixtureText, isFixtureName } from './fixture-records.ts';
 
 // Id lists, so that other layers can prove every id has a text in each language.
 export {
