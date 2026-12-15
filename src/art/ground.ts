@@ -1264,8 +1264,15 @@ const PLANNING_OFF_TAPER = 4;
  * ground, the water and the mist's tongue follow (features.ts `toldFeatures`, step 26i).
  */
 export function shownRiver(map: GameMap, told: (index: number) => boolean): RiverSet {
-  return toldFeatures(map, told);
+  const quick = shownRiverOf.get(told);
+  if (quick && quick.map === map) return quick.set;
+  const set = toldFeatures(map, told);
+  shownRiverOf.set(told, { map, set });
+  return set;
 }
+
+/** shownRiver per `told` function, for the painter's every pixel (as step 26h had it: the told set's key is not made again per pixel). */
+const shownRiverOf = new WeakMap<object, { map: GameMap; set: RiverSet }>();
 
 /**
  * The planning view's own sampling: flat fills, the river as a flat band. Woods and hills are the
