@@ -57,8 +57,12 @@ export const TAR_SURFACE = {
   /** How much darker the core of a seam is (share of the coat's tone taken away), and the pooled pitch beside it. */
   seamDark: 0.5,
   haloDark: 0.22,
-  /** Spread of the planks' tones (a plank is up to half of this lighter or darker). */
-  tone: 0.3,
+  /**
+   * Spread of the planks' tones (a plank is up to half of this lighter or darker). Round 2 of step 27
+   * moved most of it to the courses (`courseUp`, `courseDown`; 0.3 before): a plank a few pixels long
+   * averaged out, and the wall read as one plain surface; a whole course of a tone reads as boards.
+   */
+  tone: 0.16,
   /** Roughness of a plank's coat: from glossy to dull, picked per plank. Never a mirror: no less than `roughFloor`. */
   roughMin: 0.36,
   roughMax: 0.58,
@@ -71,6 +75,42 @@ export const TAR_SURFACE = {
   strokeRough: 0.2,
   /** How far each plank's coat swells at its middle, metres (medium and high): the gloss slides over it. */
   swell: 0.02,
+  /**
+   * The courses (round 2 of step 27: the roof and the coated walls read as one plain dark surface at the
+   * ark's own zoom and at the middle zoom). Each course of planks, on a wall and on the roof, takes a tone
+   * of its own: 1 + courseUp - (courseUp + courseDown) h^2, h the course's place in the golden-ratio
+   * sequence (so two courses side by side always differ, and any few of them keep the coat's mean): most
+   * courses lie within a little of the coat's tone and about a third are clearly darker, at most
+   * `courseDown` darker and `courseUp` lighter (the coat's mean within a few percent, its lightest plank
+   * within half as light again: tests/unit/render/tarcoat.test.ts and ark-roof.test.ts). Where a course is
+   * under about two pixels high it gives way to the coat's tone.
+   */
+  courseUp: 0.2,
+  courseDown: 0.4,
+  /**
+   * The roof: its courses are faces without seams, which took their tone from their height, so the whole
+   * roof was one tone and read as one plain ribbed surface. A course of the roof is counted from the ridge
+   * in courses of `roofCourseW` metres of the kit across the hull (tools/blender/models_ark.py: thirteen
+   * courses down each slope), from the world's place, so the low-detail and far roofs, whose bands span
+   * several courses, show the courses where the near roof has its boards, and take a gloss of their own
+   * (between `roofRoughMin` and `roofRoughMax`). Every face without seams also varies calmly along the
+   * hull and across it (`roofAlong` of the tone, over about `roofRun` metres along). A narrow face that is
+   * not roof (a lip, the coat inside, no wider than `roofCourseMax`) takes a tone by its key, up to half
+   * of `keyTone` lighter or darker.
+   */
+  roofCourseW: 0.8533,
+  roofCourseMax: 1.2,
+  keyTone: 0.16,
+  roofAlong: 0.2,
+  roofRun: 7,
+  roofRoughMin: 0.32,
+  roofRoughMax: 0.66,
+  /**
+   * Looking towards the sun the glint is much of what the coat shows, eased under its ceiling (ark.ts
+   * ARK_GLINT). A duller plank or course (its roughness towards the top of its range) gives back less of
+   * it, by up to this share; never more than the ceiling.
+   */
+  courseGloss: 0.15,
 } as const;
 
 /**
@@ -347,6 +387,9 @@ const FACE_VERTEX = /* glsl */ `
     vTarSeam = tarSeam;
   }`;
 
+/** A course's tone by its place `h` (0 to 1, GLSL): most near the coat's tone, some clearly darker (TAR_SURFACE.courseUp, courseDown). */
+const COURSE_TONE = (h: string): string => `(${f(1 + TAR_SURFACE.courseUp)} - ${f(TAR_SURFACE.courseUp + TAR_SURFACE.courseDown)} * ${h} * ${h})`;
+
 /** The fragment code before the light: seams, the plank's tone, and what the gloss and the normal need. */
 const SURFACE = /* glsl */ `
   // ----- the coat of tar (tarcoat.ts)
@@ -432,6 +475,42 @@ const SURFACE = /* glsl */ `
   float tH1 = tarHash(vec4(tOver > 0.5 ? tRow * 1.73 + 0.61 : tKey * 0.137 + tRow * 1.71 + tBay * 7.31 + tPlank * 23.3 + 0.37)).x;
   float tH2 = fract(tH1 * 7.31 + 0.37);
   float tTone = 1.0 + ${f(TAR_SURFACE.tone)} * (tH1 - 0.5);
+  // The roof's courses, counted from the ridge across the hull in the kit's metres (outside every branch:
+  // derivatives). tUp: a face that looks up (the roof), from the world's own slopes.
+  vec3 tNw = cross(dFdx(vWorld), dFdy(vWorld));
+  float tUp = step(0.7 * length(tNw), abs(tNw.y));
+  float tKz = abs(vWorld.z - uTarOrigin.y) / (uTarAcross * ${f(TAR_SURFACE.roofCourseW)});
+  float tKs = 1.0 - smoothstep(0.3, 0.6, fwidth(tKz));
+  float tRough = 0.0;
+  // How sharply a course is seen (1: at least about two pixels), for the course's share of the glint.
+  float tCourseSeen = 0.0;
+  if (tSeams < 0.5) {
+    // The roof, the lips and the coat inside: the roof's courses a tone each (TAR_SURFACE.courseUp,
+    // courseDown), counted from the world's place, so the near, low-detail and far roofs agree; another
+    // narrow face (a lip, the coat inside) its own tone by its key (keyTone); and all of them the same calm
+    // change along and across the hull, from the world's place.
+    float tNarrow = step(tCh, ${f(TAR_SURFACE.roofCourseMax)}) * (1.0 - tUp);
+    float tHc = tarHash(vec4(tKey * 0.173 + 0.29)).x;
+    // A course of the roof: its number from the ridge, the two slopes apart; its tone's place in the
+    // golden-ratio sequence, so neighbouring courses always differ and any few of them keep the coat's mean.
+    float tHr = fract(floor(tKz) * 0.618034 + (vWorld.z > uTarOrigin.y ? 0.5 : 0.0) + 0.17);
+    float tRs = tUp * tKs;
+    tH2 = mix(0.5, fract(tHc * 5.17 + 0.11), tNarrow);
+    tH2 = mix(tH2, fract(tHr * 5.17 + 0.11), tRs);
+    tRough = tRs;
+    tCourseSeen = tRs;
+    vec2 tWm = (vWorld.xz - uTarOrigin) * ${f(1 / M)};
+    float tRun = vnoise(vec2(tWm.x / ${f(TAR_SURFACE.roofRun)}, tWm.y / 1.3 + 17.0)) * 0.7 + vnoise(vec2(tWm.x / ${f(TAR_SURFACE.roofRun * 0.4)} + 5.1, tWm.y / 0.9 + 2.3)) * 0.3;
+    tTone = (1.0 + ${f(TAR_SURFACE.keyTone)} * (tHc - 0.5) * tNarrow + (${COURSE_TONE('tHr')} - 1.0) * tRs) * (1.0 + ${f(TAR_SURFACE.roofAlong)} * (tRun - 0.5));
+  } else {
+    // A course of planks on a wall: a tone of its own, where it is at least about two pixels high.
+    float tCs = 1.0 - smoothstep(0.35 * tCh, 0.7 * tCh, tFc);
+    float tHw = fract(tRow * 0.618034 + 0.31);
+    tTone *= 1.0 + (${COURSE_TONE('tHw')} - 1.0) * tCs;
+    // The course's gloss: its planks lean together towards glossy or dull.
+    tH2 = mix(tH2, 0.5 * tH2 + 0.5 * fract(tHw * 5.17 + 0.11), tCs);
+    tCourseSeen = tCs;
+  }
   float tStroke = 0.5;
   // Brush strokes along the plank: long and narrow, gone before they could shimmer. They run on in
   // metres along the hull from its west end, so a plank's two halves in two bays meet without a step.
@@ -441,8 +520,17 @@ const SURFACE = /* glsl */ `
   diffuseColor.rgb *= tTone * (1.0 - tSeam);
 `;
 
+/** After the light (and the glint's ceiling): a duller course gives back less of the glint. */
+const COURSE_GLINT = /* glsl */ `
+  {
+    float tGl = 1.0 - ${f(TAR_SURFACE.courseGloss)} * tH2 * tCourseSeen;
+    reflectedLight.directSpecular *= tGl;
+    reflectedLight.indirectSpecular *= tGl;
+  }
+`;
+
 const GLOSS = /* glsl */ `
-  roughnessFactor = mix(${f(TAR_SURFACE.roughMin)}, ${f(TAR_SURFACE.roughMax)}, tH2) + ${f(TAR_SURFACE.lipRough)} * (1.0 - tV) * (1.0 - tV) * tSeams + ${f(TAR_SURFACE.strokeRough)} * (tStroke - 0.5);
+  roughnessFactor = mix(mix(${f(TAR_SURFACE.roughMin)}, ${f(TAR_SURFACE.roofRoughMin)}, tRough), mix(${f(TAR_SURFACE.roughMax)}, ${f(TAR_SURFACE.roofRoughMax)}, tRough), tH2) + ${f(TAR_SURFACE.lipRough)} * (1.0 - tV) * (1.0 - tV) * tSeams + ${f(TAR_SURFACE.strokeRough)} * (tStroke - 0.5);
   roughnessFactor = clamp(mix(roughnessFactor, ${f(TAR_SURFACE.seamRough)}, clamp(tSeam * 1.6, 0.0, 1.0)), ${f(TAR_SURFACE.roughFloor)}, 1.0);
 `;
 
@@ -478,12 +566,15 @@ export function patchTarCoat(material: Material, on: boolean): void {
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
     shader.uniforms['uTarOrigin'] = tarOrigin;
+    shader.uniforms['uTarAcross'] = tarAcross;
     patchTarShader(shader);
   };
 }
 
 /** Where the hull's strokes are counted from (world x and z of its west end; ark.ts sets it). */
 export const tarOrigin = { value: new Vector2(0, 0) };
+/** World units per metre of the kit across the hull (the pieces' width scale, ark.ts sets it): the roof's courses are counted in it. */
+export const tarAcross = { value: 1 / 20 };
 
 /** Switches the surface on or off (a change of quality level). */
 export function setTarSurface(material: Material, on: boolean): void {
@@ -503,8 +594,9 @@ export function patchTarShader(shader: Pick<WebGLProgramParametersWithUniforms, 
     .replace('#include <common>', `#include <common>\n${only(`attribute vec4 tarSeam;\nattribute vec4 tarFace;\n${FACE_VARYINGS}`)}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>\n${only(FACE_VERTEX)}`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${only(`${FACE_VARYINGS}\nuniform vec2 uTarOrigin;\n${HASH}`)}`)
+    .replace('#include <common>', `#include <common>\n${only(`${FACE_VARYINGS}\nuniform vec2 uTarOrigin;\nuniform float uTarAcross;\n${HASH}`)}`)
     .replace('#include <color_fragment>', `#include <color_fragment>\n${only(SURFACE)}`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${only(GLOSS)}`)
-    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${only(SWELL)}`);
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${only(SWELL)}`)
+    .replace('#include <aomap_fragment>', `${only(COURSE_GLINT)}\n#include <aomap_fragment>`);
 }

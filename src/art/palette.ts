@@ -149,6 +149,14 @@ export const PALETTE: Readonly<Record<ColourName, Tones>> = Object.fromEntries(
  * that it reads neither as land nor as water, and not as snow.
  */
 export const MIST: Rgb = mix(PALETTE.fog.base, PALETTE.fog.shade, 0.25);
+/**
+ * The mist's banks (step 27, decision 212): their crowns in the fog's own base tone, a warm pale
+ * cloud and no lighter (never white), and the hollows between them the same fog most of the way to
+ * its shade: about twice the spread the banks had (L* about 74 to 87 against 77 to 85), as those were
+ * too faint to see. MIST lies between the two, so the mist as a whole is as light as before.
+ */
+export const MIST_CROWN: Rgb = PALETTE.fog.base;
+export const MIST_HOLLOW: Rgb = mix(PALETTE.fog.base, PALETTE.fog.shade, 0.85);
 
 /** A colour as CSS text, `#rrggbb`. */
 export function cssColour(colour: Rgb): string {

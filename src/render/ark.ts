@@ -59,8 +59,9 @@ import type { HullBox } from './camera.ts';
 import { batchable, partsOf } from './modelfiles.ts';
 import type { ModelPart } from './models.ts';
 import type { Quality } from './quality.ts';
-import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarOrigin } from './tarcoat.ts';
-import { evenFloor } from './arkfloor.ts';
+import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarAcross, tarOrigin } from './tarcoat.ts';
+import { evenFloor, shiftGrain } from './arkfloor.ts';
+import { matchUpColour, roofTone } from './arkroof.ts';
 import { capShine } from './shaders.ts';
 
 /** Metres to world units: a hex is 20 m across. */
@@ -512,8 +513,9 @@ export class ArkLayer {
             // each deck with both its steps. The low-detail files draw a floor in one tone already.
             if (low === '') {
               const planks = (node: string): BufferGeometry[] => (plain.get(node) ?? []).filter((p) => p.material.name === 'wood_adzed').map((p) => p.geometry);
-              evenFloor(planks('frame_1'));
-              for (let k = 1; plain.has(`deck${k}_1`); k++) evenFloor([...planks(`deck${k}_1`), ...planks(`deck${k}_2`)]);
+              // Each piece's grain slides by a length of its own, so the texture's tile does not show (arkfloor.ts shiftGrain).
+              shiftGrain(evenFloor(planks('frame_1')));
+              for (let k = 1; plain.has(`deck${k}_1`); k++) shiftGrain(evenFloor([...planks(`deck${k}_1`), ...planks(`deck${k}_2`)]));
             }
             for (const [node, own] of [...plain]) {
               // A deck's second step also as its two halves (art/ark.ts `HALF_LO`, `HALF_HI`).
@@ -562,6 +564,14 @@ export class ArkLayer {
       );
     }
     await Promise.all(jobs);
+    // The roof's coat in the low-detail and far files takes the near roof's tone (arkroof.ts): the middle
+    // bay's, else the end bay's, else the tone as measured.
+    const coat = (parts: NodeParts | undefined, near: boolean): BufferGeometry[] =>
+      [...(parts ?? new Map<string, ModelPart[]>())].filter(([node]) => (near ? node === 'roof_tar' : node.startsWith('roof_tar') || node === 'far_roof_tar')).flatMap(([, list]) => list.filter((p) => p.material.name === 'tar_coat').map((p) => p.geometry));
+    matchUpColour(
+      roofTone(coat(bays.get('mid'), true), coat(bays.get('end'), true)),
+      [...[...bays].filter(([key]) => key.endsWith(LOW)).flatMap(([, parts]) => coat(parts, false)), ...coat(far, false)],
+    );
     await Promise.all(dressing);
     this.materials.push(...shared.values());
     this.kit = { bays, far, gear };
@@ -893,6 +903,9 @@ export class ArkLayer {
   private wanted(plan: ArkPlan, base: number, cuts: Map<number, CoatCuts> | null): Map<string, Wanted> {
     const out = new Map<string, Wanted>();
     tarOrigin.value.set(plan.shape.west, plan.shape.rowY);
+    // The kit's metres across the hull in world units (every piece has the plan's width scale).
+    const across = plan.far[0]?.sz ?? plan.pieces[0]?.sz;
+    if (across !== undefined) tarAcross.value = across * M;
     const front = plan.coat;
     const pending = front?.pieces ?? [];
     const cutsOf = (p: ArkPiece): CoatCuts | null => (front && cuts && stepNode(p.node) === front.node ? (cuts.get(p.bay) ?? null) : null);
@@ -1200,9 +1213,9 @@ export class ArkLayer {
     return this.fading.size > 0 || this.leaving.size > 0;
   }
 
-  /** A node's parts in a file of the kit as loaded ('mid', 'end~', 'mid_lod1', ...), with their material's name and the material they are drawn with (for the unit tests). */
+  /** A node's parts in a file of the kit as loaded ('mid', 'end~', 'mid_lod1', ..., 'far' for the far stand-ins), with their material's name and the material they are drawn with (for the unit tests). */
   kitNode(file: string, node: string): { material: string; geometry: BufferGeometry; drawnWith: Material }[] {
-    return (this.kit?.bays.get(file)?.get(node) ?? []).map((p) => ({ material: p.material.name, geometry: p.geometry, drawnWith: p.material }));
+    return ((file === 'far' ? this.kit?.far : this.kit?.bays.get(file))?.get(node) ?? []).map((p) => ({ material: p.material.name, geometry: p.geometry, drawnWith: p.material }));
   }
 
   /**
