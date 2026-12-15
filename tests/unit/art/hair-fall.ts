@@ -12,8 +12,9 @@ import { dragFromWalk } from '../../../src/render/figures.ts';
  * `dragFromWalk`. Distances are metres.
  *
  * The hanging hair is every hair vertex that rests below the head joint (the joint at the top of the
- * neck: the hair on the skull lies above it); its free end is the part of it that rests within
- * `END_SPAN` of its lowest point. How far it stands off is its distance from the nearest surface of the
+ * neck: the hair on the skull lies above it); the hair down the back is the part of it that rests behind
+ * the body's middle (a lock forward over a shoulder is not), and its free end the part of that which
+ * rests within `END_SPAN` of its lowest point. How far it stands off is its distance from the nearest surface of the
  * trunk (skin and cloth, not the arms). Whether something comes through it is looked at on the hair down
  * the back, below `BELOW_NECK`: cloth of the trunk over the hair's outer face, and an arm (taken as a rod
  * round its bones). The cloth is thin and layered (a shawl over a vest, a sash round the waist), so
@@ -263,8 +264,9 @@ const ARMS = [['upper_arm_l', 'forearm_l', 'hand_l'], ['upper_arm_r', 'forearm_r
 const ARM_R = 0.045;
 
 interface Hanging {
-  /** The hanging hair's vertices, and which of them are its free end. */
+  /** The hanging hair's vertices; those of them behind the body's middle (the hair down the back, not a lock forward over a shoulder); and the free end of the hair down the back. */
   readonly all: number[];
+  readonly back: Set<number>;
   readonly end: number[];
   /** Those resting `BELOW_NECK` below the neck joint and behind the body's middle: the hair down the back, not a lock forward over a shoulder. */
   readonly low: Set<number>;
@@ -301,8 +303,10 @@ function hangingOf(figure: string): Hanging {
   const all: number[] = [];
   for (let i = 0; i < fig.count; i++) if (fig.hair[i] && (fig.pos[i * 3 + 1] as number) < headY) all.push(i);
   const low = new Set(all.filter((i) => (fig.pos[i * 3 + 1] as number) < neckY - BELOW_NECK && (fig.pos[i * 3 + 2] as number) < 0));
-  const lowest = Math.min(...all.map((i) => fig.pos[i * 3 + 1] as number));
-  const end = all.filter((i) => (fig.pos[i * 3 + 1] as number) < lowest + END_SPAN);
+  // The free end of the hair down the back: behind the body's middle, so never a lock forward over a shoulder.
+  const back = all.filter((i) => (fig.pos[i * 3 + 2] as number) < 0);
+  const lowest = Math.min(...back.map((i) => fig.pos[i * 3 + 1] as number));
+  const end = back.filter((i) => (fig.pos[i * 3 + 1] as number) < lowest + END_SPAN);
   const at = (v: number): Vector3 => new Vector3(fig.pos[v * 3] as number, fig.pos[v * 3 + 1] as number, fig.pos[v * 3 + 2] as number);
   // The arms', the neck's and the head's joints: a triangle whose corners all follow mostly the others is the trunk's.
   const names = skinJoints(figure);
@@ -318,7 +322,7 @@ function hangingOf(figure: string): Hanging {
     const c = tri.reduce((acc, v) => acc.add(at(v)), new Vector3()).divideScalar(3);
     if (tri.every((v) => armShare(v) < 0.5) && all.some((i) => at(i).distanceTo(c) < NEAR)) trunk.push(...tri);
   }
-  h = { all, end, low, trunk };
+  h = { all, back: new Set(back), end, low, trunk };
   hangings.set(figure, h);
   return h;
 }
@@ -404,7 +408,7 @@ export interface HairMeasure {
   readonly endOff: number;
   /** How much further from the trunk than at rest the free end comes at most, metres. */
   readonly endLift: number;
-  /** How much further from the trunk than at rest any of the hanging hair comes at most, metres. */
+  /** How much further from the trunk than at rest any of the hair down the back comes at most, metres. */
   readonly lift: number;
   /** How much deeper than at rest any of the hair down the back goes into an arm at most, metres (0 if never). */
   readonly inArm: number;
@@ -438,7 +442,7 @@ export function measureHair(figure: string, move: string | null, frames = 12): H
     for (const i of h.all) {
       const d = at.trunk.get(i) as number;
       const r = rest.trunk.get(i) as number;
-      lift = Math.max(lift, d - r);
+      if (h.back.has(i)) lift = Math.max(lift, d - r);
       if (ends.has(i)) {
         endLift = Math.max(endLift, d - r);
         if (d > endOff) [endOff, worstAt] = [d, t];
