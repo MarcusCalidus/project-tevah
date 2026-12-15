@@ -9,7 +9,7 @@ import type { FixtureName } from './ids.ts';
  * `tests/unit/sim/fixture-records.test.ts` holds each record equal to what its definition computes today;
  * once the season engine is deleted (step 32d), the records are the fixtures.
  *
- * The records weigh about 1 MB together (about 69 kB gzipped). Each is a module of its own, imported only
+ * The records weigh about 1 MB together (about 69 kB gzipped as texts; the built chunks come to about 78 kB gzipped). Each is a module of its own, imported only
  * when its fixture is asked for (`?fixture=` and the tests), so the build puts each in a chunk of its own,
  * apart from the first chunk a player loads.
  */

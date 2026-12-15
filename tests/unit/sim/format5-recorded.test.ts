@@ -16,7 +16,7 @@ import { invalidStateField } from '../../../src/sim/validate.ts';
  * Step 32a: a real format-5 save of the published turn-based game (tag v1-turn-based), with the plan
  * record its controller keeps beside the campaign. How it was made: tests/unit/sim/saves/README.md.
  * Today's code loads it through the migrations, as it is, and the real-time engine carries it over
- * (rules section 18, decision 175). The plan record is read by nothing: it is only held here, byte for
+ * (rules section 18, decision 175). The plan record is loaded by the shared slot and used by nothing in real time; it is never written: it is only held here, byte for
  * byte (tests/unit/app/rt/format5-plan-record.test.ts holds the controller in real time to leaving it alone).
  */
 
