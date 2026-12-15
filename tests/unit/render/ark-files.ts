@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Camera, Material, Object3D } from 'three';
+import type { BufferGeometry, Camera, Material, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
@@ -46,6 +46,7 @@ export interface ArkLayer {
   drawn(): Drawn[];
   gearDrawn(): Omit<Drawn, 'alpha'>[];
   loadKit(file: (name: string) => Promise<Object3D | null>, dress: (material: unknown) => Promise<void>): Promise<void>;
+  kitNode(file: string, node: string): { material: string; geometry: BufferGeometry }[];
 }
 
 interface ArkModule {

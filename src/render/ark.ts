@@ -59,6 +59,7 @@ import { batchable, partsOf } from './modelfiles.ts';
 import type { ModelPart } from './models.ts';
 import type { Quality } from './quality.ts';
 import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarOrigin } from './tarcoat.ts';
+import { evenFloor } from './arkfloor.ts';
 import { capShine } from './shaders.ts';
 
 /** Metres to world units: a hex is 20 m across. */
@@ -498,9 +499,15 @@ export class ArkLayer {
             const nodes = nodesOf(scene);
             const plain: NodeParts = new Map();
             const mirror: NodeParts = new Map();
-            for (const [node, parts] of nodes) {
-              const own = share(parts, low === LOW);
-              plain.set(node, own);
+            for (const [node, parts] of nodes) plain.set(node, share(parts, low === LOW));
+            // The floors' pieces take tones close round each floor's mean (arkfloor.ts): the bottom, and
+            // each deck with both its steps. The low-detail files draw a floor in one tone already.
+            if (low === '') {
+              const planks = (node: string): BufferGeometry[] => (plain.get(node) ?? []).filter((p) => p.material.name === 'wood_adzed').map((p) => p.geometry);
+              evenFloor(planks('frame_1'));
+              for (let k = 1; plain.has(`deck${k}_1`); k++) evenFloor([...planks(`deck${k}_1`), ...planks(`deck${k}_2`)]);
+            }
+            for (const [node, own] of [...plain]) {
               // A deck's second step also as its two halves (art/ark.ts `HALF_LO`, `HALF_HI`).
               if (halved(node)) {
                 for (const half of [HALF_LO, HALF_HI]) {
@@ -1183,6 +1190,11 @@ export class ArkLayer {
   /** Whether a piece is still coming up, or one it hides still waits to go. */
   get growing(): boolean {
     return this.fading.size > 0 || this.leaving.size > 0;
+  }
+
+  /** A node's parts in a file of the kit as loaded ('mid', 'end~', 'mid_lod1', ...), with their material's name (for the unit tests). */
+  kitNode(file: string, node: string): { material: string; geometry: BufferGeometry }[] {
+    return (this.kit?.bays.get(file)?.get(node) ?? []).map((p) => ({ material: p.material.name, geometry: p.geometry }));
   }
 
   /**
