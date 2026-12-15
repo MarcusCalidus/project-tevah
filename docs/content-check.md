@@ -85,7 +85,7 @@ These are points an agent could not settle. They are not content items. The page
 - [x] `instruction.did_so` · instruction · Genesis 6:22 · en:f6bd0e95 · de:bb275cb9
 - [x] `failure.headline` · failure · Genesis 6:22 · en:611752bc · de:41df5df6
 - [x] `failure.food_out` · failure · Genesis 6:21 · en:05ad0e11 · de:036bacaa
-- [x] `failure.member_in_danger` · failure · Genesis 6:11; 1 Peter 3:20 · en:fadc6087 · de:4da7af92
+- [ ] `failure.member_in_danger` · failure · Genesis 6:11; 1 Peter 3:20 · en:fadc6087 · de:1b26cc54
 - [x] `failure.design_mismatch` · failure · Genesis 6:14-16, 22 · en:a5248e70 · de:0d018e42
 - [x] `failure.unity_lost` · failure · - · en:f2e34b9f · de:5b6e77e7
 - [x] `event.nephilim_event_1` · event · Genesis 6:11 · en:68e12b7a · de:6e1a7867
@@ -119,13 +119,13 @@ These are points an agent could not settle. They are not content items. The page
 - [x] `note.account.materials` · note · Genesis 6:14 · en:7f26e63e · de:12cdfcc0
 - [x] `note.account.decks_window_door` · note · Genesis 6:16 · en:1af498fb · de:d27676a7
 - [x] `note.account.food` · note · Genesis 6:21 · en:a55d0abd · de:51e3f1a3
-- [x] `note.account.animals` · note · Genesis 6:19, 20; Genesis 7:1, 4, 10; Genesis 7:2, 3 · en:7d72878b · de:6c7bb1f4
+- [ ] `note.account.animals` · note · Genesis 6:19, 20; Genesis 7:1, 4, 10; Genesis 7:2, 3 · en:7d72878b · de:0e6694a2
 - [x] `note.account.preacher` · note · 2 Peter 2:5; Hebrews 11:7 · en:a7797947 · de:bc170161
 - [x] `note.account.eight` · note · 1 Peter 3:20; Genesis 7:13 · en:b2833a35 · de:a1b2567f
 - [x] `note.assumption.map` · note · - · en:bca451f2 · de:fb236f3b
 - [x] `note.assumption.exploring` · note · - · en:4c4a4489 · de:02771051
 - [x] `note.assumption.settlement_fields` · note · - · en:0b7173db · de:778490f8
-- [ ] `note.assumption.seasons` · note · - · en:37225521 · de:f22b2de0
+- [ ] `note.assumption.seasons` · note · - · en:37225521 · de:f00506be
 - [x] `note.assumption.tasks` · note · - · en:cfeaa60c · de:9dde1d2d
 - [x] `note.assumption.all_work` · note · - · en:6036381a · de:8c3c4b2e
 - [x] `note.assumption.skills` · note · - · en:bfd4b10e · de:368149c9
@@ -166,11 +166,11 @@ These are points an agent could not settle. They are not content items. The page
 - [x] `note.assumption.building_time` · note · - · en:e6d74bf4 · de:05869e8b
 - [x] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:879410e4 · de:239d47b9
 - [x] `note.assumption.smith` · note · Genesis 4:22 · en:0ffbd366 · de:f3562a3a
-- [x] `note.assumption.weapons` · note · Genesis 4:22 · en:19dc46bd · de:308755f0
+- [ ] `note.assumption.weapons` · note · Genesis 4:22 · en:19dc46bd · de:5ca398ae
 - [x] `note.assumption.tool_wear` · note · - · en:12f0fe4a · de:7423aead
-- [x] `note.assumption.tents` · note · Genesis 4:20 · en:078a336e · de:0d5c471f
-- [ ] `note.assumption.pens_herds` · note · Genesis 4:2, 20 · en:6a5e12e5 · de:7f64d906
-- [x] `note.assumption.music` · note · Genesis 4:21 · en:56d11449 · de:ca9004e8
+- [ ] `note.assumption.tents` · note · Genesis 4:20 · en:078a336e · de:76099f2d
+- [ ] `note.assumption.pens_herds` · note · Genesis 4:2, 20 · en:6a5e12e5 · de:8addae24
+- [ ] `note.assumption.music` · note · Genesis 4:21 · en:56d11449 · de:044e5ace
 - [x] `note.assumption.stores_water` · note · Genesis 6:21 · en:8307ad46 · de:ae2aaa84
 - [x] `note.assumption.storing_late` · note · - · en:5c1b3776 · de:92cf9e40
 - [ ] `note.assumption.time_lapse` · note · Genesis 6; Genesis 7 · en:985e4e1c · de:abfeac45
@@ -547,3 +547,11 @@ Four reads with the same fetch tool, one page each, each asking narrow questions
 - Genesis 4, German (https://wol.jw.org/de/wol/b/r10/lp-x/nwtsty/1/4): verse 2 has Abel as „Schafhirte“ and Cain in farming; verse 20 has „Jabal“ (Jạbal) as „Stammvater“ of those in „Zelten“ who keep „Vieh“. No footnote on verses 2, 4 or 20; no „Jehova“ in 2 or 20.
 - *Insight* "Sheepfold", English (https://www.jw.org/en/library/books/Insight-on-the-Scriptures/Sheepfold/): a fold kept sheep safe at night, often a lasting pen with stone walls and an entrance; caves were used too. It names no period before the Flood (its references are Numbers, 1 Samuel, Zephaniah and John 10) and speaks of sheep only. Used only for "drawn after those of much later times" / „nach dem Vorbild viel späterer Zeiten gezeichnet“; nothing in it is told. The German article was not read.
 - `note.assumption.pens_herds` (new; placed right after `note.assumption.tents`). What the game draws is taken from `src/art/herds.ts` and `src/art/cattle.ts` and from the lead's brief: low pens of stacked field stones with a gap at the front; inside, a ewe with one or two lambs or a nanny goat; the cattle and a billy goat are too long for the pen and graze close by, near the herder. The entry therefore says the animals "stand in them or graze close by", not that the cattle are penned. The horns are as the lead described the models (cattle swept up and back); the goats are only called horned, because the billy's horns are longer and sweep back over the neck (`goat` in `tools/blender/models_animals.py`, the review's correction); the cattle's hanging ears are left out. Wattle fences are not named, as the lead asked, since none is drawn today. Genesis 4:2 and 4:20 are cited, not told again: Abel's work is told in `worship.topic.abel` and Genesis 4:20 in `note.assumption.tents`, to which the entry points, so each verse keeps one wording. The entry says only that the account speaks of herders before the Flood and names Abel among them; "herders" / „Hirten“ covers Abel's sheep (4:2) and the livestock of 4:20. "Before the Flood" / „vor der Sintflut“ is the place of Genesis 4 in the account, not a word of the verse. The German line was written from the German readings, not from the English one. „Pferch“ is the game's own word for the pen; the German *Insight* term for a sheepfold was not looked up.
+
+### 2026-12-15: the seasons note and „Flut“ (decisions 243 to 245, the maintainer's answers of the same day), `content` agent
+
+The pages are in `docs/history-notes.md`, B5 (Pages read, with a third round); each was read once or twice with the same fetch tool, asking narrow questions, and no text of the pages is recorded here.
+
+- `note.assumption.seasons` (reworded; open question 37 answered "Narrow it"): names the game's assumptions (four seasons with farming names, one harvest a year, a time without field work after it) and says that the account doesn't describe the seasons or the weather before the Flood. It tells no verse.
+- **„Flut“ in the game's own German** (the maintainer's words: In German call it "Flut"; with a link to the German *Geh mutig deinen Weg mit Gott*, chapter 2, which mostly says „Flut“). The German Study Edition's verse text has „Flut“ in 1. Mose 7:7, 17 and „Sintflut“ in 1. Mose 10:1, 32 and Matthäus 24:38, 39 (read 2026-12-15). The one word „Sintflut“ became „Flut“, and nothing else in the sentence, in: `failure.member_in_danger`, `note.account.animals` (it tells 1. Mose 7:1-4, 10, whose German has „Flut“), `note.assumption.seasons`, `note.assumption.weapons`, `note.assumption.tents`, `note.assumption.pens_herds`, `note.assumption.music`. Five of these were cleared and are `needs-check` again. **Kept „Sintflut“, because the line tells Matthäus 24:38, 39, whose German verse text has it:** `note.assumption.settlement_people`, `note.assumption.trade` (the lead's reading of the answer: a text that tells a verse keeps the verse's word, as „Hausgemeinschaft“ stays where a text tells Hebräer 11:7). The notes above for `note.assumption.tents`, `.music` and `.pens_herds` (2026-12-05, 2026-12-07, 2026-12-14) quote their German as it stood then; the entries now say „vor der Flut“.
+- `docs/glossary.md` (not the `content` agent's file) still gives „Sintflut“ as confirmed from 1. Mose 7; read on 2026-12-15, 1. Mose 7 has „Flut“, and „Sintflut“ stands in 1. Mose 10 and Matthäus 24. For the lead.
