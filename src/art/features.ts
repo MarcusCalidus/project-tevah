@@ -768,13 +768,20 @@ interface Land {
   readonly key: string;
   readonly told: ((index: number) => boolean) | null;
   readonly versions: Uint32Array;
+  /** Their features, once asked for (`features`, read per point: kept here, so that the key is not made again each time). */
+  f?: Features;
 }
 const lands = new WeakMap<GameMap, Land>();
+/** The map's own features, for a map nothing was shown for yet. */
+const whole = new WeakMap<GameMap, Features>();
 
 /** The features of the land as the map's layers last showed it (`showLand`; every hex until then). */
 export function features(map: GameMap): Features {
   const land = lands.get(map);
-  return toldFeatures(map, land?.told ?? undefined);
+  if (land) return (land.f ??= toldFeatures(map, land.told ?? undefined));
+  let f = whole.get(map);
+  if (!f) whole.set(map, (f = toldFeatures(map)));
+  return f;
 }
 
 /**
