@@ -5,10 +5,11 @@
  * in the ground's hollow with most of it under the ground. The map now draws the ground's own pool only (art/ground.ts seepAt: a main
  * oval, a lobe and a ragged edge), and its tar is dull enough that it throws no white glint of the sun.
  */
-import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial } from 'three';
-import type { BatchedMesh } from 'three';
+import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, MeshStandardMaterial, ShaderLib } from 'three';
+import type { BatchedMesh, WebGLProgramParametersWithUniforms } from 'three';
 import { describe, expect, it } from 'vitest';
-import { groundModel, MAT, newSample, roughnessOf, sampleGround, SEEP, TAR_ROUGHNESS } from '../../../src/art/ground.ts';
+import { colourOf, groundModel, MAT, newSample, roughnessOf, sampleGround, SEEP, TAR_ROUGHNESS } from '../../../src/art/ground.ts';
+import { patchGround } from '../../../src/render/shaders.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
@@ -73,6 +74,66 @@ describe('a tar pit', () => {
       }
     }
     expect(tar).toBeGreaterThan(pits.length * 100);
+  });
+
+  /**
+   * Round 2 of step 26l: after the seep's model was gone, the pools read as bare earth (dark brown hollows with the grass's photo
+   * detail over them). The pool is tar black from the one palette (its deepest tar, nearly neutral), clearly darker and more neutral
+   * than the earth of the hollow round it; and the ground's photo detail of grass, its small bumps and its photo roughness stay off it.
+   */
+  it('is a tar-black pool, darker and more neutral than the earth of its hollow, as painted', () => {
+    const model = groundModel(map);
+    const s = newSample();
+    const out = new Uint8ClampedArray(4);
+    const lin = (c: number): number => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+    const lab = (r: number, g: number, b: number): [number, number] => {
+      const [R, G, B] = [lin(r), lin(g), lin(b)];
+      const f = (v: number): number => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
+      const X = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047);
+      const Y = f(0.2126 * R + 0.7152 * G + 0.0722 * B);
+      const Z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
+      return [116 * Y - 16, Math.hypot(500 * (X - Y), 200 * (Y - Z))];
+    };
+    const pool: [number, number][] = [];
+    const earth: [number, number][] = [];
+    for (const h of pits) {
+      const c = worldCentre(h.col, h.row);
+      for (let i = 0; i <= 60; i++) {
+        for (let j = 0; j <= 60; j++) {
+          const x = c.x + (i / 60 - 0.5) * 0.9;
+          const y = c.y + (j / 60 - 0.5) * 0.9;
+          sampleGround(model, x, y, 256, s);
+          // The pool, and the inner half of the hollow's margin round it.
+          if (s.mat !== MAT.tar && !(s.mat === MAT.stain && s.aux > 0.5)) continue;
+          colourOf(s, x, y, 256, () => 'bare', out, 0);
+          (s.mat === MAT.tar ? pool : earth).push(lab(out[0] as number, out[1] as number, out[2] as number));
+        }
+      }
+    }
+    const mean = (v: [number, number][], k: 0 | 1): number => v.reduce((a, q) => a + q[k], 0) / v.length;
+    expect(pool.length).toBeGreaterThan(pits.length * 100);
+    expect(earth.length).toBeGreaterThan(pits.length * 50);
+    // Every point of the pool dark (L* 16 at most; before, its skin's wrinkles reached 23) and nearly neutral.
+    for (const [L, C] of pool) {
+      expect(L).toBeLessThanOrEqual(16);
+      expect(C).toBeLessThanOrEqual(6);
+    }
+    expect(mean(earth, 0) - mean(pool, 0)).toBeGreaterThan(25);
+    expect(mean(earth, 1) - mean(pool, 1)).toBeGreaterThan(12);
+  });
+
+  it('takes no photo detail of the ground: the shader leaves the pool as painted', () => {
+    const material = new MeshStandardMaterial();
+    material.defines = { TEVAH_RICH: '' };
+    patchGround(material);
+    const shader = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {}, defines: {} } as unknown as WebGLProgramParametersWithUniforms;
+    material.onBeforeCompile(shader, undefined as never);
+    const f = shader.fragmentShader;
+    // The pool's share is the second weight picture's green (render/terrain.ts groundWeights), and it takes out the photo
+    // detail (colour, normal, roughness: all through gDetailFade) and the small bumps of the sward.
+    expect(f).toMatch(/float gTar = texture2D\(uGWeights2, [^;]*\)\.g/);
+    expect(f).toMatch(/gDetailFade = [^;]*\* \(1\.0 - gTar\);/);
+    expect(f).toMatch(/gDetailN \+= vec3\(hb - hx, hb - hz, 0\.0\)[^;]*\* \(1\.0 - gTar\);/);
   });
 
   it('has an uneven outline: neither round nor an almond, seen as the oval it is closest to', () => {

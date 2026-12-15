@@ -519,7 +519,8 @@ export class Terrain {
     const h = Math.ceil((rect.z1 - rect.z0) * MASK_SCALE);
     shared.uWeightsRect.value.set(rect.x0, rect.z0, rect.x1 - rect.x0, rect.z1 - rect.z0);
     // Which photo detail lies where (assets.ts GROUND_LAYERS): R soil, G trodden earth, B sand and
-    // gravel, A rock; in the second picture R dry grass. Lush grass where none of them is.
+    // gravel, A rock; in the second picture R dry grass, and G a tar pool, which takes no photo detail
+    // (shaders.ts patchGround). Lush grass where none of them is.
     const layers = new Uint8Array(w * h * 4);
     const more = new Uint8Array(w * h * 4);
     const ss = (e0: number, e1: number, v: number): number => {
@@ -556,6 +557,7 @@ export class Terrain {
         layers[o + 2] = Math.round(sand * keep * 255);
         layers[o + 3] = Math.round(rock * keep * 255);
         more[o] = Math.round(dry * keep * 255);
+        more[o + 1] = s.mat === MAT.tar ? 255 : 0;
       }
     }
     this.moreWeights = new DataTexture(more, w, h, RGBAFormat);

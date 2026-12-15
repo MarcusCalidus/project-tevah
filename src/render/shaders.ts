@@ -341,20 +341,23 @@ float gPlain = 0.0;
   // Small bumps of the sward and the soil, from the same noise: a normal that catches the low sun
   // (with the photo detail only, so the low level stays cheap).
 #ifdef TEVAH_RICH
+  // A tar pool (the second weight picture's green) takes no photo of grass or earth, no bumps of the
+  // sward and no photo roughness: a dark, smooth, dull pool, as painted (step 26l).
+  float gTar = texture2D(uGWeights2, (p - uWeightsRect.xy) / uWeightsRect.zw).g * (1.0 - gPlain);
   if (uGOn > 0.001) {
     float e = 0.004;
     float hb = vnoise(p * 38.0) + 0.5 * vnoise(p * 97.0 + 5.0);
     float hx = vnoise((p + vec2(e, 0.0)) * 38.0) + 0.5 * vnoise((p + vec2(e, 0.0)) * 97.0 + 5.0);
     float hz = vnoise((p + vec2(0.0, e)) * 38.0) + 0.5 * vnoise((p + vec2(0.0, e)) * 97.0 + 5.0);
     float fb = 1.0 - smoothstep(0.004, 0.014, px);
-    gDetailN += vec3(hb - hx, hb - hz, 0.0) * 1.6 * fb * uGOn;
+    gDetailN += vec3(hb - hx, hb - hz, 0.0) * 1.6 * fb * uGOn * (1.0 - gTar);
   }
   // Photo detail of the ground's texture sets (grass, dry grass, soil, trodden earth, gravel, rock),
   // blended by what the painted ground says lies where and by the slope: the photo's own light and
   // dark and small shifts of colour over the painted hue, its normal map and its roughness. Three
   // tiles of the same pictures (2 m, 6 m, 18 m), each turned against its own repeats; the mipmaps keep
   // them from shimmering.
-  gDetailFade = uGOn * (1.0 - smoothstep(0.035, 0.09, px));
+  gDetailFade = uGOn * (1.0 - smoothstep(0.035, 0.09, px)) * (1.0 - gTar);
   if (gDetailFade > 0.001) {
     vec2 wuv = (p - uWeightsRect.xy) / uWeightsRect.zw;
     vec4 lw = texture2D(uGWeights, wuv);

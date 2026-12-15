@@ -119,6 +119,9 @@ export const SEEP_SMALL = { x: 0.26, y: -0.14, rx: 0.08, ry: 0.05 } as const;
 export const TAR_ROUGHNESS = 0.6;
 /** The stain round a seep, as a share of the seep's radii beyond it. */
 const STAIN = 0.55;
+/** How far a tar pool's skin (the palette's tar over its deepest tone) lightens it at most, and how dark the hollow's earth is spotted with tar at the pool's edge (step 26l: the pool tar black, the hollow earth). */
+export const TAR_SKIN = 0.6;
+export const STAIN_TAR = 0.15;
 /** Stones as flecks: cell size of their grid, the share of cells that hold one, their radius. */
 const STONE_CELL = 0.045;
 const STONE_SHARE = 0.1;
@@ -770,7 +773,7 @@ const C = {
   sandLight: tone('sand', 'light'),
   wet: tone('sand', 'deep'),
   tar: tone('tar'),
-  tarSkin: tone('tar', 'light'),
+  tarDeep: tone('tar', 'deep'),
   stain: tone('earth', 'shade'),
   track: tone('earth', 'shade'),
   chipLight: tone('wood', 'light'),
@@ -1005,14 +1008,18 @@ export function colourOf(s: Sample, wx: number, wy: number, scale: number, field
       mixInto(col, col, C.wet, Math.max(0, s.aux) ** 1.5 * (0.55 + 0.2 * grain));
       break;
     case MAT.tar:
-      // A skin with wrinkles at close detail; the dull gloss comes from the roughness map and the light.
-      mixInto(col, C.tar, C.tarSkin, smoothstep(0.4, 0.9, Math.abs(fbm(wx * 22, wy * 9, NOISE.tar + 2, 2, minWave))) * 0.6 * s.aux);
+      // Tar black (the palette's deepest tar, nearly neutral), with faint wrinkles of its skin in its
+      // base tone at close detail; the dull sheen comes from the roughness map and the light. Darker
+      // and more neutral than the earth of the hollow round it (step 26l).
+      mixInto(col, C.tarDeep, C.tar, smoothstep(0.4, 0.9, Math.abs(fbm(wx * 22, wy * 9, NOISE.tar + 2, 2, minWave))) * TAR_SKIN * s.aux);
       break;
     case MAT.stain: {
+      // The hollow's bare earth round the pool, a margin that eases out into the grass: earth in full
+      // at the pool's edge, with a few dark spots of tar, so the pool's own outline stays clear.
       const blot = smoothstep(-0.1, 0.4, fbm(wx * 6, wy * 6, NOISE.tar + 3, 3, minWave));
       step = meadowInto(col, wx, wy, scale, minWave);
-      mixInto(col, col, C.stain, s.aux * (0.4 + blot * 0.6));
-      mixInto(col, col, C.tar, s.aux * s.aux * blot * 0.5);
+      mixInto(col, col, C.stain, smoothstep(0, 0.6, s.aux) * (0.55 + blot * 0.45));
+      mixInto(col, col, C.tar, s.aux * s.aux * blot * STAIN_TAR);
       break;
     }
   }
