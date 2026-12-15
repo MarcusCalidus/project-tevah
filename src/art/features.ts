@@ -22,7 +22,7 @@
  */
 
 import type { GameMap, TerrainId } from '../sim/index.ts';
-import { DIRECTION_ANGLES, HEX_RADIUS, worldCentre } from './hex.ts';
+import { DIRECTION_ANGLES, HEX_RADIUS, hexAtWorld, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { buildingGround } from './site.ts';
@@ -199,6 +199,30 @@ export const RIVER_DRIFT_EDGE = 0.1;
 /** How far beyond the map's rim the river runs on, so that it leaves the map. */
 export const RIVER_RUN_OUT = 0.6;
 
+/**
+ * The told river's end where it runs on into hidden land (step 26i, round 2): over RIVER_END_EASE
+ * (world units along the river, from that far before the last told point to that far beyond it) it
+ * narrows to RIVER_END_WIDTH of its width and its bed rises to the land's level, so that it goes under
+ * the mist quietly, with low banks, never wider than it was.
+ */
+export const RIVER_END_EASE: readonly [number, number] = [-0.2, 0.7];
+export const RIVER_END_WIDTH = 0.45;
+
+/** How far along river curve `curve` the point at arc length `s` lies inside told land from the nearest end that runs into hidden land (Infinity where none does; negative beyond it). */
+export function riverEndDistance(f: Pick<Features, 'riverEnds'>, curve: number, s: number): number {
+  const e = f.riverEnds[curve];
+  if (!e) return Infinity;
+  return Math.min(e.head === null ? Infinity : s - e.head, e.tail === null ? Infinity : e.tail - s);
+}
+
+/** How far the river keeps its width and its depth at that point (1 inside told land, falling to 0 beyond its end). */
+export function riverEndEase(f: Pick<Features, 'riverEnds'>, curve: number, s: number): number {
+  const d = riverEndDistance(f, curve, s);
+  if (d >= RIVER_END_EASE[1]) return 1;
+  const t = Math.min(1, Math.max(0, (d - RIVER_END_EASE[0]) / (RIVER_END_EASE[1] - RIVER_END_EASE[0])));
+  return t * t * (3 - 2 * t);
+}
+
 const isRiver = (t: TerrainId | undefined): boolean => t === 'water' || t === 'ford';
 
 /**
@@ -206,9 +230,10 @@ const isRiver = (t: TerrainId | undefined): boolean => t === 'water' || t === 'f
  * water and fords only, so that nothing of it on told land depends on hidden land (step 26h for the
  * planning view, step 26i for the 3D ground, the water and the mist's tongue). Each run of told river
  * hexes is laid through each hex's middle, drifted across the river by the hex's hash, and the middles
- * of shared edges, drifted along the edge; at each end it runs on into a neighbour that is not told
- * (hidden, or off the map), the one nearest in direction to its last told stretch, and ends half a
- * hex and RIVER_RUN_OUT beyond the border (under the mist, or off the map). A told river hex with no
+ * of shared edges, drifted along the edge; at each end it runs on along its last told stretch's
+ * heading where only land that is not told (hidden, or off the map) lies ahead, else into the
+ * neighbour not told nearest that heading, and ends half a hex and RIVER_RUN_OUT from the hex's middle
+ * (under the mist, or off the map). A told river hex with no
  * told river beside it runs between the two such neighbours most nearly opposite each other. With
  * every hex told this is the map's whole river, leaving the map at its rim.
  */
@@ -240,6 +265,25 @@ function toldRiver(map: GameMap, told: (index: number) => boolean): Curve[] {
     let best = -1;
     for (const d of outs(i)) if (best < 0 || turn(DIRECTION_ANGLES[d] as number, a) < turn(DIRECTION_ANGLES[best] as number, a)) best = d;
     return best;
+  };
+  // Whether a point lies on land that is not told (or off the map).
+  const untoldAt = (x: number, y: number): boolean => {
+    const { col, row } = hexAtWorld(x, y);
+    return col < 0 || row < 0 || col >= map.cols || row >= map.rows || !told(row * map.cols + col);
+  };
+  // Where the river runs on out of told hex `i` along its last told stretch's heading `a`: straight on,
+  // where everything from the hex's edge to the end is land that is not told (so the end goes under
+  // the mist as it came, with no turn toward an edge's middle at the border: step 26i, round 2); else
+  // through the way out nearest that heading; null where there is none.
+  const runOut = (i: number, a: number): Point | null => {
+    const c = centre(i);
+    const far = 0.5 + RIVER_RUN_OUT;
+    const end = { x: c.x + Math.cos(a) * far, y: c.y + Math.sin(a) * far };
+    let straight = true;
+    for (let t = HEX_RADIUS + 0.02; t <= far + 1e-9; t += 0.05) if (!untoldAt(c.x + Math.cos(a) * t, c.y + Math.sin(a) * t)) straight = false;
+    if (straight) return end;
+    const d = outNear(i, a);
+    return d >= 0 ? outPoint(i, d) : null;
   };
   // Runs of told river hexes, from an end (a hex with at most one told river neighbour) where there is one.
   const seen = new Set<number>();
@@ -285,12 +329,10 @@ function toldRiver(map: GameMap, told: (index: number) => boolean): Curve[] {
     } else {
       const c0 = centre(first);
       const c1 = centre(chain[1] as number);
-      const dHead = outNear(first, Math.atan2(c0.y - c1.y, c0.x - c1.x));
-      head = dHead >= 0 ? outPoint(first, dHead) : null;
+      head = runOut(first, Math.atan2(c0.y - c1.y, c0.x - c1.x));
       const a = centre(chain[chain.length - 2] as number);
       const b = centre(last);
-      const dTail = outNear(last, Math.atan2(b.y - a.y, b.x - a.x));
-      tail = dTail >= 0 ? outPoint(last, dTail) : null;
+      tail = runOut(last, Math.atan2(b.y - a.y, b.x - a.x));
     }
     const pts: Point[] = [];
     if (head) pts.push(head);
@@ -682,6 +724,12 @@ export interface Features {
   readonly riverNear: readonly (readonly number[])[];
   /** Arc length of each ford's middle along its river, by curve. */
   readonly fords: readonly { curve: number; s: number }[];
+  /**
+   * Where each river curve runs out of told land into land still hidden on the map (riverEndDistance):
+   * the arc length at its head's and its tail's last told point, null where it does not (it leaves the
+   * map there, or every hex is told).
+   */
+  readonly riverEnds: readonly { readonly head: number | null; readonly tail: number | null }[];
   readonly paths: readonly Curve[];
   readonly pathNear: readonly (readonly number[])[];
   readonly hills: readonly (readonly Bump[])[];
@@ -722,10 +770,30 @@ function featuresFor(map: GameMap, told: (index: number) => boolean): Features {
     if (near.curve >= 0) fords.push({ curve: near.curve, s: near.s });
   }
   const { curves: paths, net } = pathCurves(map, told);
+  const onMap = (x: number, y: number): { told: boolean; on: boolean } => {
+    const { col, row } = hexAtWorld(x, y);
+    const on = col >= 0 && row >= 0 && col < map.cols && row < map.rows;
+    return { on, told: on && told(row * map.cols + col) };
+  };
+  const riverEnds = river.map((c) => {
+    const n = c.xs.length;
+    let first = -1;
+    let last = -1;
+    for (let i = 0; i < n; i++) {
+      if (!onMap(c.xs[i] as number, c.ys[i] as number).told) continue;
+      if (first < 0) first = i;
+      last = i;
+    }
+    if (first < 0) return { head: null, tail: null };
+    const headEnd = onMap(c.xs[0] as number, c.ys[0] as number);
+    const tailEnd = onMap(c.xs[n - 1] as number, c.ys[n - 1] as number);
+    return { head: headEnd.on && !headEnd.told ? (c.s[first] as number) : null, tail: tailEnd.on && !tailEnd.told ? (c.s[last] as number) : null };
+  });
   const out: Features = {
     river,
     riverNear,
     fords,
+    riverEnds,
     paths,
     pathNear: bucket(map, paths, 0.8),
     hills: massBumps(map, 'hill', SALT.hill, HILL_HEIGHT, told),
@@ -828,6 +896,12 @@ function landSignature(f: Features, h: number): string {
         let out = `${n(c.xs[i] as number)},${n(c.ys[i] as number)},${n(c.xs[i + 1] as number)},${n(c.ys[i + 1] as number)},${n(c.k[i] as number)},${n(c.k[i + 1] as number)}`;
         // A ford widens the river within FORD_REACH of it along the river (ground.ts fordAt): how far along it lies from here.
         if (fords) for (const fd of f.fords) if (fd.curve === ci && Math.abs(fd.s - (c.s[i] as number)) < 1) out += `f${n(fd.s - (c.s[i] as number))}`;
+        // The river's end (riverEndEase) where it is near.
+        if (fords) {
+          const e0 = riverEndEase(f, ci, c.s[i] as number);
+          const e1 = riverEndEase(f, ci, c.s[i + 1] as number);
+          if (e0 < 1 || e1 < 1 || riverEndDistance(f, ci, c.s[i] as number) < 2) out += `e${n(riverEndDistance(f, ci, c.s[i] as number))}`;
+        }
         return out;
       })
       .sort()

@@ -28,7 +28,7 @@
  */
 
 import type { GameMap, TerrainId } from '../sim/index.ts';
-import { features, nearest, neighbourList, newNear, toldFeatures } from './features.ts';
+import { features, nearest, neighbourList, newNear, RIVER_END_WIDTH, riverEndEase, toldFeatures } from './features.ts';
 import type { Bump, Features, Near } from './features.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { HEX_RADIUS, hexAtWorld, worldCentre } from './hex.ts';
@@ -217,7 +217,7 @@ function fordAt(f: RiverSet, n: Near): number {
 }
 
 /** A river's course as the ground reads it: its curves, the segments near each hex, its fords. */
-export type RiverSet = Pick<Features, 'river' | 'riverNear' | 'fords'>;
+export type RiverSet = Pick<Features, 'river' | 'riverNear' | 'fords' | 'riverEnds'>;
 
 /**
  * Half the river's width at the point (x, y) of river `curve`, arc length `s` along it, with a ford's
@@ -227,7 +227,8 @@ export type RiverSet = Pick<Features, 'river' | 'riverNear' | 'fords'>;
  */
 export function riverHalfWidth(f: RiverSet, curve: number, s: number, x: number, y: number): number {
   const n: Near = { d: 0, side: 1, s, k: 0, curve, px: x, py: y };
-  return WATER_HALF * (1 + fbm(x * 1.3, y * 1.3, NOISE.water, 2) * WATER_HALF_VARY) + FORD_WIDEN * fordAt(f, n);
+  const end = riverEndEase(f, curve, s);
+  return (WATER_HALF * (1 + fbm(x * 1.3, y * 1.3, NOISE.water, 2) * WATER_HALF_VARY) + FORD_WIDEN * fordAt(f, n)) * (RIVER_END_WIDTH + (1 - RIVER_END_WIDTH) * end);
 }
 
 const near: Near = newNear();
@@ -305,7 +306,9 @@ export function heightOf(model: GroundModel, wx: number, wy: number): number {
     const x = (near.side * near.d) / half;
     const centre = -Math.max(-1, Math.min(1, near.k * 0.35)) * 0.4;
     const channel = Math.max(0, 1 - Math.abs(x - centre) / (1 + Math.abs(centre)));
-    h = h * (1 - low) - RIVER_DEPTH * low - CHANNEL_DEPTH * channel * (1 - fordAt(f, near) * 0.7);
+    // Where the told river runs on into hidden land its bed rises to the land's level (features.ts riverEndEase).
+    const deep = riverEndEase(f, near.curve, near.s);
+    h = h * (1 - low * deep) - (RIVER_DEPTH * low + CHANNEL_DEPTH * channel * (1 - fordAt(f, near) * 0.7)) * deep;
   }
   return h;
 }
