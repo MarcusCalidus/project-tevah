@@ -612,13 +612,16 @@ export async function expectMoreSigns(page: Page, where: string): Promise<void> 
   }
 }
 
+// Decision 204's line stands in four places: the evening's (`checkStayEvening`) and the three of comfort (`checkStayComfort`). The two halves
+// each open their own game and are two tests wherever they run (step 22l): together they ran up to the 60 s limit on a big upright tablet
+// under CI's software drawing, with every assertion kept.
+
 /**
- * Decision 204's line in the four places where the choice is made, in one language: under the evening's switches where arranging it would
- * call the family from the harvest under way (seed 12, four farmers, the start of the harvest), and none in the fallow season after it;
- * then, in a prepared game where comfort can be taken, under comforting in the overview, in a member's panel and in the panel of Lamech's
- * death, after its buttons. The game is stepped through the hook; no test waits for real time.
+ * The first place of decision 204's line: under the evening's switches where arranging it would call the family from the harvest under way
+ * (seed 12, four farmers, the start of the harvest), and none in the fallow season after it. The game is stepped through the hook; no test
+ * waits for real time.
  */
-export async function checkStayLines(page: Page, lang: Lang): Promise<void> {
+export async function checkStayEvening(page: Page, lang: Lang): Promise<void> {
   // The evening, from a game played to the harvest with the hook.
   await openRt(page, lang);
   await readCommission(page, lang);
@@ -642,9 +645,15 @@ export async function checkStayLines(page: Page, lang: Lang): Promise<void> {
   await expect(firstSwitch).toBeFocused();
   await expect(evening).toBeHidden();
   await expect(firstSwitch).toHaveAccessibleDescription('');
+}
 
-  // Comfort, in a prepared game where it can be taken at the start of the harvest: two seasons at home keep the family from the harvest
-  // under way and from the sowing after the fallow season.
+/**
+ * The other three places: in a prepared game where comfort can be taken, under comforting in the overview, in a member's panel and in the
+ * panel of Lamech's death, after its buttons. Two seasons at home keep the family from the harvest under way and from the sowing after the
+ * fallow season. The game is loaded and stepped through the hook; no test waits for real time.
+ */
+export async function checkStayComfort(page: Page, lang: Lang): Promise<void> {
+  // Comfort, in a prepared game where it can be taken at the start of the harvest.
   await openRt(page, lang, '');
   await readCommission(page, lang);
   await loadPrepared(page, preparedStay(1200, true));
