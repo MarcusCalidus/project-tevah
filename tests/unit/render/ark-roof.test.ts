@@ -7,9 +7,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { BufferGeometry, Material, Mesh } from 'three';
-import { matchUpColour, upColour } from '../../../src/render/arkroof.ts';
+import { matchUpColour, ROOF_UP_TONE, roofTone, upColour } from '../../../src/render/arkroof.ts';
 import { TAR_SURFACE } from '../../../src/render/tarcoat.ts';
-import { arkLayer, kitFile } from './ark-files.ts';
+import { arkLayer, bareLayer, kitFile } from './ark-files.ts';
 
 const lum = (c: readonly number[]): number => 0.2126 * (c[0] as number) + 0.7152 * (c[1] as number) + 0.0722 * (c[2] as number);
 
@@ -52,13 +52,34 @@ describe("the ark's roof", () => {
     const target = await rawCoat('ark_bay_mid', 'roof_tar');
     const other = await rawCoat('ark_far', 'far_roof_tar');
     const before = other.map((g) => Array.from((g.getAttribute('color') as { array: ArrayLike<number> }).array));
-    expect(matchUpColour(target, [...other, ...other])).toBe(other.length);
+    expect(matchUpColour(upColour(target) as number[], [...other, ...other])).toBe(other.length);
     const want = upColour(target) as number[];
     const got = upColour(other) as number[];
     for (let k = 0; k < 3; k++) expect(got[k]! / want[k]!).toBeCloseTo(1, 2);
     // Two vertices that differed still differ in the same proportion.
     const after = other.map((g) => Array.from((g.getAttribute('color') as { array: ArrayLike<number> }).array));
     expect(after[0]).not.toEqual(before[0]);
+  });
+
+  it('takes the end bay’s roof when the middle bay’s file fails, and the tone as measured when both fail', async () => {
+    // The tone as measured is the near roof's, and the end bay's roof is within a percent of it.
+    const mid = upColour(await rawCoat('ark_bay_mid', 'roof_tar')) as number[];
+    const end = upColour(await rawCoat('ark_bay_end', 'roof_tar')) as number[];
+    for (let k = 0; k < 3; k++) {
+      expect(ROOF_UP_TONE[k] as number, `channel ${k}`).toBeCloseTo(mid[k] as number, 5);
+      expect(Math.abs((end[k] as number) / (mid[k] as number) - 1), `channel ${k}`).toBeLessThan(0.01);
+    }
+    expect(roofTone([], await rawCoat('ark_bay_end', 'roof_tar'))).toEqual(end);
+    expect(roofTone([], [])).toBe(ROOF_UP_TONE);
+    for (const [failing, want] of [[['ark_bay_mid'], end], [['ark_bay_mid', 'ark_bay_end'], ROOF_UP_TONE]] as const) {
+      const layer = bareLayer('high');
+      await layer.loadKit((name) => ((failing as readonly string[]).includes(name) ? Promise.resolve(null) : kitFile(name)), async () => undefined);
+      for (const [file, node] of [['mid_lod1', 'roof_tar'], ['end_lod1', 'roof_tar'], ['far', 'far_roof_tar']] as const) {
+        const c = upColour(layer.kitNode(file, node).filter((p) => p.material === 'tar_coat').map((p) => p.geometry));
+        expect(c, `${failing.join(', ')} failing: ${file} ${node}`).not.toBeNull();
+        for (let k = 0; k < 3; k++) expect(Math.abs((c as number[])[k]! / (want[k] as number) - 1), `${failing.join(', ')} failing: ${file} ${node} channel ${k}`).toBeLessThan(0.01);
+      }
+    }
   });
 
   /*

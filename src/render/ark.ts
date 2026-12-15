@@ -61,7 +61,7 @@ import type { ModelPart } from './models.ts';
 import type { Quality } from './quality.ts';
 import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarAcross, tarOrigin } from './tarcoat.ts';
 import { evenFloor, shiftGrain } from './arkfloor.ts';
-import { matchUpColour } from './arkroof.ts';
+import { matchUpColour, roofTone } from './arkroof.ts';
 import { capShine } from './shaders.ts';
 
 /** Metres to world units: a hex is 20 m across. */
@@ -564,11 +564,12 @@ export class ArkLayer {
       );
     }
     await Promise.all(jobs);
-    // The roof's coat in the low-detail and far files takes the near roof's tone (arkroof.ts).
+    // The roof's coat in the low-detail and far files takes the near roof's tone (arkroof.ts): the middle
+    // bay's, else the end bay's, else the tone as measured.
     const coat = (parts: NodeParts | undefined, near: boolean): BufferGeometry[] =>
       [...(parts ?? new Map<string, ModelPart[]>())].filter(([node]) => (near ? node === 'roof_tar' : node.startsWith('roof_tar') || node === 'far_roof_tar')).flatMap(([, list]) => list.filter((p) => p.material.name === 'tar_coat').map((p) => p.geometry));
     matchUpColour(
-      coat(bays.get('mid'), true),
+      roofTone(coat(bays.get('mid'), true), coat(bays.get('end'), true)),
       [...[...bays].filter(([key]) => key.endsWith(LOW)).flatMap(([, parts]) => coat(parts, false)), ...coat(far, false)],
     );
     await Promise.all(dressing);

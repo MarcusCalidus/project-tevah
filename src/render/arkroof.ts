@@ -6,6 +6,15 @@
  * model's place. The files are not built again for it: when the kit loads, the coat of the low-detail
  * and far roofs is brought to the near roof's mean colour, channel by channel, measured over the faces
  * that look up (the roof's top, by area). What varies within a face stays as the file has it.
+ *
+ * The tone comes from the near middle bay's roof; if that file did not load, from the near end bay's,
+ * and if neither did, from ROOF_UP_TONE, the near roof's tone as measured (`roofTone`).
+ *
+ * The far stand-in's wall coat (`far_coat`) is not matched, though it has faces that look up: they are
+ * the tops of the four corner timbers (squares of half a metre) and sills three centimetres wide along
+ * the tops of the walls, inside the roof's outline seen from above. They are the wall coat's, not the
+ * roof's, and matching scales a whole geometry, so matching them would darken the far walls to under
+ * half: the wall coat's tone near and far is a question of its own, left for a later step.
  */
 
 import type { BufferAttribute, BufferGeometry } from 'three';
@@ -43,16 +52,27 @@ export function upColour(geos: readonly BufferGeometry[]): [number, number, numb
 }
 
 /**
- * Scales the vertex colours of `others` (each by itself) so that the mean colour of their faces that look
- * up is `target`'s (upColour). A geometry with no such faces, or none in the target, is left as it is.
- * Returns how many were changed.
+ * The near roof's tone as measured (linear rgb, upColour of `ark_bay_mid`'s `roof_tar`): what the roofs
+ * far off take when neither near bay's file has loaded. ark-roof.test.ts holds it to the kit.
  */
-export function matchUpColour(target: readonly BufferGeometry[], others: readonly BufferGeometry[]): number {
-  const want = upColour(target);
-  if (!want) return 0;
+export const ROOF_UP_TONE: readonly [number, number, number] = [0.023305, 0.017142, 0.013637];
+
+/** The tone the roofs far off take: that of the first of `roofs` (the near roofs' coats, in order) that has faces looking up, else ROOF_UP_TONE. */
+export function roofTone(...roofs: readonly (readonly BufferGeometry[])[]): readonly [number, number, number] {
+  for (const geos of roofs) {
+    const c = upColour(geos);
+    if (c) return c;
+  }
+  return ROOF_UP_TONE;
+}
+
+/**
+ * Scales the vertex colours of `others` (each by itself) so that the mean colour of their faces that look
+ * up is `want` (upColour). A geometry with no such faces is left as it is. Returns how many were changed.
+ */
+export function matchUpColour(want: readonly number[], others: readonly BufferGeometry[]): number {
   let changed = 0;
   for (const geo of new Set(others)) {
-    if (target.includes(geo)) continue;
     const own = upColour([geo]);
     const col = geo.getAttribute('color') as BufferAttribute | undefined;
     if (!own || !col) continue;
