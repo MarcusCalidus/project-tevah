@@ -104,7 +104,7 @@ import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, MathUtils, 
 import type { Object3D } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { warmSiteGround } from '../art/ark.ts';
-import { MIST } from '../art/palette.ts';
+import { MIST, MIST_CROWN, MIST_HOLLOW } from '../art/palette.ts';
 import { HIDDEN_GROUND } from '../art/painter.ts';
 import { plainOf } from './fields.ts';
 import type { GroundFields } from './fields.ts';
@@ -526,6 +526,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   scene.fog = new Fog(haze, 10, 60);
   // Low mist: the palette's fog tone mixed towards the sky's haze, so it reads as cloud, never as snow.
   shared.uMist.value.set(MIST);
+  shared.uMistCrown.value.set(MIST_CROWN);
+  shared.uMistHollow.value.set(MIST_HOLLOW);
   // The one plain tone of hidden land, toward which the ground turns at the frontier (fields.ts).
   shared.uPlain.value.set(HIDDEN_GROUND);
   // The region washes (art/washes.ts).

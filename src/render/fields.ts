@@ -71,6 +71,17 @@ export const MIST_WOBBLE = 0.04;
 /** The mist's slow drift (world units, at most), added by the shader; stopped for reduced motion. */
 export const MIST_DRIFT = 0.03;
 /**
+ * The shape of the mist's edge (step 27, decision 212; shaders.ts `mistEdge`): the cover is raised to
+ * an exponent from 1 / MIST_EDGE_SPREAD to MIST_EDGE_SPREAD that changes softly from place to place,
+ * so the edge is long and thin here and close and full there. None and full stay none and full: the
+ * mist reaches no further onto shown land, and covers fully as deep as before. At most 2.5, so that
+ * the planning view's softer edge (shaders.ts PLANNING_FIELDS) still covers at least what the land's
+ * mist covers (mist-look.test.ts).
+ */
+export const MIST_EDGE_SPREAD = 2.5;
+/** How fast the mist's banks and the shape of its edge drift, world units a second at most (stopped for reduced motion). */
+export const MIST_FLOW = 0.012;
+/**
  * The highest value the blur leaves on any hidden point, before the wobble, with room for the byte's
  * rounding (fields.test.ts). The worst case is a lone hidden hex among shown land (about 0.43 σ, 0.102
  * at σ = 0.24): more hidden land round a point can only lower the distance field there, and so its blur.
