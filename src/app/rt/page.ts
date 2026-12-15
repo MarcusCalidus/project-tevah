@@ -305,7 +305,7 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
             quality: mapHooks.quality ?? 'auto',
             still: mapHooks.still,
             turn: mapHooks.turn,
-            start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}), ...(mapHooks.yaw !== undefined ? { yaw: yawRadians(mapHooks.yaw) } : {}) },
+            start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}), ...(mapHooks.toward !== undefined ? { toward: mapHooks.toward } : {}), ...(mapHooks.yaw !== undefined ? { yaw: yawRadians(mapHooks.yaw) } : {}) },
           });
           // For the browser tests and the pictures: the map, whose `rtFigures()` and `screenOfPoint` let a test tap a figure or a place.
           (window as unknown as { __tevahMap?: MapView }).__tevahMap = map;
@@ -332,6 +332,8 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
       writeOptions(storage(), { lang: language });
     },
     ...(loaded && fixture === undefined ? { titleFirst: true } : {}),
+    // `panel=none` with a fixture, as on the turn page: the finished ark is looked at directly (the checkpoint's pictures).
+    ...(fixture !== undefined && hooks.panel === 'none' ? { lookFirst: true } : {}),
     ...(adapter ? { map: adapter.port } : {}),
   });
   stayMode = (mode) => (root.dataset['rtStay'] = mode);

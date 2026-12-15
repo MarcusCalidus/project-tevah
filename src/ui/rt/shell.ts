@@ -52,6 +52,11 @@ export interface RtShellDeps {
   readonly setLanguage: (language: 'en' | 'de') => void;
   /** A game was loaded when the page opened: the title comes first and offers "Continue" (the test hooks leave this off). */
   readonly titleFirst?: boolean;
+  /**
+   * The finished ark opens as it is looked at, with the closing already read (the page's hook `panel=none` with a fixture, for the tests
+   * and the checkpoint's pictures); the closing's button in the strip opens its panel on Genesis 6:22. Nothing else changes.
+   */
+  readonly lookFirst?: boolean;
   /** The map behind the play screen (step 29b); without it, the play screen's empty stage. */
   readonly map?: RtMapPort;
 }
@@ -99,9 +104,9 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   /** The section the design opens at (a notice or a failure names it); else the screen chooses. */
   let designAt: SectionId | undefined;
   /** The player went on from the closing to look at the ark: it does not open by itself again. */
-  let closingSeen = false;
+  let closingSeen = deps.lookFirst === true;
   /** Which closing panel opens first: the event, or (once the ark was looked at) the one on Genesis 6:22. */
-  let closingPage: 'event' | 'did_so' = 'event';
+  let closingPage: 'event' | 'did_so' = deps.lookFirst === true ? 'did_so' : 'event';
   /** Where each screen was opened from, and what had the focus there: going back returns to that screen and that control. */
   const openers: Partial<Record<RtScreenName, { readonly screen: RtScreenName; readonly key: string | undefined }>> = {};
   /** The control that takes the focus once the screen going back to is drawn. */
