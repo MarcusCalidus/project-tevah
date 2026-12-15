@@ -7,6 +7,7 @@ import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
 import { closeEvents, closePanel, dispatch, expectTargets, openFromStrip, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, text, tile } from './rt-helpers.ts';
 import type { Window as RtWindow } from './rt-helpers.ts';
+import { compassClashesEverywhere } from './compass-helpers.ts';
 
 /**
  * Step 29b: the map joined to the play screen of the game in real time behind `?rt=1`. A member is chosen by a tap on the figure, a zone
@@ -441,5 +442,12 @@ for (const lang of languages) {
       await expectTargets(page, `${lang}: the play screen with its map`);
       await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
     });
+  });
+}
+
+for (const lang of languages) {
+  test(`the compass covers nothing and nothing covers it: as the screen opens, with each card and the drawer open in turn, a member's panel and a list, in ${lang}`, async ({ page }) => {
+    await start(page, lang, '');
+    expect(await compassClashesEverywhere(page, 'rt')).toEqual([]);
   });
 }

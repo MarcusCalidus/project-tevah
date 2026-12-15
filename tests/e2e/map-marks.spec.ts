@@ -117,8 +117,8 @@ for (const which of ['demo', 'water', 'mist'] as const) {
   });
 }
 
-test('with ?marks=demo&turn=1 a tap gives the ground point under it at two yaws, and the old tap still selects that point’s hex', async ({ page }, testInfo) => {
-  await openMapShown(page, testInfo, '&marks=demo&turn=1&still=1&zoom=0.3');
+test('with ?marks=demo a tap gives the ground point under it at two yaws, and the old tap still selects that point’s hex', async ({ page }, testInfo) => {
+  await openMapShown(page, testInfo, '&marks=demo&still=1&zoom=0.3');
   await expect(map(page)).toHaveAttribute('data-zone-mark', /^\d+,\d+,50000$/);
   const zone = mm(await data(page, 'zone-mark'));
   // Within 0.4 m: a few pixels at this zoom, on the phone too.

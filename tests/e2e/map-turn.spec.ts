@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { expect, languages, test, text } from './fixtures.ts';
+import { expect, languages, openGame, test, text } from './fixtures.ts';
+import { compassClashesEverywhere, compassUnderPanel } from './compass-helpers.ts';
 import { endSeason, readAndClose, selection, tile } from './hud-helpers.ts';
 import { centre, data, map, openMapShown, pageNotZoomedOrScrolled, signedYaw } from './map-helpers.ts';
 
@@ -7,8 +8,9 @@ import { centre, data, map, openMapShown, pageNotZoomedOrScrolled, signedYaw } f
 test.describe.configure({ timeout: 120_000 });
 
 /**
- * The map's view turns round its ground point (step 23), only with the page's `?turn=1` (until step 26): the right mouse button dragged,
- * Q and E, two fingers twisted (map-touch.spec.ts), and the compass button that turns it back to north. The tests read the map's
+ * The map's view turns round its ground point (step 23; for everyone since step 26k, decision 162): the right mouse button dragged,
+ * Q and E, two fingers twisted (map-touch.spec.ts), and the compass button that turns it back to north. It turns wherever the player
+ * moves and zooms the map (both play screens, the ark looked at) and nowhere the map is a picture behind something. The tests read the map's
  * `data-yaw` (degrees, one decimal, 0.0 at north) beside `data-zoom`, `data-selected` and `data-centre-hex`, and the compass's
  * `data-north` and its needle's `transform`. Pixels are never read, and no assertion depends on how fast frames come.
  *
@@ -107,43 +109,177 @@ async function compassOverlaps(page: Page): Promise<string[]> {
   });
 }
 
-test('without ?turn=1 there is no compass and nothing turns the view: not the right button, not Q or E; and a right-drag opens no context menu', async ({ page }, testInfo) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openMapShown(page, testInfo, '&zoom=0.3');
-  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
-  await expect(compass(page)).toHaveCount(0);
-  await expect(page.locator('[data-focus="compass"]')).toHaveCount(0);
+/** The page is quiet and every input before has been handled: two frames of the browser. */
+async function settled(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
+/** Tries every way to turn the view that does not need the focus on the map: a right-drag at a point, then Q and E with the focus on nothing. */
+async function tryToTurn(page: Page, at: { x: number; y: number }): Promise<void> {
+  await rightDrag(page, at, 100);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await press(page, 'q', 2);
+  await press(page, 'e', 1);
+  await settled(page);
+}
+
+/** A point of the window where the map itself is hit (not the interface over it), nearest the middle of the given band. */
+async function mapPoint(page: Page, band: { top: number; bottom: number } = { top: 0.3, bottom: 0.7 }): Promise<{ x: number; y: number }> {
+  const point = await page.evaluate((b) => {
+    const host = document.querySelector('.map-view') as HTMLElement;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    for (let dy = 0; dy <= (b.bottom - b.top) * h; dy += 10) {
+      for (const sy of [1, -1]) {
+        const y = Math.round(((b.top + b.bottom) / 2) * h + sy * dy);
+        for (let dx = 0; dx < w / 2 - 20; dx += 20) {
+          for (const sx of [1, -1]) {
+            const x = Math.round(w / 2 + sx * dx);
+            const at = document.elementFromPoint(x, y);
+            if (at && host.contains(at)) return { x, y };
+          }
+        }
+      }
+    }
+    return null;
+  }, band);
+  expect(point, 'a point where the map itself is under the pointer').not.toBeNull();
+  return point as { x: number; y: number };
+}
+
+/** Opens the game in real time (seed 12, still), past nothing: its commission stands over the map. */
+async function openRtGame(page: Page): Promise<void> {
+  await page.goto('/?rt=1&seed=12&still=1&lang=en&nosave=1&quality=low');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1');
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+}
+
+/** Reads the real-time game's commission to its end with its own button. */
+async function readRtCommission(page: Page): Promise<void> {
+  const dialog = page.locator('.rt-overlay .dialog[data-kind="commission"]');
+  await expect(dialog).toBeVisible();
+  for (let i = 0; i < 12 && (await dialog.count()) > 0; i++) {
+    await dialog.locator('[data-focus="commission-next"]').click();
+    await page.waitForTimeout(30);
+  }
+  await expect(dialog).toHaveCount(0);
+}
+
+test('the view turns where the player moves and zooms the map, with the compass: the turn-based play screen and the ark looked at; a right-drag opens no context menu over the map and one still opens elsewhere', async ({ page }, testInfo) => {
+  await openMapShown(page, testInfo, '&zoom=0.3&still=1');
+  await expect(compass(page)).toHaveCount(1);
+  await expect(compass(page)).toBeVisible();
   const menus = await watchContextMenus(page);
-  const zoom = await data(page, 'zoom');
   await rightDrag(page, await middle(page), 100);
-  await turnByKey(page, 'q', 2);
-  await turnByKey(page, 'e', 3);
-  await page.keyboard.down('e');
-  await page.keyboard.up('e');
-  expect(await data(page, 'selected'), 'the right button selects nothing').toBe('');
-  await panByKeys(page);
-  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
-  expect(await data(page, 'zoom')).toBe(zoom);
-  const asked = await menus();
-  expect(asked.length, 'the right button asked for a context menu').toBeGreaterThan(0);
-  expect(asked.every(Boolean), 'every context menu on the map was refused').toBe(true);
+  await expectYaw(page, 40);
+  const onMap = await menus();
+  expect(onMap.length > 0 && onMap.every(Boolean), 'every context menu over the map was refused').toBe(true);
+  // Elsewhere (the strip at the top) the browser's own menu still opens.
+  const strip = await page.locator('.hud-top').boundingBox();
+  if (!strip) throw new Error('no strip');
+  await page.mouse.click(strip.x + 8, strip.y + strip.height / 2, { button: 'right' });
+  const all = await menus();
+  expect(all.length).toBeGreaterThan(onMap.length);
+  expect(all.at(-1), 'the context menu over the strip is left to the browser').toBe(false);
+  await page.keyboard.press('Escape');
+  await turnByKey(page, 'e', 1);
+  await expectYaw(page, 55);
+
+  // The finished ark, looked at (no closing panels with panel=none).
+  await openGame(page, 'lang=en&fixture=complete&quality=low&panel=none&still=1');
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+  await expect(page.locator('.play-screen')).toHaveAttribute('data-viewing', 'true');
+  await expect(compass(page)).toBeVisible();
+  await rightDrag(page, await mapPoint(page), 100);
+  await expectYaw(page, 40);
   await pageNotZoomedOrScrolled(page);
 });
 
-test('?yaw=<degrees> starts the view facing that way with ?turn=1, wrapped into 0 to 360, and does nothing without it', async ({ page }, testInfo) => {
-  await openMapShown(page, testInfo, '&zoom=0.3&still=1&turn=1&yaw=135');
-  await expect(map(page)).toHaveAttribute('data-yaw', '135.0');
-  expect(await drawnYaw(page)).toBe('135.0');
-  await openMapShown(page, testInfo, '&zoom=0.3&still=1&turn=1&yaw=-45.5');
-  await expect(map(page)).toHaveAttribute('data-yaw', '314.5');
-  // Without ?turn=1 the view faces north whatever the hook says, and has no compass.
-  await openMapShown(page, testInfo, '&zoom=0.3&still=1&yaw=135');
-  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
-  await expect(compass(page)).toHaveCount(0);
+test('the view turns on the play screen of the game in real time, with its compass, and on the map page fed by it (`?rtmap=1`, a test page with no interface and so no compass)', async ({ page }) => {
+  await openRtGame(page);
+  await readRtCommission(page);
+  await expect(compass(page)).toHaveCount(1);
+  await expect(compass(page)).toBeVisible();
+  await rightDrag(page, await mapPoint(page), 100);
+  await expectYaw(page, 40);
+  await page.goto('/?rtmap=1&seed=12&still=1&lang=en&nosave=1&quality=low');
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+  await expect(page.locator('.hud-compass:visible')).toHaveCount(0);
+  await rightDrag(page, await middle(page), -100);
+  await expectYaw(page, -40);
 });
 
-test('with ?turn=1 a right-drag of 100 px turns the view by 40 degrees and keeps the zoom; Q and E step 15 degrees each way on a still map', async ({ page }, testInfo) => {
-  await openMapShown(page, testInfo, '&turn=1&still=1&zoom=0.3');
+test('the view does not turn where the map is a picture behind something: under the commission and the instruction panels, under the closing, under the real-time game\'s panels; the title has no map and no compass', async ({ page }, testInfo) => {
+  // The turn-based game's first season: the commission and the instruction panels stand over the map; the compass is under them.
+  await openGame(page, 'lang=en&fixture=start&quality=low&still=1');
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+  await expect(page.locator('.overlay')).toBeVisible();
+  expect(await compassUnderPanel(page, '.play-screen')).toEqual([]);
+  await tryToTurn(page, await middle(page));
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  await readAndClose(page);
+  // Once they are read the same keys turn it.
+  await turnByKey(page, 'e', 1);
+  await expectYaw(page, 15);
+
+  // The closing's panels over the finished ark: the interface (and with it the compass) is gone, and the map behind does not turn,
+  // though it still moves and zooms in the part the panel leaves free. The context menu over the panel is the browser's.
+  await openGame(page, 'lang=en&fixture=complete&quality=low&still=1');
+  await expect(page.locator('.aside-complete')).toBeVisible();
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+  await expect(page.locator('.play-screen')).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });
+  await expect(page.locator('.hud-compass:visible')).toHaveCount(0);
+  const free = await mapPoint(page, { top: 0.08, bottom: 0.4 });
+  const menus = await watchContextMenus(page);
+  await tryToTurn(page, free);
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  const panelBox = await page.locator('.aside-complete .aside-panel').boundingBox();
+  if (!panelBox) throw new Error('no closing panel');
+  await page.mouse.click(panelBox.x + panelBox.width / 2, panelBox.y + 12, { button: 'right' });
+  const asked = await menus();
+  expect(asked[0], 'the context menu over the map is refused').toBe(true);
+  expect(asked.at(-1), 'the context menu over the panel is left to the browser').toBe(false);
+  // "Look at the ark": the interface comes back with the compass, and the view turns.
+  await page.locator('[data-role="next"]').click();
+  await page.locator('[data-role="look"]').click();
+  await expect(page.locator('.aside-complete')).toHaveCount(0);
+  await expect(page.locator('.play-screen')).toHaveAttribute('data-closing', 'false');
+  await expect(compass(page)).toBeVisible();
+  await rightDrag(page, await mapPoint(page), 100);
+  await expectYaw(page, 40);
+
+  // The real-time game's commission over its map: the compass is under it, and nothing turns the map behind.
+  await openRtGame(page);
+  await expect(page.locator('.rt-overlay .dialog[data-kind="commission"]')).toBeVisible();
+  expect(await compassUnderPanel(page, '.rt-play')).toEqual([]);
+  await tryToTurn(page, await middle(page));
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+
+  // The title: a picture, no map and no compass.
+  await openGame(page, 'lang=en');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('en', 'ui.game_title'));
+  await expect(page.locator('.map-view')).toHaveCount(0);
+  await expect(page.locator('.hud-compass')).toHaveCount(0);
+  void testInfo;
+});
+
+test('?yaw=<degrees> starts the view facing that way by itself, wrapped into 0 to 360, with the compass\'s needle turned to match', async ({ page }, testInfo) => {
+  await openMapShown(page, testInfo, '&zoom=0.3&still=1&yaw=135');
+  await expect(map(page)).toHaveAttribute('data-yaw', '135.0');
+  expect(await drawnYaw(page)).toBe('135.0');
+  await expect(compass(page)).toHaveAttribute('data-north', 'false');
+  expect(sameAngle(await needle(page), -135)).toBe(true);
+  await openMapShown(page, testInfo, '&zoom=0.3&still=1&yaw=-45.5');
+  await expect(map(page)).toHaveAttribute('data-yaw', '314.5');
+  // Without the hook the view faces north, and the compass says so.
+  await openMapShown(page, testInfo, '&zoom=0.3&still=1');
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  await expect(compass(page)).toHaveAttribute('data-north', 'true');
+});
+
+test('a right-drag of 100 px turns the view by 40 degrees and keeps the zoom; Q and E step 15 degrees each way on a still map', async ({ page }, testInfo) => {
+  await openMapShown(page, testInfo, '&still=1&zoom=0.3');
   await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
   const zoom = await data(page, 'zoom');
   const menus = await watchContextMenus(page);
@@ -169,8 +305,8 @@ test('with ?turn=1 a right-drag of 100 px turns the view by 40 degrees and keeps
   await pageNotZoomedOrScrolled(page);
 });
 
-test('with ?turn=1 holding E turns the view to the right while it is held, and it stands still once E is let go', async ({ page }, testInfo) => {
-  await openMapShown(page, testInfo, '&turn=1&zoom=0.3');
+test('holding E turns the view to the right while it is held, and it stands still once E is let go', async ({ page }, testInfo) => {
+  await openMapShown(page, testInfo, '&zoom=0.3');
   await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
   await page.keyboard.down('e');
   // It grows (the heading turns from north towards east): first off north to the right, then further on.
@@ -195,7 +331,7 @@ test('with ?turn=1 holding E turns the view to the right while it is held, and i
 });
 
 test('with the view turned by a quarter and by a half, a tap on a place selects that place and moves nothing', async ({ page }, testInfo) => {
-  await openMapShown(page, testInfo, '&turn=1&still=1&zoom=0.3');
+  await openMapShown(page, testInfo, '&still=1&zoom=0.3');
   const box = await map(page).boundingBox();
   if (!box) throw new Error('no map');
   for (const [presses, yaw] of [
@@ -240,7 +376,7 @@ test('with the view turned by a quarter and by a half, a tap on a place selects 
 
 for (const lang of languages) {
   test(`the compass is one button named by its key, 44 px or more, in the window, clear of the interface, reached by Tab; Enter, Space and a click turn the view to north, in ${lang}`, async ({ page }, testInfo) => {
-    await openMapShown(page, testInfo, '&turn=1&still=1&zoom=0.4', lang);
+    await openMapShown(page, testInfo, '&still=1&zoom=0.4', lang);
     const name = text(lang, 'ui.map.turn_north');
     const button = page.getByRole('button', { name, exact: true });
     await expect(button).toHaveCount(1);
@@ -323,7 +459,7 @@ for (const lang of languages) {
 }
 
 test('without a still map the compass eases the view back to north the shorter way, never through the far side', async ({ page }, testInfo) => {
-  await openMapShown(page, testInfo, '&turn=1&zoom=0.4');
+  await openMapShown(page, testInfo, '&zoom=0.4');
   for (const [dx, from] of [
     [300, 120],
     [-150, -60],
@@ -350,7 +486,7 @@ test('without a still map the compass eases the view back to north the shorter w
 });
 
 test('a mouse drag that starts on the map and passes over the compass still moves the map, and does not turn it', async ({ page }, testInfo) => {
-  await openMapShown(page, testInfo, '&turn=1&still=1&zoom=0.4');
+  await openMapShown(page, testInfo, '&still=1&zoom=0.4');
   await turnByKey(page, 'e', 3);
   await expectYaw(page, 45);
   const b = await compass(page).boundingBox();
@@ -382,7 +518,7 @@ test('a mouse drag that starts on the map and passes over the compass still move
 });
 
 test('nothing turns the view by itself: panning, zooming, selecting, a panel and the end of a season leave the yaw where it was; the compass is clear of the notice that follows', async ({ page }, testInfo) => {
-  await openMapShown(page, testInfo, '&turn=1&still=1&zoom=0.4');
+  await openMapShown(page, testInfo, '&still=1&zoom=0.4');
   await rightDrag(page, await middle(page), 77);
   const turned = await data(page, 'yaw');
   expect(Number(turned)).toBeCloseTo(30.8, 0);
@@ -426,9 +562,67 @@ test('nothing turns the view by itself: panning, zooming, selecting, a panel and
   await keep("after a member's panel");
   // The end of a season: its report, read and closed.
   await endSeason(page);
+  // The report over the map: the compass is under the panel's layer, never over its text.
+  await expect(page.locator('.overlay')).toBeVisible();
+  expect(await compassUnderPanel(page, '.play-screen')).toEqual([]);
   await readAndClose(page);
   await keep('after the end of a season');
   // The report's notice now stands at the edge: the compass is clear of it and of everything else.
   await expect(page.locator('.hud-notice').first()).toBeVisible();
   expect(await compassOverlaps(page), 'with a notice at the edge').toEqual([]);
+});
+
+for (const lang of languages) {
+  test(`the compass covers nothing and nothing covers it: as the screen opens, with each card of the strip open in turn, a place's panel and a member's panel, in ${lang}`, async ({ page }, testInfo) => {
+    await openMapShown(page, testInfo, '&still=1&zoom=0.4', lang);
+    expect(await compassClashesEverywhere(page, 'turn')).toEqual([]);
+  });
+}
+
+test('turned, nothing is drawn while nothing moves, as facing north; after a turn the frames stop again; reduced motion plays no turn back to north', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openMapShown(page, testInfo, '&zoom=0.3&yaw=135');
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  await expectYaw(page, 135);
+  const quiet = async (what: string): Promise<void> => {
+    await page.waitForTimeout(300);
+    const frames = Number(await data(page, 'frames'));
+    await page.waitForTimeout(1200);
+    expect(Number(await data(page, 'frames')), what).toBe(frames);
+  };
+  await quiet('turned by 135 degrees, untouched');
+  await rightDrag(page, await middle(page), 50);
+  await expectYaw(page, 155);
+  await quiet('after a right-drag');
+  // The compass under reduced motion: north at once, no step between (the map's yaw is watched as it is written).
+  await page.evaluate(() => {
+    const host = document.querySelector('.map-view') as HTMLElement;
+    const w = window as unknown as { __yaws: string[] };
+    w.__yaws = [];
+    new MutationObserver(() => w.__yaws.push(host.dataset['yaw'] ?? '')).observe(host, { attributes: true, attributeFilter: ['data-yaw'] });
+  });
+  await compass(page).click();
+  await expectYaw(page, 0);
+  expect(await page.evaluate(() => (window as unknown as { __yaws: string[] }).__yaws)).toEqual(['0.0']);
+  await quiet('back at north');
+});
+
+test('once the map is quiet everything in it has been drawn once, so that the first turn has nothing new to load: a whole turn adds no geometry and no texture', async ({ page }, testInfo) => {
+  // Step 26k, round 2: the first turn brought the land round the view into it at once and stalled the slow phone for one to two seconds.
+  await openMapShown(page, testInfo, '&still=1&zoom=0.3');
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 90_000 });
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
+  await expect(map(page)).toHaveAttribute('data-drawn-all', '1', { timeout: 60_000 });
+  const loaded = (): Promise<{ geometries: number; textures: number }> =>
+    page.evaluate(() => {
+      const s = (window as unknown as { __tevahMap: { stats(): { geometries: number; textures: number } } }).__tevahMap.stats();
+      return { geometries: s.geometries, textures: s.textures };
+    });
+  const before = await loaded();
+  await map(page).focus();
+  // Under ?still=1 each press of E turns the view by 15 degrees: 24 presses are a whole turn.
+  for (let i = 0; i < 24; i++) await page.keyboard.press('e');
+  await expectYaw(page, 0);
+  expect(await loaded()).toEqual(before);
 });

@@ -55,6 +55,7 @@ import type { GameMap, PlayerView, RtView } from '../sim/index.ts';
 import type { Catalog, TextureStore } from './assets.ts';
 import { dressMaterial } from './assets.ts';
 import type { HeightGrid } from './heights.ts';
+import type { HullBox } from './camera.ts';
 import { batchable, partsOf } from './modelfiles.ts';
 import type { ModelPart } from './models.ts';
 import type { Quality } from './quality.ts';
@@ -64,6 +65,8 @@ import { capShine } from './shaders.ts';
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
+/** How far the roof's lip and the coat reach out past the hull's sides and ends (world units). */
+const HULL_LIP = 0.03;
 
 /**
  * The ceiling on the sun's glint off the ark's coat of tar and its timber (shaders.ts `capShine`, the
@@ -1296,6 +1299,34 @@ export class ArkLayer {
   get made(): { batched: number; built: number; materials: number } {
     return { batched: this.geometryIds.size, built: this.trimMade, materials: this.materials.length + (fadeDepthMaterial ? 1 : 0) };
   }
+
+  /**
+   * The hull the camera keeps clear of (camera.ts HullBox), or null while none of it stands: the footprint of the hull as designed
+   * (with its roof's lip) and the height of the highest piece standing, so at each stage of the build the hull as it stands
+   * (step 26k, round 2). Null too until the kit is in, while no ark is drawn.
+   */
+  hullBox(): HullBox | null {
+    const plan = this.plan;
+    if (!plan || !this.kit) return null;
+    if (this.hullMade?.plan === plan) return this.hullMade.box;
+    let high = -Infinity;
+    for (const p of plan.pieces)
+      for (const part of this.partsOf(p, false) ?? []) {
+        const g = part.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        const b = g.boundingBox;
+        if (!b) continue;
+        high = Math.max(high, p.y + Math.max(b.max.y * p.sy, b.min.y * p.sy));
+      }
+    const s = plan.shape;
+    const base = this.base(plan);
+    const box = Number.isFinite(high) && high > 0 ? { x0: s.west - HULL_LIP, z0: s.rowY - s.halfWidth - HULL_LIP, x1: s.east + HULL_LIP, z1: s.rowY + s.halfWidth + HULL_LIP, top: base + high * M } : null;
+    this.hullMade = { plan, box };
+    return box;
+  }
+
+  /** The last hullBox worked out, for the plan it was worked out for. */
+  private hullMade: { plan: ArkPlan; box: HullBox | null } | null = null;
 
   /** Instances shown and their triangles, by set. */
   stats(): { shown: number; triangles: number; far: boolean; nearBays: number } {

@@ -14,7 +14,7 @@ import { h, redraw } from '../dom.ts';
 import { refusalAnnouncement } from '../../i18n/keys.ts';
 import { refusalText } from '../refusal.ts';
 import type { AnyRefusal } from '../refusal.ts';
-import { compassFor } from './compass.ts';
+import { createCompass } from './compass.ts';
 import type { Ctx, MapPort, UiState } from './ctx.ts';
 import { buildHud } from './hud.ts';
 import { buildReport } from './report.ts';
@@ -121,8 +121,8 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
   let stripWatch: ResizeObserver | undefined;
 
   const map = options.mountMap(mapHost);
-  // The compass is there only where the view may turn; with none, the screen is as it was before the view could turn.
-  const compass = compassFor(map);
+  // The compass: the view turns wherever the player moves and zooms the map (decision 162).
+  const compass = createCompass(map);
 
   /**
    * A card that hangs from the strip and scrolls inside itself: `data-more` says whether there is more below (a soft fade at its lower edge, in CSS),
@@ -469,6 +469,9 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
 
     const covered = renderOverlay(view);
     root.dataset['overlay'] = covered ? (dialog.dataset['kind'] ?? '') : '';
+    // Under a panel (the commission, the instruction panels, the report), under the closing's panels and after a failure the map is a
+    // picture behind something: the player's input does not turn it, and the compass is under the panel or gone with the interface.
+    map.holdTurn(!active || closing || covered || failed);
     // The season's report opens and closes with a short sound (the commission and the instruction panels do not). The close is
     // sounded before the sound is told that the panel is gone, the open after it is told that it is there.
     const reportNow = root.dataset['overlay'] === 'report';
@@ -638,6 +641,8 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     setActive(next) {
       active = next;
       root.hidden = !next;
+      // Under another screen the map is not seen: nothing turns it (a turn held by a key stops).
+      if (!next) map.holdTurn(true);
       if (next) render();
     },
     setClosing(on) {
@@ -655,7 +660,7 @@ export function mountPlayScreen(options: PlayScreenOptions): PlayScreen {
     dispose() {
       stop();
       stripWatch?.disconnect();
-      compass?.dispose();
+      compass.dispose();
       document.removeEventListener('keydown', onKey);
       for (const query of queries) query.removeEventListener('change', onQuery);
       window.removeEventListener('resize', onQuery);

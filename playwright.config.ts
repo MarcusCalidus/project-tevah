@@ -28,7 +28,7 @@ const spec = (name: string): RegExp => new RegExp(`(^|[\\\\/])${name}\\.spec\\.t
 // Which spec runs where (docs/development.md has the table). A spec a project does not name is ignored there, so that
 // every test that runs in a project asserts something there (no test ends early because it does not apply).
 const MAP = spec('map'); // camera, mouse, keys, stillness: where the map is shown
-const MAP_TURN = spec('map-turn'); // the view turned with `?turn=1`, and the compass: where the map is shown, as map.spec
+const MAP_TURN = spec('map-turn'); // the view turned (Q and E, the right button, two fingers, `?yaw=`), and the compass: where the map is shown, as map.spec
 const MAP_MARKS = spec('map-marks'); // the marks of the game in real time with `?marks=`, and the ground point of a tap: where the map is shown, as map.spec
 const MAP_RT = spec('map-rt'); // the eight and the Nephilim fed by the game in real time with `?rtmap=1` (step 25b): where the map is shown, as map.spec
 const MAP_TOUCH = spec('map-touch'); // two fingers: touch screens only

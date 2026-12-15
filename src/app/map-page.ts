@@ -10,8 +10,7 @@ import type { FixtureName } from '../sim/index.ts';
  * animation, everything painted before the first picture), `quality=low|medium|high`, `hex=<index>`
  * and `zoom=<0 to 1>` (where the camera starts), `toward=<index>` (the camera starts part of the way from
  * `hex` towards that hex), `yaw=<degrees>` (the camera starts facing that way, from the first frame and with no turn played;
- * only with `turn=1`, else it is ignored), and `turn=1` (the camera may turn round its ground point: decision 162, held
- * behind this hook until step 26 has made every model and art rule right from every side), and
+ * the view turns on every map the player moves: decision 162, opened in step 26k), and
  * `marks=demo|water|mist` (step 24: the marks of the game in real time at fixed places, with data
  * attributes that say what they hold; for pictures and browser tests only, on a fixture page:
  * src/render/marks-demo.ts).
@@ -32,7 +31,6 @@ export function showFixtureMap(host: HTMLElement, name: FixtureName, hooks: MapH
   const view = mountMap(host, {
     quality: hooks.quality ?? 'auto',
     still: hooks.still,
-    turn: hooks.turn,
     ...(hooks.marks !== undefined ? { marks: hooks.marks } : {}),
     start: { ...(hooks.hex !== undefined ? { hex: hooks.hex } : {}), ...(hooks.zoom !== undefined ? { zoom: hooks.zoom } : {}), ...(hooks.toward !== undefined ? { toward: hooks.toward } : {}), ...(hooks.yaw !== undefined ? { yaw: yawRadians(hooks.yaw) } : {}) },
   });

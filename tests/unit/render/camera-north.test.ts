@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CameraDriver, CameraRig, OpeningView, yawOf } from '../../../src/render/camera.ts';
+import { CameraDriver, CameraRig, facesNorth, OpeningView, yawOf } from '../../../src/render/camera.ts';
 import type { CameraState } from '../../../src/render/camera.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
@@ -9,18 +9,30 @@ import { Gestures } from '../../../src/render/gesture.ts';
 import type { PointerAt } from '../../../src/render/gesture.ts';
 
 /**
- * Where the view may not turn (no `?turn=1`, the default until step 26), the camera behaves exactly as
- * it did before it could turn. The numbers below were taken from the camera of the commit before
- * step 23 (a097798, checked out into a scratch folder outside the repository and run there with the
- * same set-up and input): the limits, the opening view, the pan's box and the arrow keys on every
- * window (the upright tablet too); where the camera stands and how it tilts (`place`) at a spread of
- * zooms over home, the building ground, the map's highest land, its steepest slope and a corner; and
- * the camera after a run of two-finger gestures and a drag. Here the same run has right-drags,
- * presses of Q and E and turns to north mixed in, which must change nothing.
+ * Facing north, with no hull in the way, nothing changes (step 26k, decision 162). The view turns on every map the player moves (the hook `?turn=1` is gone),
+ * and facing north, never turned or turned away and back to north (by the compass's turn, by Q and E, by two fingers twisted), the
+ * camera has the numbers it had before it could turn: the limits, the opening view, the pan's box, the arrow keys, the keys + and -,
+ * a mouse drag, and where it stands and how it tilts. This replaces `camera-off.test.ts`, which held the camera with turning off to
+ * the same numbers.
  *
- * The rig is built as the map builds it (index.ts): the map's heights as drawn at the high level, the
- * smoothed relief for the point it looks at, the land as drawn for its clearance, and the land's
- * margin. Every hex is shown, so the hills stand at their full height.
+ * These numbers hold the camera without the ark's hull: the rig here is never given one (`setHull`). Where a hull stands, the hull
+ * rule acts facing north too, by design (`camera-hull.test.ts`): with the commanded hull every place of `PLACES` stands as it does
+ * here, but round the ark the camera moves where its line to the point would cross the hull, most with the point just north of it,
+ * where the camera tilts up to look over the hull (5.7 world units at zoom 0.53 in the review's sweep). `camera-hull.test.ts` pins
+ * both: a point just north of the hull is seen over it, and home and the ford, beyond the rim's reach, see no change.
+ *
+ * The numbers were taken from the camera of the commit before step 23 (a097798, checked out into a scratch folder outside the
+ * repository and run there with the same set-up and input): the limits, the opening view, the pan's box and one arrow key on every
+ * window of the table, and where the camera stands (`PLACES`). The rest (the compact wide window 1280 × 650, the keys + and -, the
+ * other arrow keys and a mouse drag) were taken in step 26k from the camera with turning off, the code path that `camera-off.test.ts`
+ * held to a097798's numbers: first as it stood at f5b133d1, then again as it stood at 0aa0e351 (the base the step was merged with),
+ * after step 26i had laid the fork of the worn paths beside home by rule and moved the smoothed relief round home by up to 0.000167.
+ * Only the mouse drag moved (it holds the ground under the cursor, and the ground there moved): at 1440 × 900 by 0.0000069, at
+ * 1180 × 820 by 0.0000025, elsewhere by less than 0.0000000001. Nothing else of these numbers moved.
+ *
+ * The upright windows hold too: there the farthest zoom of a camera that turns is never closer than north's (camera.ts maxAt). The rig is built as the map builds it (index.ts): the map's heights as drawn at the
+ * high level, the smoothed relief for the point it looks at, the land as drawn for its clearance, and the land's margin. Every hex is
+ * shown, so the hills stand at their full height.
  */
 
 const map = getMap();
@@ -31,7 +43,7 @@ const heights = HeightGrid.forMap(map, groundRect, QUALITIES.high.meshStep);
 heights.reveal(map, () => true);
 const level = heights.smoothed();
 
-/** The map's camera rig with turning off, as index.ts makes it. */
+/** The map's camera rig, as index.ts makes it. */
 function gameRig(width: number, height: number): CameraRig {
   const r = new CameraRig(rect, (x, z) => level.at(x, z), { land: (x, z) => heights.at(x, z), landRect: groundRect });
   r.resize(width, height);
@@ -43,7 +55,17 @@ const BEFORE: Record<string, { min: number; max: number; open: CameraState; corn
   '1440x900': { min: 1.9380570737298255, max: 29.45723092314371, open: { x: 11, z: 6.93, dist: 7.682515021724102 }, corner: { x: 24, z: -0.5773502691896262, dist: 3.979867556031355 }, far: { x: 11.750000000000002, z: 6.495190528383289, dist: 29.45723092314371 }, pan: { x: 12.317455165383002, z: 5.781030113959253, dist: 7.682515021724102 } },
   '1180x820': { min: 1.9380570737298255, max: 32.752446585732585, open: { x: 11, z: 6.93, dist: 8.055477594438479 }, corner: { x: 24, z: -0.5773502691896262, dist: 4.055042523020656 }, far: { x: 11.75, z: 6.495190528383291, dist: 32.752446585732585 }, pan: { x: 12.242429895107618, z: 5.725251145293738, dist: 8.055477594438479 } },
   '844x390': { min: 1.2727786395412268, max: 27.21142432489281, open: { x: 11, z: 6.93, dist: 7.414919218831453 }, corner: { x: 24, z: -0.5773502691896262, dist: 3.924558967204123 }, far: { x: 11.75, z: 6.495190528383291, dist: 27.21142432489281 }, pan: { x: 12.719874301983534, z: 5.821050799670266, dist: 7.414919218831453 } },
+  '1280x650': { min: 1.9380570737298255, max: 27.21142432489281, open: { x: 11, z: 6.93, dist: 7.414919218831453 }, corner: { x: 24, z: -0.5773502691896262, dist: 3.924558967204123 }, far: { x: 11.75, z: 6.495190528383291, dist: 27.21142432489281 }, pan: { x: 12.56500410417459, z: 5.821050799670266, dist: 7.414919218831453 } },
   '820x1180': { min: 2.772552670621409, max: 67.82347802792071, open: { x: 11, z: 6.93, dist: 13.640340522335448 }, corner: { x: 24, z: -0.5773502691896262, dist: 6.222400317786359 }, far: { x: 11.75, z: 6.495190528383291, dist: 67.82347802792071 }, pan: { x: 12.015943371696661, z: 4.889998717713205, dist: 13.640340522335448 } },
+};
+
+/** The keys + and - (a zoom by 0.7 and by 1 / 0.7 at the middle of the view), the arrow keys left and down, and a mouse drag of (-160, -60) px from the middle, each from the opening view. */
+const MORE: Record<string, { zoomIn: CameraState; zoomOut: CameraState; left: CameraState; down: CameraState; drag: CameraState }> = {
+  '1440x900': { zoomIn: { x: 11, z: 6.929999999999929, dist: 5.377760515206871 }, zoomOut: { x: 11, z: 6.930000000000162, dist: 10.97502145960586 }, left: { x: 9.682544834616998, z: 6.93, dist: 7.682515021724102 }, down: { x: 11, z: 8.078969886040746, dist: 7.682515021724102 }, drag: { x: 11.757535184883997, z: 7.321102989363018, dist: 7.682515021724102 } },
+  '1180x820': { zoomIn: { x: 11, z: 6.929999999999927, dist: 5.6388343161069345 }, zoomOut: { x: 11, z: 6.930000000000104, dist: 11.507825134912112 }, left: { x: 9.757570104892382, z: 6.93, dist: 8.055477594438479 }, down: { x: 11, z: 8.134748854706261, dist: 8.055477594438479 }, drag: { x: 11.874770431062464, z: 7.381491818862612, dist: 8.055477594438479 } },
+  '844x390': { zoomIn: { x: 11, z: 6.929999999999972, dist: 5.1904434531820165 }, zoomOut: { x: 11, z: 6.93000000000008, dist: 10.59274174118779 }, left: { x: 9.280125698016466, z: 6.93, dist: 7.414919218831453 }, down: { x: 11, z: 8.038949200329734, dist: 7.414919218831453 }, drag: { x: 12.76873999105537, z: 7.844778535214981, dist: 7.414919218831453 } },
+  '1280x650': { zoomIn: { x: 11, z: 6.929999999999972, dist: 5.1904434531820165 }, zoomOut: { x: 11, z: 6.93000000000008, dist: 10.59274174118779 }, left: { x: 9.43499589582541, z: 6.93, dist: 7.414919218831453 }, down: { x: 11, z: 8.038949200329734, dist: 7.414919218831453 }, drag: { x: 12.02615522672011, z: 7.459697451462112, dist: 7.414919218831453 } },
+  '820x1180': { zoomIn: { x: 11, z: 6.930000000000046, dist: 9.548238365634813 }, zoomOut: { x: 11, z: 6.929999999999735, dist: 19.486200746193497 }, left: { x: 9.984056628303339, z: 6.93, dist: 13.640340522335448 }, down: { x: 11, z: 8.970001282286795, dist: 13.640340522335448 }, drag: { x: 12.017391226995496, z: 7.455144680199357, dist: 13.640340522335448 } },
 };
 
 /**
@@ -187,142 +209,126 @@ const PLACES: readonly (readonly number[])[] = [
   [820, 1180, 11.75, 6.495190528383291, 67.82347802792071, 11.75, 67.82347802792071, 6.495190528383295, -1.5707963267948966],
 ];
 
-/**
- * The camera before step 23 after a twist, a pinch with one finger left dragging, and a mouse drag (the
- * run below without its right-drags and keys). Taken again in step 26i, round 3, when the paths' fork
- * beside home was laid by rule (the land under the cursor moved; by 0.000099 at most).
- */
-const GESTURES_BEFORE: readonly CameraState[] = [
-  { x: 9.897170290907301, z: 6.999309541904677, dist: 5.245710257451274 },
-  { x: 9.666166665940032, z: 6.956987268014425, dist: 2.760900135500671 },
-  { x: 9.97225737893645, z: 7.159104063330799, dist: 2.760900135500671 },
-];
-
+/** The same place and distance, facing north (within half a degree; exactly 0 where nothing turned it). */
 function same(a: CameraState, b: CameraState): void {
   expect(a.x).toBeCloseTo(b.x, 10);
   expect(a.z).toBeCloseTo(b.z, 10);
   expect(a.dist).toBeCloseTo(b.dist, 10);
-  expect(yawOf(a)).toBe(0);
+  expect(facesNorth(yawOf(a))).toBe(true);
 }
 
-describe('the camera where the view may not turn (the default)', () => {
-  it.each(Object.keys(BEFORE))('at %s has the limits, opening view, pan’s box and arrow keys it had before it could turn', (size) => {
-    const [w, h] = size.split('x').map(Number) as [number, number];
-    const want = BEFORE[size] as (typeof BEFORE)[string];
-    const r = gameRig(w, h);
-    expect(r.turns).toBe(false);
-    expect(r.limits.min).toBeCloseTo(want.min, 10);
-    expect(r.limits.max).toBeCloseTo(want.max, 10);
-    // At every yaw asked for: the same limits, and the view faces north.
-    for (const yaw of [0.7, 2, 4.5]) expect(r.limitsAt(yaw).max).toBe(r.limits.max);
-    const open = new OpeningView(r, { x: 11, z: 6.93, zoom: 0.53 }).opening();
-    same(open, want.open);
-    same(r.clamp({ x: 100, z: -100, dist: r.distOf(0.3), yaw: 1.2 }), want.corner);
-    same(r.clamp({ x: 100, z: -100, dist: 1e6, yaw: 2.5 }), want.far);
-    same(r.panBy({ ...open, yaw: 3 }, 0.2, -0.2), want.pan);
-    // A turn asked of the rig changes nothing.
-    same(r.turn(open, 1.3), want.open);
-  });
+/** A twist of two fingers round the middle of the view, 240 px apart, by `degrees` in steps of one degree (one gesture: down, moves, up). */
+function twist(g: Gestures, clock: { t: number }, degrees: number, mid: { x: number; y: number }): void {
+  const at = (id: number, a: number): PointerAt => {
+    const r = (a * Math.PI) / 180;
+    const sign = id === 1 ? -1 : 1;
+    return { id, type: 'touch', x: mid.x + (sign * Math.cos(r) * 240) / 2, y: mid.y + (sign * Math.sin(r) * 240) / 2, t: (clock.t += 8) };
+  };
+  g.down(at(1, 0));
+  g.down(at(2, 0));
+  const steps = Math.abs(degrees);
+  for (let i = 1; i <= steps; i++) {
+    const a = Math.sign(degrees) * i;
+    g.move(at(1, a));
+    g.move(at(2, a));
+  }
+  g.up(at(1, degrees), false);
+  g.up(at(2, degrees), false);
+}
 
-  it('stands where it stood and tilts as it tilted, over the hills and at every zoom, on every window', () => {
-    const rigs = new Map<string, CameraRig>();
-    expect(PLACES.length).toBeGreaterThanOrEqual(100);
-    for (const [w, h, x, z, dist, px, py, pz, tilt] of PLACES as readonly (readonly [number, number, number, number, number, number, number, number, number])[]) {
-      const key = `${w}x${h}`;
-      const r = rigs.get(key) ?? gameRig(w, h);
-      rigs.set(key, r);
-      // Even a state that says it is turned is placed facing north.
-      r.place({ x, z, dist, yaw: 2.2 });
-      const c = r.camera;
-      expect(c.position.x).toBeCloseTo(px, 10);
-      expect(c.position.y).toBeCloseTo(py, 10);
-      expect(c.position.z).toBeCloseTo(pz, 10);
-      expect(c.rotation.x).toBeCloseTo(tilt, 10);
-      expect(c.rotation.y).toBe(0);
-      expect(c.rotation.z).toBe(0);
-    }
-  });
-
-  it('a run of twists, pinches and drags gives the camera it gave before; right-drags, Q, E and a turn to north mixed in change nothing', () => {
-    const r = gameRig(1180, 820);
-    const driver = new CameraDriver(r, r.clamp({ x: 10, z: 7, dist: r.distOf(0.4) }));
-    const cam = (): CameraState => driver.state;
-    const g = new Gestures({
-      rig: r,
-      state: cam,
-      jump: (s) => driver.jump(s),
-      glide: () => {},
-      anchor: (px, py) => r.onPlane(cam(), px, py, r.target(cam()).y),
-      tap: () => {},
-      canTurn: false,
-      reduced: () => false,
-      spin: (dir, t) => driver.spin(dir, t),
-    });
-    let t = 100;
+/** The ways back to north that the player has, each from the opening view turned away first: the state it ends in. */
+function turnedAwayAndBack(r: CameraRig, open: CameraState): Record<string, CameraState> {
+  const out: Record<string, CameraState> = {};
+  // The compass: an eased turn back the shorter way, and at once (reduced motion).
+  for (const instant of [false, true]) {
+    const driver = new CameraDriver(r, open);
+    driver.jump(r.turn(driver.state, 2.1));
+    driver.turnTo(0, instant);
     let now = 0;
-    /** What the player does with the right button and the turning keys between gestures: here nothing may come of it. */
-    const tryToTurn = (): void => {
-      const right = (x: number, y: number): PointerAt => ({ id: 9, type: 'mouse', x, y, t: (t += 8), button: 2 });
-      g.down(right(400, 400));
-      for (let i = 1; i <= 10; i++) g.move(right(400 + 25 * i, 400 + 3 * i));
-      g.up(right(650, 430), false);
-      driver.spin(1, (now += 16));
-      for (let i = 0; i < 30; i++) driver.step(1 / 60, (now += 16));
-      driver.spin(-1, (now += 16));
-      for (let i = 0; i < 30; i++) driver.step(1 / 60, (now += 16));
-      driver.spin(0, (now += 16));
-      driver.turnTo(0, false);
-      driver.turnTo(2, true);
-      for (let i = 0; i < 60; i++) driver.step(1 / 60, (now += 16));
-      expect(driver.yaw).toBe(0);
-      expect(driver.busy).toBe(false);
-    };
-    const fingers = (cx: number, cy: number, span: number, a: number): [{ x: number; y: number }, { x: number; y: number }] => [
-      { x: cx - (Math.cos(a) * span) / 2, y: cy - (Math.sin(a) * span) / 2 },
-      { x: cx + (Math.cos(a) * span) / 2, y: cy + (Math.sin(a) * span) / 2 },
-    ];
-    const touch = (id: number, p: { x: number; y: number }): PointerAt => ({ id, type: 'touch', x: p.x, y: p.y, t: (t += 8) });
-    const states: CameraState[] = [];
+    for (let i = 0; i < 120 && driver.busy; i++) driver.step(1 / 60, (now += 16));
+    expect(driver.busy).toBe(false);
+    expect(driver.yaw).toBe(0);
+    out[instant ? 'compass, at once' : 'compass, eased'] = driver.state;
+  }
+  // Q and E where motion is reduced: steps of 15 degrees, three to the right and three back.
+  let s = open;
+  const step = (15 * Math.PI) / 180;
+  for (let i = 0; i < 3; i++) s = r.turn(s, step);
+  for (let i = 0; i < 3; i++) s = r.turn(s, -step);
+  out['Q and E'] = s;
+  // Two fingers twisted round the middle of the view 40 degrees one way and, in a second gesture, 40 degrees back (each drops the same
+  // dead zone). Round another point the ground point moves with the turn, and back again only to within the land's relief.
+  let cam = open;
+  const clock = { t: 100 };
+  const g = new Gestures({ rig: r, state: () => cam, jump: (x) => (cam = x), glide: () => {}, anchor: (px, py) => r.onPlane(cam, px, py, r.target(cam).y), tap: () => {}, reduced: () => false, spin: () => {} });
+  const mid = { x: r.size.width / 2, y: r.size.height / 2 };
+  twist(g, clock, 40, mid);
+  expect(facesNorth(yawOf(cam)), 'the twist turned the view').toBe(false);
+  twist(g, clock, -40, mid);
+  out['the twist'] = cam;
+  return out;
+}
 
-    tryToTurn();
-    // A twist of 60 degrees, its span breathing: before the camera could turn, the breathing zoomed and the twist did nothing.
-    let [a, b] = fingers(590, 410, 240, 0);
-    g.down(touch(1, a));
-    g.down(touch(2, b));
-    for (let i = 1; i <= 30; i++) {
-      [a, b] = fingers(590 + i, 410, 240 * (1 + 0.05 * Math.sin(i * 0.7)), (2 * i * Math.PI) / 180);
-      g.move(touch(1, a));
-      g.move(touch(2, b));
-    }
-    g.up(touch(1, a), false);
-    g.up(touch(2, b), false);
-    states.push(cam());
-    tryToTurn();
-    // A pinch with its line wobbling, then one finger left dragging.
-    [a, b] = fingers(500, 400, 200, 0);
-    g.down(touch(3, a));
-    g.down(touch(4, b));
-    for (let i = 1; i <= 20; i++) {
-      [a, b] = fingers(500, 400 - i, 200 + 9 * i, ((8 * Math.PI) / 180) * Math.sin(i));
-      g.move(touch(3, a));
-      g.move(touch(4, b));
-    }
-    g.up(touch(4, b), false);
-    g.move(touch(3, { x: a.x + 40, y: a.y + 25 }));
-    g.up(touch(3, { x: a.x + 40, y: a.y + 25 }), false);
-    states.push(cam());
-    tryToTurn();
-    // A mouse drag with the main button.
-    const mouse = (x: number, y: number): PointerAt => ({ id: 5, type: 'mouse', x, y, t: (t += 8), button: 0 });
-    g.down(mouse(590, 410));
-    g.move(mouse(510, 380));
-    g.move(mouse(430, 350));
-    g.up(mouse(430, 350), false);
-    states.push(cam());
-    tryToTurn();
+describe('the camera facing north, as before it could turn', () => {
+  for (const size of Object.keys(BEFORE)) {
+    it(`at ${size} has the limits, opening view, pan’s box, arrow keys, + and - and a mouse drag it had before it could turn, never turned and turned away and back to north`, () => {
+      const [w, h] = size.split('x').map(Number) as [number, number];
+      const want = BEFORE[size] as (typeof BEFORE)[string];
+      const more = MORE[size] as (typeof MORE)[string];
+      const r = gameRig(w, h);
+      expect(r.limits.min).toBeCloseTo(want.min, 10);
+      expect(r.limits.max).toBeCloseTo(want.max, 10);
+      expect(r.limitsAt(0).max).toBeCloseTo(want.max, 10);
+      same(r.clamp({ x: 100, z: -100, dist: 1e6, yaw: 0 }), want.far);
+      const open = new OpeningView(r, { x: 11, z: 6.93, zoom: 0.53 }).opening();
+      same(open, want.open);
+      expect(yawOf(open)).toBe(0);
+      const ways: [string, CameraState][] = [['never turned', open], ...Object.entries(turnedAwayAndBack(r, open))];
+      for (const [how, from] of ways) {
+        const label = `${size}, ${how}`;
+        expect(facesNorth(yawOf(from)), label).toBe(true);
+        same(from, want.open);
+        const north = { ...from };
+        same(r.clamp({ ...north, x: 100, z: -100, dist: r.distOf(0.3) }), want.corner);
+        same(r.clamp({ ...north, x: 100, z: -100, dist: 1e6 }), want.far);
+        same(r.panBy(north, 0.2, -0.2), want.pan);
+        same(r.panBy(north, -0.2, 0), more.left);
+        same(r.panBy(north, 0, 0.2), more.down);
+        same(r.zoomAt(north, 0.7, w / 2, h / 2), more.zoomIn);
+        same(r.zoomAt(north, 1 / 0.7, w / 2, h / 2), more.zoomOut);
+        let cam: CameraState = north;
+        let t = 100;
+        const g = new Gestures({ rig: r, state: () => cam, jump: (x) => (cam = x), glide: () => {}, anchor: (px, py) => r.onPlane(cam, px, py, r.target(cam).y), tap: () => {}, reduced: () => false, spin: () => {} });
+        const mouse = (x: number, y: number): PointerAt => ({ id: 5, type: 'mouse', x, y, t: (t += 8), button: 0 });
+        g.down(mouse(w / 2, h / 2));
+        g.move(mouse(w / 2 - 80, h / 2 - 30));
+        g.move(mouse(w / 2 - 160, h / 2 - 60));
+        g.up(mouse(w / 2 - 160, h / 2 - 60), false);
+        same(cam, more.drag);
+      }
+    });
+  }
 
-    expect(states).toHaveLength(GESTURES_BEFORE.length);
-    states.forEach((s, i) => same(s, GESTURES_BEFORE[i] as CameraState));
-    same(cam(), GESTURES_BEFORE.at(-1) as CameraState);
-  });
+  const sizes = [...new Set(PLACES.map(([w, h]) => `${w}x${h}`))];
+  for (const size of sizes) {
+    it(`at ${size} stands where it stood and tilts as it tilted, over the hills and at every zoom`, () => {
+      const all = PLACES.filter(([w, h]) => `${w}x${h}` === size) as unknown as readonly (readonly [number, number, number, number, number, number, number, number, number])[];
+      expect(all.length).toBeGreaterThanOrEqual(25);
+      const [w, h] = size.split('x').map(Number) as [number, number];
+      const r = gameRig(w, h);
+      const rows = all;
+      for (const [, , x, z, dist, px, py, pz, tilt] of rows) {
+        r.place({ x, z, dist, yaw: 0 });
+        const c = r.camera;
+        expect(c.position.x).toBeCloseTo(px, 10);
+        expect(c.position.y).toBeCloseTo(py, 10);
+        expect(c.position.z).toBeCloseTo(pz, 10);
+        expect(c.rotation.x).toBeCloseTo(tilt, 10);
+        expect(c.rotation.y).toBe(0);
+        expect(c.rotation.z).toBe(0);
+      }
+      // The places are states at the zooms of the table: on the zoom's own scale they are where they were.
+      for (const zoom of [0, 0.1, 0.3, 0.53, 0.8, 1]) expect(rows.some(([, , , , dist]) => Math.abs(dist - r.distOf(zoom)) < 1e-9), `zoom ${zoom} at ${size}`).toBe(true);
+    });
+  }
 });

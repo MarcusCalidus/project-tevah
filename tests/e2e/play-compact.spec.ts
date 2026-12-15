@@ -1,6 +1,7 @@
 import { expect, openGame, test, withWideFont } from './fixtures.ts';
 import { dialog, expectLayout, expectMiddleFree, expectSeasonCardKeyboard, expectSeasonTag, expectStockNames, openFixture, readAndClose, selection, text, tile } from './hud-helpers.ts';
 import type { Lang } from './hud-helpers.ts';
+import { compassClashesEverywhere } from './compass-helpers.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -254,3 +255,13 @@ test.describe('with a touch screen', () => {
     await expect(page.locator('.hud-family .tile .tag').first()).toBeVisible();
   });
 });
+
+for (const lang of LANGS) {
+  test(`the compass covers nothing and nothing covers it in the compact wide layout at 1280 x 650, with each card open in turn and the panels, in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 650 });
+    await openFixture(page, 'midgame', lang);
+    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+    await expect(page.locator('.play-screen')).toHaveAttribute('data-layout', 'compact');
+    expect(await compassClashesEverywhere(page, 'turn')).toEqual([]);
+  });
+}

@@ -33,8 +33,8 @@ export interface RtMapPort {
   cancelPick(): void;
   /** Moves the camera to a point, when the player asks for it (the camera never moves by itself). */
   moveTo(point: RtPoint, options?: { readonly instant?: boolean }): void;
-  /** Whether the view may turn: the compass is there only then (as `MapPort`). */
-  readonly canTurn: boolean;
+  /** Something covers the map (a panel over the game, the closing, another screen): the player's input does not turn the view while held (as `MapPort`). */
+  holdTurn(held: boolean): void;
   /** Which way the view faces, radians in [0, 2π): 0 north, a quarter turn east. */
   readonly yaw: number;
   readonly facingNorth: boolean;
@@ -51,7 +51,7 @@ export interface RtMapPort {
   dispose(): void;
 }
 
-/** The port of a screen with no map yet (step 29a): it draws nothing, picks nothing and cannot turn. */
+/** The port of a screen with no map (step 29a): it draws nothing, picks nothing and cannot turn; the screen shows no compass for it. */
 export function noMap(): RtMapPort {
   return {
     setView: () => undefined,
@@ -62,7 +62,7 @@ export function noMap(): RtMapPort {
     pickPoint: () => Promise.resolve(null),
     cancelPick: () => undefined,
     moveTo: () => undefined,
-    canTurn: false,
+    holdTurn: () => undefined,
     yaw: 0,
     facingNorth: true,
     turnNorth: () => undefined,

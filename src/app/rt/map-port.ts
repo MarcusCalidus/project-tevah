@@ -54,7 +54,8 @@ export interface RtMapSurface {
   pickPoint(clientX: number, clientY: number): GroundPoint | null;
   screenOfPoint(point: RtPoint): { readonly x: number; readonly y: number; readonly visible: boolean } | null;
   moveTo(hex: number, options?: { instant?: boolean }): void;
-  readonly canTurn: boolean;
+  /** Something covers the map: the player's input does not turn the view while held. */
+  holdTurn(held: boolean): void;
   readonly yaw: number;
   readonly facingNorth: boolean;
   turnNorth(options?: { instant?: boolean }): void;
@@ -80,7 +81,8 @@ export interface RtMapAdapterPort<C> {
   pickPoint(options?: { readonly aimed?: (point: RtPoint) => void }): Promise<RtPoint | null>;
   cancelPick(): void;
   moveTo(point: RtPoint, options?: { readonly instant?: boolean }): void;
-  readonly canTurn: boolean;
+  /** Something covers the map (a panel over the game, the closing, another screen): the player's input does not turn the view while held. */
+  holdTurn(held: boolean): void;
   readonly yaw: number;
   readonly facingNorth: boolean;
   turnNorth(options?: { readonly instant?: boolean }): void;
@@ -314,9 +316,7 @@ export function rtMapAdapter<C extends RtMapContainer>(deps: RtMapAdapterDeps<C>
     },
     cancelPick: () => endPick(null),
     moveTo: (point, options) => map.moveTo(rt.hexAt(point), options?.instant ? { instant: true } : {}),
-    get canTurn() {
-      return map.canTurn;
-    },
+    holdTurn: (held) => map.holdTurn(held),
     get yaw() {
       return map.yaw;
     },
