@@ -162,11 +162,23 @@ export class CameraRig {
   }
 
   /**
+   * The farthest distance at a yaw: where the whole map fits the view turned to `yaw` (fitAt), and
+   * never closer than the farthest facing north, so that facing north nothing changed when the view
+   * could turn (step 26k): on an upright window the map turned across the view fits closer, and the
+   * zoom's scale, measured up to the least of this over a turn, is north's again. It follows the yaw
+   * smoothly (the greater of two smooth functions), so the map breathes in and out as the view turns
+   * at the farthest zoom, without a step.
+   */
+  maxAt(yaw: number): number {
+    return Math.max(this.fitAt(yaw), this.fitAt(0));
+  }
+
+  /**
    * The distance straight down from the map's middle at which the whole map fits FAR_ROOM of the
    * view with the view turned to `yaw`. Straight down, a point on the ground shows at its offset
    * along the view's right and up directions over the view's half size at that distance.
    */
-  maxAt(yaw: number): number {
+  fitAt(yaw: number): number {
     const t = Math.tan(MathUtils.degToRad(FOV / 2)) * FAR_ROOM;
     const aspect = this.width / this.height;
     const sx = Math.sin(yaw);

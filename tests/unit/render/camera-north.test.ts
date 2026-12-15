@@ -21,11 +21,7 @@ import type { PointerAt } from '../../../src/render/gesture.ts';
  * other arrow keys and a mouse drag) were taken in step 26k from the camera with turning off as it stood at f5b133d1, the code path
  * that `camera-off.test.ts` held to a097798's numbers.
  *
- * **Stopped in step 26k: the upright windows.** Where the window is taller than wide (the upright tablet, 820 × 1180) the farthest
- * zoom of a camera that turns is measured up to the least distance over a whole turn, which is not the one facing north there: the
- * opening view comes closer (13.64 → 11.59), and the zoom's scale, the pan's box and where the camera stands at a zoom move with it.
- * For that window only what still holds is checked here (the limits, the farthest zoom and where the camera stands there); its old
- * numbers stay in the tables below, unchecked, for when the lead's decision has brought them back (then `UPRIGHT` is emptied). The rig is built as the map builds it (index.ts): the map's heights as drawn at the
+ * The upright windows hold too: there the farthest zoom of a camera that turns is never closer than north's (camera.ts maxAt). The rig is built as the map builds it (index.ts): the map's heights as drawn at the
  * high level, the smoothed relief for the point it looks at, the land as drawn for its clearance, and the land's margin. Every hex is
  * shown, so the hills stand at their full height.
  */
@@ -44,9 +40,6 @@ function gameRig(width: number, height: number): CameraRig {
   r.resize(width, height);
   return r;
 }
-
-/** The windows that differ facing north (stopped in step 26k, see above): only what still holds is checked for them. */
-const UPRIGHT = new Set(['820x1180']);
 
 /** The camera before step 23, per window: its limits, the opening view (home at zoom 0.53), the pan's box at a corner and at the farthest zoom, and an arrow-key pan. */
 const BEFORE: Record<string, { min: number; max: number; open: CameraState; corner: CameraState; far: CameraState; pan: CameraState }> = {
@@ -261,8 +254,7 @@ function turnedAwayAndBack(r: CameraRig, open: CameraState): Record<string, Came
 
 describe('the camera facing north, as before it could turn', () => {
   for (const size of Object.keys(BEFORE)) {
-    const upright = UPRIGHT.has(size);
-    it(`at ${size} has the limits, opening view, pan’s box, arrow keys, + and - and a mouse drag it had before it could turn, never turned and turned away and back to north${upright ? ' (STOPPED in step 26k: the limits and the farthest zoom only)' : ''}`, () => {
+    it(`at ${size} has the limits, opening view, pan’s box, arrow keys, + and - and a mouse drag it had before it could turn, never turned and turned away and back to north`, () => {
       const [w, h] = size.split('x').map(Number) as [number, number];
       const want = BEFORE[size] as (typeof BEFORE)[string];
       const more = MORE[size] as (typeof MORE)[string];
@@ -271,7 +263,6 @@ describe('the camera facing north, as before it could turn', () => {
       expect(r.limits.max).toBeCloseTo(want.max, 10);
       expect(r.limitsAt(0).max).toBeCloseTo(want.max, 10);
       same(r.clamp({ x: 100, z: -100, dist: 1e6, yaw: 0 }), want.far);
-      if (upright) return;
       const open = new OpeningView(r, { x: 11, z: 6.93, zoom: 0.53 }).opening();
       same(open, want.open);
       expect(yawOf(open)).toBe(0);
@@ -303,15 +294,12 @@ describe('the camera facing north, as before it could turn', () => {
 
   const sizes = [...new Set(PLACES.map(([w, h]) => `${w}x${h}`))];
   for (const size of sizes) {
-    const upright = UPRIGHT.has(size);
-    it(`at ${size} stands where it stood and tilts as it tilted, over the hills and at every zoom${upright ? ' (STOPPED in step 26k: at the farthest zoom only)' : ''}`, () => {
+    it(`at ${size} stands where it stood and tilts as it tilted, over the hills and at every zoom`, () => {
       const all = PLACES.filter(([w, h]) => `${w}x${h}` === size) as unknown as readonly (readonly [number, number, number, number, number, number, number, number, number])[];
       expect(all.length).toBeGreaterThanOrEqual(25);
       const [w, h] = size.split('x').map(Number) as [number, number];
       const r = gameRig(w, h);
-      const far = r.limits.max;
-      const rows = upright ? all.filter(([, , , , dist]) => Math.abs(dist - far) < 1e-9) : all;
-      expect(rows.length).toBeGreaterThanOrEqual(5);
+      const rows = all;
       for (const [, , x, z, dist, px, py, pz, tilt] of rows) {
         r.place({ x, z, dist, yaw: 0 });
         const c = r.camera;
@@ -323,7 +311,6 @@ describe('the camera facing north, as before it could turn', () => {
         expect(c.rotation.z).toBe(0);
       }
       // The places are states at the zooms of the table: on the zoom's own scale they are where they were.
-      if (upright) return;
       for (const zoom of [0, 0.1, 0.3, 0.53, 0.8, 1]) expect(rows.some(([, , , , dist]) => Math.abs(dist - r.distOf(zoom)) < 1e-9), `zoom ${zoom} at ${size}`).toBe(true);
     });
   }
