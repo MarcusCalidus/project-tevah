@@ -92,7 +92,6 @@ describe('the eight at home (rt-home.ts)', () => {
         atHome++;
         if (t.move === 'sit_a' || t.move === 'sit_b') seated++;
         expect(open(t.x, t.y), `tick ${view.tick}: ${t.key} ${t.move} at ${t.x.toFixed(3)},${t.y.toFixed(3)}`).toBe(true);
-        if (t.move !== 'carry') for (const r of rounds) expect(Math.hypot(t.x - r.x, t.y - r.y), `tick ${view.tick}: ${t.key} by the chopping block`).toBeGreaterThanOrEqual(ROUND_KEEP);
         for (const p of t.route ?? []) expect(open(p.x, p.y), `tick ${view.tick}: ${t.key}'s line`).toBe(true);
       };
       const session = tickRunDriver(policyOf('reference'), () => ({

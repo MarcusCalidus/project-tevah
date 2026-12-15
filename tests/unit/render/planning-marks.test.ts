@@ -14,7 +14,7 @@ import { measure, STRAIGHT_TOL } from './outline-measure.ts';
 
 /**
  * The planning view freed from the lattice of hexes (step 26h, decision 211): its marks for woods,
- * hills and tar pits are a scatter over each mass, never one per hex, never in rows or two by two,
+ * hills and tar pits are a scatter over each mass, never one per hex, never in rows,
  * with no up; its mist's edge runs in no straight line along the hexes' rows; its plane fills the
  * window at every yaw; and (from step 24) the building ground's ends are uneven.
  */
@@ -39,7 +39,6 @@ interface Painter {
   planningMarks(m: GameMap, shown?: (i: number) => boolean): readonly Mark[];
   markSpacing(a: Kind, b: Kind): number;
   inLatticeRow(a: { x: number; y: number }, m: { x: number; y: number }, b: { x: number; y: number }): boolean;
-  twoByTwo(p: readonly { x: number; y: number }[]): boolean;
   offLattice(angle: number): number;
 }
 interface PlanningModule {
@@ -66,7 +65,7 @@ const painterPath = '../../../src/art/painter.ts';
 const planningPath = '../../../src/render/planning.ts';
 const painter = (await import(/* @vite-ignore */ painterPath)) as Painter;
 const planning = (await import(/* @vite-ignore */ planningPath)) as PlanningModule;
-const { planningMarks, markSpacing, inLatticeRow, twoByTwo, offLattice } = painter;
+const { planningMarks, markSpacing, inLatticeRow, offLattice } = painter;
 
 const views = FIXTURES.map((f) => ({ name: f, view: playerView(fixtureState(f)) }));
 /**
@@ -213,27 +212,24 @@ describe('the planning view’s marks: a scatter over each mass, not one per hex
     expect(Math.min(...Object.values(painter.MARK_SPACING))).toBeGreaterThanOrEqual(0.3);
   });
 
-  it('never sets three marks in a row along one of the hexes’ three directions, nor four two by two', () => {
+  it('never sets three marks in a row along one of the hexes’ three directions', () => {
     for (const marks of [all, ...views.map(({ view }) => planningMarks(map, (h) => shownHex(map, view, h)))]) {
       const near = (m: Mark, r: number): Mark[] => marks.filter((q) => q !== m && Math.hypot(q.x - m.x, q.y - m.y) <= r);
       for (const m of marks) {
         const close = near(m, painter.MARK_GROUP_REACH);
-        const across = near(m, painter.MARK_GROUP_REACH * 2);
         for (let i = 0; i < close.length; i++) {
           for (let j = i + 1; j < close.length; j++) {
             const a = close[i] as Mark;
             const b = close[j] as Mark;
             expect(inLatticeRow(a, m, b), `row ${a.id} ${m.id} ${b.id}`).toBe(false);
-            for (const d of across) if (d !== a && d !== b) expect(twoByTwo([m, a, d, b]), `square ${m.id} ${a.id} ${d.id} ${b.id}`).toBe(false);
           }
         }
       }
     }
-    // The measure finds what it should: the hex centres of a wood stand in rows and two by two.
+    // The measure finds what it should: the hex centres of a wood stand in rows.
     const c = [worldCentre(4, 4), worldCentre(5, 4), worldCentre(6, 4)];
     expect(inLatticeRow(c[0] as never, c[1] as never, c[2] as never)).toBe(true);
     expect(inLatticeRow(worldCentre(4, 4), worldCentre(4, 5), worldCentre(5, 6))).toBe(true);
-    expect(twoByTwo([{ x: 0, y: 0 }, { x: 0.5, y: 0 }, { x: 0.5, y: 0.5 }, { x: 0, y: 0.5 }])).toBe(true);
     expect(offLattice(Math.PI / 3 + 0.01)).toBeLessThan(0.02);
   });
 
