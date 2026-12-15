@@ -2909,8 +2909,9 @@ def to_skinned_object(p, name, rig):
     return obj
 
 
-def lod_object(obj, rig, target_tris):
-    """A low-detail copy by collapsing edges (keeps weights, colours and the outline)."""
+def lod_object(obj, rig, target_tris, max_tris=None):
+    """A low-detail copy by collapsing edges (keeps weights, colours and the outline). With `max_tris`,
+    a body with long hair down the back keeps the curve of its back under it (`lod_back_under_hair`)."""
     tris = sum(len(pl.vertices) - 2 for pl in obj.data.polygons)
     cp = obj.copy()
     cp.data = obj.data.copy()
@@ -2930,9 +2931,80 @@ def lod_object(obj, rig, target_tris):
     cp.data = me
     cp.name = obj.name + "_lod1"
     cp.parent = rig
+    if max_tris:
+        lod_back_under_hair(cp, obj, max_tris)
     am = cp.modifiers.new("skeleton", "ARMATURE")
     am.object = rig
     return cp
+
+
+def _weights_at(me, names, tree, faces, co):
+    """The vertex weights (by joint name) at the nearest point to `co` on the given faces of a mesh,
+    the corners' weights mixed by where that point lies."""
+    from mathutils.interpolate import poly_3d_calc
+
+    hit = tree.find_nearest(co)
+    pl = faces[hit[2]]
+    share = poly_3d_calc([me.vertices[k].co for k in pl.vertices], hit[0])
+    w = {}
+    for k, s in zip(pl.vertices, share):
+        for g in me.vertices[k].groups:
+            if g.weight > 0:
+                w[names[g.group]] = w.get(names[g.group], 0.0) + s * g.weight
+    return w
+
+
+def lod_back_under_hair(cp, full, max_tris):
+    """A low-detail body keeps the curve of its back under long hair (step 26j).
+
+    The collapse leaves the back of a low-detail body one large triangle or two, from the shoulders down
+    to the hips; when the figure stoops, their middle cuts some 6 cm under the full body's curve, and the
+    hair, which follows the back as on the full body, stands off above it. So each of those triangles
+    under the hair down the back gets one corner more, in its middle (it lies in the triangle's plane, so
+    the body at rest keeps its shape), which follows the joints the full body's cloth at that place
+    follows. Two triangles more for each, within `max_tris`."""
+    me = cp.data
+    names = {g.index: g.name for g in cp.vertex_groups}
+    if HAIR_LOW not in names.values():
+        return
+    mats = [m.name if m else "" for m in me.materials]
+    cloth = [pl for pl in me.polygons if mats[pl.material_index] not in ("hair", "skin")]
+    tree = BVHTree.FromPolygons([v.co.copy() for v in me.vertices], [list(pl.vertices) for pl in cloth])
+    low = {}
+    hair_verts = {i for pl in me.polygons if mats[pl.material_index] == "hair" for i in pl.vertices}
+    for i in sorted(hair_verts):
+        v = me.vertices[i]
+        w = {names[g.group]: g.weight for g in v.groups}
+        # the hair lying down the back (it follows `hair_low` and the chest more than the head), behind the body's middle
+        if w.get(HAIR_LOW, 0.0) > 0 and w.get(HAIR_LOW, 0.0) + w.get("chest", 0.0) >= 0.5 and v.co.y > 0:
+            fi = cloth[tree.find_nearest(v.co)[2]].index
+            low[fi] = min(low.get(fi, v.co.z), v.co.z)
+    # where there is not room for all of them, those under the hair's free end first
+    room = (max_tris - triangles(cp)) // 2
+    under = sorted(low, key=lambda f: (low[f], f))[:max(0, room)]
+    if not under:
+        return
+    fm = full.data
+    fnames = {g.index: g.name for g in full.vertex_groups}
+    fmats = [m.name if m else "" for m in fm.materials]
+    fcloth = [pl for pl in fm.polygons if fmats[pl.material_index] not in ("hair", "skin")]
+    ftree = BVHTree.FromPolygons([v.co.copy() for v in fm.vertices], [list(pl.vertices) for pl in fcloth])
+    gi = {g.name: g.index for g in cp.vertex_groups}
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    dl = bm.verts.layers.deform.verify()
+    res = bmesh.ops.poke(bm, faces=[bm.faces[f] for f in sorted(under)], center_mode="MEAN")
+    for v in res["verts"]:
+        w = _weights_at(fm, fnames, ftree, fcloth, v.co)
+        top = sorted(w.items(), key=lambda e: (-e[1], e[0]))[:4]
+        total = sum(x for _, x in top)
+        v[dl].clear()
+        for n, x in top:
+            v[dl][gi[n]] = x / total
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
 
 
 def triangles(obj):

@@ -318,7 +318,7 @@ def build(out_dir, only=None):
         rig = F.make_armature(body["joints"], bones=bones)
         obj = F.to_skinned_object(p, fname, rig)
         T.bake_ao(obj, max_dist=0.3, strength=0.45)
-        lod = F.lod_object(obj, rig, LOD_TRIS - 6)
+        lod = F.lod_object(obj, rig, LOD_TRIS - 6, max_tris=LOD_TRIS)
         for o, suffix, limit in ((obj, "", FIGURE_TRIS), (lod, "_lod1", LOD_TRIS)):
             name = f"{fname}{suffix}"
             path = os.path.join(out_dir, name + ".glb")
