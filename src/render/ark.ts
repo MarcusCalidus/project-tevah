@@ -61,6 +61,7 @@ import type { ModelPart } from './models.ts';
 import type { Quality } from './quality.ts';
 import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarOrigin } from './tarcoat.ts';
 import { evenFloor } from './arkfloor.ts';
+import { matchUpColour } from './arkroof.ts';
 import { capShine } from './shaders.ts';
 
 /** Metres to world units: a hex is 20 m across. */
@@ -562,6 +563,13 @@ export class ArkLayer {
       );
     }
     await Promise.all(jobs);
+    // The roof's coat in the low-detail and far files takes the near roof's tone (arkroof.ts).
+    const coat = (parts: NodeParts | undefined, near: boolean): BufferGeometry[] =>
+      [...(parts ?? new Map<string, ModelPart[]>())].filter(([node]) => (near ? node === 'roof_tar' : node.startsWith('roof_tar') || node === 'far_roof_tar')).flatMap(([, list]) => list.filter((p) => p.material.name === 'tar_coat').map((p) => p.geometry));
+    matchUpColour(
+      coat(bays.get('mid'), true),
+      [...[...bays].filter(([key]) => key.endsWith(LOW)).flatMap(([, parts]) => coat(parts, false)), ...coat(far, false)],
+    );
     await Promise.all(dressing);
     this.materials.push(...shared.values());
     this.kit = { bays, far, gear };
@@ -1200,9 +1208,9 @@ export class ArkLayer {
     return this.fading.size > 0 || this.leaving.size > 0;
   }
 
-  /** A node's parts in a file of the kit as loaded ('mid', 'end~', 'mid_lod1', ...), with their material's name and the material they are drawn with (for the unit tests). */
+  /** A node's parts in a file of the kit as loaded ('mid', 'end~', 'mid_lod1', ..., 'far' for the far stand-ins), with their material's name and the material they are drawn with (for the unit tests). */
   kitNode(file: string, node: string): { material: string; geometry: BufferGeometry; drawnWith: Material }[] {
-    return (this.kit?.bays.get(file)?.get(node) ?? []).map((p) => ({ material: p.material.name, geometry: p.geometry, drawnWith: p.material }));
+    return ((file === 'far' ? this.kit?.far : this.kit?.bays.get(file))?.get(node) ?? []).map((p) => ({ material: p.material.name, geometry: p.geometry, drawnWith: p.material }));
   }
 
   /**

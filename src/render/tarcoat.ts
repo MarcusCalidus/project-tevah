@@ -71,6 +71,19 @@ export const TAR_SURFACE = {
   strokeRough: 0.2,
   /** How far each plank's coat swells at its middle, metres (medium and high): the gloss slides over it. */
   swell: 0.02,
+  /**
+   * The roof (step 27): its courses are faces without seams, which took their tone from their height,
+   * so the whole roof was one tone and read as one plain ribbed surface. A course of the near roof (a face
+   * no wider than `roofCourseMax`, metres) takes a tone of its own (up to half of `roofCourse` lighter or
+   * darker, the same in every bay, so nothing steps at a bay's border), and every face without seams
+   * varies calmly along the hull and across it, in metres of the world (`roofAlong` of the tone, over
+   * about `roofRun` metres along and a course or two across): the near roof, the low-detail roof and the
+   * far one alike, so where one gives way to the other the tone stays.
+   */
+  roofCourse: 0.16,
+  roofCourseMax: 1.2,
+  roofAlong: 0.2,
+  roofRun: 7,
 } as const;
 
 /**
@@ -432,6 +445,17 @@ const SURFACE = /* glsl */ `
   float tH1 = tarHash(vec4(tOver > 0.5 ? tRow * 1.73 + 0.61 : tKey * 0.137 + tRow * 1.71 + tBay * 7.31 + tPlank * 23.3 + 0.37)).x;
   float tH2 = fract(tH1 * 7.31 + 0.37);
   float tTone = 1.0 + ${f(TAR_SURFACE.tone)} * (tH1 - 0.5);
+  if (tSeams < 0.5) {
+    // The roof, the lips and the coat inside (TAR_SURFACE.roofCourse): a narrow face (a course of the near
+    // roof, a lip) its own tone by its key, a wide one (the low-detail and far roofs' bands) none, and all
+    // of them the same calm change along and across the hull, from the world's place.
+    float tNarrow = step(tCh, ${f(TAR_SURFACE.roofCourseMax)});
+    float tHc = tarHash(vec4(tKey * 0.173 + 0.29)).x;
+    tH2 = mix(0.5, fract(tHc * 5.17 + 0.11), tNarrow);
+    vec2 tWm = (vWorld.xz - uTarOrigin) * ${f(1 / M)};
+    float tRun = vnoise(vec2(tWm.x / ${f(TAR_SURFACE.roofRun)}, tWm.y / 1.3 + 17.0)) * 0.7 + vnoise(vec2(tWm.x / ${f(TAR_SURFACE.roofRun * 0.4)} + 5.1, tWm.y / 0.9 + 2.3)) * 0.3;
+    tTone = (1.0 + ${f(TAR_SURFACE.roofCourse)} * (tHc - 0.5) * tNarrow) * (1.0 + ${f(TAR_SURFACE.roofAlong)} * (tRun - 0.5));
+  }
   float tStroke = 0.5;
   // Brush strokes along the plank: long and narrow, gone before they could shimmer. They run on in
   // metres along the hull from its west end, so a plank's two halves in two bays meet without a step.
