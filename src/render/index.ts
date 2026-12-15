@@ -127,6 +127,7 @@ import { mmOfScene } from './coords.ts';
 import type { Driven } from './figures.ts';
 import type { MeshStandardMaterial, Texture } from 'three';
 import { CameraDriver, CameraRig, facesNorth, OpeningView } from './camera.ts';
+import type { HullBox } from './camera.ts';
 import { hexCentre, mapRect, sceneOfMm, unitsOfMm } from './coords.ts';
 import type { MmPoint } from './coords.ts';
 import { HeightGrid } from './heights.ts';
@@ -724,6 +725,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   // The camera's state and what is under way (camera.ts): the yaw changes only by the player's input and the turn to north the player asks for.
   const driver = new CameraDriver(rig, { x: startAt.x, z: startAt.z, dist: 10, yaw: options.start?.yaw ?? 0 });
   let lastCam = '';
+  /** The hull the camera has not taken on yet (arkToPlanning), or undefined while it has the latest. */
+  let pendingHull: HullBox | null | undefined;
   let width = 1;
   let height = 1;
   const resize = (): void => {
@@ -961,6 +964,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     shared.uGOn.value = groundDetail.value;
     shared.uGNormalOn.value = groundDetail.value;
     applyLights();
+    // A hull that changed is taken on as the view moves, never by itself (arkToPlanning).
+    if (pendingHull !== undefined && `${cam.x.toFixed(4)},${cam.z.toFixed(4)},${cam.dist.toFixed(4)},${driver.yaw.toFixed(5)}` !== lastCam) takeHull();
     rig.place(cam);
     findWater();
     findMist();
@@ -1120,6 +1125,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     const arkDone = ark.load(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, 0, mean)).then(() => {
       // The kit built the newest ark it was given (a setArk after the last view included); the gear follows the last view.
       if (lastView) ark.updateGear(lastView, lastPlan);
+      // The hull as it stands, at once: this is the page opening, not the view moving by itself.
+      arkToPlanning();
+      takeHull();
       invalidate();
     });
     const skyPromise = q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer);
@@ -1265,8 +1273,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     planning.setArk(arkBox);
     // The flat diamonds stand clear of that outline and of the line where its fill ends.
     groundMarks.setOutline(arkBox ? { ...arkBox, fill: arkBox.built > 0 && arkBox.built < 1 ? arkBox.x0 + (arkBox.x1 - arkBox.x0) * arkBox.built : null } : null);
-    // The hull the camera keeps clear of (camera.ts hullPitch, hullFloor): the whole hull as designed, so it changes only with the design.
-    if (rig.setHull(ark.hullBox())) invalidate();
+    // The hull the camera keeps clear of (camera.ts hullPitch, hullFloor), as it stands. The camera never moves by itself: a hull that
+    // grows (or a new design) is taken on with the next move of the view (frame), at once only while the page opens (the kit's arrival).
+    pendingHull = ark.hullBox();
+  };
+  const takeHull = (): void => {
+    if (pendingHull === undefined) return;
+    if (rig.setHull(pendingHull)) invalidate();
+    pendingHull = undefined;
   };
   /** The explored land and the regions: the land's shape, its pictures, the mist and the washes (both engines' views). */
   /** The mist's picture the land was last revealed with (heights.ts `reveal`: what changed since). */

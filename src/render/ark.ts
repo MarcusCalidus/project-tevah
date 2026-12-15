@@ -63,8 +63,6 @@ import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarOrigin } fro
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
-/** How far the finished roof rises over the hull's height (metres): its rafters, its one cubit of rise and its covering (models_ark.py). */
-const HULL_ROOF = 1.6;
 /** How far the roof's lip and the coat reach out past the hull's sides and ends (world units). */
 const HULL_LIP = 0.03;
 
@@ -1269,16 +1267,32 @@ export class ArkLayer {
   }
 
   /**
-   * The hull the camera keeps clear of (camera.ts HullBox), or null while the hull's size is not set: the footprint of the hull as
-   * designed and the height of its finished roof, at every stage of the build (step 26k, round 2). It is the whole hull from the start,
-   * so that the ark growing under the camera never moves it (the camera never moves by itself).
+   * The hull the camera keeps clear of (camera.ts HullBox), or null while none of it stands: the footprint of the hull as designed
+   * (with its roof's lip) and the height of the highest piece standing, so at each stage of the build the hull as it stands
+   * (step 26k, round 2). Null too until the kit is in, while no ark is drawn.
    */
   hullBox(): HullBox | null {
     const plan = this.plan;
-    if (!plan) return null;
+    if (!plan || !this.kit) return null;
+    if (this.hullMade?.plan === plan) return this.hullMade.box;
+    let high = -Infinity;
+    for (const p of plan.pieces)
+      for (const part of this.partsOf(p, false) ?? []) {
+        const g = part.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        const b = g.boundingBox;
+        if (!b) continue;
+        high = Math.max(high, p.y + Math.max(b.max.y * p.sy, b.min.y * p.sy));
+      }
     const s = plan.shape;
-    return { x0: s.west - HULL_LIP, z0: s.rowY - s.halfWidth - HULL_LIP, x1: s.east + HULL_LIP, z1: s.rowY + s.halfWidth + HULL_LIP, top: this.base(plan) + (s.height + HULL_ROOF) * M };
+    const base = this.base(plan);
+    const box = Number.isFinite(high) && high > 0 ? { x0: s.west - HULL_LIP, z0: s.rowY - s.halfWidth - HULL_LIP, x1: s.east + HULL_LIP, z1: s.rowY + s.halfWidth + HULL_LIP, top: base + high * M } : null;
+    this.hullMade = { plan, box };
+    return box;
   }
+
+  /** The last hullBox worked out, for the plan it was worked out for. */
+  private hullMade: { plan: ArkPlan; box: HullBox | null } | null = null;
 
   /** Instances shown and their triangles, by set. */
   stats(): { shown: number; triangles: number; far: boolean; nearBays: number } {
