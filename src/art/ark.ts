@@ -1306,16 +1306,22 @@ function layOutSite(map: GameMap, view: GroundView): SiteWork {
   // wall runs out to the east, further places west of the staging's foot, never in front of it.
   if (!atEndDoor && work && shape && (work.kind !== 'carpentry' || work.level > 0 || work.stage !== 'frame' || work.step >= 2)) {
     const base = Number.isFinite(stagingEast) ? stagingEast + 1.2 * M : work.x;
-    const stagingWest = Number.isFinite(stagingEast) ? stagingEast - 1.9 * M - (work.level - 1) * SECTION_STEP * M - 5 * M : base;
+    // The westmost section's ramp reaches 8.2 m west of its platform's middle (models_ark_gear.py: 1.8 m of platform, 6.4 m of ramp; step 26l, it was taken as 5 m).
+    const stagingWest = Number.isFinite(stagingEast) ? stagingEast - 1.9 * M - (work.level - 1) * SECTION_STEP * M - 8.2 * M : base;
     const doing = work.kind === 'carpentry' ? 'join' : 'coat';
-    // The three places the layout had before plans reached the map (used without a plan).
-    for (let k = 0; k < 3; k++) spots.push({ doing, x: Math.min(shape.east - 0.03, base + k * 1.3 * M), y: wallY + OFF_WALL * M, rotation: Math.PI, slot: -1, legacy: true });
     // One place for each of the eight, never two in one place, nearest the bay under work: in the
     // camera's sight past the trees, never against the staging nor under the entrance's ramp.
     const stagingFrom = Number.isFinite(stagingEast) ? stagingWest - 1.2 * M : Infinity;
     const stagingTo = Number.isFinite(stagingEast) ? stagingEast + 1.2 * M - 0.001 : -Infinity;
     const rampFrom = doorShown ? (shape.bayX[shape.doorBay] as number) - BAY_M * M * 0.5 - 0.03 : Infinity;
     const rampTo = doorShown ? doorX + 0.03 : -Infinity;
+    // The three places the layout had before plans reached the map (used without a plan); one that
+    // would stand on the entrance's ramp moves east of it (step 26l).
+    for (let k = 0; k < 3; k++) {
+      let x = Math.min(shape.east - 0.03, base + k * 1.3 * M);
+      if (x > rampFrom && x < rampTo) x = Math.min(shape.east - 0.03, rampTo + k * 1.3 * M);
+      spots.push({ doing, x, y: wallY + OFF_WALL * M, rotation: Math.PI, slot: -1, legacy: true });
+    }
     const wy = wallY + OFF_WALL * M;
     // Clear of every station's room (a pot or a trestle may stand between the wall's foot and the row).
     const byStation = (x: number): boolean => stations.some((q) => Math.abs(q.x - x) < q.halfX + 1.6 * M && Math.abs(q.y - wy) < q.halfY + 1.0 * M);
@@ -1363,6 +1369,54 @@ function boilerAt(p: GearPlace | StationPlace, side: number): { doing: 'boil_tar
 export const BOIL_OUT = Math.hypot(1.9, 0.6);
 /** How far a tar boiler stands turned off the east–west line through the pot's middle, radians (`boilerAt`). */
 export const BOIL_TURN = Math.PI / 8;
+
+/**
+ * How far the ark's drawn parts stand out of the hull's outer faces at the foot, metres
+ * (tools/blender/models_ark.py): the blocks under the long walls and the end walls (BLOCK_OUT), the
+ * corner timbers on their blocks at the four corners (CORNER_OUT + 0.08), and the entrance's ramp of
+ * earth (4.6 m long from 0.2 m out of the face, the 4 m opening with its banks spreading 1.6 m to each
+ * side).
+ */
+export const HULL_PROUD = { side: 0.18, corner: 0.38, rampOut: 5.0, rampHalf: 3.6 } as const;
+/** Half a standing figure's width, metres: a figure's middle keeps this far off whatever stands there. */
+export const BODY_HALF = 0.25;
+
+/**
+ * Where no figure of the family may stand (world units, as rectangles): the hull with its blocks and
+ * corner timbers, the entrance's ramp once the entrance is built, and the staging's sections, each
+ * grown by half a figure's width (step 26l: a member stood 0.4 m off the east end wall, half behind
+ * its corner timbers from the north and the south).
+ */
+export function arkKeepOut(map: GameMap, view: GroundView, site: SiteWork = siteWork(map, view)): { x0: number; x1: number; y0: number; y1: number }[] {
+  const out: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  const hull = site.hull;
+  if (hull) {
+    const s = (HULL_PROUD.side + BODY_HALF) * M;
+    out.push({ x0: hull.x0 - s, x1: hull.x1 + s, y0: hull.y0 - s, y1: hull.y1 + s });
+    const k = (HULL_PROUD.corner + BODY_HALF) * M;
+    const w = HULL_PROUD.corner * M;
+    for (const cx of [hull.x0, hull.x1]) for (const cy of [hull.y0, hull.y1]) out.push({ x0: cx - k - (cx === hull.x1 ? w : 0), x1: cx + k + (cx === hull.x0 ? w : 0), y0: cy - k - (cy === hull.y1 ? w : 0), y1: cy + k + (cy === hull.y0 ? w : 0) });
+    const plan = arkPlan(map, view);
+    const shape = plan?.shape ?? null;
+    if (shape && plan) {
+      const half = (HULL_PROUD.rampHalf + BODY_HALF) * M;
+      const reach = (HULL_PROUD.rampOut + BODY_HALF) * M;
+      if (plan.pieces.some((p) => p.node === 'door_side')) {
+        const x = shape.bayX[shape.doorBay] as number;
+        out.push({ x0: x - half, x1: x + half, y0: hull.y1, y1: hull.y1 + reach });
+      }
+      if (plan.pieces.some((p) => p.node === 'door_end')) out.push({ x0: hull.x0 - reach, x1: hull.x0, y0: shape.rowY - half, y1: shape.rowY + half });
+    }
+  }
+  // A section of staging as drawn (tools/blender/models_ark_gear.py `scaffold`): its platform 3.6 m by
+  // 1.6 m round its place, its ramp running 6.4 m west of the platform.
+  for (const q of site.gear) {
+    if (q.kind !== 'scaffold') continue;
+    const b = BODY_HALF * M;
+    out.push({ x0: q.x - 8.2 * M - b, x1: q.x + 1.8 * M + b, y0: q.y - 0.8 * M - b, y1: q.y + 0.8 * M + b });
+  }
+  return out;
+}
 
 /** The footprints of the gear and the hull as round blocks and a rectangle (for the people's layout). */
 export function gearBlocks(site: SiteWork): { x: number; y: number; r: number }[] {
