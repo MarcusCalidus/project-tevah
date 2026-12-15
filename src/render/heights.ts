@@ -7,6 +7,7 @@
 
 import { heightAt } from '../art/ground.ts';
 import { hexAtWorld, worldCentre } from '../art/hex.ts';
+import { landVersion } from '../art/features.ts';
 import { PIECE_PAST_HEX, pieceVersion, showPlots } from '../art/plots.ts';
 import type { GameMap } from '../sim/index.ts';
 import { hexAtPoint, hexCentre } from './coords.ts';
@@ -114,6 +115,10 @@ export class HeightGrid {
     // take the change away from it), the land it levels is sampled again, over its hex and as far
     // round it as a piece reaches.
     const pieces: number[] = [];
+    // The land's features follow what is shown too (art/features.ts showLand, step 26i: the river, the
+    // masses and the worn paths as far as they may be told): where they changed on a hex since this
+    // grid last looked, the hex's land is sampled again.
+    const lands: number[] = [];
     if (this.sample) {
       showPlots(map, shown);
       for (const f of map.fields) {
@@ -123,9 +128,16 @@ export class HeightGrid {
         pieces.push(f);
         this.resample(worldCentre(f % map.cols, Math.floor(f / map.cols)), 0.5 + PIECE_PAST_HEX + 0.05);
       }
+      for (let h = 0; h < map.hexes.length; h++) {
+        const v = landVersion(map, h);
+        if ((this.lands.get(h) ?? 0) === v) continue;
+        this.lands.set(h, v);
+        lands.push(h);
+        this.resampleHex(map, h);
+      }
     }
     // Only where something it reads changed (step 25b, round 2), else everywhere.
-    const w = change ? this.windowOf(map, change, pieces) : { i0: 0, i1: this.nx - 1, j0: 0, j1: this.nz - 1 };
+    const w = change ? this.windowOf(map, change, pieces, lands) : { i0: 0, i1: this.nx - 1, j0: 0, j1: this.nz - 1 };
     this.lastWindow = w ? { x0: this.xAt(w.i0), z0: this.zAt(w.j0), x1: this.xAt(w.i1), z1: this.zAt(w.j1) } : null;
     if (!w) return false;
     for (let j = w.j0; j <= w.j1; j++) {
@@ -189,7 +201,7 @@ export class HeightGrid {
    * plain's reading of the hexes within two steps), of a point where the mist's picture changed (the
    * plain reads it between grid points), and of a field's piece sampled again. Null when none.
    */
-  private windowOf(map: GameMap, change: RevealChange, pieces: readonly number[]): { i0: number; i1: number; j0: number; j1: number } | null {
+  private windowOf(map: GameMap, change: RevealChange, pieces: readonly number[], lands: readonly number[]): { i0: number; i1: number; j0: number; j1: number } | null {
     let x0 = Infinity;
     let z0 = Infinity;
     let x1 = -Infinity;
@@ -213,6 +225,12 @@ export class HeightGrid {
       const c = worldCentre(f % map.cols, Math.floor(f / map.cols));
       const r = 0.5 + PIECE_PAST_HEX + 0.05 + MIST_BLEND + this.step;
       take(c.x - r, c.y - r, c.x + r, c.y + r);
+    }
+    // A hex whose land was sampled again, and as far round it as the mist's level eases to its border.
+    for (const h of lands) {
+      const b = this.hexBox(map, h);
+      const r = MIST_BLEND + this.step;
+      take(b.x0 - r, b.z0 - r, b.x1 + r, b.z1 + r);
     }
     const a = change.before;
     const b = change.now;
@@ -244,6 +262,42 @@ export class HeightGrid {
 
   /** The version of each field's piece as this grid last sampled it (art/plots.ts pieceVersion). */
   private readonly pieces = new Map<number, number>();
+  /** The version of each hex's land as this grid last sampled it (art/features.ts landVersion). */
+  private readonly lands = new Map<number, number>();
+
+  /**
+   * The box of the points whose own hex is `h` (art/ground.ts reads a point's features from its own
+   * hex; beyond the rim, from the rim hex nearest it): the hex, a little more, and to the grid's edge
+   * on the side of the rim it lies on. Beyond the top or bottom rim the rows beyond are set off by half
+   * a hex each in turn, so a point there may go with a rim hex up to a whole hex to its side.
+   */
+  private hexBox(map: GameMap, h: number): Rect {
+    const col = h % map.cols;
+    const row = Math.floor(h / map.cols);
+    const c = worldCentre(col, row);
+    const far = 1e6;
+    const r = 0.6 + this.step;
+    const rx = row === 0 || row === map.rows - 1 ? 1.1 + this.step : r;
+    return { x0: col === 0 ? -far : c.x - rx, z0: row === 0 ? -far : c.y - r, x1: col === map.cols - 1 ? far : c.x + rx, z1: row === map.rows - 1 ? far : c.y + r };
+  }
+
+  /** Samples the map's own height again over the points of hex `h` (hexBox). */
+  private resampleHex(map: GameMap, h: number): void {
+    const sample = this.sample;
+    if (!sample) return;
+    const b = this.hexBox(map, h);
+    const i0 = Math.max(0, Math.floor((b.x0 - this.rect.x0) / this.step));
+    const i1 = Math.min(this.nx - 1, Math.ceil((b.x1 - this.rect.x0) / this.step));
+    const j0 = Math.max(0, Math.floor((b.z0 - this.rect.z0) / this.step));
+    const j1 = Math.min(this.nz - 1, Math.ceil((b.z1 - this.rect.z0) / this.step));
+    for (let j = j0; j <= j1; j++) {
+      const z = this.zAt(j);
+      for (let i = i0; i <= i1; i++) {
+        const x = this.xAt(i);
+        if (clampedHex(map, x, z) === h) this.truth[j * this.nx + i] = sample(x, z);
+      }
+    }
+  }
 
   /** Samples the map's own height again within `r` of a point. */
   private resample(c: { x: number; y: number }, r: number): void {
@@ -262,7 +316,10 @@ export class HeightGrid {
 
   /** The land of a map over a rectangle. */
   static forMap(map: GameMap, rect: Rect, step: number): HeightGrid {
-    return new HeightGrid(rect, step, undefined, (x, z) => heightAt(map, x, z) * HEIGHT_SCALE);
+    const g = new HeightGrid(rect, step, undefined, (x, z) => heightAt(map, x, z) * HEIGHT_SCALE);
+    // Sampled from the land as it is told now (art/features.ts): what changes after this is sampled again.
+    for (let h = 0; h < map.hexes.length; h++) g.lands.set(h, landVersion(map, h));
+    return g;
   }
 
   xAt(i: number): number {
