@@ -2990,12 +2990,24 @@ def lod_back_under_hair(cp, full, max_tris):
     fcloth = [pl for pl in fm.polygons if fmats[pl.material_index] not in ("hair", "skin")]
     ftree = BVHTree.FromPolygons([v.co.copy() for v in fm.vertices], [list(pl.vertices) for pl in fcloth])
     gi = {g.name: g.index for g in cp.vertex_groups}
+    # the shading stays as it was: each corner keeps its normal, and a new corner gets the normal the
+    # triangle had in its middle (the mean of its corners'), so the light across it is unchanged
+    before = {(pl.index, me.loops[li].vertex_index): me.corner_normals[li].vector.copy()
+              for pl in me.polygons for li in pl.loop_indices}
     bm = bmesh.new()
     bm.from_mesh(me)
     bm.faces.ensure_lookup_table()
+    bm.verts.ensure_lookup_table()
+    f_tag = bm.faces.layers.int.new("lod_face")
+    v_tag = bm.verts.layers.int.new("lod_vert")
+    for f in bm.faces:
+        f[f_tag] = f.index
+    for v in bm.verts:
+        v[v_tag] = v.index
     dl = bm.verts.layers.deform.verify()
     res = bmesh.ops.poke(bm, faces=[bm.faces[f] for f in sorted(under)], center_mode="MEAN")
     for v in res["verts"]:
+        v[v_tag] = -1
         w = _weights_at(fm, fnames, ftree, fcloth, v.co)
         top = sorted(w.items(), key=lambda e: (-e[1], e[0]))[:4]
         total = sum(x for _, x in top)
@@ -3004,6 +3016,22 @@ def lod_back_under_hair(cp, full, max_tris):
             v[dl][gi[n]] = x / total
     bm.to_mesh(me)
     bm.free()
+    me.update()
+    faces_of = me.attributes["lod_face"].data
+    verts_of = me.attributes["lod_vert"].data
+    normals = []
+    for pl in me.polygons:
+        of = faces_of[pl.index].value
+        for li in pl.loop_indices:
+            ov = verts_of[me.loops[li].vertex_index].value
+            if ov >= 0:
+                normals.append(before[(of, ov)])
+            else:
+                mean = sum((n for (f, _), n in before.items() if f == of), Vector())
+                normals.append(mean.normalized())
+    me.attributes.remove(me.attributes["lod_face"])
+    me.attributes.remove(me.attributes["lod_vert"])
+    me.normals_split_custom_set([tuple(n) for n in normals])
     me.update()
 
 
