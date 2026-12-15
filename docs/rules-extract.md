@@ -111,6 +111,8 @@ Lines marked **(lead's reading)** are consequences I drew myself. They are not i
 
 **Shape classes from I2 that matter for this game's art (lead's reading of the list)**
 
+Kept as a record since 2026-12-15 (decision 239): these shapes are no longer searched for and removed one by one; the maintainer names severe cases after playing.
+
 - Small round shapes under about one device pixel, and one-pixel-high ellipses: draw them as small squares. This matters at far zoom, where yield icons and people get very small.
 - A vertical line over a horizontal band: rope lashings on log bundles and scaffolding, bindings on a tar pot, ties round a bundle.
 - Lines that meet at right angles: the borders of a hex grid meet three at a time at 120 degrees, which is safe. Risky are roads or routes that cross on the map, a skill tree's connecting lines, UI tables, and four button corners meeting at one point.
@@ -140,7 +142,7 @@ Lines marked **(lead's reading)** are consequences I drew myself. They are not i
 | V11 | A bird in flight is a bent line or a shallow V, never a level stroke with a body across it. | §4 | Adapted | Applies only if birds are drawn. The bird ambience itself is not in tier 1. |
 | V12 | The game is silent until the player clicks or presses a key, and never tries to sound before that. | §4 | Applies | Web Audio starts on the first user gesture. |
 | V13 | On a phone held sideways the screen is laid out for the phone. Held upright, a phone asks to be turned. The page itself is never zoomed. Buttons are large enough for a finger. | §4 | Applies | Matches the hard rules. Paul's minimum is 32 points; the concept's 44 to 48 px is stricter and wins. |
-| V14 | The gaps between the buttons of two columns never meet as a plus sign. | §4 | Applies | Binds button grids, the skill tree and the build-design screen. |
+| V14 | The gaps between the buttons of two columns never meet as a plus sign. | §4 | Applies | Binds button grids, the skill tree and the build-design screen. **Changed 2026-12-15 (decision 239):** no longer searched for and cured; layouts that offset their rows stay as they are. |
 | V15 | There are no image or audio files. Everything is painted in code, and all sound is synthesized with the Web Audio API. | §4 | Adapted | The hard rule changed here. Models, textures and fonts ship as assets, each on record (decided 2026-12-05). Recorded instrument samples and ambient recordings under CC0 or CC BY 4.0 may ship too (decision 110, 2026-12-06), besides the narration clips. Still as there: no picture from an image generator, effects synthesized, nothing loaded from another server. |
 | V16 | Each chapter has its own score. | §4 | N/A | No chapters. The concept has one theme that grows richer as the ark grows. |
 | V17 | Nothing sways for a player whose device asks for reduced motion. | §4 | Adapted | **(lead's reading)** Camera easing and work animations respect `prefers-reduced-motion`. |
