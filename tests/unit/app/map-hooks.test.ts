@@ -5,7 +5,7 @@ describe('the map page’s hooks', () => {
   it('reads ?marks=demo, water and mist (the new marks at fixed places, for pictures and tests) and nothing else', () => {
     expect(parseMapHooks('?fixture=early&marks=demo').marks).toBe('demo');
     expect(parseMapHooks('?marks=water').marks).toBe('water');
-    expect(parseMapHooks('?marks=mist&turn=1').marks).toBe('mist');
+    expect(parseMapHooks('?marks=mist&yaw=90').marks).toBe('mist');
     for (const q of ['', '?fixture=early', '?marks=', '?marks=1', '?marks=Demo', '?marks=demo2', '?marks=ring']) expect(parseMapHooks(q).marks, q).toBeUndefined();
   });
 
