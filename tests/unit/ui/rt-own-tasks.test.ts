@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RtRoleOutlook } from '../../../src/app/rt-interface.ts';
 import { setLanguage } from '../../../src/i18n/index.ts';
 import { rtBringsTaskKey, rtRoleOwnTasks } from '../../../src/i18n/rt-keys.ts';
-import { FIXTURES, fixtureCampaign, rt, serializeCampaign } from '../../../src/sim/index.ts';
+import { FIXTURES, fixtureText, rt } from '../../../src/sim/index.ts';
 import type { RtRoleId, TaskId } from '../../../src/sim/index.ts';
 import { bringsModel } from '../../../src/ui/rt/brings.ts';
 import { keysOf } from '../../../src/ui/rt/keys.ts';
@@ -22,7 +22,7 @@ const seen = new Map<RtRoleId, { tasks: Set<TaskId>; outlooks: RtRoleOutlook[] }
 async function collect(): Promise<void> {
   for (const role of rt.ROLES) seen.set(role, { tasks: new Set(), outlooks: [] });
   for (const name of FIXTURES) {
-    const h = harness({ campaignText: serializeCampaign(fixtureCampaign(name)) });
+    const h = harness({ campaignText: await fixtureText(name) });
     const controller = await started(h, 1);
     for (let round = 0; round < 3; round++) {
       const view = controller.view();

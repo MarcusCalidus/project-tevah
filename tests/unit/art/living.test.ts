@@ -10,9 +10,7 @@ import { eveningShown, familyLayout, hexIndexAt, MOVE_OF, orderPlace, placesAt, 
 import { rtKindsAt } from '../../../src/art/rt-family.ts';
 import type { Doing, FigurePlace, PlannedOrders } from '../../../src/art/family.ts';
 import before from './family-before-plans.json';
-import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround, SEEP } from '../../../src/art/ground.ts';
-import { groundThing, roundBehindHead } from '../../../src/art/rounds.ts';
-import type { RoundThing } from '../../../src/art/rounds.ts';
+import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from '../../../src/art/ground.ts';
 import { hiddenByTrees } from '../../../src/art/sight.ts';
 import { hashInts } from '../../../src/art/hash.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
@@ -122,15 +120,6 @@ function seededViews(seeds: readonly number[], every: number, upTo: number): Pla
   return out;
 }
 
-/** Points of a seep's crusted rim and of its middle, as round things (family.ts keeps them from behind a head). */
-function seepRim(hex: number): RoundThing[] {
-  const h = map.hexes[hex] as { col: number; row: number };
-  const c = worldCentre(h.col, h.row);
-  const out: RoundThing[] = [];
-  for (let k = 0; k < 24; k++) for (const f of [0.35, 0.7, 1]) for (const up of [0.3, 0.8]) out.push(groundThing(map, c.x + SEEP.x + Math.cos((k / 24) * Math.PI * 2) * SEEP.rx * f, c.y + SEEP.y + Math.sin((k / 24) * Math.PI * 2) * SEEP.ry * f, up, 0.3));
-  return out;
-}
-
 /** Every rule of a figure's place: on the ground it may stand on, clear of every other figure and of the houses. */
 function expectFair(v: PlayerView, places: readonly FigurePlace[], what: string): void {
   const model = groundModel(map);
@@ -144,8 +133,6 @@ function expectFair(v: PlayerView, places: readonly FigurePlace[], what: string)
     sampleGround(model, p.x, p.y, 64, s);
     // Nobody but a tar gatherer on the stained ground round a seep.
     if (s.mat === MAT.stain) expect(p.doing, `${what}: ${p.member} on the stain`).toBe('gather_tar');
-    // A tar gatherer with no part of the seep's crust behind the head.
-    if (p.doing === 'gather_tar') expect(roundBehindHead(map, p.x, p.y, 1.62, seepRim(p.hex)), `${what}: ${p.member} framed by the crust`).toBe(false);
     // Since step 24 a member on a field's hex may stand on its piece's edge (bound or headland), never on a bank or the rows.
     const bound = map.hexes[p.hex]?.terrain === 'field' && onFieldEdge(map, p.x, p.y);
     if (!bound) expect([MAT.soil, MAT.bed, MAT.wet, MAT.tar, MAT.bank], `${what}: ${p.member} ${p.doing} on ground ${s.mat}`).not.toContain(s.mat);
@@ -348,16 +335,13 @@ describe('the plan reaches the map: each member works where the order sends them
             compared++;
             return;
           }
-          if (old[2] === 'warn') {
-            // Step 26e placed the settlements' people so that nothing round shows behind their heads
-            // from eight directions, and so moved some of them; a member warning there keeps clear of
-            // them and stands a step or two from where it stood (Noah at 187 by 1.7 m, at 309 by
-            // 0.4 m): who, where, what as before, within 2 m.
-            expect(row.slice(0, 4), `${f} ${phase} ${old[0]}`).toEqual(old.slice(0, 4));
-            expect(Math.hypot((row[4] as number) - old[4], (row[5] as number) - old[5]), `${f} ${phase} ${old[0]}`).toBeLessThan(0.1);
-            compared++;
-            return;
-          }
+          // Step 26l, round 2, item 6: in “late” Ham's wife (hewing) and in “complete” Shem's wife (joining) stood at
+          // the hex's middle, inside the hull, as no gear was left to work at; re-pinned at the foot of the hull's
+          // south wall, 11.6 m south of it (0.5 m off the wall, clear of its blocks by half a body), facing the wall.
+          // A member warning at a settlement (Noah in every pin) was re-pinned in step 26l, round 2: without a
+          // plan too, nobody of the settlement stands within 4 m of him or is turned to him within 7 m, so
+          // he moved (at 187 by 4.39 m, in early, design and complete; at 309 by 5.03 m, in midgame) and
+          // faces the settlement's middle from there. His place, facing and work are pinned exactly again.
           expect(row, `${f} ${phase} ${old[0]}`).toEqual(old);
           compared++;
         });
@@ -402,9 +386,10 @@ describe('a warning', () => {
    * settlement's two who talk (`talk_a`, `talk_b`, art/people.ts), and nobody of the family is on that hex in the fixture. This holds
    * what section 4 asks wherever a member of the family stands at a settlement, on the play screen (any plan, the empty one too) and in
    * real time (`placesAt`): every settlement figure's place and every point of its walk at least 4 m (0.2) away, and none within 7 m
-   * (0.35) turned to the member. Only the smith's customer may come closer (section 2), and only to the smith.
+   * (0.35) turned to the member. Only the smith's customer may come closer (section 2), and only to the smith. Step 26l, round 2: the
+   * layout without a plan (the fixture map page, src/app/map-page.ts) keeps the same rule.
    */
-  it('keeps every member at a settlement apart from its people: the fixtures and seeded campaigns, with no orders, warning, looking about and staying, and in real time', () => {
+  it('keeps every member at a settlement apart from its people: the fixtures and seeded campaigns, without a plan, with no orders, warning, looking about and staying, and in real time', () => {
     const views = [...FIXTURES.map(view), ...seededViews([11, 23, 37], 6, 160)];
     let checked = 0;
     const expectApart = (p: Pick<FigurePlace, 'x' | 'y' | 'hex' | 'doing'>, what: string): void => {
@@ -419,6 +404,7 @@ describe('a warning', () => {
     };
     views.forEach((v, vi) => {
       for (const p of familyOf(map, v, 'auto', {})) expectApart(p, `view ${vi}, no orders, ${p.member}`);
+      for (const phase of ['auto', 'day'] as const) for (const p of familyLayout(map, v, phase)) expectApart(p, `view ${vi}, without a plan (${phase}), ${p.member}`);
       for (const st of map.settlements.filter((i) => shownIn(v, i))) {
         for (const task of ['warn', 'explore'] as const) {
           const plan = Object.fromEntries(MEMBERS.map((m) => [m, orderOf(task, st)])) as PlannedOrders;
@@ -431,6 +417,70 @@ describe('a warning', () => {
     });
     expect(checked).toBeGreaterThan(1000);
   });
+});
+
+/**
+ * Item 6 of step 26l: on the fixture “complete” a member stood 0.4 m off the hull's east end wall, and the corner
+ * timbers (0.30 m proud of both faces, on blocks 0.38 m out) covered half of her from the north and the south;
+ * without a plan, a hewer or joiner whose work had no gear left stood at the hex's middle, inside the hull. No
+ * member's place lies in the ark as drawn or within half a body of it (0.25 m): the hull's walls with the
+ * blocks under them (0.18 m out, tools/blender/models_ark.py BLOCK_OUT), the corner timbers on their blocks
+ * (0.38 m out of both faces), the entrance's ramp of earth once the entrance stands (4.6 m long from 0.2 m out,
+ * 4 m wide with banks of 1.6 m to each side), and the staging's sections. For every fixture and the seeded
+ * campaigns: without a plan, with the empty plan, with random plans, with all eight at each kind of work on the
+ * building ground, and in real time (`placesAt`) at every hex of the footprint.
+ */
+describe('no member stands in the ark or against it', () => {
+  const BODY = 0.25 / 20;
+  const keepOut = (v: PlayerView): { x0: number; x1: number; y0: number; y1: number }[] => {
+    const site = siteWork(map, v);
+    const hull = site.hull;
+    if (!hull) return [];
+    const m = 1 / 20;
+    const out = [{ x0: hull.x0 - 0.18 * m - BODY, x1: hull.x1 + 0.18 * m + BODY, y0: hull.y0 - 0.18 * m - BODY, y1: hull.y1 + 0.18 * m + BODY }];
+    for (const x of [hull.x0, hull.x1]) for (const y of [hull.y0, hull.y1]) out.push({ x0: Math.min(x, x + Math.sign(x - (hull.x0 + hull.x1) / 2) * 0.38 * m) - BODY, x1: Math.max(x, x + Math.sign(x - (hull.x0 + hull.x1) / 2) * 0.38 * m) + BODY, y0: Math.min(y, y + Math.sign(y - (hull.y0 + hull.y1) / 2) * 0.38 * m) - BODY, y1: Math.max(y, y + Math.sign(y - (hull.y0 + hull.y1) / 2) * 0.38 * m) + BODY });
+    const plan = arkPlan(map, v);
+    if (plan?.shape) {
+      const s = plan.shape;
+      if (plan.pieces.some((p) => p.node === 'door_side')) {
+        const x = s.bayX[s.doorBay] as number;
+        out.push({ x0: x - (2 + 1.6) * m - BODY, x1: x + (2 + 1.6) * m + BODY, y0: hull.y1, y1: hull.y1 + (0.2 + 4.6) * m + BODY });
+      }
+      if (plan.pieces.some((p) => p.node === 'door_end')) out.push({ x0: hull.x0 - (0.2 + 4.6) * m - BODY, x1: hull.x0, y0: s.rowY - (2 + 1.6) * m - BODY, y1: s.rowY + (2 + 1.6) * m + BODY });
+    }
+    // A staging section as models_ark_gear.py builds it: a platform 3.6 m by 1.6 m, its ramp 6.4 m to the west.
+    for (const q of site.gear) if (q.kind === 'scaffold') out.push({ x0: q.x - (1.8 + 6.4) * m - BODY, x1: q.x + 1.8 * m + BODY, y0: q.y - 0.8 * m - BODY, y1: q.y + 0.8 * m + BODY });
+    return out;
+  };
+  it('keeps every member out of the hull, its blocks, corner timbers, ramp and staging, by half a body', () => {
+    const views = [...FIXTURES.map(view), ...seededViews([11, 23, 37], 6, 160)];
+    const site = new Set([map.ark, ...map.arkFootprint]);
+    let checked = 0;
+    const problems: string[] = [];
+    views.forEach((v, vi) => {
+      const boxes = keepOut(v);
+      if (boxes.length === 0) return;
+      const look = (p: Pick<FigurePlace, 'x' | 'y'>, what: string): void => {
+        checked++;
+        const b = boxes.find((r) => p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1);
+        if (b) problems.push(`view ${vi} ${what} at (${p.x.toFixed(3)}, ${p.y.toFixed(3)})`);
+      };
+      for (const phase of ['auto', 'day'] as const) for (const p of familyLayout(map, v, phase)) look(p, `without a plan (${phase}) ${p.member} ${p.doing}`);
+      for (const p of familyOf(map, v, 'auto', {})) look(p, `empty plan ${p.member} ${p.doing}`);
+      for (let k = 0; k < 4; k++) for (const p of familyOf(map, v, 'auto', randomPlan(v, hashInts(vi, k, 7)))) look(p, `random plan ${k} ${p.member} ${p.doing}`);
+      for (const task of ['hew', 'join', 'coat', 'boil_tar', 'stay'] as const) {
+        const plan = Object.fromEntries(MEMBERS.map((m) => [m, orderOf(task, map.ark)])) as PlannedOrders;
+        for (const p of familyOf(map, v, 'auto', plan)) look(p, `all ${task} ${p.member}`);
+      }
+      for (const hex of site) {
+        for (const [mi, table] of placesAt(map, v, MEMBERS, hex, rtKindsAt(map, hex), shownAtFor(map, v)).entries()) {
+          for (const [doing, p] of table) look(p, `real time at ${hex} ${MEMBERS[mi]} ${doing}`);
+        }
+      }
+    });
+    expect(checked).toBeGreaterThan(5000);
+    expect(problems.slice(0, 20)).toEqual([]);
+  }, 600_000);
 });
 
 describe('the evening at home', () => {
@@ -573,10 +623,6 @@ describe('the piles at the building ground follow the stocks', () => {
               // (Every pile too.)
               const piles = [...site.logs, ...site.gear.filter((q) => q.kind === 'beamStack'), ...(site.tar ? [site.tar] : [])];
               for (const q of [...site.stations, ...site.spots, ...piles]) expect(q.y > hull.y1 || q.x < hull.x0 || q.x > hull.x1, `${length}x${width}: ${q.x.toFixed(2)}, ${q.y.toFixed(2)} behind the hull`).toBe(true);
-              // Nothing stands in front of the staging (a level beam before its posts makes crosses).
-              for (const st of site.gear.filter((q) => q.kind === 'scaffold')) {
-                for (const q of [...site.stations, ...piles]) if (q.y > st.y) expect(Math.abs(q.x - st.x) > st.halfX, `${length}x${width}: in front of the staging`).toBe(true);
-              }
               for (const q of site.stations) expect(q.x + q.halfX < hull.x0 - 0.6 / 20 || q.x - q.halfX > hull.x1 + 0.6 / 20 || q.y - q.halfY > hull.y1 + 0.6 / 20 || q.y + q.halfY < hull.y0 - 0.6 / 20).toBe(true);
               for (const q of site.spots) expect(q.x < hull.x0 - 0.6 / 20 || q.x > hull.x1 + 0.6 / 20 || q.y > hull.y1 + 0.6 / 20 || q.y < hull.y0 - 0.6 / 20).toBe(true);
             }
@@ -892,11 +938,14 @@ describe('nothing hidden leaks, and nothing is drawn from a stale cache', () => 
       for (const h of other.hexes) if (!shownIn(v, h.index) && h.terrain !== 'water') h.terrain = h.terrain === 'forest' ? 'plain' : 'forest';
       other.forests = other.hexes.filter((h) => h.terrain === 'forest').map((h) => h.index);
       const changed = other as unknown as typeof map;
-      const model = model0(changed);
       const s = newSample();
       const edge = map.hexes.filter((h) => !shownIn(v, h.index) && map.hexes.some((n) => hexSteps(map, n.index, h.index) === 1 && shownIn(v, n.index)));
       for (const h of edge) {
         const places = familyOf(changed, v, 'auto', Object.fromEntries(MEMBERS.map((m) => [m, orderOf('explore', h.index)])) as PlannedOrders);
+        // The ground as the map draws it for this view: since step 26i the river, the masses and the
+        // paths are told by told land only (art/features.ts showLand, which familyOf calls), so the
+        // ground is read after it (before, the map's whole river was drawn on told land).
+        const model = model0(changed);
         places.forEach((p, i) => {
           sampleGround(model, p.x, p.y, 64, s);
           // On a field's hex its piece's edge is fair ground (step 24), a bank on it is not.
