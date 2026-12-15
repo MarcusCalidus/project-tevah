@@ -1,7 +1,7 @@
 /**
  * Everything that stands on the land: trees and stumps, the dwellings of home and of the
- * settlements, their walls, the furniture of the building ground, piles of logs and raw tar, tar
- * seeps, rocks on the hills, stones in the fords. Places come from the art's layout functions
+ * settlements, their walls, the furniture of the building ground, piles of logs and raw tar, rocks
+ * on the hills, stones in the fords (a tar seep is the ground's own pool). Places come from the art's layout functions
  * (art/placement.ts); shapes come from the model library. All of it is drawn as a few batched meshes
  * (one per material; the stumps and their far blocks, which sink and rise as a whole, have their own:
  * one per stump kind and material), so the whole map costs a handful of draw calls, and each instance
@@ -18,7 +18,6 @@ import type { GroundView } from '../art/ground-view.ts';
 import { BatchedMesh, Color, Euler, Group, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { keepInBounds } from './bounds.ts';
 import type { BufferGeometry, Material } from 'three';
-import { SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
 import type { Point } from '../art/hex.ts';
@@ -567,7 +566,8 @@ export class ObjectLayer {
       if (hex.terrain === 'forest') this.stand(owner, hex.index, level);
       if (hex.terrain === 'settlement') this.settlement(owner, hex.index);
       if (hex.terrain === 'field') this.field(owner, hex.index, this.looks.get(hex.index) ?? 'bare');
-      if (hex.terrain === 'tarpit') this.seep(owner, hex.index);
+      // A tar pit is the ground's own dark pool in its uneven hollow (art/ground.ts seepAt): the seep's model
+      // (tar_seep.glb) is not drawn, as its rim and glossy skin showed a crescent and a glint (step 26l).
       if (hex.terrain === 'ford') this.fordStones(owner, hex.index);
       if (hex.terrain === 'hill') this.rocks(owner, hex.index);
       this.scatter(owner, hex.index);
@@ -842,18 +842,6 @@ export class ObjectLayer {
         if (lump) this.add(owner, lump, this.compose(l.x, this.heights.at(l.x, l.y) - l.r * 0.3, l.y, i * 1.7, l.r, l.r * 0.9, l.r * 0.95), null);
       });
     }
-  }
-
-  /** A tar seep's glossy film where the art paints the seep. */
-  private seep(owner: string, index: number): void {
-    const model = this.library.get('tarSeep', 0);
-    const hex = this.map.hexes[index];
-    if (!model || !hex) return;
-    const c = worldCentre(hex.col, hex.row);
-    const x = c.x + SEEP.x;
-    const z = c.y + SEEP.y;
-    const y = this.heights.at(x, z) - 0.004;
-    this.add(owner, model, this.compose(x, y, z, 0, (2 * SEEP.rx * 0.9) / model.size.x, M, (2 * SEEP.ry * 0.9) / model.size.z), null);
   }
 
   /** A few rocks on a hill's flanks, never at its middle (where a figure stands), and now and then an outcrop. */
