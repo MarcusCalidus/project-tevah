@@ -3,7 +3,7 @@ import type { RtController, RtFoodForecast, RtRoleOutlook } from '../../../src/a
 import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { unityKey } from '../../../src/i18n/keys.ts';
 import { rtRoleOwnTasks } from '../../../src/i18n/rt-keys.ts';
-import { fixtureCampaign, rt, serializeCampaign } from '../../../src/sim/index.ts';
+import { fixtureText, rt } from '../../../src/sim/index.ts';
 import type { FixtureName, MemberId, RtRoleId, RtView } from '../../../src/sim/index.ts';
 import { bringsModel } from '../../../src/ui/rt/brings.ts';
 import { schedule } from '../../../src/ui/rt/budget.ts';
@@ -641,7 +641,7 @@ describe('the list of places: what a season at each place would bring', () => {
 async function useFixture(name: FixtureName): Promise<void> {
   dispose();
   controller.dispose();
-  h = harness({ campaignText: serializeCampaign(fixtureCampaign(name)) });
+  h = harness({ campaignText: await fixtureText(name) });
   controller = await started(h, 1);
   mount();
   await ready();

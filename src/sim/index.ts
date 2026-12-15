@@ -229,6 +229,12 @@ export type { ReferenceTurn, DesignChange, ReferenceOptions } from './strategy.t
  * fixturePlan(name): the plan a fixture comes with for its season (`stage_end`, `lamech`), or null.
  */
 export { fixtureCampaign, fixturePlan, fixtureState } from './fixtures.ts';
+/**
+ * The fixtures as recorded data (step 32a): fixtureText(name) loads, on demand, the recorded campaign of a fixture
+ * as the text of a stored game (format 5), to be read with deserializeCampaign or rtSaves.loadRtCampaign.
+ * isFixtureName(name): whether a name is one of FIXTURES (for `?fixture=`).
+ */
+export { fixtureText, isFixtureName } from './fixture-records.ts';
 
 // Id lists, so that other layers can prove every id has a text in each language.
 export {
