@@ -201,11 +201,13 @@ export const RIVER_RUN_OUT = 0.6;
 
 /**
  * The told river's end where it runs on into hidden land (step 26i, round 2): over RIVER_END_EASE
- * (world units along the river, from that far before the last told point to that far beyond it) it
- * narrows to RIVER_END_WIDTH of its width and its bed rises to the land's level, so that it goes under
- * the mist quietly, with low banks, never wider than it was.
+ * (world units along the river from its last told point, negative beyond it) it narrows to
+ * RIVER_END_WIDTH of its width and its bed rises to the land's level, so that it goes under the mist
+ * quietly, with low banks, never wider than it was. Since round 3 all of that lies beyond the last
+ * told point, where the tongue's mist is full (fields.test.ts): the narrowing moves with the end at a
+ * reveal, and so must never be seen; on told land the river keeps its width up to the mist.
  */
-export const RIVER_END_EASE: readonly [number, number] = [-0.2, 0.7];
+export const RIVER_END_EASE: readonly [number, number] = [-0.6, 0];
 export const RIVER_END_WIDTH = 0.45;
 
 /** How far along river curve `curve` the point at arc length `s` lies inside told land from the nearest end that runs into hidden land (Infinity where none does; negative beyond it). */
@@ -340,8 +342,13 @@ function toldRiver(map: GameMap, told: (index: number) => boolean): Curve[] {
       const h = map.hexes[index] as { col: number; row: number };
       const v = new Variation(hashInts(h.col, h.row, SALT.water));
       const c = centre(index);
-      const prev = k > 0 ? centre(chain[k - 1] as number) : (head ?? c);
-      const next = k + 1 < chain.length ? centre(chain[k + 1] as number) : (tail ?? c);
+      // At an end, the drift is set across the last told stretch's heading, not across the way the
+      // river runs out (which telling land beside the end may turn): so that a reveal there does not
+      // move the last told hex's middle (step 26i, round 3).
+      const before = k > 0 ? centre(chain[k - 1] as number) : null;
+      const after = k + 1 < chain.length ? centre(chain[k + 1] as number) : null;
+      const prev = before ?? (after ? { x: 2 * c.x - after.x, y: 2 * c.y - after.y } : (head ?? c));
+      const next = after ?? (before ? { x: 2 * c.x - before.x, y: 2 * c.y - before.y } : (tail ?? c));
       const dx = next.x - prev.x;
       const dy = next.y - prev.y;
       const len = Math.hypot(dx, dy) || 1;
@@ -823,7 +830,8 @@ export interface Features {
   readonly river: readonly Curve[];
   readonly riverNear: readonly (readonly number[])[];
   /** Arc length of each ford's middle along its river, by curve. */
-  readonly fords: readonly { curve: number; s: number }[];
+  /** Where each ford lies on the river: its curve, the arc length there, and the ford hex's middle. */
+  readonly fords: readonly { curve: number; s: number; x: number; y: number }[];
   /**
    * Where each river curve runs out of told land into land still hidden on the map (riverEndDistance):
    * the arc length at its head's and its tail's last told point, null where it does not (it leaves the
@@ -860,14 +868,14 @@ function keyOf(map: GameMap, told: ((index: number) => boolean) | null): string 
 
 function featuresFor(map: GameMap, told: (index: number) => boolean): Features {
   const river = toldRiver(map, told);
-  const fords: { curve: number; s: number }[] = [];
+  const fords: { curve: number; s: number; x: number; y: number }[] = [];
   const near = newNear();
   const riverNear = bucket(map, river, 0.95);
   for (const h of map.hexes) {
     if (h.terrain !== 'ford' || !told(h.index)) continue;
     const c = worldCentre(h.col, h.row);
     nearest(river, riverNear[h.index] ?? [], c.x, c.y, near);
-    if (near.curve >= 0) fords.push({ curve: near.curve, s: near.s });
+    if (near.curve >= 0) fords.push({ curve: near.curve, s: near.s, x: c.x, y: c.y });
   }
   const { curves: paths, net } = pathCurves(map, told);
   const onMap = (x: number, y: number): { told: boolean; on: boolean } => {

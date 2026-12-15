@@ -209,10 +209,14 @@ function seepAt(lx: number, ly: number, wx: number, wy: number): { d: number; bi
   return big <= small ? { d: big, big: true } : { d: small, big: false };
 }
 
-/** How much of a ford there is at the nearest river point (0–1), measured along the river. */
+/**
+ * How much of a ford there is at the nearest river point (0–1), by its distance from the ford hex's
+ * middle: by place, not along the river, so that a ford's reach stays where it is when the told river's
+ * course beyond it changes (step 26i, round 3).
+ */
 function fordAt(f: RiverSet, n: Near): number {
   let ford = 0;
-  for (const fd of f.fords) if (fd.curve === n.curve) ford = Math.max(ford, 1 - Math.abs(n.s - fd.s) / FORD_REACH);
+  for (const fd of f.fords) if (fd.curve === n.curve) ford = Math.max(ford, 1 - Math.hypot(n.px - fd.x, n.py - fd.y) / FORD_REACH);
   return smoothstep(0, 0.6, ford);
 }
 
