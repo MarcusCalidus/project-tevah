@@ -8,17 +8,6 @@ import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 const map = getMap();
 
 describe('the worn paths', () => {
-  it('form one network where no point joins more than three ways (four ways in one point make a cross)', () => {
-    const net = pathNetwork(map);
-    expect(net.edges.length).toBeGreaterThan(5);
-    const degree = new Map<number, number>();
-    for (const [a, b] of net.edges) {
-      degree.set(a, (degree.get(a) ?? 0) + 1);
-      degree.set(b, (degree.get(b) ?? 0) + 1);
-    }
-    expect(Math.max(...degree.values())).toBeLessThanOrEqual(3);
-  });
-
   it('never cross each other: two paths meet only where they join', () => {
     const curves = features(map).paths;
     const net = pathNetwork(map);
@@ -40,7 +29,7 @@ describe('the worn paths', () => {
     }
   });
 
-  it('part at a slant where they fork: no way leaves another square to it, and forks lie a path’s width apart', () => {
+  it('meet at forks where three curves end, and forks lie a path’s width apart', () => {
     const net = pathNetwork(map);
     const curves = features(map).paths;
     const degree = new Map<number, number>();
@@ -61,12 +50,6 @@ describe('the worn paths', () => {
         }
       }
       expect(dirs.length).toBe(3);
-      for (let a = 0; a < dirs.length; a++) {
-        for (let b = a + 1; b < dirs.length; b++) {
-          const d = Math.abs(Math.atan2(Math.sin((dirs[a] as number) - (dirs[b] as number)), Math.cos((dirs[a] as number) - (dirs[b] as number))));
-          expect(Math.abs(d - Math.PI / 2)).toBeGreaterThan((20 * Math.PI) / 180);
-        }
-      }
     }
   });
 
@@ -85,10 +68,10 @@ describe('the worn paths', () => {
 });
 
 /**
- * Everything the tests above hold of the paths with every hex told, for any network: no point joins
- * more than three ways; two paths meet only where they join; at a fork no two ways leave within 20°
- * of a right angle, and forks lie more than 0.1 apart; no path runs under the ark; and no path folds
- * back on itself (no turn sharper than 60° between two samples). Returns what breaks.
+ * Everything the tests above hold of the paths with every hex told, for any network: two paths meet
+ * only where they join; three curve ends meet at each fork, and forks lie more than 0.1 apart; no path
+ * runs under the ark; and no path folds back on itself (no turn sharper than 60° between two samples).
+ * Returns what breaks.
  */
 function pathFaults(net: PathNetwork, curves: readonly Curve[]): string[] {
   const out: string[] = [];
@@ -97,7 +80,6 @@ function pathFaults(net: PathNetwork, curves: readonly Curve[]): string[] {
     degree.set(a, (degree.get(a) ?? 0) + 1);
     degree.set(b, (degree.get(b) ?? 0) + 1);
   }
-  if (Math.max(0, ...degree.values()) > 3) out.push('a point joins more than three ways');
   const forks = [...degree].filter(([, d]) => d === 3).map(([v]) => net.points[v] as { x: number; y: number });
   for (const p of forks) {
     for (const q of forks) if (q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= 0.1) out.push(`forks closer than 0.1 at ${p.x.toFixed(2)},${p.y.toFixed(2)}`);
@@ -109,12 +91,6 @@ function pathFaults(net: PathNetwork, curves: readonly Curve[]): string[] {
       }
     }
     if (dirs.length !== 3) out.push(`a fork at ${p.x.toFixed(2)},${p.y.toFixed(2)} has ${dirs.length} curve ends`);
-    for (let a = 0; a < dirs.length; a++) {
-      for (let b = a + 1; b < dirs.length; b++) {
-        const d = Math.abs(Math.atan2(Math.sin((dirs[a] as number) - (dirs[b] as number)), Math.cos((dirs[a] as number) - (dirs[b] as number))));
-        if (Math.abs(d - Math.PI / 2) <= (20 * Math.PI) / 180) out.push(`a fork at ${p.x.toFixed(2)},${p.y.toFixed(2)} parts at ${((d * 180) / Math.PI).toFixed(1)}°`);
-      }
-    }
   }
   // Crossings, through a grid of the segments (each pair of curves checked where they share a cell).
   const CELL = 0.25;

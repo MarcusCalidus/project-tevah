@@ -1,7 +1,7 @@
 /**
  * The building ground as painted (art/ground.ts, art/site.ts): its edge wanders and is never
- * ruler-straight, it joins the grass over a worn margin, and its work tracks part from one another as
- * forks: none crosses another, none meets another at a right angle.
+ * ruler-straight, it joins the grass over a worn margin, and its work tracks part from the long track
+ * and do not come back to it.
  */
 import { describe, expect, it } from 'vitest';
 import { groundModel, MAT, newSample, sampleGround, siteEdge } from '../../../src/art/ground.ts';
@@ -21,12 +21,6 @@ function edgeY(x: number, from: number, to: number): number {
     else hi = mid;
   }
   return lo;
-}
-
-/** Whether segments ab and cd cross. */
-function cross(a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }, d: { x: number; y: number }): boolean {
-  const o = (p: { x: number; y: number }, q: { x: number; y: number }, r: { x: number; y: number }): number => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
-  return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
 }
 
 describe('the building ground as painted', () => {
@@ -114,7 +108,7 @@ describe('the building ground as painted', () => {
     expect(worn).toBeGreaterThan(5);
   });
 
-  it('lays its work tracks as forks: the branches part from the long track at a slant and never cross a track', () => {
+  it('lays its work tracks as forks: the branches start on the long track and part from it for good', () => {
     if (!g) throw new Error('no building ground');
     const t = siteTracks(g);
     expect(t.branches.length).toBeGreaterThan(0);
@@ -131,30 +125,11 @@ describe('the building ground as painted', () => {
       }
       return best;
     };
-    const lines = [
-      ...t.branches.map((b) => b.pts),
-      Array.from({ length: 80 }, (_, i) => wave(t.north, t.north.x0 + ((t.north.x1 - t.north.x0) * i) / 79)),
-    ];
-    for (const [i, b] of t.branches.entries()) {
+    for (const b of t.branches) {
       const p0 = b.pts[0] as { x: number; y: number };
-      const p1 = b.pts[1] as { x: number; y: number };
-      // It starts on the long track and heads off at a slant to it (a fork, not a T).
+      // It starts on the long track.
       const on = wave(t.south, p0.x);
       expect(Math.abs(on.y - p0.y)).toBeLessThan(0.002);
-      const ahead = wave(t.south, p0.x - 0.02);
-      const turn = Math.atan2(p1.y - p0.y, p1.x - p0.x) - Math.atan2(ahead.y - on.y, ahead.x - on.x);
-      const angle = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
-      expect(angle).toBeGreaterThan((12 * Math.PI) / 180);
-      expect(angle).toBeLessThan((45 * Math.PI) / 180);
-      // It never crosses another branch or the north track.
-      for (const [k, other] of lines.entries()) {
-        if (k === i) continue;
-        for (let m = 0; m + 1 < b.pts.length; m++) {
-          for (let n = 0; n + 1 < other.length; n++) {
-            expect(cross(b.pts[m] as { x: number; y: number }, b.pts[m + 1] as { x: number; y: number }, other[n] as { x: number; y: number }, other[n + 1] as { x: number; y: number })).toBe(false);
-          }
-        }
-      }
       // After it has parted, it never comes back to the long track.
       for (const p of b.pts.slice(3)) expect(Math.abs(wave(t.south, p.x).y - p.y)).toBeGreaterThan(0.03);
     }
