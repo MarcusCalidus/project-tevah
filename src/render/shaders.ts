@@ -19,7 +19,7 @@ import { HEX_RADIUS } from '../art/hex.ts';
 import { PLANNING_WASH_BOOST, UNSAFE_DARKEN, UNSAFE_GREY, UNSAFE_STRENGTH } from '../art/washes.ts';
 import { PLANNING_WATER_ALPHA } from '../art/ground.ts';
 import { MIST_CLEAR, MIST_DRIFT, MIST_EDGE_SPREAD, MIST_EDGE_TONGUE, MIST_FLOW, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL, threatInner, TONGUE_SCALE, WASH_INNER } from './fields.ts';
-import { FOLIAGE_SKY } from './lighting.ts';
+import { FOLIAGE_LIT, FOLIAGE_SKY, FOLIAGE_TINT, FOLIAGE_TINT_UNDER } from './lighting.ts';
 import { threatLook } from './washstyle.ts';
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three';
 
@@ -476,22 +476,61 @@ float gPlain = 0.0;
   };
 }
 
+/** A linear colour as GLSL's vec3 arguments. */
+function glslVec(c: readonly number[]): string {
+  return c.map((x) => x.toFixed(6)).join(', ');
+}
+
+/**
+ * The light that passes between and through needles and leaves (lighting.ts FOLIAGE_SKY, FOLIAGE_LIT,
+ * FOLIAGE_TINT, `foliageExtra`, which works the same out for the tests): a share of the sky's light on the
+ * crown more, at the luma the sky's light gives, in the foliage's own colour as the sun shows it (on the
+ * bark under the crowns, as it shows through the needles); most on the side turned from the sun and in
+ * shadow, little on a face turned to the sun or lit by it (`fToSun`: the larger of the face's cosine to
+ * the sun and the sun's light on it against what it gives a face turned to it in full; the map's one
+ * directional light is the sun).
+ */
+const FOLIAGE_GLSL = /* glsl */ `
+  {
+    vec3 fLw = vec3(0.2126, 0.7152, 0.0722);
+    vec3 fAlb = max(diffuseColor.rgb, vec3(1e-4));
+    #ifdef TEVAH_FOLIAGE_UNDER
+      vec3 fT = fAlb * vec3(${glslVec(FOLIAGE_TINT_UNDER)});
+    #else
+      vec3 fT = fAlb * vec3(${glslVec(FOLIAGE_TINT)});
+    #endif
+    float fToSun = 0.0;
+    #if NUM_DIR_LIGHTS > 0
+      float fFull = dot(directionalLights[0].color * fAlb, fLw) * RECIPROCAL_PI;
+      fToSun = clamp(dot(reflectedLight.directDiffuse, fLw) / max(fFull, 1e-6), 0.0, 1.0);
+      fToSun = max(fToSun, clamp(dot(normal, directionalLights[0].direction), 0.0, 1.0));
+    #endif
+    float fW = mix(1.0, ${FOLIAGE_LIT.toFixed(3)}, fToSun);
+    reflectedLight.indirectDiffuse += ${(FOLIAGE_SKY - 1).toFixed(3)} * fW * dot(reflectedLight.indirectDiffuse, fLw) * fT / dot(fT, fLw);
+  }
+`;
+
+/** The foliage's light, for tests. */
+export function foliageChunk(): string {
+  return FOLIAGE_GLSL;
+}
+
 /**
  * Objects: darkened in an unsafe region and misted where the map ends. `fuzz` > 0 adds a fine
  * break-up of the colour (needles, straw), strongest close up and gone far out.
  */
-export function patchObject(material: Material, name: string, fuzz = 0, meanLum: number | null = null, asGround = false, foliage = false): void {
+export function patchObject(material: Material, name: string, fuzz = 0, meanLum: number | null = null, asGround = false, foliage: 'crown' | 'under' | null = null): void {
   void name;
   // Needles and leaf cards (step 27): the sky lights a crown's shaded side and its inside more than a
   // solid surface's, as light passes between and through the needles (lighting.ts FOLIAGE_SKY).
-  if (foliage) material.defines = { ...material.defines, TEVAH_FOLIAGE: '' };
+  if (foliage) material.defines = { ...material.defines, TEVAH_FOLIAGE: '', ...(foliage === 'under' ? { TEVAH_FOLIAGE_UNDER: '' } : {}) };
   // A thing that is part of the land (a field's berm): it takes the mist and the region washes at
   // each of its own points, as the ground under it does, not one value at its model's middle.
   if (asGround) material.defines = { ...material.defines, TEVAH_AS_GROUND: '' };
   // One program for every material with the same features (three.js adds its own: map, normal map,
   // alpha test…); the texture's mean is a uniform of each material, so materials share programs and a
   // slow device compiles a handful of shaders, not one per material.
-  material.customProgramCacheKey = () => `tevah-object-${fuzz.toFixed(2)}-${meanLum === null ? 'x' : 't'}${asGround ? '-g' : ''}${foliage ? '-f' : ''}`;
+  material.customProgramCacheKey = () => `tevah-object-${fuzz.toFixed(2)}-${meanLum === null ? 'x' : 't'}${asGround ? '-g' : ''}${foliage ? `-f${foliage}` : ''}`;
   // A model file's texture adds detail as luminance only: the vertex colour keeps the palette's hue.
   const map =
     meanLum === null
@@ -542,7 +581,7 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
 #endif
 }`,
       )
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n#ifdef TEVAH_FOLIAGE\n  reflectedLight.indirectDiffuse *= ${FOLIAGE_SKY.toFixed(3)};\n#endif`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n#ifdef TEVAH_FOLIAGE\n${FOLIAGE_GLSL}\n#endif`)
       .replace(
         '#include <dithering_fragment>',
         `#include <dithering_fragment>

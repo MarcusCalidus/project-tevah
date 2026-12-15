@@ -12,8 +12,8 @@
  * Nothing here needs the browser.
  */
 
-import { BOUNCE_TONE, SKY_FILL_TONE, SKY_SHADE_TONE } from '../art/light.ts';
-import { srgbToLinear } from '../art/palette.ts';
+import { BOUNCE_TONE, SKY_FILL_TONE, SKY_SHADE_TONE, SUN_TONE } from '../art/light.ts';
+import { PALETTE, srgbToLinear } from '../art/palette.ts';
 import type { Rgb } from '../art/palette.ts';
 
 export type LightLevel = 'low' | 'medium' | 'high';
@@ -62,16 +62,45 @@ export const SHADOW_INTENSITY = 1;
 
 /**
  * How much more of the sky's light needles and leaf cards take than a solid surface (shaders.ts
- * TEVAH_FOLIAGE): light passes between and through them, so a crown's side turned from the sun and the
- * inside of a stand of trees stay green instead of going black (step 27). The conifers' bark takes it
- * too: a trunk stands inside the crowns' shade, where the light between the trees reaches it (the trunks
- * were the larger part of what stayed under L* 8 in a stand of trees). The sun's own light on them is as
- * on anything else. Round 2 of step 27 (2.2 before): the sky's blue-grey tone (art/light.ts) has less green
- * than the cyan-grey it replaced, about 12 % less of it for the same strength, and the stands of trees
- * went darker (pixels under L* 8 in the forest views up from 0.8-4.0 % to 1.0-5.7 %); 2.5 gives the
- * green back (0.8-4.5 %).
+ * TEVAH_FOLIAGE, FOLIAGE_GLSL): light passes between and through them, so a crown's side turned from the
+ * sun and the inside of a stand of trees stay green instead of going black (step 27). The conifers' bark
+ * takes it too: a trunk stands inside the crowns' shade, where the light between the trees reaches it (the
+ * trunks were the larger part of what stayed under L* 8 in a stand of trees). The extra share comes in the
+ * foliage's own colour as the sun shows it, not in the sky's blue-grey (FOLIAGE_TINT, `foliageExtra`), and
+ * falls where the sun does not: a face turned to the sun or lit by it takes FOLIAGE_LIT of it (none), one
+ * turned away and in shade all of it. With the extra in the sky's tone on every face (step 27, round 2)
+ * the crowns facing north went pale and dusty. At 2 the share of a stand of trees under L* 8 is 2 to 3 %
+ * (7 to 12 % without the extra) and the sunlit crowns are within 3 L* of how they were before step 27,
+ * measured in step 27 (`docs/progress.md`).
  */
-export const FOLIAGE_SKY = 2.5;
+export const FOLIAGE_SKY = 2;
+/** The share of the foliage's extra light (FOLIAGE_SKY) that a face turned to the sun, or lit by it fully, still takes. */
+export const FOLIAGE_LIT = 0;
+
+/** A palette tone in linear light. */
+const linear = (c: Rgb): [number, number, number] => [srgbToLinear(((c >> 16) & 255) / 255), srgbToLinear(((c >> 8) & 255) / 255), srgbToLinear((c & 255) / 255)];
+/**
+ * The light the foliage's extra share comes in (linear, only its colour counts): the sun's tone, so that a
+ * crown's shaded side keeps the hue and chroma its sunlit side has; for the bark under the crowns the sun's
+ * tone through the needles (PALETTE.needle), as light that came through them.
+ */
+export const FOLIAGE_TINT: readonly [number, number, number] = linear(SUN_TONE);
+export const FOLIAGE_TINT_UNDER: readonly [number, number, number] = linear(SUN_TONE).map((x, i) => x * (linear(PALETTE.needle.base)[i] as number)) as [number, number, number];
+
+/**
+ * The foliage's extra light (shaders.ts FOLIAGE_GLSL, the same worked out here for the tests), linear:
+ * `albedo` the foliage's colour, `indirect` the light it gives back from the sky (irradiance times albedo
+ * over pi), `toSun` how much the face is turned to the sun and lit by it (0 to 1; the shader takes the
+ * larger of the face's cosine to the sun and its share of the sun's full light). The extra has the luma
+ * of (FOLIAGE_SKY - 1) times `indirect`, less towards the sun, and the colour of `albedo` under `tint`.
+ */
+export function foliageExtra(albedo: readonly number[], indirect: readonly number[], toSun: number, tint: readonly number[] = FOLIAGE_TINT): number[] {
+  const luma = (c: readonly number[]): number => 0.2126 * (c[0] as number) + 0.7152 * (c[1] as number) + 0.0722 * (c[2] as number);
+  const t = albedo.map((a, i) => Math.max(a, 1e-4) * (tint[i] as number));
+  const w = 1 + (FOLIAGE_LIT - 1) * Math.min(1, Math.max(0, toSun));
+  const k = ((FOLIAGE_SKY - 1) * w * luma(indirect)) / luma(t);
+  return t.map((x) => x * k);
+}
 
 /** A palette colour's luminance in linear light. */
 function lumaOf(c: Rgb): number {

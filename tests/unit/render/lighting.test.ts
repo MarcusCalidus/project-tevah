@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEPTH_BIAS_MAX, ENV, EXPOSURE, EXPOSURE_LOW, exposureFor, FILL_WALL, HEMI, HEMI_WALL, LIGHT_FADE, LightFader, lightFor, NORMAL_BIAS_MAX, NORMAL_BIAS_MIN, Ramp, SHADOW_INTENSITY, shadowTuning, SHADOW_SOFT_CLOSE, SHADOW_SOFT_FAR, SKY_FILL, SKY_FILL_LOW, strength, SUN } from '../../../src/render/lighting.ts';
+import { DEPTH_BIAS_MAX, ENV, EXPOSURE, EXPOSURE_LOW, exposureFor, FILL_WALL, FOLIAGE_LIT, FOLIAGE_SKY, FOLIAGE_TINT, FOLIAGE_TINT_UNDER, foliageExtra, HEMI, HEMI_WALL, LIGHT_FADE, LightFader, lightFor, NORMAL_BIAS_MAX, NORMAL_BIAS_MIN, Ramp, SHADOW_INTENSITY, shadowTuning, SHADOW_SOFT_CLOSE, SHADOW_SOFT_FAR, SKY_FILL, SKY_FILL_LOW, strength, SUN } from '../../../src/render/lighting.ts';
 import type { Light, LightLevel } from '../../../src/render/lighting.ts';
 import { BOUNCE_TONE, SKY_FILL_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../../../src/art/light.ts';
 import { PALETTE, srgbToLinear } from '../../../src/art/palette.ts';
+import { foliageChunk } from '../../../src/render/shaders.ts';
 import type { Rgb } from '../../../src/art/palette.ts';
 
 /** How much the light may rise from one frame to the next, as a share of what it was. */
@@ -135,6 +136,15 @@ const lowLight = (n: { east: number; up: number; south: number }): [number, numb
 const lstar = (y: number): number => (y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : (24389 / 27) * y);
 /** Relative luminance of an L*. */
 const lum = (l: number): number => ((l + 16) / 116) ** 3;
+/** CIE Lab of a linear rgb (D65). */
+const labOf = (r: readonly number[]): [number, number, number] => {
+  const [R, G, B] = r as [number, number, number];
+  const f = (t: number): number => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116);
+  const fx = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.9505);
+  const fy = f(0.2126 * R + 0.7152 * G + 0.0722 * B);
+  const fz = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.089);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+};
 
 describe('a warm sun and a cool shade that is not black (art/light.ts, step 13a; step 27)', () => {
   it('takes its colours from the palette: the sun warm, the sky in the shade cool', () => {
@@ -203,6 +213,60 @@ describe('a warm sun and a cool shade that is not black (art/light.ts, step 13a;
         }
       }
     }
+  });
+
+  /*
+   * Step 27, round 3: the light between and through the needles (lighting.ts FOLIAGE_SKY) came in the sky's
+   * blue-grey, and the crowns facing north went pale and dusty: worked out here, their shaded faces up to
+   * 11 degrees bluer than the sunlit ones. It comes now in the foliage's own colour as the sun shows it, and
+   * only on the faces turned from the sun. A palette green under it keeps its hue (within 4 degrees of its
+   * sunlit face; 3.5 at most now) and its chroma for its lightness (C* / L* at least 95 % of the sunlit
+   * face's, and at most 1.35 times it; 1.01 to 1.29 now, richest on the underside, which the earth's warm
+   * bounce lights as it lights any surface).
+   */
+  it('keeps a crown’s green in its shade: its hue and chroma, where the sky’s tone alone would turn it blue-grey', () => {
+    const hue = (c: readonly number[]): number => (Math.atan2(c[2] as number, c[1] as number) * 180) / Math.PI;
+    const sat = (c: readonly number[]): number => Math.hypot(c[1] as number, c[2] as number) / (c[0] as number);
+    const l = Math.hypot(SUN_FROM.east, SUN_FROM.up, SUN_FROM.south);
+    const toSun = { east: SUN_FROM.east / l, up: SUN_FROM.up / l, south: SUN_FROM.south / l };
+    let skyToneTurns = 0;
+    for (const level of ['medium', 'high'] as const) {
+      for (const tone of [PALETTE.needle.base, PALETTE.needle.light, PALETTE.needle.shade, PALETTE.forestFloor.base, PALETTE.meadow.base]) {
+        const a = lin(tone);
+        /** On screen (before the tone mapping): the sun's share and the shade's, and the foliage's extra in its own tone or, as in round 2, in the sky's. */
+        const seen = (n: { east: number; up: number; south: number }, skyTone = false): [number, number, number] => {
+          const cos = Math.max(0, n.east * toSun.east + n.up * toSun.up + n.south * toSun.south);
+          const all = faceLight(level, n);
+          const shade = faceLight(level, n, true);
+          const direct = a.map((x, i) => (x * ((all[i] as number) - (shade[i] as number))) / Math.PI);
+          const indirect = a.map((x, i) => (x * (shade[i] as number)) / Math.PI);
+          const extra = skyTone ? indirect.map((x) => x * (FOLIAGE_SKY - 1)) : foliageExtra(a, indirect, cos);
+          return labOf(direct.map((d, i) => d + (indirect[i] as number) + (extra[i] as number)));
+        };
+        const lit = seen(toSun);
+        for (const n of [{ east: -toSun.east, up: -toSun.up, south: -toSun.south }, { east: -toSun.east, up: 0.3, south: -toSun.south }, { east: -1, up: 0, south: 0 }]) {
+          const away = seen(n);
+          const what = `${tone.toString(16)} at the ${level} level, facing ${JSON.stringify(n)}`;
+          expect(Math.abs(hue(away) - hue(lit)), what).toBeLessThanOrEqual(4);
+          expect(sat(away) / sat(lit), what).toBeGreaterThanOrEqual(0.95);
+          expect(sat(away) / sat(lit), what).toBeLessThanOrEqual(1.35);
+          // The extra in the sky's tone (round 2) would not keep the hue.
+          if (Math.abs(hue(seen(n, true)) - hue(lit)) > 4) skyToneTurns++;
+        }
+      }
+    }
+    expect(skyToneTurns).toBeGreaterThan(0);
+    // Mostly where the sun does not reach: a face turned to the sun takes FOLIAGE_LIT of the extra.
+    const a = lin(PALETTE.needle.base);
+    const ind = [0.1, 0.1, 0.1];
+    expect(luma(foliageExtra(a, ind, 1))).toBeCloseTo((FOLIAGE_SKY - 1) * FOLIAGE_LIT * 0.1, 9);
+    expect(luma(foliageExtra(a, ind, 0))).toBeCloseTo((FOLIAGE_SKY - 1) * 0.1, 9);
+    expect(FOLIAGE_LIT).toBeLessThan(0.5);
+    // The shader writes the same tints and shares (shaders.ts FOLIAGE_GLSL).
+    const chunk = foliageChunk();
+    for (const t of [FOLIAGE_TINT, FOLIAGE_TINT_UNDER]) expect(chunk).toContain(t.map((x) => x.toFixed(6)).join(', '));
+    expect(chunk).toContain(`${(FOLIAGE_SKY - 1).toFixed(3)} * fW`);
+    expect(chunk).toContain(`mix(1.0, ${FOLIAGE_LIT.toFixed(3)}, fToSun)`);
   });
 
   it('lights a cast shadow on open land by the sky alone, as a face turned away is, and keeps it clearly readable', () => {

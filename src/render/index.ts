@@ -1147,8 +1147,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     const [models, layers, skyEnv] = await Promise.all([
       loadModels(catalog, store, (m, mean) => {
         // The conifers' crowns and bark take more of the sky's light (shaders.ts TEVAH_FOLIAGE, lighting.ts FOLIAGE_SKY); the ground's plant cards do not.
-        const crown = m.name === 'needles' || m.name === 'needle_card' || m.name === 'cypress_card' || m.name === 'bark_conifer';
-        patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean, false, crown);
+        // The bark takes it in the needles' tone, as light that came through them (shaders.ts TEVAH_FOLIAGE_UNDER).
+        const crown = m.name === 'needles' || m.name === 'needle_card' || m.name === 'cypress_card';
+        patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean, false, crown ? 'crown' : m.name === 'bark_conifer' ? 'under' : null);
       }),
       q.name === 'low' ? Promise.resolve(null) : groundLayers(catalog, q.name === 'high' ? 1024 : 512),
       skyPromise,
