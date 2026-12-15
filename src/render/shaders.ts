@@ -18,7 +18,7 @@ import { Color, ShaderChunk, Vector2, Vector4 } from 'three';
 import { HEX_RADIUS } from '../art/hex.ts';
 import { PLANNING_WASH_BOOST, UNSAFE_DARKEN, UNSAFE_GREY, UNSAFE_STRENGTH } from '../art/washes.ts';
 import { PLANNING_WATER_ALPHA } from '../art/ground.ts';
-import { MIST_CLEAR, MIST_DRIFT, MIST_EDGE_SPREAD, MIST_FLOW, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL, threatInner, TONGUE_SCALE, WASH_INNER } from './fields.ts';
+import { MIST_CLEAR, MIST_DRIFT, MIST_EDGE_SPREAD, MIST_EDGE_TONGUE, MIST_FLOW, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL, threatInner, TONGUE_SCALE, WASH_INNER } from './fields.ts';
 import { FOLIAGE_SKY } from './lighting.ts';
 import { threatLook } from './washstyle.ts';
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three';
@@ -90,8 +90,8 @@ float edgeMist(vec2 p) {
  * the mix of the picture as it was and as it is; R holds the mist's value, G and B the washes.
  * `mistDrift(p)` is the slow drift, never more than MIST_DRIFT either way (value noise lies in
  * [0, 1)); `uMistTime` stands still for reduced motion. `mistCoverAt` draws the mist as fields.ts
- * `mistCover` does; `reach` moves its edge that far further onto explored land. `plainAt` is
- * fields.ts `plainAt`. `hiddenAt` tells hidden land by its hex's own flag (the hex under p by
+ * `mistCover` does at the edge's shape there (`mistEdge`) and the tongue's A; `reach` moves its edge that
+ * far further onto explored land. `plainAt` is fields.ts `plainAt`. `hiddenAt` tells hidden land by its hex's own flag (the hex under p by
  * art/hex.ts hexAtWorld, off the map the nearest rim hex), for the river's cut (fields.ts waterGone).
  */
 /** MIST_DRIFT as the shader writes it (exported for its test: the drift's bound comes from this one constant). */
@@ -105,9 +105,11 @@ export function fieldChunk(): string {
 /**
  * The mist's own look (step 27, decision 212), from the point and the mist's clock only, never from
  * what lies under it (tests/unit/render/hidden-land.test.ts; mist-look.test.ts):
- * - `mistEdge(p)`: the exponent that shapes the mist's edge (mistCoverAt), from 1 / MIST_EDGE_SPREAD to
- *   MIST_EDGE_SPREAD, in soft patches of a hex or two that drift slowly, so the edge is soft and long
- *   in one place and closer and fuller in the next, and never even along a hex's side;
+ * - `mistEdge(p)`: where the soft patches that shape the mist's edge stand (0 to 1), in patches of a hex
+ *   or two that drift slowly, so the edge is soft and long in one place and closer and fuller in the next,
+ *   and never even along a hex's side; `mistExponent` turns it into the exponent on the cover, from
+ *   1 / MIST_EDGE_SPREAD to MIST_EDGE_SPREAD and 1 under a tongue (fields.ts `mistEdgeExponent`, written
+ *   from the same constants);
  * - `mistHollow(p)`: how far the mist's colour lies towards its hollows (0 on a bank's crown, 1 in a
  *   hollow): large, soft banks of a hex and more, three sizes over each other, no fine grain. They
  *   drift at most MIST_FLOW world units a second, and stand still with the clock.
@@ -118,7 +120,10 @@ float mistEdge(vec2 p) {
   vec2 q = mat2(0.6, 0.8, -0.8, 0.6) * p;
   vec2 d = vec2(uMistTime * ${(MIST_FLOW * 0.8).toFixed(6)}, uMistTime * ${(MIST_FLOW * 0.5).toFixed(6)});
   float n = vnoise((q + d) * 0.55 + 21.0) * 0.6 + vnoise((q - d.yx) * 1.4 + 4.1) * 0.4;
-  return exp2((smoothstep(0.15, 0.85, n) * 2.0 - 1.0) * ${Math.log2(MIST_EDGE_SPREAD).toFixed(6)});
+  return smoothstep(0.15, 0.85, n);
+}
+float mistExponent(float shape, float tongue) {
+  return exp2((shape * 2.0 - 1.0) * ${Math.log2(MIST_EDGE_SPREAD).toFixed(6)} * (1.0 - smoothstep(0.0, ${MIST_EDGE_TONGUE.toFixed(6)}, tongue)));
 }
 float mistHollow(vec2 p) {
   vec2 d = vec2(uMistTime * ${(MIST_FLOW * 0.85).toFixed(6)}, uMistTime * ${(MIST_FLOW * 0.5).toFixed(6)});
@@ -178,9 +183,10 @@ float frontierAt(vec4 f) {
 // crosses the border).
 float mistCoverAt(vec2 p, vec4 f, float reach) {
   float c = 1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${MIST_CLEAR.toFixed(4)}, frontierAt(f) - f.a * ${TONGUE_SCALE.toFixed(4)} + mistDrift(p) - reach);
-  // The edge's shape (mistEdge): an exponent on the cover, so the edge is thin and long here, thick
-  // and short there; none and full stay none and full, so the mist reaches no further either way.
-  return pow(c, mistEdge(p));
+  // The edge's shape (mistEdge, mistExponent; fields.ts mistCover): an exponent on the cover, so the edge
+  // is thin and long here, thick and short there, and plain under a tongue; none and full stay none and
+  // full, so the mist reaches no further either way.
+  return pow(c, mistExponent(mistEdge(p), f.a));
 }
 // How plain the ground is (fields.ts plainAt): full on every hidden point, still.
 float plainAt(vec4 f) {

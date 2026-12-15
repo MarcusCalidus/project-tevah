@@ -71,14 +71,23 @@ export const MIST_WOBBLE = 0.04;
 /** The mist's slow drift (world units, at most), added by the shader; stopped for reduced motion. */
 export const MIST_DRIFT = 0.03;
 /**
- * The shape of the mist's edge (step 27, decision 212; shaders.ts `mistEdge`): the cover is raised to
- * an exponent from 1 / MIST_EDGE_SPREAD to MIST_EDGE_SPREAD that changes softly from place to place,
- * so the edge is long and thin here and close and full there. None and full stay none and full: the
- * mist reaches no further onto shown land, and covers fully as deep as before. At most 2.5, so that
- * the planning view's softer edge (shaders.ts PLANNING_FIELDS) still covers at least what the land's
- * mist covers (mist-look.test.ts).
+ * The shape of the mist's edge (step 27, decision 212; `mistEdgeExponent`, shaders.ts `mistEdge`): the
+ * cover is raised to an exponent from 1 / MIST_EDGE_SPREAD to MIST_EDGE_SPREAD that changes softly from
+ * place to place, so the edge is long and thin here and close and full there. None and full stay none and
+ * full: the mist reaches no further onto shown land, and covers fully as deep as before. The spread is
+ * held so that the edge is nowhere harder than its plain shape allows (fields.test.ts, "has no hard edge",
+ * at both ends of the exponent and at 1): an exponent under 1/2 would rise from none with an endless slope,
+ * and one much over 1.6 steepens the middle of the edge past the limit. And so that the planning view's
+ * softer edge (shaders.ts PLANNING_FIELDS) still covers at least what the land's mist covers
+ * (mist-look.test.ts).
  */
-export const MIST_EDGE_SPREAD = 2.5;
+export const MIST_EDGE_SPREAD = 1.6;
+/**
+ * Where a tongue lies (its A, 0 to 1, from this on), the edge keeps its plain shape (exponent 1): the
+ * tongue's mist closes over the river's end within a short way, the edge is steepest there, and the
+ * water's end must stay under full mist at every shape (fields.test.ts).
+ */
+export const MIST_EDGE_TONGUE = 0.05;
 /** How fast the mist's banks and the shape of its edge drift, world units a second at most (stopped for reduced motion). */
 export const MIST_FLOW = 0.012;
 /**
@@ -759,9 +768,30 @@ export function mistValue(f: GroundFields, x: number, z: number): number {
   return frontierValue(f, x, z) - tongueAt(f, x, z) * TONGUE_SCALE;
 }
 
-/** How much the mist covers at a mist value (1 full, 0 none), as the shader draws it. */
-export function mistCover(value: number): number {
-  return 1 - smoothstep(MIST_FULL, MIST_CLEAR, value);
+/**
+ * The exponent on the mist's cover (shaders.ts `mistExponent`, written from the same constants): `shape`
+ * is where the edge's soft patches stand at this point (shaders.ts `mistEdge`, 0 to 1, from the point and
+ * the mist's clock), `tongue` the field's A there. From 1 / MIST_EDGE_SPREAD (shape 0) through 1 (shape
+ * 1/2) to MIST_EDGE_SPREAD (shape 1), and 1 under a tongue.
+ */
+export function mistEdgeExponent(shape: number, tongue: number): number {
+  return 2 ** ((2 * shape - 1) * Math.log2(MIST_EDGE_SPREAD) * (1 - smoothstep(0, MIST_EDGE_TONGUE, tongue)));
+}
+
+/**
+ * How much the mist covers at a mist value (1 full, 0 none), as the shader draws it (shaders.ts
+ * `mistCoverAt`): its plain cover raised to the edge's exponent at `shape` and `tongue`
+ * (`mistEdgeExponent`). The shape is unknown on the CPU (it drifts with the clock); the default, 1/2,
+ * is the plain cover. None and full are none and full at every shape, so whatever only asks whether a
+ * point is clear (`clearOfMist`) or fully covered holds for every shape.
+ */
+export function mistCover(value: number, shape = 0.5, tongue = 0): number {
+  return (1 - smoothstep(MIST_FULL, MIST_CLEAR, value)) ** mistEdgeExponent(shape, tongue);
+}
+
+/** The mist's cover at a world point, lifted by `lift` (the drift's phase) and at an edge `shape`, as the shader draws it. */
+export function mistCoverOf(f: GroundFields, x: number, z: number, lift: number, shape = 0.5): number {
+  return mistCover(mistValue(f, x, z) + lift, shape, tongueAt(f, x, z));
 }
 
 /** How plain the ground is at a frontier value (1 the plain tone of hidden land, 0 the land's own), as the shader draws it. */
