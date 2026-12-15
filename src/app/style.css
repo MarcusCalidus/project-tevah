@@ -72,6 +72,7 @@ h3,
 .notes-entry p,
 .aside-failure .aside-panel p,
 .rt-failure-line,
+.rt-event-line,
 .aside-complete p {
   font-family: var(--font-text);
 }
