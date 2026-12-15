@@ -1,7 +1,8 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectStockNames } from './hud-helpers.ts';
-import { checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, tile } from './rt-helpers.ts';
+import { checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, text, tile } from './rt-helpers.ts';
 
 /**
  * The play screen of the game in real time (step 29a), and its other screens (step 29c), in the compact wide layout: a window 1100 px wide or more and 600 to 739 px high, as
@@ -14,7 +15,8 @@ const SIZES = [
 ] as const;
 const LANGS: readonly Lang[] = ['en', 'de'];
 
-for (const size of SIZES) {
+// Step 32b: the turn page measured 1280 x 620 too (play-compact.spec.ts); the first test runs there as well.
+for (const size of [...SIZES, { width: 1280, height: 620 }] as const) {
   for (const lang of LANGS) {
     const where = `${size.width} x ${size.height}, ${lang}`;
     test(`the strip, the family, a member's panel, the notices and the time bar fit at ${where}`, async ({ page }) => {
@@ -34,7 +36,12 @@ for (const size of SIZES) {
       await side(page).locator('[data-focus="order:visit_smith"]').scrollIntoViewIfNeeded();
       await expect(side(page).locator('[data-focus="order:visit_smith"]')).toBeInViewport();
     });
+  }
+}
 
+for (const size of SIZES) {
+  for (const lang of LANGS) {
+    const where = `${size.width} x ${size.height}, ${lang}`;
     test(`the tight lines fit at ${where}: tiles on an errand and waiting, the longest reasons, the longest name and its call home`, async ({ page }) => {
       await page.setViewportSize(size);
       await checkTightLines(page, lang);
@@ -118,3 +125,81 @@ for (const size of SIZES) {
   }
 }
 
+// ---- Step 32b: the rest of what the turn page's play-compact.spec.ts asked of the compact layout and still means in real time.
+
+/** Opens a fixture on the page of `?rt=1`, paused as it comes. */
+async function openRtFixture(page: Page, fixture: string, lang: Lang): Promise<void> {
+  await page.goto(`/?rt=1&still=1&quality=low&nosave=1&lang=${lang}&fixture=${fixture}`);
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-ready', '1');
+  await expect(play(page)).toHaveAttribute('data-ready', '1');
+}
+
+test("the window sizes at the edges of the compact layout: 740 px high is the full layout, 599 px high the phone's", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 739 });
+  await openRtFixture(page, 'midgame', 'en');
+  await expect(play(page)).toHaveAttribute('data-layout', 'compact');
+  await page.setViewportSize({ width: 1280, height: 740 });
+  await expect(play(page)).toHaveAttribute('data-layout', 'full');
+  await page.setViewportSize({ width: 1280, height: 599 });
+  await expect(play(page)).toHaveAttribute('data-layout', 'phone');
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await expect(play(page)).toHaveAttribute('data-layout', 'compact');
+});
+
+for (const lang of LANGS) {
+  test(`the wide layout at 1100 x 760 (full) with a member chosen: nothing reaches the last portrait's name, in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 760 });
+    await openRtFixture(page, 'midgame', lang);
+    await expect(play(page)).toHaveAttribute('data-layout', 'full');
+    await tile(page, 'noah').click();
+    await expect(side(page)).toBeVisible();
+    await expectLayout(page, `full 1100 x 760, member chosen, ${lang}`);
+    await expectTargets(page, `full 1100 x 760, member chosen, ${lang}`);
+    const gap = await page.evaluate(() => {
+      const names = [...document.querySelectorAll('.rt-member .rt-name')].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0);
+      const last = Math.max(...names.map((r) => r.right));
+      return { names: names.length, last, panel: document.querySelector('.rt-side')?.getBoundingClientRect().left ?? Infinity };
+    });
+    expect(gap.names).toBe(8);
+    expect(gap.last, "the last portrait's name is clear of the member's panel").toBeLessThanOrEqual(gap.panel + 0.5);
+  });
+}
+
+test.describe('with a touch screen', () => {
+  test.use({ hasTouch: true, viewport: { width: 1180, height: 735 } });
+
+  test('an iPad held sideways in Safari (1180 x 735) has the compact layout: a tap on a stock shows its card, a finger resting on a round button keeps its name', async ({ page }) => {
+    await openRtFixture(page, 'midgame', 'en');
+    await expect(play(page)).toHaveAttribute('data-layout', 'compact');
+    await expectLayout(page, 'compact with touch');
+    // A tap on a stock shows its card, with its name.
+    await page.locator('.hud-top .hud-stock[data-stock="logs"]').tap();
+    await expect(page.locator('.popover-stock')).toContainText(text('en', 'resource.logs'));
+    await page.keyboard.press('Escape');
+    // A finger that rests on a round button shows its name and does not open what the button opens.
+    const round = page.locator('.hud-buttons .hud-round[data-k="design"]');
+    const at = await round.boundingBox();
+    expect(at).not.toBeNull();
+    const point = { x: (at?.x ?? 0) + (at?.width ?? 0) / 2, y: (at?.y ?? 0) + (at?.height ?? 0) / 2 };
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...point, id: 0 }] });
+    const box = page.locator('.hud-btn[data-k="design"]');
+    // The finger has rested long enough to name the button (half a second, src/ui/play/parts.ts `labelled`).
+    await expect(box).toHaveClass(/is-named/);
+    // (The strip's names stand under their buttons on the compact layout, on the strip's own plaster: the turn page's tag with a background of
+    // its own belonged to the season button over the map, which real time does not have.)
+    await expect(box.locator('.btn-name')).toBeVisible();
+    await expect(box.locator('.btn-name')).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(300);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await session.detach();
+    await expect(page.locator('.design-screen')).toBeHidden();
+    // A tap on a portrait opens the member's panel, and the names stand under the portraits.
+    await tile(page, 'noah').tap();
+    await expect(side(page)).toBeVisible();
+    await expect(page.locator('.rt-member .rt-name')).toHaveCount(8);
+    await expect(page.locator('.rt-member .rt-name').first()).toBeVisible();
+    await expectLayout(page, 'compact with touch, a member chosen');
+  });
+});

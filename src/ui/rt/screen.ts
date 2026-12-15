@@ -187,7 +187,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       if (result.ok && orderStroke(action, before)) deps.sound?.('sound.order_given');
       if (!result.ok) {
         ui.refusal = refusalText(action, result.reason);
-        announce(say(ui.refusal), 'refusal');
+        spokenRefusal = say(ui.refusal);
+        announce(spokenRefusal, 'refusal');
       } else if (action.type === 'return_to') {
         announceWhere();
       }
@@ -345,6 +346,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   type Spoken = 'event' | 'refusal' | 'pause' | 'state';
   const ORDER: Readonly<Record<Spoken, number>> = { event: 0, refusal: 1, pause: 2, state: 3 };
   let pending: { readonly text: string; readonly kind: Spoken }[] = [];
+  /** The words of the refusal last said, while it stands. */
+  let spokenRefusal: string | null = null;
   function announce(text: string, kind: Spoken): void {
     if (pending.length === 0) {
       queueMicrotask(() => {
@@ -509,6 +512,11 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     roster.update(view);
     side.update(view, full);
     notices.update(noticeInputs(view), ui.refusal);
+    // A refusal taken away takes its words out of the live region with it, as on the turn page: the region holds no refusal that no longer stands.
+    if (ui.refusal === null && spokenRefusal !== null) {
+      if (live.textContent === spokenRefusal) live.textContent = '';
+      spokenRefusal = null;
+    }
     renderPanel();
     // A panel that holds the game closes the strip's cards: under it one would look pressable and take no click (step 29c).
     if (panelShown !== '' && ui.popover !== null) {
