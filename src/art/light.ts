@@ -36,8 +36,8 @@ export const LIGHT_ON_MAP = Object.freeze(
  * Step 27, round 2: the sky was the sky's pale tone a quarter of the way to paper, which in linear light
  * has about as much green as blue and more of both than red (green 1.18 and blue 1.14 times its red), and
  * the bounce the clay's shaded tone. Under that cyan-grey, shaded wood, mud walls and earth leaned olive:
- * their hue angle in shade 6 to 11 degrees yellower than in the sun (measured at 1440 x 900 in
- * tools/out/step27). The blue-grey has less green than red (0.96) and more blue (1.17): a shaded face keeps
+ * their hue angle in shade 6 to 11 degrees yellower than in the sun (measured in step 27 at 1440 x 900,
+ * `docs/progress.md`). The blue-grey has less green than red (0.96) and more blue (1.17): a shaded face keeps
  * the brown it has in the sun, darker and a touch cooler (its hue within about 5 degrees, towards red-blue,
  * tests/unit/render/lighting.test.ts).
  */

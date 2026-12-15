@@ -31,8 +31,8 @@ export interface Light {
  * keeps its colour and its detail, clearly darker than in the sun and cooler, as the sky lights it and
  * the sun is warm. With the sun and the sky's picture it was tuned (steps 13a and 13b) for a camera
  * that looked north, with the sun behind it; the view turns since step 26k, and half the world was
- * seen as silhouettes. The cause, measured (tools/out/step27, L* of named patches at 1440 × 900, high,
- * still): a face turned from the sun was lit by the hemisphere at 0.3 and the sky's picture at 0.06
+ * seen as silhouettes. The cause, measured in step 27 (`docs/progress.md`; L* of named patches at 1440 × 900,
+ * high, still): a face turned from the sun was lit by the hemisphere at 0.3 and the sky's picture at 0.06
  * only, about a fifteenth of what the sun gives a lit wall, which left a plastered wall in shade at
  * about L* 3 against 27 in the sun; the sky's picture at 0.06 gives a wall turned from the sun about a
  * fiftieth of the light the even fill gave at 2.3, which `strength` counted as equal; and the shadow's

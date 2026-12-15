@@ -205,7 +205,7 @@ describe('a warm sun and a cool shade that is not black (art/light.ts, step 13a;
 
   /*
    * Step 27: a face turned from the sun keeps its colour and its detail. Measured on the map at 1440 × 900
-   * (tools/out/step27): a plastered wall in shade is 45 to 75 % of its L* in the sun, the ark's timber wall
+   * in step 27 (`docs/progress.md`): a plastered wall in shade is 45 to 75 % of its L* in the sun, the ark's timber wall
    * at least 40 %. Worked out here from the lights alone, for surfaces that read L* 27 (the home's plaster)
    * to 55 (the ark's timber) in the sun.
    */
