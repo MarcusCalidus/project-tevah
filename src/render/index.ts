@@ -572,6 +572,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     ark.setSkyLit(share);
     container.dataset['light'] = strength(l).toFixed(4);
     container.dataset['lightSky'] = share.toFixed(3);
+    container.dataset['exposure'] = exposure.value.toFixed(4);
   };
   /** Where the lights go for the level as it is now (a still picture goes there at once). */
   const settleLights = (instant = still): void => {

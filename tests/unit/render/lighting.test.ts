@@ -103,6 +103,55 @@ describe('the light never steps (lighting.ts, CONTRIBUTING section 4)', () => {
     expect(r.value).toBe(1);
   });
 
+  /*
+   * Step 27: the low level has an exposure of its own (EXPOSURE_LOW), and the map moves the tone mapping's
+   * exposure by a Ramp beside the lights (index.ts settleLights): a change of level fades it over
+   * LIGHT_FADE as it fades the lights, and sets it at once only where it sets the lights at once (a still
+   * picture).
+   */
+  for (const [from, to] of [['high', 'low'], ['low', 'medium'], ['medium', 'low'], ['low', 'high']] as const) {
+    for (const dt of [1 / 60, 1 / 20, 0.1]) {
+      it(`fades the exposure with the lights from ${from} to ${to}, ${Math.round(1 / dt)} frames a second`, () => {
+        const lights = new LightFader(lightFor(from, true));
+        const exposure = new Ramp(exposureFor(from));
+        lights.to(lightFor(to, true));
+        exposure.to(exposureFor(to));
+        // Nothing moves before the first frame.
+        expect(exposure.value).toBe(exposureFor(from));
+        const whole = Math.abs(EXPOSURE_LOW - EXPOSURE);
+        expect(whole).toBeGreaterThan(0);
+        let frames = 0;
+        let last = exposure.value;
+        for (;;) {
+          const movingLights = lights.step(dt);
+          const moving = exposure.step(dt);
+          // Both are on the way together, and settle in the same frame.
+          expect(moving).toBe(movingLights);
+          // No step larger than the lights' own bound: the whole change times dt / LIGHT_FADE, times the ease's steepest slope.
+          expect(Math.abs(exposure.value - last)).toBeLessThanOrEqual((whole * 1.5 * dt) / LIGHT_FADE + 1e-9);
+          last = exposure.value;
+          frames++;
+          if (!moving) break;
+        }
+        expect(frames).toBeGreaterThanOrEqual(Math.ceil(LIGHT_FADE / dt) - 1);
+        expect(exposure.value).toBe(exposureFor(to));
+        expect(lights.current).toEqual(lightFor(to, true));
+      });
+    }
+  }
+
+  it('sets the exposure at once only where it sets the lights at once', () => {
+    for (const instant of [false, true]) {
+      const lights = new LightFader(lightFor('high', true));
+      const exposure = new Ramp(exposureFor('high'));
+      lights.to(lightFor('low', true), instant);
+      exposure.to(exposureFor('low'), instant);
+      expect(exposure.value === exposureFor('low')).toBe(instant);
+      expect(lights.current.fill === lightFor('low', true).fill).toBe(instant);
+      expect(lights.settled).toBe(instant);
+    }
+  });
+
   it('takes at least four tenths of a second', () => {
     expect(LIGHT_FADE).toBeGreaterThanOrEqual(0.4);
   });
