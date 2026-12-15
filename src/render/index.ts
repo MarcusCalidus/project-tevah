@@ -87,8 +87,9 @@
  * triangles drawn, 0 without an ark), `data-ark-detail` ('near', 'low' or 'far': which of the kit's
  * levels of detail shows), `data-shadow-texel` (the sun's shadow map texel on the land, world units),
  * `data-sun` (where the sun's light comes from as drawn, east, up, south, two decimals),
- * `data-herds` (the herd animals standing on the map) and `data-herds-moving` (how many moved in the
- * last frame drawn: 0 while they hold still).
+ * `data-herds` (the herd animals standing on the map), `data-herds-moving` (how many moved in the
+ * last frame drawn: 0 while they hold still) and `data-drawn-all` ('1' once everything in the scene has
+ * been drawn once in a quiet moment, so that the first turn of the view does not stall).
  *
  * With MapOptions.marks (the page's `?marks=`, for pictures and tests only, marks-demo.ts) the new
  * marks are set at fixed places and the container also carries `data-member-mark`, `data-aim-mark`
@@ -100,6 +101,7 @@
  */
 
 import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, MathUtils, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, Sphere, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import type { Object3D } from 'three';
 import type { FieldLook } from '../art/ground.ts';
 import { warmSiteGround } from '../art/ark.ts';
 import { MIST } from '../art/palette.ts';
@@ -1016,7 +1018,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (key !== lastCam) {
       lastCam = key;
       container.dataset['zoom'] = zoom.toFixed(3);
-      container.dataset['yaw'] = MathUtils.radToDeg(yaw).toFixed(1);
+      // In tenths of a degree, a yaw a hair short of a whole turn reads as north (0.0), not 360.0.
+      container.dataset['yaw'] = ((Math.round(MathUtils.radToDeg(yaw) * 10) % 3600) / 10).toFixed(1);
       container.dataset['centreHex'] = String(pickAt(width / 2, height / 2));
       const info = { x: cam.x, z: cam.z, zoom, planning: plan, yaw, north: facesNorth(yaw) };
       for (const fn of moved) fn(info);
@@ -1136,9 +1139,43 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     await arkDone.catch(() => undefined);
     invalidate();
   };
+  /**
+   * One draw of everything in the scene, in a quiet moment once the models are in and the ground is painted (step 26k, round 2). The
+   * renderer leaves out what lies outside the view, and a thing's first draw costs the GPU far more than the next ones: the first turn
+   * of the view, which brings the land round the view into it at once, stalled for one to two seconds on the slow phone, and opening at
+   * another yaw did not. Drawn with nothing left out and drawn again at once as it is, in one task: the screen only ever shows the
+   * second picture, and no frame is counted.
+   */
+  let drawAllTimer = 0;
+  let drawnAll = false;
+  const drawAllSoon = (): void => {
+    if (drawAllTimer || drawnAll || disposed) return;
+    drawAllTimer = window.setTimeout(() => {
+      drawAllTimer = 0;
+      if (disposed || drawnAll) return;
+      // Not while anything moves or is still being painted: then try again a little later.
+      if (pending || driver.busy || !terrain.refined) {
+        drawAllSoon();
+        return;
+      }
+      drawnAll = true;
+      const culled: Object3D[] = [];
+      scene.traverse((o) => {
+        if (o.frustumCulled) {
+          culled.push(o);
+          o.frustumCulled = false;
+        }
+      });
+      renderer.render(scene, rig.camera);
+      for (const o of culled) o.frustumCulled = true;
+      renderer.render(scene, rig.camera);
+      container.dataset['drawnAll'] = '1';
+    }, 400);
+  };
   const assetsDone = (options.assets === false ? Promise.resolve() : loadAssets()).catch(() => undefined).then(() => {
     container.dataset['assets'] = '1';
     invalidate();
+    drawAllSoon();
   });
   void assetsDone;
 
@@ -1687,10 +1724,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (shimmerTimer) window.clearTimeout(shimmerTimer);
       if (mistTimer) window.clearTimeout(mistTimer);
       if (warmTimer) window.clearTimeout(warmTimer);
+      if (drawAllTimer) window.clearTimeout(drawAllTimer);
       if (figureTimer) window.clearTimeout(figureTimer);
       shimmerTimer = 0;
       mistTimer = 0;
       warmTimer = 0;
+      drawAllTimer = 0;
       figureTimer = 0;
       figures.dispose();
       loadsLayer?.dispose();

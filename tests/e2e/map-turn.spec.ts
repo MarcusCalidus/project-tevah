@@ -607,3 +607,22 @@ test('turned, nothing is drawn while nothing moves, as facing north; after a tur
   expect(await page.evaluate(() => (window as unknown as { __yaws: string[] }).__yaws)).toEqual(['0.0']);
   await quiet('back at north');
 });
+
+test('once the map is quiet everything in it has been drawn once, so that the first turn has nothing new to load: a whole turn adds no geometry and no texture', async ({ page }, testInfo) => {
+  // Step 26k, round 2: the first turn brought the land round the view into it at once and stalled the slow phone for one to two seconds.
+  await openMapShown(page, testInfo, '&still=1&zoom=0.3');
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 90_000 });
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
+  await expect(map(page)).toHaveAttribute('data-drawn-all', '1', { timeout: 60_000 });
+  const loaded = (): Promise<{ geometries: number; textures: number }> =>
+    page.evaluate(() => {
+      const s = (window as unknown as { __tevahMap: { stats(): { geometries: number; textures: number } } }).__tevahMap.stats();
+      return { geometries: s.geometries, textures: s.textures };
+    });
+  const before = await loaded();
+  await map(page).focus();
+  // Under ?still=1 each press of E turns the view by 15 degrees: 24 presses are a whole turn.
+  for (let i = 0; i < 24; i++) await page.keyboard.press('e');
+  await expectYaw(page, 0);
+  expect(await loaded()).toEqual(before);
+});
