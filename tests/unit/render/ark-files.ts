@@ -54,6 +54,9 @@ interface ArkModule {
   FADE_MOST: number;
   arkInputOf(view: Pick<PlayerView, 'design' | 'stages' | 'currentStage'>): ArkView;
   steppedBack(last: ArkView, next: ArkView): boolean;
+  ARK_GLINT: number;
+  ARK_SHINE: ReadonlySet<string>;
+  shineArk(material: Material): void;
 }
 
 const ARK_MODULE = new URL('../../../src/render/ark.ts', import.meta.url).href;
