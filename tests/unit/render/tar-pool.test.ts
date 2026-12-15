@@ -7,11 +7,10 @@
  */
 import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, MeshStandardMaterial, ShaderLib } from 'three';
 import type { BatchedMesh, DataTexture, WebGLProgramParametersWithUniforms } from 'three';
+import type { Sample } from '../../../src/art/ground.ts';
 import { describe, expect, it } from 'vitest';
 import { colourOf, groundModel, MAT, newSample, roughnessOf, sampleGround, SEEP, TAR_ROUGHNESS } from '../../../src/art/ground.ts';
 import { patchGround, shared } from '../../../src/render/shaders.ts';
-import type { PaintQueue } from '../../../src/render/painting.ts';
-import { groundWeightsAt, Terrain } from '../../../src/render/terrain.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
@@ -42,6 +41,17 @@ function library(): ReturnType<typeof standInLibrary> {
   lib.useFiles([{ kind: 'tarSeep', model }], [...materials.values()]);
   return lib;
 }
+
+/**
+ * render/terrain.ts, loaded by a path (as tests/unit/render/hidden-land.test.ts does): it speaks of
+ * canvases, which the unit tests' type check (tsconfig.node.json) does not know.
+ */
+const terrainPath = '../../../src/render/terrain.ts';
+interface TerrainModule {
+  groundWeightsAt: (model: ReturnType<typeof groundModel>, x: number, z: number, s: Sample, out: number[]) => void;
+  Terrain: new (map: ReturnType<typeof getMap>, heights: HeightGrid, quality: (typeof QUALITIES)['high'], queue: unknown, rect: ReturnType<typeof mapRect>, changed: () => void) => object;
+}
+const terrainModule = async (): Promise<TerrainModule> => (await import(/* @vite-ignore */ terrainPath)) as TerrainModule;
 
 describe('a tar pit', () => {
   it('is drawn as the ground’s own pool: the seep’s model, with its rim and glossy skin, is placed nowhere', () => {
@@ -171,7 +181,8 @@ describe('a tar pit', () => {
    * pool, none on the hollow's earth round it nor on the meadow; and carried into the picture the
    * terrain hands the shader, on its first paint and when a hex's weights are worked out again.
    */
-  it('is marked in the weights the ground shader reads: full on the pool, none on the hollow round it or on the meadow', () => {
+  it('is marked in the weights the ground shader reads: full on the pool, none on the hollow round it or on the meadow', async () => {
+    const { groundWeightsAt } = await terrainModule();
     const model = groundModel(map);
     const s = newSample();
     const out = [0, 0, 0, 0, 0, 0];
@@ -199,10 +210,11 @@ describe('a tar pit', () => {
     expect(seen.meadow).toBeGreaterThan(pits.length * 20);
   });
 
-  it('carries that mark into the second weight picture’s green, on the first paint and when a hex is weighed again', () => {
+  it('carries that mark into the second weight picture’s green, on the first paint and when a hex is weighed again', async () => {
+    const { Terrain } = await terrainModule();
     const rect = mapRect(map);
     const heights = HeightGrid.forMap(map, { x0: rect.x0 - 1, z0: rect.z0 - 1, x1: rect.x1 + 1, z1: rect.z1 + 1 }, 0.2);
-    const terrain = new Terrain(map, heights, QUALITIES.high, {} as PaintQueue, rect, () => {});
+    const terrain = new Terrain(map, heights, QUALITIES.high, {}, rect, () => {});
     const picture = shared.uGWeights2.value as DataTexture;
     const { data, width: w, height: hgt } = picture.image as { data: Uint8Array; width: number; height: number };
     const model = groundModel(map);
