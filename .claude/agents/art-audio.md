@@ -32,7 +32,7 @@ You draw and score Project Tevah in code. The lead agent gives you one task at a
 - **Jehovah is never depicted.** No figure, no light beam, no ray, no glowing cloud.
 - **No temple, altar, idol or image of a god** in a settlement.
 - **Trees grow.** A conifer is never a stack of triangles. This also holds for the timber icon and the planning view.
-- **No accidental halos**, at any zoom level: see CONTRIBUTING section 3. Nothing is drawn as a cross on purpose. Cross and plus shapes that come about by accident are no longer searched for (decision 239, 2026-12-15): the maintainer names the severe cases after playing, and those are cured. Tools stay drawn in a hand or at an angle with the head off-centre, as they are.
+- **Nothing is drawn as a cross or a halo on purpose**: see CONTRIBUTING section 3. Cross and plus shapes and halos that come about by accident are no longer searched for (decisions 239 to 241, 2026-12-15): the maintainer names the severe cases after playing, and those are cured. Tools stay drawn in a hand or at an angle with the head off-centre, as they are.
 - **A log lying down shows one end.** Hull planks run in courses with staggered joints that stop inside their own course.
 - **No cold, snow, frost, bare winter trees or falling rain** (decided 2026-12-05).
 - **The ark is a long box** with a flat bottom and square corners: no keel and no pointed bow (decided 2026-12-05), and no rudder or sail (the lead's reading). **Tools** are axes and adzes with metal heads and wooden mallets, drawn plainly. Draw no saw and synthesize no saw sound (decided 2026-12-05). People wear plain long garments.
@@ -49,7 +49,7 @@ You draw and score Project Tevah in code. The lead agent gives you one task at a
 
 ## Before you report
 
-Run `npm run lint`, `npm run typecheck` and `npm run test:unit`. Render every drawing you changed to a sheet at several sizes (the lead or the test harness gives you the command) and look at it enlarged for halos and parts that float free.
+Run `npm run lint`, `npm run typecheck` and `npm run test:unit`. Render every drawing you changed to a sheet at several sizes (the lead or the test harness gives you the command) and look at it enlarged for parts that float free.
 
 ## Your report
 
