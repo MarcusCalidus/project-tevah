@@ -6,10 +6,11 @@
  * oval, a lobe and a ragged edge), and its tar is dull enough that it throws no white glint of the sun.
  */
 import { BufferGeometry, Float32BufferAttribute, MeshBasicMaterial, MeshStandardMaterial, ShaderLib } from 'three';
-import type { BatchedMesh, WebGLProgramParametersWithUniforms } from 'three';
+import type { BatchedMesh, DataTexture, WebGLProgramParametersWithUniforms } from 'three';
+import type { Sample } from '../../../src/art/ground.ts';
 import { describe, expect, it } from 'vitest';
 import { colourOf, groundModel, MAT, newSample, roughnessOf, sampleGround, SEEP, TAR_ROUGHNESS } from '../../../src/art/ground.ts';
-import { patchGround } from '../../../src/render/shaders.ts';
+import { patchGround, shared } from '../../../src/render/shaders.ts';
 import { worldCentre } from '../../../src/art/hex.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
@@ -40,6 +41,17 @@ function library(): ReturnType<typeof standInLibrary> {
   lib.useFiles([{ kind: 'tarSeep', model }], [...materials.values()]);
   return lib;
 }
+
+/**
+ * render/terrain.ts, loaded by a path (as tests/unit/render/hidden-land.test.ts does): it speaks of
+ * canvases, which the unit tests' type check (tsconfig.node.json) does not know.
+ */
+const terrainPath = '../../../src/render/terrain.ts';
+interface TerrainModule {
+  groundWeightsAt: (model: ReturnType<typeof groundModel>, x: number, z: number, s: Sample, out: number[]) => void;
+  Terrain: new (map: ReturnType<typeof getMap>, heights: HeightGrid, quality: (typeof QUALITIES)['high'], queue: unknown, rect: ReturnType<typeof mapRect>, changed: () => void) => object;
+}
+const terrainModule = async (): Promise<TerrainModule> => (await import(/* @vite-ignore */ terrainPath)) as TerrainModule;
 
 describe('a tar pit', () => {
   it('is drawn as the ground’s own pool: the seep’s model, with its rim and glossy skin, is placed nowhere', () => {
@@ -160,5 +172,83 @@ describe('a tar pit', () => {
       const jumps = reach.map((r, k) => Math.abs(r - (reach[(k + 1) % 72] as number)));
       expect(Math.max(...jumps), `${h.index}`).toBeGreaterThan(0.08);
     }
+  });
+
+  /**
+   * Round 3 of step 26l: the pool's share reaches the shader as the second weight picture's green
+   * (render/terrain.ts groundWeightsAt, its sixth entry, written by weighIn), which the test above
+   * only finds named in the shader's text. Here the share itself: full on every point of every pit's
+   * pool, none on the hollow's earth round it nor on the meadow; and carried into the picture the
+   * terrain hands the shader, on its first paint and when a hex's weights are worked out again.
+   */
+  it('is marked in the weights the ground shader reads: full on the pool, none on the hollow round it or on the meadow', async () => {
+    const { groundWeightsAt } = await terrainModule();
+    const model = groundModel(map);
+    const s = newSample();
+    const out = [0, 0, 0, 0, 0, 0];
+    const seen = { tar: 0, stain: 0, meadow: 0 };
+    for (const h of pits) {
+      const c = worldCentre(h.col, h.row);
+      for (let i = 0; i <= 40; i++) {
+        for (let j = 0; j <= 40; j++) {
+          const x = c.x + (i / 40 - 0.5) * 0.9;
+          const y = c.y + (j / 40 - 0.5) * 0.9;
+          groundWeightsAt(model, x, y, s, out);
+          const at = `${h.index} at (${x.toFixed(3)}, ${y.toFixed(3)})`;
+          if (s.mat === MAT.tar) {
+            seen.tar++;
+            expect(out[5], at).toBe(255);
+          } else if (s.mat === MAT.stain || s.mat === MAT.meadow) {
+            seen[s.mat === MAT.stain ? 'stain' : 'meadow']++;
+            expect(out[5], at).toBe(0);
+          }
+        }
+      }
+    }
+    expect(seen.tar).toBeGreaterThan(pits.length * 50);
+    expect(seen.stain).toBeGreaterThan(pits.length * 20);
+    expect(seen.meadow).toBeGreaterThan(pits.length * 20);
+  });
+
+  it('carries that mark into the second weight picture’s green, on the first paint and when a hex is weighed again', async () => {
+    const { Terrain } = await terrainModule();
+    const rect = mapRect(map);
+    const heights = HeightGrid.forMap(map, { x0: rect.x0 - 1, z0: rect.z0 - 1, x1: rect.x1 + 1, z1: rect.z1 + 1 }, 0.2);
+    const terrain = new Terrain(map, heights, QUALITIES.high, {}, rect, () => {});
+    const picture = shared.uGWeights2.value as DataTexture;
+    const { data, width: w, height: hgt } = picture.image as { data: Uint8Array; width: number; height: number };
+    const model = groundModel(map);
+    const s = newSample();
+    // The green of every pixel round each pit, against the ground at the pixel's middle.
+    const check = (when: string): { tar: number; other: number } => {
+      const n = { tar: 0, other: 0 };
+      for (const h of pits) {
+        const c = worldCentre(h.col, h.row);
+        const i0 = Math.floor(((c.x - 0.45 - rect.x0) / (rect.x1 - rect.x0)) * w);
+        const i1 = Math.ceil(((c.x + 0.45 - rect.x0) / (rect.x1 - rect.x0)) * w);
+        const j0 = Math.floor(((c.y - 0.45 - rect.z0) / (rect.z1 - rect.z0)) * hgt);
+        const j1 = Math.ceil(((c.y + 0.45 - rect.z0) / (rect.z1 - rect.z0)) * hgt);
+        for (let j = Math.max(0, j0); j <= Math.min(hgt - 1, j1); j++) {
+          for (let i = Math.max(0, i0); i <= Math.min(w - 1, i1); i++) {
+            const x = rect.x0 + ((i + 0.5) / w) * (rect.x1 - rect.x0);
+            const z = rect.z0 + ((j + 0.5) / hgt) * (rect.z1 - rect.z0);
+            sampleGround(model, x, z, 64, s);
+            const g = data[(j * w + i) * 4 + 1];
+            const pool = s.mat === MAT.tar;
+            expect(g, `${when}: pit ${h.index}, pixel ${i}, ${j}`).toBe(pool ? 255 : 0);
+            n[pool ? 'tar' : 'other']++;
+          }
+        }
+      }
+      return n;
+    };
+    const first = check('first paint');
+    expect(first.tar).toBeGreaterThan(pits.length * 20);
+    expect(first.other).toBeGreaterThan(pits.length * 20);
+    // Wipe the green and work each pit's hex out again (as a change of the land told does: Terrain.setShown).
+    for (let k = 1; k < data.length; k += 4) data[k] = 0;
+    const reweigh = (terrain as unknown as { reweigh: (index: number, reach: number) => void }).reweigh.bind(terrain);
+    for (const h of pits) reweigh(h.index, 0);
+    expect(check('weighed again')).toEqual(first);
   });
 });
