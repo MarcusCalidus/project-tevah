@@ -14,7 +14,7 @@
   "design 0, coating at 0%": "ebe929e7d1124b9f",
   "design 0, coating at 100%": "77b29a2ed85617cd",
   "design 0, window at 0%": "77b29a2ed85617cd",
-  "design 0, window at 100%": "de9e727ca5d3ae0e",
+  "design 0, window at 100%": "cb4a91e1fd2b7b36",
   "design 1, frame at 0%": "d58a2bfdc5c45201",
   "design 1, frame at 100%": "b3e198514f1a954f",
   "design 1, door at 0%": "b3e198514f1a954f",
@@ -44,7 +44,7 @@
   "design 2, coating at 0%": "6a24e7bf23e53e17",
   "design 2, coating at 100%": "b70286cec34f1f2d",
   "design 2, window at 0%": "b70286cec34f1f2d",
-  "design 2, window at 100%": "93c10d9a2df8e7fb",
+  "design 2, window at 100%": "f7c47f563ff2253d",
   "design 3, frame at 0%": "3a2a86d9ae1c992e",
   "design 3, frame at 100%": "d62751d06843035b",
   "design 3, door at 0%": "d62751d06843035b",
@@ -58,5 +58,5 @@
   "design 3, coating at 0%": "961896d56918138b",
   "design 3, coating at 100%": "f77dbf635738bedb",
   "design 3, window at 0%": "f77dbf635738bedb",
-  "design 3, window at 100%": "6f7ff13a17498037"
+  "design 3, window at 100%": "dbcaf43c677f1c96"
 }
