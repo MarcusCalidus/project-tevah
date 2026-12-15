@@ -364,6 +364,45 @@ describe('a warm sun and a cool shade that is not black (art/light.ts, step 13a;
     for (const level of ['medium', 'high'] as const) expect(exposureFor(level)).toBe(EXPOSURE);
   });
 
+  /*
+   * Step 27: the low level's sun is the others' (SUN), its shade as strong (`strength`), and its exposure its
+   * own (EXPOSURE_LOW 1.45 against 0.88), which keeps its screen about as light as before the step. A sunlit
+   * face there is so lighter than at the other levels: 1.65 times the light before the tone mapping, and
+   * after it (three.js NeutralToneMapping, ported below) 13 to 30 % more L* for the palette's ground, wall
+   * and needle tones, on level ground and on walls facing the sun (measured in step 27). This caps it: no
+   * sunlit face at the low level more than LOW_SUNLIT_MORE lighter in L* than at the medium and high levels.
+   */
+  it('keeps a sunlit face at the low level no more than a third lighter than at the other levels', () => {
+    const LOW_SUNLIT_MORE = 0.33;
+    /** three.js NeutralToneMapping (tonemapping_pars_fragment), for linear rgb at an exposure. */
+    const neutral = (c: readonly number[], exposure: number): number[] => {
+      let col = c.map((x) => x * exposure);
+      const low = Math.min(...col);
+      const offset = low < 0.08 ? low - 6.25 * low * low : 0.04;
+      col = col.map((v) => v - offset);
+      const peak = Math.max(...col);
+      if (peak < 0.76) return col;
+      const d = 0.24;
+      const newPeak = 1 - (d * d) / (peak + d - 0.76);
+      col = col.map((v) => (v * newPeak) / peak);
+      const g = 1 - 1 / (0.15 * (peak - newPeak) + 1);
+      return col.map((v) => v + (newPeak - v) * g);
+    };
+    let worst = 0;
+    for (const n of [{ east: 0, up: 1, south: 0 }, { east: 0, up: 0, south: 1 }, { east: 1, up: 0, south: 0 }, { east: 0.62, up: 0.66, south: 0.55 }]) {
+      for (const tone of ['meadow', 'hill', 'earth', 'stone', 'clay', 'sand', 'wall', 'roof', 'needle', 'crop'] as const) {
+        const a = lin(PALETTE[tone].base);
+        // On screen: the face's light times its colour over π (three.js's Lambert), exposed and tone mapped.
+        const seen = (level: LightLevel): number => lstar(luma(neutral(faceLight(level, n).map((x, i) => (x * (a[i] as number)) / Math.PI), exposureFor(level))));
+        for (const level of ['medium', 'high'] as const) worst = Math.max(worst, seen('low') / seen(level) - 1);
+      }
+    }
+    expect(worst).toBeGreaterThan(0);
+    expect(worst).toBeLessThanOrEqual(LOW_SUNLIT_MORE);
+    // Before the tone mapping: the exposures' ratio, the light being the same.
+    expect(luma(faceLight('low', { east: 0, up: 1, south: 0 })) / luma(faceLight('high', { east: 0, up: 1, south: 0 }))).toBeLessThan(1.01);
+  });
+
   it('gives the sun one strength at every level, with the sky’s picture or the fill', () => {
     for (const level of ['low', 'medium', 'high'] as const) for (const sky of [false, true]) expect(lightFor(level, sky).sun).toBe(SUN);
     expect(lightFor('low', false).fill).toBe(SKY_FILL_LOW);
