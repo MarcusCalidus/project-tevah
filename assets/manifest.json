@@ -1202,8 +1202,8 @@
       "source": "tools/blender/models_plants.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "ba8bc4f3a305691e71e43ab24602c556cfcf39d018c1b347c85b750d82f8183f"
+      "date": "2026-12-14",
+      "sha256": "b494405e80d7889a27d43b9c915d998289d512f6dad180a9b440e3c0c93e34e8"
     },
     {
       "path": "assets/models/grass_patch_b.glb",
@@ -1212,8 +1212,8 @@
       "source": "tools/blender/models_plants.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "2fd857e84df87b9399509ed2f41b9c3e9cc0d11da22c79c95e1cd2e1759fcfad"
+      "date": "2026-12-14",
+      "sha256": "6c07b015c080876872d72d26d05b285a72e1e1a0935c607638a720aa8ddecc29"
     },
     {
       "path": "assets/models/grass_patch_c.glb",
@@ -1222,8 +1222,8 @@
       "source": "tools/blender/models_plants.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "2438b131a4f8fad299a66c002c3a0df0b0bb0000740685a62afab3ef03d8dbfa"
+      "date": "2026-12-14",
+      "sha256": "fdaa711326155ab4254f02bd93d7edb5363e60a7e821c755f3d29228fa32000b"
     },
     {
       "path": "assets/models/herd_billy.glb",
@@ -1590,7 +1590,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "da7778b01375337e9dae3499c18f2bcda9e0f2eab1ec13885c67fd9d63f5fd99"
+      "sha256": "d50efed2cb4403401869d1d40a245ee3fe4e627888d940a736028e751fb6682f"
     },
     {
       "path": "assets/models/nephilim_a_lod1.glb",
@@ -1619,7 +1619,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "44549768e97c60d19229b584ffb22e90c340e7417b80c490fac6152b4328a9de"
+      "sha256": "8cad461dc5ccf385722c43802ff232a784a20669f168a1875e9b9d89976f6fef"
     },
     {
       "path": "assets/models/nephilim_b.glb",
@@ -1648,7 +1648,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d0423c2b821ca3cebcdf37cbb59efd448ffa9d55cea3ac56c71d1f3e0a1565a9"
+      "sha256": "49a1aded1031348f100f9a2f462be9a34a0912eb542389f7891f9e6aa503e12e"
     },
     {
       "path": "assets/models/nephilim_b_lod1.glb",
@@ -1677,7 +1677,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "50b93b643998467e02d4e86d812a1f7c8fcf523ad218f561a3e3112a240ed4a6"
+      "sha256": "1855f23b927072dddeef5696b90a3bc40baee55e553894dba7b06907f80193b5"
     },
     {
       "path": "assets/models/nephilim_c.glb",
@@ -1706,7 +1706,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a418b0cfc5cea1b54321a135d84d5fe1454401f09fa7b0c36c0c0458690e279b"
+      "sha256": "3d9bebf6bcac6ca4bfa93d9de52dae61c75634efdfcc0cd093c3dcb39a9bf628"
     },
     {
       "path": "assets/models/nephilim_c_lod1.glb",
@@ -1735,7 +1735,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "416a3f43f6e6b9397123f26cc268cdab0da7a96ec20d0d6f2f463208fda563b7"
+      "sha256": "19d1a45b3ddfe7cd418e768acdfc45e98bb251ae6ac79a0997ffbba82f21648b"
     },
     {
       "path": "assets/models/pebbles_a.glb",
@@ -1794,8 +1794,8 @@
       "source": "tools/blender/models_plants.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "f2ed42a6634a6bd694c71f467d0064876e9b7d57491bffbae0bf655e93582f51"
+      "date": "2026-12-14",
+      "sha256": "d3948d454bb43bb4e7bd9373f82e308f0b0a8a3b441fa47c289f1276591b8f9a"
     },
     {
       "path": "assets/models/reeds_b.glb",
@@ -1804,8 +1804,8 @@
       "source": "tools/blender/models_plants.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "9b55ba58668641dbaa56c7430308ae68ba59231ffd628e875ae7008b872c6d20"
+      "date": "2026-12-14",
+      "sha256": "6d867afd9222864935f2188e9edca511de89425fa89cf3c80cbfb4d49b77a408"
     },
     {
       "path": "assets/models/rock_boulder_a.glb",
@@ -2954,8 +2954,8 @@
       "source": "tools/blender/textures.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "954b1a23ec04226291d7809e5cd6d36a74420ad3747a7bd1aa4f12fca93cea62"
+      "date": "2026-12-14",
+      "sha256": "5405ddd4c4ea799da26abb8632d3de5569872c20531a8188dbb6426c38ac990e"
     },
     {
       "path": "assets/textures/plant_cards/scrub_sprig.png",

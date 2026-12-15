@@ -69,6 +69,41 @@ const planning = (await import(/* @vite-ignore */ planningPath)) as PlanningModu
 const { planningMarks, markSpacing, inLatticeRow, twoByTwo, offLattice } = painter;
 
 const views = FIXTURES.map((f) => ({ name: f, view: playerView(fixtureState(f)) }));
+/**
+ * One fixture of each set of fixtures whose fields and hidden hexes are the same (several fixtures tell
+ * the same land): the cases that read nothing but those (the mist's and the plain's edge, the washes)
+ * would measure the same picture twice.
+ */
+const distinctViews = (() => {
+  const kept: { name: string; view: (typeof views)[number]['view']; f: ReturnType<typeof fieldsFor> }[] = [];
+  const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+  for (const { name, view } of views) {
+    const f = fieldsFor(map, view);
+    if (!kept.some((k) => same(k.f.hidden, f.hidden) && same(k.f.data, f.data))) kept.push({ name, view, f });
+  }
+  return kept;
+})();
+
+/**
+ * `fn` sampled once on the grid that outline-measure.ts's `measure` reads over `rect` (1/40 of a hex
+ * apart, from half a hex outside it), so that several measures of one picture (other tolerances,
+ * other parts of it) work it out once; elsewhere it is `fn` itself. The same values, so the same lines.
+ */
+function sampledOnce(rect: { x0: number; z0: number; x1: number; z1: number }, fn: (x: number, z: number) => number): (x: number, z: number) => number {
+  const step = 1 / 40;
+  const x0 = rect.x0 - 0.5;
+  const z0 = rect.z0 - 0.5;
+  const nx = Math.ceil((rect.x1 - rect.x0 + 1) / step) + 1;
+  const nz = Math.ceil((rect.z1 - rect.z0 + 1) / step) + 1;
+  const v = new Float64Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) v[j * nx + i] = fn(x0 + i * step, z0 + j * step);
+  return (x, z) => {
+    const i = Math.round((x - x0) / step);
+    const j = Math.round((z - z0) / step);
+    if (i >= 0 && j >= 0 && i < nx && j < nz && x0 + i * step === x && z0 + j * step === z) return v[j * nx + i] as number;
+    return fn(x, z);
+  };
+}
 const all = planningMarks(map);
 const KINDS: readonly Kind[] = ['wood', 'hill', 'tar'];
 
@@ -293,8 +328,9 @@ describe('the planning view’s marks have no up', () => {
 describe('the planning view’s mist edge', () => {
   it('covers at least what the land’s mist covers, at every phase of its drift, and lays the plain at least as far', () => {
     let more = 0;
-    for (const { view } of views) {
-      const f = fieldsFor(map, view);
+    // Every point is checked; the first that fails is reported (an expect per point cost most of the time).
+    const bad: string[] = [];
+    for (const { name, f } of distinctViews) {
       const r = mapRect(map);
       for (let z = r.z0; z <= r.z1; z += 0.07) {
         for (let x = r.x0; x <= r.x1; x += 0.07) {
@@ -302,14 +338,16 @@ describe('the planning view’s mist edge', () => {
           for (const drift of [-MIST_DRIFT, 0, MIST_DRIFT]) {
             const plan = planning.planningMistCover(v + drift, x, z);
             const land = mistCover(v + drift);
-            expect(plan, `${x.toFixed(2)},${z.toFixed(2)}`).toBeGreaterThanOrEqual(land - 1e-12);
+            if (plan < land - 1e-12 && bad.length < 5) bad.push(`${name} mist ${x.toFixed(2)},${z.toFixed(2)}: ${plan} < ${land}`);
             if (plan > land + 0.05) more++;
           }
           const fr = frontierValue(f, x, z);
-          expect(planning.planningPlainCover(fr, x, z)).toBeGreaterThanOrEqual(plainCover(fr) - 1e-12);
+          const plain = planning.planningPlainCover(fr, x, z);
+          if (plain < plainCover(fr) - 1e-12 && bad.length < 5) bad.push(`${name} plain ${x.toFixed(2)},${z.toFixed(2)}`);
         }
       }
     }
+    expect(bad).toEqual([]);
     expect(more).toBeGreaterThan(100);
     // The lift keeps the reach above 0 wherever the picture reaches, away from the hexes' middles (so
     // it is never held at 0 where an edge lies, which would be the land's own again); it is 0 near a
@@ -325,15 +363,16 @@ describe('the planning view’s mist edge', () => {
         const c = worldCentre(h.col, h.row);
         const fromMiddle = Math.hypot(x - c.x, z - c.y);
         if (fromMiddle >= planning.PLANNING_MIDDLE_CLEAR[1]) lo = Math.min(lo, v);
-        if (fromMiddle <= planning.PLANNING_MIDDLE_CLEAR[0]) expect(v).toBe(0);
+        if (fromMiddle <= planning.PLANNING_MIDDLE_CLEAR[0] && v !== 0) bad.push(`not 0 at a middle: ${x.toFixed(3)},${z.toFixed(3)}`);
         // A hidden hex's middle is not kept clear: its mist stays whole (no lighter ring round its middle).
         const whole = planning.planningMistReach(x, z, true);
-        expect(whole).toBeGreaterThanOrEqual(v);
-        if (fromMiddle >= planning.PLANNING_MIDDLE_CLEAR[1]) expect(whole).toBe(v);
-        expect(v).toBeGreaterThanOrEqual(0);
+        if (whole < v) bad.push(`hidden below told at ${x.toFixed(3)},${z.toFixed(3)}`);
+        if (fromMiddle >= planning.PLANNING_MIDDLE_CLEAR[1] && whole !== v) bad.push(`hidden differs away from a middle at ${x.toFixed(3)},${z.toFixed(3)}`);
+        if (v < 0) bad.push(`below 0 at ${x.toFixed(3)},${z.toFixed(3)}`);
         hi = Math.max(hi, v);
       }
     }
+    expect(bad.slice(0, 5)).toEqual([]);
     expect(lo).toBeGreaterThan(0);
     expect(hi).toBeLessThanOrEqual(planning.PLANNING_MIST_LIFT + planning.PLANNING_MIST_BEND.reduce((a, w) => a + w.height, 0) + 1e-9);
     // No crest of the bend's waves lies along a row of hexes (each travels across one), and every row's direction has a wave that bends an edge along it.
@@ -402,24 +441,26 @@ describe('the planning view’s mist edge', () => {
     for (const w of planning.PLANNING_MIST_BEND) expect(planning.PLANNING_FRAGMENT).toContain(`r += ${w.height.toFixed(4)} * sin(${((2 * Math.PI) / w.length).toFixed(5)} * dot(p, vec2(${Math.cos(w.angle).toFixed(5)}, ${Math.sin(w.angle).toFixed(5)})) + ${w.phase.toFixed(4)});`);
   });
 
-  it('keeps no run of the explored land’s edge straight for half a hex along one of the hexes’ rows, on every fixture, up to the world’s rim', () => {
+  // One case per fixture of distinct fields (distinctViews): each measures its whole picture.
+  for (const { name, f } of distinctViews) {
+  it(`keeps no run of the explored land’s edge straight for half a hex along one of the hexes’ rows, up to the world’s rim (${name})`, () => {
     const rect = mapRect(map);
     // The whole picture, the rim and the notches between the rows' ends with it.
     const whole = { x0: rect.x0 - planning.PLANNING_RIM, z0: rect.z0 - planning.PLANNING_RIM, x1: rect.x1 + planning.PLANNING_RIM, z1: rect.z1 + planning.PLANNING_RIM };
-    let edges = 0;
     let rimEdges = 0;
-    for (const { name, view } of views) {
-      const f = fieldsFor(map, view);
+    {
       const hidden = (i: number): boolean => f.hidden[i] !== 0;
       const notch = (x: number, z: number): number => planning.planningNotch(map, hidden, x, z);
-      for (const [what, fn] of [
+      for (const [what, exact] of [
         ['mist', (x: number, z: number): number => Math.max(planning.planningMistCover(mistValue(f, x, z), x, z, notch(x, z), planning.planningHiddenAt(map, hidden, x, z)), planning.rimMistAt(rect, x, z))],
         ['plain', (x: number, z: number): number => Math.max(planning.planningPlainCover(frontierValue(f, x, z), x, z, notch(x, z), planning.planningHiddenAt(map, hidden, x, z)), planning.rimMistAt(rect, x, z))],
       ] as const) {
+        // Worked out once for the three measures below, on the grid they read.
+        const fn = sampledOnce(whole, exact);
         // Straight as outline-measure.ts counts it (within a hundredth of a hex of its chord): before
         // this step the mist's edge ran so for 0.63 to 0.69 of a hex along a row on these fixtures.
         const fine = measureLattice(whole, fn, STRAIGHT_TOL);
-        if (fine.edge > 0) edges++;
+        expect(fine.edge, `${name} ${what}: an edge was measured`).toBeGreaterThan(0);
         rimEdges += fine.nearRim(rect);
         expect(fine.longest, `${name} ${what} at ${fine.at.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(0.5);
         // And within a twentieth of a hex, as a soft edge is seen at the planning view's scale (about
@@ -433,9 +474,20 @@ describe('the planning view’s mist edge', () => {
         expect(rimCoarse.longest, `${name} ${what} (coarse, rim) at ${rimCoarse.at.map((v) => v.toFixed(2)).join(',')}`).toBeLessThan(1.25);
       }
     }
-    expect(edges).toBeGreaterThan(8);
-    // The rim's own edge was among what was measured.
-    expect(rimEdges).toBeGreaterThan(20);
+    // The rim's own edge was among what was measured wherever a hex of the outermost ring is told
+    // (where none is, the rim's mist runs into the hidden land's, with no edge between).
+    const outer = map.hexes.some((h) => f.hidden[h.index] === 0 && (h.col === 0 || h.row === 0 || h.col === map.cols - 1 || h.row === map.rows - 1));
+    if (outer) expect(rimEdges, `${name}: the rim's edge`).toBeGreaterThan(2);
+  });
+  }
+
+  it('measures the edge on one fixture of each set that tells the same land, and on more than one', () => {
+    expect(distinctViews.length).toBeGreaterThan(2);
+    expect(distinctViews.filter(({ f }) => map.hexes.some((h) => f.hidden[h.index] === 0 && (h.col === 0 || h.row === 0 || h.col === map.cols - 1 || h.row === map.rows - 1))).length).toBeGreaterThan(2);
+    for (const { view } of views) {
+      const f = fieldsFor(map, view);
+      expect(distinctViews.some((d) => d.f.hidden.every((v, i) => v === f.hidden[i]) && d.f.data.every((v, i) => v === f.data[i]))).toBe(true);
+    }
   });
 
   it('measures what it should: the land’s own mist edge, unbent, runs straight along a row for longer', () => {
@@ -452,8 +504,7 @@ describe('the planning view’s region washes', () => {
   const washes = (at: (x: number, z: number) => [number, number]) => {
     const out: { name: string; channel: 1 | 2; fine: number; coarse: number }[] = [];
     const rect = mapRect(map);
-    for (const { name, view } of views) {
-      const f = fieldsFor(map, view);
+    for (const { name, f } of distinctViews) {
       for (const channel of [1, 2] as const) {
         let most = 0;
         for (let z = rect.z0; z < rect.z1; z += 0.1) for (let x = rect.x0; x < rect.x1; x += 0.1) most = Math.max(most, sampleField(f, channel, x, z));
@@ -463,7 +514,8 @@ describe('the planning view’s region washes', () => {
           const [u, v] = at(x, z);
           return sampleField(f, channel, u, v) / most;
         };
-        out.push({ name, channel, fine: measureLattice(rect, fn, STRAIGHT_TOL, seen).longest, coarse: measureLattice(rect, fn, 0.05, seen).longest });
+        const once = sampledOnce(rect, fn);
+        out.push({ name, channel, fine: measureLattice(rect, once, STRAIGHT_TOL, seen).longest, coarse: measureLattice(rect, once, 0.05, seen).longest });
       }
     }
     return out;

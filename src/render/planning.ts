@@ -339,6 +339,8 @@ const COLOURS = sceneColours();
  * what the last strips took (PaintCost).
  */
 export const PLANNING_STEP_MS = 4;
+/** The side of the tiles the picture is painted again by, map pixels (Planning.repaintPixels). */
+export const PLANNING_TILE = 64;
 /** The pixels of a first strip, before anything is measured. */
 export const PLANNING_FIRST_PIXELS = 1500;
 
@@ -374,11 +376,15 @@ export function costStripJob(
   dx: number,
   dy: number,
   opts: { priority: () => number; done: () => void; cost: PaintCost; ready: () => boolean; prepare: () => void; strip: (w: number, h: number) => { canvas: unknown; ctx: CanvasRenderingContext2D }; now?: () => number },
-): PaintJob {
+): PaintJob & { readonly rows: number } {
   const now = opts.now ?? ((): number => performance.now());
   let y = 0;
   return {
     priority: opts.priority,
+    /** The rows of `rect` painted so far. */
+    get rows(): number {
+      return y;
+    },
     step() {
       if (y >= rect.height) return true;
       if (!opts.ready()) {
@@ -483,10 +489,17 @@ export class Planning {
 
   /** A new set of shown hexes: those that changed are painted again, and every mark that came or went with them. */
   setShown(shown: (index: number) => boolean, changed: readonly number[]): void {
+    const was = this.shown;
     this.shown = shown;
-    // Before the first whole picture is done, its strips already painted keep what was told when they
-    // were painted: the changed hexes are painted again once it is done.
-    if (!this.painted) for (const h of changed) this.early.add(h);
+    // Before the first whole picture is done, only its rows already painted keep what was told when
+    // they were painted (every strip reads what may be told as it is painted): there the changed
+    // hexes, and the marks that differ, are painted again once it is done. At the first mount the
+    // view comes before any strip, and nothing is painted twice.
+    const rows = this.first?.rows ?? 0;
+    if (!this.painted && rows > 0 && was !== shown) {
+      this.early.push({ hexes: [...changed], reach: PLANNING_MASS_REACH, rows });
+      this.earlyMarks.push({ was, rows });
+    }
     this.repaint(changed, PLANNING_MASS_REACH);
     // The marks are scattered over the masses as they may be told (art/painter.ts planningMarks): a
     // mark that came, went or changed is painted again where it stands, also beyond the changed hexes.
@@ -499,19 +512,24 @@ export class Planning {
     // hex and as far round it as any piece reaches, where the old piece lay and the new one lies.
     const moved = this.map.fields.filter((f) => (this.pieces.get(f) ?? 0) !== pieceVersion(this.map, f));
     for (const f of moved) this.pieces.set(f, pieceVersion(this.map, f));
-    if (!this.painted) for (const f of moved) this.earlyPieces.add(f);
+    if (!this.painted && rows > 0 && moved.length > 0) this.early.push({ hexes: moved, reach: PIECE_PAST_HEX, rows });
     this.repaint(moved, PIECE_PAST_HEX);
   }
 
-  /** Hexes and fields' pieces that changed while the first whole picture was being painted. */
-  private readonly early = new Set<number>();
-  private readonly earlyPieces = new Set<number>();
+  /**
+   * What changed while the first whole picture was being painted, with the rows of it painted by then
+   * (only those are painted again): hexes, and what was told before (for the marks).
+   */
+  private readonly early: { hexes: readonly number[]; reach: number; rows: number }[] = [];
+  private readonly earlyMarks: { was: (index: number) => boolean; rows: number }[] = [];
+  /** The first whole picture's job while it is painted. */
+  private first: (PaintJob & { readonly rows: number }) | null = null;
 
   /** What painting the picture has cost per pixel, measured (costStripJob). */
   readonly cost: PaintCost = { msPerPixel: 0 };
 
   /** A job that paints a rectangle of the picture (map pixels), the marks worked out first. */
-  private job(rect: { x: number; y: number; width: number; height: number }, priority: () => number, done: () => void): PaintJob {
+  private job(rect: { x: number; y: number; width: number; height: number }, priority: () => number, done: () => void): PaintJob & { readonly rows: number } {
     return costStripJob(PAINTERS.planning, () => this.base(), rect, this.ctx, rect.x - this.px.x, rect.y - this.px.y, {
       priority,
       done,
@@ -563,70 +581,120 @@ export class Planning {
 
   /** Queues the whole picture, to be painted when the page has time. */
   paint(priority: number): void {
-    const shown = this.shown;
     const job = this.job(this.px, () => priority, () => {
       this.painted = true;
-      this.markedWith = shown;
+      // Its last strip was painted with what may be told now, its marks with it.
+      this.markedWith = this.shown;
       this.texture.needsUpdate = true;
       this.pending = this.pending.filter((j) => j !== job);
+      this.first = null;
       this.afterFirst();
-      this.changed();
+      this.changedInView();
     });
+    this.first = job;
     this.pending.push(job);
     this.queue.add(job, 'planning');
   }
 
-  /** Once the first whole picture is done: what changed while it was painted is painted again. */
+  /** Once the first whole picture is done: what changed in its rows painted before is painted again. */
   private afterFirst(): void {
-    if (this.early.size > 0) this.repaint([...this.early], PLANNING_MASS_REACH);
-    if (this.earlyPieces.size > 0) this.repaint([...this.earlyPieces], PIECE_PAST_HEX);
-    this.early.clear();
-    this.earlyPieces.clear();
-    if (this.markedWith !== this.shown && !this.marksDue) {
-      this.marksDue = true;
-      this.queue.add({ priority: () => 1, step: () => this.markChanges() }, 'planning');
+    for (const e of this.early) this.repaint(e.hexes, e.reach, e.rows);
+    // The marks painted with what was told before: where one differs from now, in those rows. Both
+    // sets are known (a strip waits for its marks).
+    for (const e of this.earlyMarks) {
+      const before = planningMarks(this.map, e.was);
+      const now = new Map(planningMarks(this.map, this.shown).map((m) => [m.id, m]));
+      const old = new Map(before.map((m) => [m.id, m]));
+      for (const m of [...before, ...now.values()]) if (old.get(m.id) !== now.get(m.id)) this.repaintAround(m.x, m.y, m.reach, e.rows);
     }
+    this.early.length = 0;
+    this.earlyMarks.length = 0;
+  }
+
+  /** Asks for a frame where the picture is in view; out of view it is drawn with the next frame that shows it. */
+  private changedInView(): void {
+    if (this.mesh.visible) this.changed();
   }
 
   /** Finishes painting at once (when the planning view is about to show). */
   ensure(): void {
     if (this.painted) return;
     for (const job of this.pending) while (!job.step());
-    this.pending = [];
-    this.painted = true;
-    this.markedWith ??= this.shown;
   }
 
   setFields(looks: ReadonlyMap<number, FieldLook>, changed: readonly number[]): void {
     this.looks = new Map(looks);
+    const rows = this.first?.rows ?? 0;
+    if (!this.painted && rows > 0 && changed.length > 0) this.early.push({ hexes: [...changed], reach: PLANNING_MASS_REACH, rows });
     this.repaint(changed);
   }
 
-  /** Paints again the square of `reach` round a ground point. */
-  private repaintAround(x: number, z: number, reach: number): void {
+  /** Paints again the square of `reach` round a ground point (within the picture's first `rows` rows). */
+  private repaintAround(x: number, z: number, reach: number, rows = Infinity): void {
     const a = worldToPixel(x - reach, z - reach, this.scale);
     const b = worldToPixel(x + reach, z + reach, this.scale);
-    this.repaintPixels(Math.floor(a.x) - 2, Math.floor(a.y) - 2, Math.ceil(b.x) + 2, Math.ceil(b.y) + 2);
+    this.repaintPixels(Math.floor(a.x) - 2, Math.floor(a.y) - 2, Math.ceil(b.x) + 2, Math.min(Math.ceil(b.y) + 2, this.px.y + rows));
   }
 
-  /** Queues a rectangle of map pixels to be painted again (clipped to the picture). */
+  /** The tiles of the picture to be painted again (PLANNING_TILE pixels square, by index: row by row). */
+  private readonly dirty = new Set<number>();
+  /** Whether the job that paints the dirty tiles is queued. */
+  private dirtyDue = false;
+
+  /**
+   * Marks a rectangle of map pixels to be painted again (clipped to the picture), by the tiles it
+   * touches: rectangles that overlap (the hexes of one reveal, each with the reach of its masses) are
+   * painted once.
+   */
   private repaintPixels(x0: number, y0: number, x1: number, y1: number): void {
     x0 = Math.max(x0, this.px.x);
     y0 = Math.max(y0, this.px.y);
     x1 = Math.min(x1, this.px.x + this.px.width);
     y1 = Math.min(y1, this.px.y + this.px.height);
     if (x1 <= x0 || y1 <= y0) return;
-    this.queue.add(
-      this.job({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, () => 1, () => {
-        this.texture.needsUpdate = true;
-        this.changed();
-      }),
-      'planning',
-    );
+    const cols = Math.ceil(this.px.width / PLANNING_TILE);
+    for (let j = Math.floor((y0 - this.px.y) / PLANNING_TILE); j <= Math.floor((y1 - 1 - this.px.y) / PLANNING_TILE); j++) {
+      for (let i = Math.floor((x0 - this.px.x) / PLANNING_TILE); i <= Math.floor((x1 - 1 - this.px.x) / PLANNING_TILE); i++) this.dirty.add(j * cols + i);
+    }
+    if (this.dirtyDue) return;
+    this.dirtyDue = true;
+    this.queue.add(this.dirtyJob(), 'planning');
   }
 
-  private repaint(changed: readonly number[], reach = PLANNING_MASS_REACH): void {
-    if (!this.painted) return;
+  /** Paints the dirty tiles, a run of neighbours in a row at a time, each in strips that keep PLANNING_STEP_MS. */
+  private dirtyJob(): PaintJob {
+    const cols = Math.ceil(this.px.width / PLANNING_TILE);
+    let run: PaintJob | null = null;
+    return {
+      priority: () => 1,
+      step: () => {
+        if (!run) {
+          if (this.dirty.size === 0) {
+            this.dirtyDue = false;
+            this.changedInView();
+            return true;
+          }
+          const first = Math.min(...this.dirty);
+          let last = first;
+          while ((last + 1) % cols !== 0 && this.dirty.has(last + 1)) last++;
+          for (let t = first; t <= last; t++) this.dirty.delete(t);
+          const j = Math.floor(first / cols);
+          const x0 = this.px.x + (first % cols) * PLANNING_TILE;
+          const y0 = this.px.y + j * PLANNING_TILE;
+          const x1 = Math.min(this.px.x + this.px.width, this.px.x + ((last % cols) + 1) * PLANNING_TILE);
+          const y1 = Math.min(this.px.y + this.px.height, y0 + PLANNING_TILE);
+          run = this.job({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, () => 1, () => {
+            this.texture.needsUpdate = true;
+          });
+        }
+        if (run.step()) run = null;
+        return false;
+      },
+    };
+  }
+
+  private repaint(changed: readonly number[], reach = PLANNING_MASS_REACH, rows = Infinity): void {
+    if (!this.painted && rows === Infinity) return;
     for (const hex of changed) {
       const { col, row } = cellOf(this.map, hex);
       const r = hexPixelRect(col, row, this.scale);
@@ -647,7 +715,7 @@ export class Planning {
         x1 = Math.max(x1, Math.ceil(b.x) + 1);
         y1 = Math.max(y1, Math.ceil(b.y) + 1);
       }
-      this.repaintPixels(x0, y0, x1, y1);
+      this.repaintPixels(x0, y0, x1, Math.min(y1, this.px.y + rows));
     }
   }
 

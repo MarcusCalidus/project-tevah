@@ -2599,17 +2599,34 @@ def head_cover(p, H, body, P, PW, cfg, sm):
     p.set_weights(start, np.tile(np.eye(NB)[BI["head"]], (len(p.b.verts) - start, 1)))
 
 
-def sandals(p, SV, zone, body, P, PW):
-    """A plain sole under each foot."""
+def built_feet(p):
+    """The feet as `limbs` built them: every vertex of a skin face below 6 cm."""
+    ids = {i for idx, mat, _uv, _s, _c in p.b.faces if mat == "skin" for i in idx}
+    return np.array([tuple(p.b.verts[i]) for i in sorted(ids) if p.b.verts[i].z < 0.06])
+
+
+def sandals(p, SV, zone, body, P, PW, feet=None):
+    """A plain sole under each foot. The sole is measured on the base body's foot (`SV`), or on the
+    feet as built (`feet`, from `built_feet`): the Nephilim's feet are thickened by their bulk and
+    stand wider than the base body's, and a sole measured on the base body lay half beside the foot,
+    to its inner side (docs/progress.md R14; step 26g)."""
     for side in ("_l", "_r"):
         J = body["joints"]
-        sel = np.array([z == "leg" for z in zone]) & (SV[:, 2] < 0.06) & ((SV[:, 0] > 0) == (side == "_l"))
-        F = SV[sel]
+        if feet is not None:
+            F = feet[(feet[:, 0] > 0) == (side == "_l")]
+        else:
+            sel = np.array([z == "leg" for z in zone]) & (SV[:, 2] < 0.06) & ((SV[:, 0] > 0) == (side == "_l"))
+            F = SV[sel]
         if not len(F):
             continue
         heel_y, toe_y = F[:, 1].max(), F[:, 1].min()
-        xm = float(np.median(F[:, 0]))
-        hw = float(np.percentile(np.abs(F[:, 0] - xm), 90)) + 0.008
+        if feet is not None:
+            # under the foot as built: the middle of its width, a few millimetres over each side
+            xm = float(F[:, 0].min() + F[:, 0].max()) / 2
+            hw = float(F[:, 0].max() - F[:, 0].min()) / 2 + 0.004
+        else:
+            xm = float(np.median(F[:, 0]))
+            hw = float(np.percentile(np.abs(F[:, 0] - xm), 90)) + 0.008
         start = p.mark()
         col = linear("sandal")
         pts = []
@@ -2729,7 +2746,9 @@ def build_parts(name):
     hair_and_beard(p, H, body, P, PW, cfg, sm)
     head_cover(p, H, body, P, PW, cfg, sm)
     fs = len(p.b.faces)
-    sandals(p, SV, zone, body, P, PW)
+    # the Nephilim (the only figures with bulk) take their soles from the feet as built; everyone
+    # else's are measured as before, so that their files stay as they are
+    sandals(p, SV, zone, body, P, PW, built_feet(p) if cfg.get("bulk") else None)
     # each sole is a closed box: face away from its own middle
     sole_faces = list(range(fs, len(p.b.faces)))
     half = len(sole_faces) // 2
