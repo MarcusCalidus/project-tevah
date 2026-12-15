@@ -129,10 +129,14 @@ describe('the plants made of cards face all round (step 26b)', () => {
     }
     expect(Math.max(...now.map((s) => s.width)) / Math.min(...now.map((s) => s.width))).toBeLessThan(1.05);
     expect(Math.max(...now.map((s) => s.edgeOn)) / Math.min(...now.map((s) => s.edgeOn))).toBeLessThan(1.3);
-    // The facing of before, a little either side of south: from the north and the south the cards were seen at 84 % of their
-    // width, from the east and the west at 40 %, with more than a quarter of them edge-on.
+    // The models alone have a body from every side now (step 26g: grass tufts and reed clumps fan three ways round the half
+    // circle). With the facing of before step 26b, a little either side of south, step 13b's models were seen from the east and
+    // the west at 40 % of their width with more than a quarter of the cards edge-on; today's are seen at more than 60 % with no
+    // more than 15 % edge-on from every direction, as with the facing all round.
     const before = YAWS.map((yaw) => seen(cards, yaw, (p) => (p.rotation / Math.PI) * (p.kind === 'reeds' ? 0.3 : 0.25)));
-    expect(Math.min(...before.map((s) => s.width))).toBeLessThan(0.45);
-    expect(Math.max(...before.map((s) => s.edgeOn))).toBeGreaterThan(0.25);
+    for (const s of before) {
+      expect(s.edgeOn).toBeLessThanOrEqual(MOST_EDGE_ON);
+      expect(s.width).toBeGreaterThan(0.6);
+    }
   });
 });

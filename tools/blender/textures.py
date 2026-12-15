@@ -18,8 +18,10 @@ The plant cards (models_plants.py) are made the same way, each with its base at 
                                                            small oval leaves
   assets/textures/plant_cards/fern_frond.png    128 x 512  a fern frond: a stem with leaflets set
                                                            alternately along it at a forward slant
-  assets/textures/plant_cards/reed_stems.png    256 x 512  a few reed stems fanning at a slant, long
-                                                           leaves leaning outward at sharp angles
+  assets/textures/plant_cards/reed_stems.png    256 x 512  a clump of reeds: stems of unequal height,
+                                                           three with a slim nodding plume, and long
+                                                           blades rising from the foot that arch out
+                                                           near their tips (no leaves in tiers)
 No two parts of a card meet at a right angle: blades, leaves and leaflets leave their stems at
 sharp angles and fan without crossing (CONTRIBUTING section 3).
 """
@@ -247,36 +249,72 @@ def fern(rng):
     return verts, faces, shades
 
 
+def _arch(base, d, length, bend, steps):
+    """Points from `base` along `d`, nearly straight low down and turning by `bend` radians in all,
+    most of it near the tip (a blade that rises and arches over at its end)."""
+    pts = [Vector(base)]
+    weights = [(k / steps) ** 2 for k in range(1, steps + 1)]
+    total = sum(weights)
+    for w in weights:
+        d = _rot2(d, bend * w / total)
+        pts.append(pts[-1] + d * (length / steps))
+    return pts
+
+
 def reed(rng):
-    """A few reed stems fanning out from one clump at a slant, each tapering to a point, long narrow
-    leaves leaving them at sharp angles and bowing outward."""
+    """A clump of reeds as it grows (step 26g): stems and long narrow blades all rising from the foot.
+    The stems fan a little and are of unequal height; three of them end in a slim, uneven, nodding
+    plume (never a cone or a ball). The blades leave the clump low, rise beside the stems and arch out
+    only near their tips, so no leaves stand in tiers down a stem and the clump is widest high up,
+    never a triangle on its base (CONTRIBUTING section 3: a conifer is never drawn; step 13b's card
+    set short leaves at five even heights up every stem and read as a small conifer)."""
     verts, faces, shades = [], [], []
-    n = 5
+    n = 7
+    # unequal heights in a shuffled order: no row of tops at one height, no steps from the middle out
+    heights = [0.97, 0.9, 0.82, 0.93, 0.74, 0.86, 0.79]
+    rng.shuffle(heights)
+    plumes = set(rng.sample(range(n), 3))
     for i in range(n):
-        u = (i + 0.5) / n
-        a = math.radians(-11 + 22 * u + rng.uniform(-2, 2))
-        base = Vector((-0.045 + 0.09 * u, -0.49, 0))
+        u = (i + rng.uniform(0.3, 0.7)) / n
+        a = math.radians((u - 0.5) * 2 * 9 + rng.uniform(-1.5, 1.5))
+        base = Vector((-0.035 + 0.07 * u, -0.49, 0))
         d = Vector((math.sin(a), math.cos(a), 0))
-        H = rng.uniform(0.78, 0.95) * (1 - 0.18 * abs(u - 0.5) * 2)
-        bend = -a * 0.25
-        stem = _curve(base, d, H, bend, 10)
-        _ribbon(verts, faces, shades, stem, [0.011 * (1 - k / 10) ** 0.6 for k in range(11)], 0.4, 0.75, 0.2 + 0.01 * i)
-        out = -1 if u < 0.5 else 1
-        for k in range(5):
-            t = 0.12 + 0.15 * k + rng.uniform(-0.03, 0.03)
-            j = min(9, int(t * 10))
-            p = stem[j]
-            sd = (stem[j + 1] - stem[j]).normalized()
-            # every leaf of a stem leans the same way, outward, at a sharp angle and bowing only a
-            # little: leaves never cross one another, and cross a neighbouring stem only at a
-            # shallow angle (no small X shapes)
-            sgn = out
-            ld = _rot2(sd, -sgn * math.radians(rng.uniform(10, 16)))
-            L = rng.uniform(0.2, 0.3) * (1 - 0.35 * t)
-            pts = _curve(p, ld, L, -sgn * rng.uniform(0.1, 0.22), 6)
-            wmax = rng.uniform(0.014, 0.019)
-            widths = [wmax * math.sin(math.pi * min(1.0, 0.25 + 0.75 * s / 6)) ** 0.7 * (1 - s / 6) ** 0.5 for s in range(7)]
-            _ribbon(verts, faces, shades, pts, widths, 0.45, rng.uniform(0.75, 1.0), 0.4 + rng.uniform(0, 0.4))
+        H = heights[i] * rng.uniform(0.97, 1.0)
+        side = -1 if u < 0.5 else 1
+        stem = _arch(base, d, H, -side * rng.uniform(0.04, 0.14), 12)
+        _ribbon(verts, faces, shades, stem, [0.010 * (1 - 0.55 * k / 12) for k in range(13)], 0.4, 0.75, 0.2 + 0.01 * i)
+        if i in plumes:
+            # the seed head: a slim, uneven plume a little longer than a hand, nodding to one side
+            tip = stem[-1]
+            td = (stem[-1] - stem[-2]).normalized()
+            nod = side * rng.uniform(0.25, 0.45)
+            L = rng.uniform(0.09, 0.12)
+            pts = _arch(tip - td * 0.01, td, L, -nod, 6)
+            w = [0.012, 0.022, 0.026, 0.023, 0.019, 0.012, 0.004]
+            _ribbon(verts, faces, shades, pts, [x * rng.uniform(0.75, 1.15) for x in w], 0.55, 0.7, 0.9)
+            # a few wisps along it, at sharp angles and uneven places: a ragged edge, not a smooth spindle
+            for k in range(4):
+                j = rng.randint(1, 4)
+                sgn = 1 if k % 2 else -1
+                wd = _rot2((pts[j + 1] - pts[j]).normalized(), sgn * math.radians(rng.uniform(12, 24)))
+                wl = rng.uniform(0.025, 0.045)
+                _ribbon(verts, faces, shades, _curve(pts[j], wd, wl, -sgn * 0.2, 3), [0.006, 0.005, 0.003, 0.001], 0.6, 0.75, 0.91)
+    # the blades: long and narrow, all from the foot (the lowest seventh of the card), on both sides,
+    # their bases and lengths uneven, nearly upright low down and arching outward near the tip
+    blades = 12
+    for k in range(blades):
+        u = (k + rng.uniform(0.2, 0.8)) / blades
+        side = -1 if u < 0.5 else 1
+        out = abs(u - 0.5) * 2
+        base = Vector((-0.05 + 0.1 * u, -0.49 + rng.uniform(0.0, 0.13), 0))
+        a = math.radians(side * (3 + 11 * out) + rng.uniform(-2, 2))
+        d = Vector((math.sin(a), math.cos(a), 0))
+        L = rng.uniform(0.5, 0.82)
+        bend = -side * math.radians(rng.uniform(16, 32)) * (0.6 + 0.5 * out)
+        pts = _arch(base, d, L, bend, 10)
+        wmax = rng.uniform(0.016, 0.021)
+        widths = [wmax * min(1.0, 0.75 + s / 8) * (1 - s / 10) ** 0.6 for s in range(11)]
+        _ribbon(verts, faces, shades, pts, widths, 0.45, rng.uniform(0.75, 1.0), 0.4 + rng.uniform(0, 0.4))
     return verts, faces, shades
 
 
