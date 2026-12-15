@@ -825,7 +825,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d024bc63e05e3488ffb4e69e993e8ec810a872b860b117f9597db1c5bf0ff053"
+      "sha256": "aaa0276f8a913eec52913af37c238623c2b25ffad42de26897bf17108ff22e75"
     },
     {
       "path": "assets/models/figure_japheth.glb",
@@ -941,7 +941,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "ef9b771ae16b986a6eec15c01ba80c18886bda3afa493f0d094e1919de23d25a"
+      "sha256": "f9fd29424fe0cabcc3041623fbadd0c93c1cb4312dffdac13d33006603dd9fdf"
     },
     {
       "path": "assets/models/figure_moves.glb",
@@ -2569,7 +2569,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "27d6ce4ec1c288b2c3ab12ae97029de5ad8357e995f0f9f41bd6767bdd36b1e0"
+      "sha256": "61f514bedae8205c27e111a4331d83cc31063c523173a0f729e700d5e5981a91"
     },
     {
       "path": "assets/models/villager_woman_c.glb",
