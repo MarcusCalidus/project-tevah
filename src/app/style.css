@@ -76,6 +76,11 @@ h3,
   font-family: var(--font-text);
 }
 
+/* A word with a hyphen inside it is never broken at its hyphen in a short line (setWordsWhole in src/ui/text.ts). */
+.word-whole {
+  white-space: nowrap;
+}
+
 /* The "not yet checked" mark is a label, also inside a text panel. */
 .check-mark,
 .text-meta,

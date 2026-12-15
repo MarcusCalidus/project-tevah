@@ -9,6 +9,7 @@
  * drawn as the one to take.
  */
 import type { ClockView, HeldFailure, Pause, TickedEvent } from '../../app/rt-interface.ts';
+import { setWordsWhole } from '../text.ts';
 import { t } from '../../i18n/index.ts';
 import { describeFailure, FAILURE_HEADLINE_KEY, lineText, seasonKey } from '../../i18n/keys.ts';
 import { rtEventTitleKey } from '../../i18n/rt-keys.ts';
@@ -171,8 +172,7 @@ export function syncPanelTime(root: { querySelector(selector: string): Element |
   const pause = latestPause(clock);
   if (why instanceof HTMLElement) {
     why.hidden = pause === null;
-    const text = pause ? say(pauseLine(pause)) : '';
-    if (why.textContent !== text) why.textContent = text;
+    setWordsWhole(why, pause ? say(pauseLine(pause)) : '');
   }
   if (note instanceof HTMLElement) note.hidden = clock.running;
   if (toggle instanceof HTMLElement) {

@@ -13,6 +13,7 @@
  * Kept by id: a notice that stays keeps its node, and only notices that came or went are added or taken out.
  */
 import type { HeldFailure, TickedEvent } from '../../app/rt-interface.ts';
+import { setWordsWhole } from '../text.ts';
 import { getLanguage, t } from '../../i18n/index.ts';
 import { memberKey, regionInKey, regionNameKey, resourceKey, seasonKey, sectionKey } from '../../i18n/keys.ts';
 import { rtEventTitleKey } from '../../i18n/rt-keys.ts';
@@ -265,9 +266,15 @@ export function buildNotices(ctx: RtCtx, handle: (notice: NoticeModel, action: N
     icon.append(notice.kind === 'alert' ? rtGlyph('danger') : notice.kind === 'food' ? stockIcon('larder') : glyph(notice.kind === 'design' || notice.kind === 'design_fix' ? 'design' : notice.kind === 'focus' ? 'skills' : 'note'));
     head.append(icon, h('b', undefined, say(notice.title)));
     node.append(head);
-    if (notice.line) node.append(h('p', 't', say(notice.line)));
-    if (notice.window) node.append(h('p', 't rt-notice-window', say(notice.window)));
-    if (notice.second) node.append(h('p', 't rt-notice-second', say(notice.second)));
+    // A short line: a word with a hyphen inside it ("turn-based") stays whole.
+    const line = (className: string, said: string): HTMLElement => {
+      const p = h('p', className);
+      setWordsWhole(p, said);
+      return p;
+    };
+    if (notice.line) node.append(line('t', say(notice.line)));
+    if (notice.window) node.append(line('t rt-notice-window', say(notice.window)));
+    if (notice.second) node.append(line('t rt-notice-second', say(notice.second)));
     // Only the copy in the side card names the region apart; the style sheet shows it on a phone, where that copy is one short row.
     if (notice.region && prefix !== 'notice:') node.append(h('b', 'rt-notice-region', say(notice.region)));
     if (notice.named.length > 0) {

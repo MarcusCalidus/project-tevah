@@ -16,3 +16,30 @@ export function label(element: Element, key: TextKey, params?: Params): void {
 export function number(value: number): string {
   return formatNumber(value);
 }
+
+/** A word with a hyphen inside it ("turn-based"), with whatever stands round it up to the spaces. */
+const HYPHENATED = /^\S*\p{L}-\p{L}\S*$/u;
+
+/**
+ * Sets an element's text so that no word with a hyphen inside it ("turn-based") is broken over two lines at its hyphen: each such word
+ * stands in a `.word-whole` span that does not wrap (style.css), and the rest stays plain text, so the element's `textContent` is the
+ * line as it is. A short line breaks between words only (step 32b); the box gives a whole word room on the next line. Does nothing
+ * when the element already says the line.
+ */
+export function setWordsWhole(element: Element, text: string): void {
+  if (element.textContent === text) return;
+  const nodes: (Node | string)[] = [];
+  let plain = '';
+  for (const part of text.split(/(\s+)/)) {
+    if (part !== '' && HYPHENATED.test(part)) {
+      if (plain) nodes.push(plain);
+      plain = '';
+      const whole = document.createElement('span');
+      whole.className = 'word-whole';
+      whole.textContent = part;
+      nodes.push(whole);
+    } else plain += part;
+  }
+  if (plain) nodes.push(plain);
+  element.replaceChildren(...nodes);
+}

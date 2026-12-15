@@ -456,8 +456,6 @@ for (const lang of languages) {
   test(`the round buttons have their names: visible under each wherever there is room with clear room round them, on focus on the landscape phone, and always as their accessible names; names never wrap, in ${lang}`, async ({ page }) => {
     await openRtFixture(page, 'midgame', lang);
     const layout = await layoutOf(page);
-    // allowed skip, docs/progress.md: "Step 32b: the carried-over line breaks a word on the phone and the upright tablet"
-    test.fixme(layout === 'phone' && lang === 'en', 'the line of a carried-over game breaks "turn-based" with a wide font on the landscape phone');
     const buttons = page.locator('.hud-buttons .hud-btn');
     expect(await buttons.count()).toBeGreaterThanOrEqual(4);
     for (const box of await buttons.all()) {
