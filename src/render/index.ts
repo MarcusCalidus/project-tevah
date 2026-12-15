@@ -153,7 +153,7 @@ import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './qual
 import type { QualityName } from './quality.ts';
 import { skirtMesh, skirtRect } from './skirt.ts';
 import { patchObject, shared } from './shaders.ts';
-import { ENV, HEMI, LightFader, lightFor, Ramp, shadowTuning, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN } from './lighting.ts';
+import { ENV, exposureFor, HEMI, LightFader, lightFor, Ramp, SHADOW_INTENSITY, shadowTuning, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN } from './lighting.ts';
 import { tone } from './standins.ts';
 import { SHADOW_LAYER, Terrain } from './terrain.ts';
 import { Figures } from './figures.ts';
@@ -161,7 +161,7 @@ import { Herds } from './herds.ts';
 import { ArkLayer } from './ark.ts';
 import type { ArkInput } from './ark.ts';
 import { fieldsFor, shownAt, shownAtFor, shownHex } from './explored.ts';
-import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
+import { BOUNCE_TONE, SKY_FILL_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
 import { setContactLevel } from './contact.ts';
 import { riverCourse } from '../art/placement.ts';
 import { showPlots } from '../art/plots.ts';
@@ -514,7 +514,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const renderer = new WebGLRenderer({ canvas: glCanvas, antialias: quality.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: still });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NeutralToneMapping;
-  renderer.toneMappingExposure = 0.88;
+  renderer.toneMappingExposure = exposureFor(quality.name);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.info.autoReset = true;
@@ -541,24 +541,26 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = SHADOW_SOFT_FAR;
-  // Shadows are deep but never black: the sky lights them, and a little of the sun's own light stays.
-  sun.shadow.intensity = 0.8;
+  // A cast shadow is lit by the sky, as a face turned from the sun is (lighting.ts SHADOW_INTENSITY).
+  sun.shadow.intensity = SHADOW_INTENSITY;
   // The sun's shadow camera also sees the land's coarse shadow caster (terrain.ts), which the view does not draw.
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
   const sky = new HemisphereLight(new Color(SKY_SHADE_TONE), new Color(BOUNCE_TONE), HEMI);
-  /** Where the sky's environment does not light the scene (the low level, and the others until it has loaded): an even light in its tone instead. */
-  // Nearly neutral, as the sky picture is mostly cloud, and a touch cool, as sky light in the shade: the palette's pale sky a quarter of the way to its paper.
-  const skyFill = new AmbientLight(tone('sky', 'pale').lerp(tone('paper', 'base'), 0.25), SKY_FILL);
+  /** Where the sky's environment does not light the scene (the low level, and the others until it has loaded): an even light in its tone instead (art/light.ts SKY_FILL_TONE). */
+  const skyFill = new AmbientLight(new Color(SKY_FILL_TONE), SKY_FILL);
   scene.add(sky, skyFill);
   // The map is lit in its final strength from the first frame (lighting.ts); the sky's picture, when it
   // comes, takes the fill's place over a fade.
   let skyPicture: Texture | null = null;
   const lights = new LightFader(lightFor(quality.name, false));
   const groundDetail = new Ramp(0);
+  /** The tone mapping's exposure: the low level's own, faded as the lights are (lighting.ts EXPOSURE_LOW). */
+  const exposure = new Ramp(exposureFor(quality.name));
   const RIVER_ENV = 1;
   const applyLights = (): void => {
     const l = lights.current;
+    renderer.toneMappingExposure = exposure.value;
     sun.intensity = l.sun;
     sky.intensity = l.hemi;
     skyFill.intensity = l.fill;
@@ -572,6 +574,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   /** Where the lights go for the level as it is now (a still picture goes there at once). */
   const settleLights = (instant = still): void => {
     lights.to(lightFor(quality.name, skyPicture !== null), instant);
+    exposure.to(exposureFor(quality.name), instant);
     if (instant) applyLights();
     invalidate();
   };
@@ -963,6 +966,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (groundMarks.step(dt, reduced())) moving = true;
     // The lights change by a fade (never a step), also for reduced motion: a change of light is not movement.
     if (lights.step(dt)) moving = true;
+    if (exposure.step(dt)) moving = true;
     if (groundDetail.step(dt)) moving = true;
     // A change of the mist and the washes eases in (overlay.ts); the mist's clock runs while motion is allowed.
     if (overlay.step(dt, reduced())) moving = true;
@@ -1139,7 +1143,11 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     const skyPromise = q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer);
     skyLoading = skyPromise;
     const [models, layers, skyEnv] = await Promise.all([
-      loadModels(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean)),
+      loadModels(catalog, store, (m, mean) => {
+        // The conifers' crowns and bark take more of the sky's light (shaders.ts TEVAH_FOLIAGE, lighting.ts FOLIAGE_SKY); the ground's plant cards do not.
+        const crown = m.name === 'needles' || m.name === 'needle_card' || m.name === 'cypress_card' || m.name === 'bark_conifer';
+        patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean, false, crown);
+      }),
       q.name === 'low' ? Promise.resolve(null) : groundLayers(catalog, q.name === 'high' ? 1024 : 512),
       skyPromise,
     ]);

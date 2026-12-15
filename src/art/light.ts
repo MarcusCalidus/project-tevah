@@ -26,11 +26,16 @@ export const LIGHT_ON_MAP = Object.freeze(
 
 /**
  * The light's colours, all from the palette. A morning sun, warm: the palette's paper about a third
- * of the way to the pale tone of ripe grain. The open sky that lights the shade, cool: the sky's
- * light tone itself. And the light the sunlit land throws back up from below: the clay's shaded tone.
- * Lit faces read warm and shaded ones cool, so the two separate by their colour as well as by how
- * light they are, also where no shadow is cast (the low level).
+ * of the way to the pale tone of ripe grain. The open sky that lights the shade, cool: the sky's pale
+ * tone a quarter of the way to paper, nearly neutral, as the sky is mostly cloud (step 27: since the sky
+ * lights the shade in earnest, its light tone tinted wood and earth in shade green-grey; this keeps the
+ * shade cooler than the sun and leaves wood brown). And the light the sunlit
+ * land throws back up from below: the clay's shaded tone. Lit faces read warm and shaded ones cool, so
+ * the two separate by their colour as well as by how light they are, also where no shadow is cast
+ * (the low level). SKY_FILL_TONE, the same tone, is the even light that stands in for the sky's picture
+ * where it is not there (render/lighting.ts).
  */
 export const SUN_TONE: Rgb = mix(PALETTE.paper.base, PALETTE.grain.pale, 0.35);
-export const SKY_SHADE_TONE: Rgb = PALETTE.sky.light;
+export const SKY_FILL_TONE: Rgb = mix(PALETTE.sky.pale, PALETTE.paper.base, 0.25);
+export const SKY_SHADE_TONE: Rgb = SKY_FILL_TONE;
 export const BOUNCE_TONE: Rgb = PALETTE.clay.shade;
