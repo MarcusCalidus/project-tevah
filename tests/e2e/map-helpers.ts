@@ -90,3 +90,31 @@ export function signedYaw(value: string): number {
 export async function openFixtureShown(page: Page, testInfo: TestInfo, query: string): Promise<void> {
   expect(await openFixture(page, testInfo, query), 'the map is shown in this project').toBe(true);
 }
+
+/**
+ * The page of the game in real time (`?rt=1`) with a fixture carried over, as `openMap` opens the turn page (step 32b): the fixture
+ * `early` by default, which opens on the play screen with nothing over the map. False on a portrait phone, where the rotate screen
+ * hides the map.
+ */
+export async function openRtMap(page: Page, testInfo: TestInfo, query = '', lang = 'en'): Promise<boolean> {
+  return openRtFixture(page, testInfo, `lang=${lang}&fixture=early&quality=low${query}`);
+}
+
+/** As `openFixture`, on the page of the game in real time: the query names its own fixture, quality, still, hex and zoom. */
+export async function openRtFixture(page: Page, testInfo: TestInfo, query: string): Promise<boolean> {
+  await openGame(page, `rt=1&${query}`);
+  await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-ready', '1');
+  if (testInfo.project.metadata['rotateScreen'] === true) return false;
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+  return true;
+}
+
+/** As `openMapShown`, on the page of the game in real time. */
+export async function openRtMapShown(page: Page, testInfo: TestInfo, query = '', lang = 'en'): Promise<void> {
+  expect(await openRtMap(page, testInfo, query, lang), 'the map is shown in this project').toBe(true);
+}
+
+/** As `openFixtureShown`, on the page of the game in real time. */
+export async function openRtFixtureShown(page: Page, testInfo: TestInfo, query: string): Promise<void> {
+  expect(await openRtFixture(page, testInfo, query), 'the map is shown in this project').toBe(true);
+}

@@ -82,6 +82,14 @@ describe('which browser spec runs in which project', () => {
     expect(projectsOf('sound.spec.ts')).toContain('desktop');
   });
 
+  it('runs each twin under ?rt=1 that step 32b wrote where its turn-based twin runs', () => {
+    for (const [rt, twin] of [
+      ['rt-design.spec.ts', 'design.spec.ts'],
+      ['rt-closing.spec.ts', 'closing.spec.ts'],
+      ['rt-map.spec.ts', 'map.spec.ts'],
+    ] as const) expect(projectsOf(rt), rt).toEqual(projectsOf(twin));
+  });
+
   it('runs the title screen\'s translated-text test in every project but the heavy map one, as on main', () => {
     const expected = projects.map((project) => project.name ?? '').filter((name) => name !== 'map-heavy');
     expect(projectsOf('pseudo.spec.ts')).toEqual(expected);
