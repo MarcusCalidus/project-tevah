@@ -319,10 +319,16 @@ describe('the river runs into a tongue of mist where it crosses the border', () 
         const near = Math.min(...crossings.map((c) => Math.hypot(c.x - ford.x, c.z - ford.y)));
         expect(near, name).toBeGreaterThanOrEqual(0.5);
         // The ford's stones as the map lays them (art/placement.ts fordStonesAt: across the river as told,
-        // at its point nearest the ford's place, in three lanes a little apart along it); a member crosses there.
+        // at its point nearest the ford's place, in three lanes a little apart along it); a member crosses
+        // there. Each stone stands clear over its whole extent and 0.02 past it, as before step 26i: its
+        // middle and eight points round it at its own radius plus 0.02.
         const stones = fordStonesAt(map, hexIndexAt(ford.x, ford.y));
         expect(stones.length, name).toBeGreaterThan(10);
-        for (const st of stones) expect(clearOfMist(f, st.x, st.y), `${name} ford at ${ford.x}, ${ford.y}: ${st.x.toFixed(2)}, ${st.y.toFixed(2)}`).toBe(true);
+        for (const st of stones) {
+          const reach = st.r + 0.02;
+          const points = [{ x: st.x, y: st.y }, ...Array.from({ length: 8 }, (_, k) => ({ x: st.x + Math.cos((k * Math.PI) / 4) * reach, y: st.y + Math.sin((k * Math.PI) / 4) * reach }))];
+          for (const pt of points) expect(clearOfMist(f, pt.x, pt.y), `${name} ford at ${ford.x}, ${ford.y}: ${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}`).toBe(true);
+        }
       }
     }
   });
