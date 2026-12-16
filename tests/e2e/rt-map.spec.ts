@@ -2,7 +2,8 @@ import { expect, languages, test } from './fixtures.ts';
 import { centre, data, map, openRtFixtureShown, openRtMapShown, pageNotZoomedOrScrolled, touch } from './map-helpers.ts';
 import { SUN_FROM } from '../../src/art/light.ts';
 import { hexAtPoint, hexCentre } from '../../src/render/coords.ts';
-import { getMap } from '../../src/sim/index.ts';
+import { fixtureState, getMap, rt } from '../../src/sim/index.ts';
+import { dispatch, stepUntil } from './rt-helpers.ts';
 
 // A software renderer paints the 3D map slowly, on CI and on a loaded machine: a time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -158,6 +159,19 @@ test('the family stands on the map, and a still picture holds still', async ({ p
   const frames = Number(await data(page, 'frames'));
   await page.waitForTimeout(1500);
   expect(Number(await data(page, 'frames'))).toBe(frames);
+  // Roles given to two members, and the game run on so that they walk to their work (decision 128; the twin sets a plan): still eight
+  // figures, and a still picture holds still.
+  const forest = getMap().hexes.find((h) => h.terrain === 'forest' && fixtureState('start').explored[h.index] === 1)?.index ?? -1;
+  expect(forest).toBeGreaterThanOrEqual(0);
+  expect(await dispatch(page, { type: 'set_role', member: 'noah', role: 'hewer' })).toEqual({ ok: true });
+  expect(await dispatch(page, { type: 'set_role', member: 'shem', role: 'feller', zone: rt.centreOf(forest) })).toEqual({ ok: true });
+  const ran = await stepUntil(page, 'season_end', 150);
+  expect(ran, 'the game ran on').toBeGreaterThan(0);
+  await expect(map(page)).toHaveAttribute('data-figures', '8');
+  await page.waitForTimeout(300);
+  const after = Number(await data(page, 'frames'));
+  await page.waitForTimeout(1500);
+  expect(Number(await data(page, 'frames'))).toBe(after);
 });
 
 test('the sun shines from the south-east at every level, also where it casts no shadow', async ({ page }, testInfo) => {
