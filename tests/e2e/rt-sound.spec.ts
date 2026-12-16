@@ -98,6 +98,44 @@ test('a stage finished and checked: the cue, as a piece in between', async ({ pa
   expect(await since(page, 1)).toEqual(['playInterlude "sound.stage_checked"']);
 });
 
+test('Lamech\'s death with the compartments finished: the mourning once, no cue, and the coating\'s rotation asked for', async ({ page }) => {
+  // The turn-based fixture `lamech` carried over: the compartments a few beams short, with the beams at the site. Four joiners finish them
+  // in the first season, and the death comes at the end of the season in which the coating became the current stage (src/sim/rt/season.ts).
+  await page.goto('/?rt=1&fixture=lamech&still=1&lang=en');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+  await page.mouse.click(2, 2);
+  expect(await music(page)).toEqual(['playRotation ["music.compartments","music.seasons"] {"pauseMs":30000}']);
+  expect((await sounds(page)).asked).toEqual([]);
+  for (const member of ['noah', 'shem', 'ham', 'japheth'] as const) expect(await dispatch(page, { type: 'set_role', member, role: 'joiner' })).toEqual({ ok: true });
+  for (const member of ['noah_wife', 'shem_wife', 'ham_wife', 'japheth_wife'] as const) expect(await dispatch(page, { type: 'set_role', member, role: 'farmer' })).toEqual({ ok: true });
+  const reached = await page.evaluate(async () => {
+    const hooks = (window as Window).__tevahRt;
+    for (let i = 0; i < 120 && hooks; i++) {
+      const result = await hooks.step(100);
+      if (result.stoppedBy.some((p) => p.event?.id === 'lamech_death')) return true;
+      if (result.ran === 0) return false;
+    }
+    return false;
+  });
+  expect(reached, 'the death of Lamech came').toBe(true);
+  // The panels stand one after the other (the checked stage, the part of the design needed, then the death): read them in order.
+  const dialog = panel(page, 'event');
+  for (let i = 0; i < 6 && !(await texts(page)).includes('event.lamech_death'); i++) {
+    await dialog.locator('[data-focus="panel-close"]').click();
+    await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+  }
+  await expect.poll(() => texts(page)).toEqual(['event.lamech_death']);
+  const all = await music(page);
+  // Exactly the coating's two rotation calls and the mourning, in this order, and the mourning once.
+  const at = all.indexOf('playRotation ["music.coating"] {"pauseMs":30000}');
+  expect(at).toBeGreaterThanOrEqual(0);
+  expect(all.slice(at)).toEqual(['playRotation ["music.coating"] {"pauseMs":30000}', 'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}', 'playInterlude "music.mourning"']);
+  expect(all.filter((call) => call === 'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}')).toHaveLength(1);
+  // No cue for the stage that was finished and checked: the mourning stands in its place.
+  expect(all.some((call) => call.includes('sound.stage_checked'))).toBe(false);
+});
+
 test('an alert that concerns a member: the danger piece, once; the game paused by it asks nothing more', async ({ page }) => {
   // The scenario of rt-play.spec.ts: seed 12, Ham explores towards the lower river, Shem fells in a wood there; the region comes under
   // threat while Shem is in it, and its alert lists him (found by stepping that scenario to the first alert that names somebody).
