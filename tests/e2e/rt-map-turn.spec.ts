@@ -302,8 +302,6 @@ for (const lang of languages) {
   test(`a click on the compass with a member's panel open turns the view to north, and the panel stays, in ${lang}`, async ({ page }, testInfo) => {
     // A finding of step 32b, phase 3, left open on purpose and not loosened: on the landscape phone (844 x 390) a member's panel lies over
     // the compass, so that a tap on the compass reaches the panel's heading (the twin's panel on the turn page leaves the compass free).
-    // allowed skip, docs/progress.md: "Tests left as `test.fixme`" (the lead enters this one)
-    test.fixme(testInfo.project.name === 'phone-landscape', "a member's panel covers the compass on the landscape phone");
     await openRtMapShown(page, testInfo, '&still=1&zoom=0.4', lang);
     await tile(page, 'noah').click();
     await expect(page.locator('.rt-side')).toBeVisible();

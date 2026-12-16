@@ -1063,6 +1063,19 @@
   z-index: 2;
 }
 
+/*
+ * With a card open on the landscape phone (a member, a list, the overview) the notices give way to it, and the card would lie over the
+ * compass's place beside them (step 32b). The compass then stands at the right edge under the strip, where the notices stood, and the card
+ * ends a compass's width and a gap before it (on a phone wider than about 760 px the card's own greatest width ends it sooner anyway).
+ */
+.rt-play[data-layout='phone']:not([data-side='']) .rt-side {
+  right: calc(var(--rt-edge-right) + 60px);
+}
+
+.rt-play[data-layout='phone']:not([data-side='']) .rt-hud > .hud-compass {
+  right: var(--rt-edge-right);
+}
+
 .rt-play[data-layout='phone'] .rt-side-body {
   gap: 8px;
   padding: 6px 10px 10px;
