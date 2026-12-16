@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { getMap } from '../../src/sim/index.ts';
+import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, openGame, test, withWideFont } from './fixtures.ts';
 
 // The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
@@ -218,4 +218,93 @@ test('with the ark complete, the routes of the address open the screens only to 
     await expect(page.locator('.aside-restore, .aside-failure, .aside-complete')).toHaveCount(0);
     await expect(page.locator('.rt-timebar')).toBeHidden();
   }
+});
+
+/**
+ * With the view turned by a quarter (`yaw=90`) the ark lies along the screen's up and down, and the published framing of the closing has
+ * to find a camera that keeps its whole length in the window (src/ui/frame-ark.ts, `search`). Reads, in the window's pixels, where the
+ * ark's row stands on screen, its two ends (half a hex beyond the end hexes, as the framing keeps them), whether each is inside the
+ * window, below the strip and clear of the panel's box (`covered`), and the middle of the row's hexes.
+ */
+async function turnedArk(page: Page, covered: string | null): Promise<{ problems: string[]; middleFree: boolean }> {
+  const ends = ROW.length > 0 ? [rt.centreOf(ROW[0] as number), rt.centreOf(ROW[ROW.length - 1] as number)] : [];
+  const a = ends[0];
+  const b = ends[1];
+  if (!a || !b) throw new Error('no ark row');
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const u = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+  const END_MM = 10_000;
+  const points = [
+    { label: 'the first end', x: Math.round(a.x - u.x * END_MM), y: Math.round(a.y - u.y * END_MM) },
+    { label: 'the last end', x: Math.round(b.x + u.x * END_MM), y: Math.round(b.y + u.y * END_MM) },
+  ];
+  return page.evaluate(
+    ([row, panelSelector, ground]) => {
+      const view = (window as unknown as { __tevahMap: { screenOf(hex: number): { x: number; y: number; visible: boolean } | null; screenOfPoint(p: { x: number; y: number }): { x: number; y: number; visible: boolean } | null } }).__tevahMap;
+      const frame = (document.querySelector('.map-view') as HTMLElement).getBoundingClientRect();
+      const panel = panelSelector ? (document.querySelector(panelSelector) as HTMLElement | null)?.getBoundingClientRect() : undefined;
+      const strip = document.querySelector('.rt-play .rt-strip')?.getBoundingClientRect();
+      const bar = strip && strip.height > 0 ? strip.bottom : 0;
+      const problems: string[] = [];
+      const check = (label: string, p: { x: number; y: number; visible: boolean } | null): boolean => {
+        if (!p || !p.visible) {
+          problems.push(`${label} is not in view`);
+          return false;
+        }
+        const x = frame.left + p.x;
+        const y = frame.top + p.y;
+        let ok = true;
+        if (x < frame.left || x > frame.right || y < frame.top || y > frame.bottom) {
+          ok = false;
+          problems.push(`${label} is outside the window`);
+        }
+        if (y <= bar) {
+          ok = false;
+          problems.push(`${label} lies under the bar`);
+        }
+        if (panel && x >= panel.left && x <= panel.right && y >= panel.top && y <= panel.bottom) {
+          ok = false;
+          problems.push(`${label} lies under the panel`);
+        }
+        return ok;
+      };
+      for (const hex of row as number[]) check(`hex ${hex}`, view.screenOf(hex));
+      for (const end of ground as { label: string; x: number; y: number }[]) check(end.label, view.screenOfPoint({ x: end.x, y: end.y }));
+      const mid = (row as number[])[Math.floor((row as number[]).length / 2)] as number;
+      const middleFree = check('the middle of the ark', view.screenOf(mid));
+      return { problems, middleFree };
+    },
+    [[...ROW], covered, points] as const,
+  );
+}
+
+test('the closing at a turned view keeps the yaw and frames the ark: on its first panel and after "Look at the ark"', async ({ page }, testInfo) => {
+  // A finding of step 32b, phase 3, left open on purpose and not loosened: in the 500 x 800 window the last end of the ark (half a hex
+  // beyond the row's end hex, as src/ui/frame-ark.ts keeps it) lies under the bar behind the first panel at yaw 90. Every other project
+  // holds the strict reading below; the lead decides whether the framing or the reading is to change.
+  // allowed skip, docs/progress.md: "Tests left as `test.fixme`" (the lead enters this one)
+  test.fixme(testInfo.project.name === 'desktop-narrow', 'the last end of the ark lies under the bar behind the closing\'s first panel at yaw 90 in the 500 x 800 window');
+  await openGame(page, 'rt=1&lang=en&fixture=complete&quality=low&yaw=90');
+  await expect(page.locator('.aside-complete')).toBeVisible();
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+  await expect(map(page)).toHaveAttribute('data-yaw', '90.0');
+  await expect(play(page)).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });
+  // (a) The closing never turns the view.
+  await expect(map(page)).toHaveAttribute('data-yaw', '90.0');
+  // (b) The whole ark, both its ends too, in the window, below the strip and clear of the panel. The landscape phone's window is too
+  // short for the ground's far end at this yaw (the ark itself is in view): there the middle of the ark's row is what must be free
+  // (docs/progress.md, U96).
+  const short = testInfo.project.name === 'phone-landscape';
+  const first = await turnedArk(page, '.aside-complete .panel-wrap');
+  if (short) expect(first.middleFree, 'the middle of the ark in the free part, behind the first panel').toBe(true);
+  else expect(first.problems).toEqual([]);
+
+  await page.locator('[data-role="next"]').click();
+  await page.locator('[data-role="look"]').click();
+  await expect(play(page)).toHaveAttribute('data-closing', 'false');
+  await expect(play(page)).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-yaw', '90.0');
+  const looked = await turnedArk(page, null);
+  if (short) expect(looked.middleFree, 'the middle of the ark in the free part, after "Look at the ark"').toBe(true);
+  else expect(looked.problems).toEqual([]);
 });
