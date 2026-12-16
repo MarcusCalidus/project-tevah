@@ -28,6 +28,7 @@ const spec = (name: string): RegExp => new RegExp(`(^|[\\\\/])${name}\\.spec\\.t
 // Which spec runs where (docs/development.md has the table). A spec a project does not name is ignored there, so that
 // every test that runs in a project asserts something there (no test ends early because it does not apply).
 const MAP = spec('map'); // camera, mouse, keys, stillness: where the map is shown
+const RT_MAP_TURN = spec('rt-map-turn'); // map-turn.spec's twin (and map-marks.spec's tap at two yaws) under `?rt=1` (step 32b, phase 3): as MAP_TURN
 const MAP_TURN = spec('map-turn'); // the view turned (Q and E, the right button, two fingers, `?yaw=`), and the compass: where the map is shown, as map.spec
 const MAP_MARKS = spec('map-marks'); // the marks of the game in real time with `?marks=`, and the ground point of a tap: where the map is shown, as map.spec
 const MAP_RT = spec('map-rt'); // the eight and the Nephilim fed by the game in real time with `?rtmap=1` (step 25b): where the map is shown, as map.spec
@@ -65,7 +66,7 @@ const RT_MAP_HEAVY = spec('rt-map-heavy'); // map-heavy.spec's twin: in the proj
 const RT_MAP_SMOKE = spec('rt-map-smoke'); // map-smoke.spec's twin: on the slow phone only
 const NOT_GATE = [MAP_HEAVY, RT_MAP_HEAVY, MAP_SMOKE, RT_MAP_SMOKE, PLAY_NARROW];
 // The extra layout projects (no map suite) keep the layout, rotate, title, pseudo-language title and fixture walk specs.
-const layoutOnly = { testIgnore: [PLAY, RT_PLAY_WIDE, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY_COMPACT, RT_SOUND, RT_ROTATE, ROTATE_SCREENS, MAP, RT_MAP, MAP_TURN, MAP_MARKS, MAP_RT, MAP_TOUCH, RT_MAP_TOUCH, MAP_PHONE, RT_MAP_PHONE, MAP_ROTATE, MAP_HEAVY, RT_MAP_HEAVY, MAP_SMOKE, RT_MAP_SMOKE] };
+const layoutOnly = { testIgnore: [PLAY, RT_PLAY_WIDE, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY_COMPACT, RT_SOUND, RT_ROTATE, ROTATE_SCREENS, MAP, RT_MAP, MAP_TURN, RT_MAP_TURN, MAP_MARKS, MAP_RT, MAP_TOUCH, RT_MAP_TOUCH, MAP_PHONE, RT_MAP_PHONE, MAP_ROTATE, MAP_HEAVY, RT_MAP_HEAVY, MAP_SMOKE, RT_MAP_SMOKE] };
 
 const projects: Project[] = [
   { name: 'desktop', testIgnore: [ROTATE_SCREENS, RT_ROTATE, MAP_TOUCH, RT_MAP_TOUCH, MAP_PHONE, RT_MAP_PHONE, MAP_ROTATE, ...NOT_GATE], use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { rotateScreen: false } },
@@ -102,12 +103,12 @@ const projects: Project[] = [
     use: { ...common, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     metadata: { rotateScreen: true },
     // The title screen is hidden on a portrait phone; rotate, pseudo and layout specs still run.
-    testIgnore: [PLAY, RT_PLAY_WIDE, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY, RT_MAP_PLAY, RT_SCREENS, RT_SOUND, RT_PLAY_COMPACT, CLOSING, RT_CLOSING, FONTS, RT_FONTS, ...INTERFACE, ...RT_INTERFACE, MAP, RT_MAP, MAP_TURN, MAP_MARKS, MAP_RT, MAP_TOUCH, RT_MAP_TOUCH, MAP_PHONE, RT_MAP_PHONE, ...NOT_GATE],
+    testIgnore: [PLAY, RT_PLAY_WIDE, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY, RT_MAP_PLAY, RT_SCREENS, RT_SOUND, RT_PLAY_COMPACT, CLOSING, RT_CLOSING, FONTS, RT_FONTS, ...INTERFACE, ...RT_INTERFACE, MAP, RT_MAP, MAP_TURN, RT_MAP_TURN, MAP_MARKS, MAP_RT, MAP_TOUCH, RT_MAP_TOUCH, MAP_PHONE, RT_MAP_PHONE, ...NOT_GATE],
   },
   {
     // Stand-in for a low-end phone: the landscape phone with the CPU slowed down 6 times (tests/e2e/fixtures.ts).
     name: 'phone-landscape-slow',
-    testIgnore: [PLAY, RT_PLAY_WIDE, PLAY_NARROW, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY, RT_MAP_PLAY, RT_SCREENS, RT_SOUND, RT_PLAY_COMPACT, RT_ROTATE, CLOSING, RT_CLOSING, FONTS, RT_FONTS, ROTATE_SCREENS, MAP, RT_MAP, MAP_TURN, MAP_MARKS, MAP_RT, MAP_TOUCH, RT_MAP_TOUCH, MAP_PHONE, RT_MAP_PHONE, MAP_ROTATE, MAP_HEAVY, RT_MAP_HEAVY, FIXTURE_WALK, RT_FIXTURE_WALK],
+    testIgnore: [PLAY, RT_PLAY_WIDE, PLAY_NARROW, PLAY_COMPACT, RT_CONTROLLER, RT_PLAY, RT_MAP_PLAY, RT_SCREENS, RT_SOUND, RT_PLAY_COMPACT, RT_ROTATE, CLOSING, RT_CLOSING, FONTS, RT_FONTS, ROTATE_SCREENS, MAP, RT_MAP, MAP_TURN, RT_MAP_TURN, MAP_MARKS, MAP_RT, MAP_TOUCH, RT_MAP_TOUCH, MAP_PHONE, RT_MAP_PHONE, MAP_ROTATE, MAP_HEAVY, RT_MAP_HEAVY, FIXTURE_WALK, RT_FIXTURE_WALK],
     use: {
       ...common,
       viewport: { width: 844, height: 390 },

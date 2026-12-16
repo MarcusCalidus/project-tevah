@@ -1,6 +1,8 @@
-import type { Page, TestInfo } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { data, map, openMapShown } from './map-helpers.ts';
+import { mm, placeToTap, tap } from './turn-helpers.ts';
+import type { MapApi } from './turn-helpers.ts';
 
 // A software renderer paints the 3D map slowly, on CI and on a loaded machine: a time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -14,63 +16,16 @@ test.describe.configure({ timeout: 120_000 });
  * Runs where map.spec.ts runs: desktop, tablet and phone-landscape (playwright.config.ts).
  */
 
-interface MapApi {
-  stats(): { groundMarks: number };
-  setMemberMark(p: { x: number; y: number } | null): void;
-  screenOfPoint(p: { x: number; y: number }): { x: number; y: number; visible: boolean } | null;
-  pickPoint(x: number, y: number): { point: { x: number; y: number }; hex: number } | null;
-  onGroundTapped(fn: (pick: { point: { x: number; y: number }; hex: number }) => void): () => void;
-}
-
 const NEW_ATTRIBUTES = ['data-member-mark', 'data-zone-mark', 'data-aim-mark', 'data-zone-strokes', 'data-marks-level', 'data-ground-tap'] as const;
 
 async function groundMarksDrawn(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as { __tevahMap: MapApi }).__tevahMap.stats().groundMarks);
 }
 
-async function tap(page: Page, testInfo: TestInfo, x: number, y: number): Promise<void> {
-  if (testInfo.project.use.hasTouch) await page.touchscreen.tap(x, y);
-  else await page.mouse.click(x, y);
-}
-
 /** Q or E pressed with the focus on the map. */
 async function turn(page: Page, times: number): Promise<void> {
   await map(page).focus();
   for (let i = 0; i < times; i++) await page.keyboard.press('e');
-}
-
-/**
- * A ground point near the zone's point, in millimetres, whose place on screen (the renderer's screenOfPoint) is in view, away from
- * the middle and not under the interface; with that place in page pixels.
- */
-async function placeToTap(page: Page, from: { x: number; y: number }): Promise<{ point: { x: number; y: number }; x: number; y: number } | null> {
-  return page.evaluate((c) => {
-    const view = (window as unknown as { __tevahMap: MapApi }).__tevahMap;
-    const host = document.querySelector('.map-view') as HTMLElement;
-    const r = host.getBoundingClientRect();
-    const mid = { x: r.width / 2, y: r.height / 2 };
-    let best: { point: { x: number; y: number }; x: number; y: number; score: number } | null = null;
-    // Points on a grid of 3.7 m round the zone's point: not on hex centres.
-    for (let i = -24; i <= 24; i++) {
-      for (let j = -24; j <= 24; j++) {
-        const point = { x: c.x + i * 3700 + 1234, y: c.y + j * 3700 + 567 };
-        const p = view.screenOfPoint(point);
-        if (!p?.visible) continue;
-        const d = Math.hypot(p.x - mid.x, p.y - mid.y);
-        if (d < 60 || d > 240 || p.x < 40 || p.y < 40 || p.x > r.width - 40 || p.y > r.height - 40) continue;
-        const at = document.elementFromPoint(r.left + p.x, r.top + p.y);
-        if (!at || !host.contains(at)) continue;
-        const score = Math.abs(d - 130);
-        if (!best || score < best.score) best = { point, x: r.left + p.x, y: r.top + p.y, score };
-      }
-    }
-    return best ? { point: best.point, x: best.x, y: best.y } : null;
-  }, from);
-}
-
-function mm(value: string): { x: number; y: number } {
-  const [x, y] = value.split(',').map(Number);
-  return { x: x ?? NaN, y: y ?? NaN };
 }
 
 test('without ?marks= no new mark is drawn and no new attribute is written; a tap selects its hex as before, and onGroundTapped hears the point', async ({ page }, testInfo) => {

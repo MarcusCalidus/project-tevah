@@ -90,6 +90,8 @@ describe('which browser spec runs in which project', () => {
       ['rt-map.spec.ts', 'map.spec.ts'],
       ['rt-fonts.spec.ts', 'fonts.spec.ts'],
       ['rt-map-touch.spec.ts', 'map-touch.spec.ts'],
+      ['rt-map-turn.spec.ts', 'map-turn.spec.ts'],
+      ['rt-map-turn.spec.ts', 'map-marks.spec.ts'],
       ['rt-map-phone.spec.ts', 'map-phone.spec.ts'],
       ['rt-map-heavy.spec.ts', 'map-heavy.spec.ts'],
       ['rt-map-smoke.spec.ts', 'map-smoke.spec.ts'],
