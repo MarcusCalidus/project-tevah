@@ -118,19 +118,20 @@ test('the ark stands as the view has built it, in full detail close up and as it
 test('the light never steps: the sky fades in at the medium level, and a change of level fades to its light', async ({ page }, testInfo) => {
   await openRtFixtureShown(page, testInfo, 'fixture=midgame&quality=medium&hex=203&zoom=0.53');
   /**
-   * Samples the map's light (data-light: what fills the shade, data-light-sky: the sky's share) every
-   * frame, for at least `ms` and then until the sky's share is `until` (a software renderer draws few
+   * Samples the map's light (data-light: what fills the shade, data-light-sky: the sky's share,
+   * data-exposure: the tone mapping's exposure) every frame, for at least `ms` and then until the sky's share is `until` (a software renderer draws few
    * frames a second, and each frame moves a fade on by at most a tenth of a second).
    */
-  const sample = (ms: number, until: number | null = null): Promise<{ light: number; sky: number }[]> =>
+  type Sample = { light: number; sky: number; exposure: number };
+  const sample = (ms: number, until: number | null = null): Promise<Sample[]> =>
     page.evaluate(
       ([wait, goal]) =>
-        new Promise<{ light: number; sky: number }[]>((done) => {
+        new Promise<Sample[]>((done) => {
           const el = document.querySelector('.map-view') as HTMLElement;
-          const out: { light: number; sky: number }[] = [];
+          const out: Sample[] = [];
           const start = performance.now();
           const tick = (): void => {
-            const now = { light: Number(el.dataset['light']), sky: Number(el.dataset['lightSky']) };
+            const now = { light: Number(el.dataset['light']), sky: Number(el.dataset['lightSky']), exposure: Number(el.dataset['exposure']) };
             out.push(now);
             const waited = performance.now() - start;
             if (waited < wait || (goal !== null && now.sky !== goal && waited < 120_000)) requestAnimationFrame(tick);
@@ -141,6 +142,14 @@ test('the light never steps: the sky fades in at the medium level, and a change 
       [ms, until] as const,
     );
   const rises = (s: { light: number }[]): number => Math.max(0, ...s.slice(1).map((x, i) => (x.light - (s[i]?.light ?? x.light)) / (s[i]?.light || 1)));
+  /** The largest change of the exposure from one frame to the next. */
+  const exposureStep = (s: Sample[]): number => Math.max(0, ...s.slice(1).map((x, i) => Math.abs(x.exposure - (s[i]?.exposure ?? x.exposure))));
+  /*
+   * The exposure moves with the lights (lighting.ts EXPOSURE 0.88, EXPOSURE_LOW 1.45, LIGHT_FADE 0.6 s): a
+   * frame moves a fade on by at most a tenth of a second, so the exposure by at most its whole change times
+   * 0.1 / 0.6 times the ease's steepest slope, 1.5: 0.1425, and a little for the attribute's rounding.
+   */
+  const EXPOSURE_STEP = (1.45 - 0.88) * 1.5 * (0.1 / 0.6) + 0.001;
   // From the first frame shown until the sky has come and faded in.
   const first = await sample(500);
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
@@ -148,18 +157,25 @@ test('the light never steps: the sky fades in at the medium level, and a change 
   const all = [...first, ...arrived];
   expect(all.every((x) => Number.isFinite(x.light) && x.light > 0)).toBe(true);
   expect(rises(all)).toBeLessThan(0.02);
+  // The medium level's exposure from the first frame on, untouched by the sky's arrival.
+  expect(all.every((x) => x.exposure === 0.88)).toBe(true);
   expect(arrived[arrived.length - 1]?.sky).toBe(1);
   // A change of level: to the low level's light (no sky), by a fade; and back.
   await page.evaluate(() => (window as unknown as { __tevahMap: { setQuality(q: string): void } }).__tevahMap.setQuality('low'));
   const low = await sample(1500, 0);
   expect(rises(low)).toBeLessThan(0.02);
   expect(low[low.length - 1]?.sky).toBe(0);
-  // Some frames on the way, not one jump.
+  // Some frames on the way, not one jump: for the lights and for the exposure.
   expect(new Set(low.map((x) => x.sky.toFixed(2))).size).toBeGreaterThan(2);
+  expect(new Set(low.map((x) => x.exposure.toFixed(2))).size).toBeGreaterThan(2);
+  expect(exposureStep(low)).toBeLessThanOrEqual(EXPOSURE_STEP);
+  expect(low[low.length - 1]?.exposure).toBe(1.45);
   await page.evaluate(() => (window as unknown as { __tevahMap: { setQuality(q: string): void } }).__tevahMap.setQuality('high'));
   const high = await sample(1500, 1);
   expect(rises(high)).toBeLessThan(0.02);
   expect(high[high.length - 1]?.sky).toBe(1);
+  expect(exposureStep(high)).toBeLessThanOrEqual(EXPOSURE_STEP);
+  expect(high[high.length - 1]?.exposure).toBe(0.88);
   // The same light as a fresh start at that level.
   expect(high[high.length - 1]?.light).toBeCloseTo(first[0]?.light ?? NaN, 3);
 });
