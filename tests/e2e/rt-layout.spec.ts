@@ -77,8 +77,11 @@ test('the deployed build ignores ?lang=xx', async ({ page }) => {
 
 test('the deployed build does not take xx from the saved option either', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('tevah.options', JSON.stringify({ lang: 'xx' })));
-  await page.goto('/?rt=1&nosave=1&quality=low');
+  await page.goto('/?rt=1&quality=low');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-ready', '1');
   expect(await page.evaluate(() => document.body.textContent)).not.toContain('⟦');
+  // And the page is in English, not in whatever the stored option names. (With `nosave=1` the stored options are never read, so a test
+  // that opens with it passes whatever the page does; the same steps with a stored `de` switch the page to German: html lang "de".)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
