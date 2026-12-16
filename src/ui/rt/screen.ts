@@ -731,8 +731,9 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     void map
       .frameArk((frame) => {
         if (panel && !panel.isConnected) return null;
-        // Below the strip once the closing's panels are gone; beside or above the panel while it stands.
-        const top = underClosing ? 0 : Math.max(0, head.getBoundingClientRect().bottom - frame.top);
+        // Below the strip, beside or above the panel while it stands. Unlike the turn page's, the strip stays over the map under the
+        // closing too (its way back, the notes and the menu), so the ark is kept below it then as well (step 32b).
+        const top = Math.max(0, head.getBoundingClientRect().bottom - frame.top);
         const r = panel?.getBoundingClientRect();
         return { top, panel: r ? { left: r.left - frame.left, top: r.top - frame.top, right: r.right - frame.left, bottom: r.bottom - frame.top } : null };
       })

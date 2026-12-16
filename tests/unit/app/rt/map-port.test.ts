@@ -557,6 +557,37 @@ describe('the map behind the play screen of the game in real time (step 29b)', (
       }
     });
 
+    it('where the ark with its height fits nowhere, the search keeps its row and both ends inside (a short room, the ark upright on the screen)', () => {
+      // The fake's room is 360 px high under a bar of 240, and the camera is held over the land (600 m); the ark stands upright on the
+      // screen. With its height leaned up no place holds it; the row and the ends are what the search keeps (the fewest points outside,
+      // which it took before, left an end under the bar).
+      const yaw = Math.PI / 2;
+      const map = fakeMap();
+      map.yawNow = yaw;
+      map.reachMm = 600_000;
+      map.screenOfPoint = (p) => fakeScreenOfPoint(map.cam, yaw, p);
+      const short = { top: 240, panel: null };
+      frameArkIn(map, { width: 800, height: 600 }, { x0: 0, y0: 240, x1: 800, y1: 600 }, { search: short });
+      const row = getMap().arkRow;
+      const a = rt.centreOf(row[0] ?? 0);
+      const b = rt.centreOf(row[row.length - 1] ?? 0);
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      const u = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+      const ends = [
+        { x: a.x - u.x * 10_000, y: a.y - u.y * 10_000 },
+        { x: b.x + u.x * 10_000, y: b.y + u.y * 10_000 },
+      ];
+      const points = [...row.map((hex) => fakeScreenOf(map.cam, yaw, hex)), ...ends.map((p) => fakeScreenOfPoint(map.cam, yaw, p))];
+      for (const p of points) {
+        expect(p.visible).toBe(true);
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.x).toBeLessThanOrEqual(800);
+        expect(p.y).toBeGreaterThan(240);
+        expect(p.y).toBeLessThanOrEqual(600);
+      }
+      expect(map.yawNow).toBe(yaw);
+    });
+
     it('leaves a camera the address placed where it is, moves nothing when the panel is gone, and ends with the port', async () => {
       const kept = await framing({ keepCamera: true });
       kept.drawn.ready = true;

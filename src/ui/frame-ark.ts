@@ -38,6 +38,13 @@ export interface ArkRoom {
 export const ARK_ZOOMS = [0.62, 0.7, 0.78, 0.86, 0.94] as const;
 
 /**
+ * The zooms the search tries, nearest first: the same reach as `ARK_ZOOMS` (no nearer, no farther), in finer steps. In a turned view the
+ * camera's reach over the land changes with the zoom, and a place that holds the ark may lie between two of the published steps (step 32b:
+ * in a window 500 px wide at a quarter turn, only at 0.64).
+ */
+const SEARCH_ZOOMS: readonly number[] = Array.from({ length: 17 }, (_, i) => Math.round((0.62 + i * 0.02) * 100) / 100);
+
+/**
  * The part of a map of `size` that a panel at `panel` (its box, in the container's pixels; null: none) leaves free below `top`: a panel
  * that is as tall as the map stands at the side, otherwise it stands low.
  */
@@ -122,10 +129,13 @@ export function frameArkIn(map: ArkFrameMap, size: { readonly width: number; rea
   if (space) {
     // The published way's place, measured in the room: where it leaves the ark less room than wanted, the search may find more.
     map.moveTo(best, { zoom, instant: true });
-    const now = Math.min(...arkPoints(map).map((p) => clearance(p, size, space)));
-    if (now < ROOM_WANTED_PX) {
+    const at = roomOf(map, size, space);
+    if (at.room < ROOM_WANTED_PX) {
       const found = searchArk(map, size, free, space);
-      if (found.room >= ROOM_WANTED_PX || (now < ROOM_LEAST_PX && found.room >= now)) ({ zoom, hex: best } = found);
+      // Taken where it gives the room wanted; where the published place left the ark partly outside, where it keeps more of the ark in, or
+      // its row and ends where the published place did not.
+      const better = found.room >= at.room || (found.ground >= ROOM_LEAST_PX && at.ground < ROOM_LEAST_PX);
+      if (found.room >= ROOM_WANTED_PX || (at.room < ROOM_LEAST_PX && better)) ({ zoom, hex: best } = found);
     }
     map.moveTo(best, { zoom, instant: true });
   }
@@ -157,17 +167,25 @@ const ROOM_LEAST_PX = 6;
 const ARK_END_MM = 10_000;
 const ARK_TALL_MM = 14_000;
 
+/** The room the ark has where the camera stands now: all its points (`room`), and its row and ends on the ground alone (`ground`). */
+function roomOf(map: ArkFrameMap, size: { readonly width: number; readonly height: number }, space: ArkRoom): { room: number; ground: number; rooms: number[]; points: ScreenPoint[] } {
+  const { points, ground } = arkPoints(map);
+  const rooms = points.map((p) => clearance(p, size, space));
+  return { room: Math.min(...rooms), ground: Math.min(...rooms.slice(0, ground)), rooms, points };
+}
+
 /**
  * The points of the ark that the search keeps in the room: the row's hexes; and where the map can say where a ground point is, the two
  * ends half a hex further out, and every one of those lifted by the ark's height at the scale of the screen there (as far as 14 m on the
- * ground spans at most, across or along: more than a tilted view shows, never less).
+ * ground spans at most, across or along: more than a tilted view shows, never less). `ground`: how many of the first points lie on the
+ * ground (the row and its ends); the rest are the lifted ones.
  */
-function arkPoints(map: ArkFrameMap): ScreenPoint[] {
+function arkPoints(map: ArkFrameMap): { points: ScreenPoint[]; ground: number } {
   const row = getMap().arkRow;
   const ground = row.map((index) => map.screenOf(index));
   const first = row[0];
   const last = row[row.length - 1];
-  if (!map.screenOfPoint || first === undefined || last === undefined) return ground;
+  if (!map.screenOfPoint || first === undefined || last === undefined) return { points: ground, ground: ground.length };
   const a = rt.centreOf(first);
   const b = rt.centreOf(last);
   const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -179,44 +197,46 @@ function arkPoints(map: ArkFrameMap): ScreenPoint[] {
   const spans = [map.screenOfPoint(at(middle, ARK_TALL_MM, 0)), map.screenOfPoint(at(middle, 0, ARK_TALL_MM))].map((p) => (p && m ? Math.hypot(p.x - m.x, p.y - m.y) : 0));
   const lift = Math.max(...spans);
   const base = [...ground, ...ends];
-  return [...base, ...base.map((p) => (p ? { x: p.x, y: p.y - lift, visible: p.visible } : null))];
+  return { points: [...base, ...base.map((p) => (p ? { x: p.x, y: p.y - lift, visible: p.visible } : null))], ground: base.length };
 }
 
 /**
  * Tries every hex as the camera's at each zoom, nearest first (`frameArkIn`'s `search`). At each zoom the place with the most room round
  * the ark (up to `ROOM_WANTED_PX`) and then the ark's middle nearest the free part's middle is the best; the first zoom whose best has that
- * room is taken, else the nearest zoom where the ark fits at all, else the place that leaves the fewest hexes outside, and those the least.
+ * room is taken, else the nearest zoom where the ark fits at all. Where it fits nowhere (a short window in a turned view, where the ark's
+ * height leaned up does not fit), the place that keeps its row and both ends on the ground inside, with the most room for the rest, is
+ * taken; where not even those fit, the place that leaves the fewest points outside, and those the least.
  */
-function searchArk(map: ArkFrameMap, size: { readonly width: number; readonly height: number }, free: FreeBox, room: ArkRoom): { zoom: number; hex: number; room: number } {
+function searchArk(map: ArkFrameMap, size: { readonly width: number; readonly height: number }, free: FreeBox, room: ArkRoom): { zoom: number; hex: number; room: number; ground: number } {
   const row = getMap().arkRow;
   const aim = { x: (free.x0 + free.x1) / 2, y: (free.y0 + free.y1) / 2 };
-  let fits: { zoom: number; hex: number; room: number } | null = null;
-  let fallback = { zoom: ARK_ZOOMS[ARK_ZOOMS.length - 1] ?? 0.94, hex: row[0] ?? 0, out: Infinity, short: Infinity, room: -Infinity };
-  for (const zoom of ARK_ZOOMS) {
-    let best: { hex: number; room: number; off: number } | null = null;
+  let fits: { zoom: number; hex: number; room: number; ground: number } | null = null;
+  let grounded: { zoom: number; hex: number; room: number; ground: number } | null = null;
+  let fallback = { zoom: SEARCH_ZOOMS[SEARCH_ZOOMS.length - 1] ?? 0.94, hex: row[0] ?? 0, out: Infinity, short: Infinity, room: -Infinity, ground: -Infinity };
+  for (const zoom of SEARCH_ZOOMS) {
+    let best: { hex: number; room: number; off: number; ground: number } | null = null;
     for (const hex of getMap().hexes) {
       map.moveTo(hex.index, { zoom, instant: true });
-      const points = arkPoints(map);
-      const rooms = points.map((p) => clearance(p, size, room));
-      const least = Math.min(...rooms);
+      const { room: least, ground, rooms, points } = roomOf(map, size, room);
       if (least >= ROOM_LEAST_PX) {
         const xs = points.map((p) => p?.x ?? 0);
         const ys = points.map((p) => p?.y ?? 0);
         const off = Math.hypot((Math.min(...xs) + Math.max(...xs)) / 2 - aim.x, (Math.min(...ys) + Math.max(...ys)) / 2 - aim.y);
         const kept = Math.min(least, ROOM_WANTED_PX);
-        if (best === null || kept > best.room || (kept === best.room && off < best.off)) best = { hex: hex.index, room: kept, off };
+        if (best === null || kept > best.room || (kept === best.room && off < best.off)) best = { hex: hex.index, room: kept, off, ground };
       } else {
+        if (ground >= ROOM_LEAST_PX && (grounded === null || least > grounded.room)) grounded = { zoom, hex: hex.index, room: least, ground };
         const out = rooms.filter((r) => r < ROOM_LEAST_PX).length;
         const short = rooms.reduce((sum, r) => sum + Math.max(0, ROOM_LEAST_PX - r), 0);
-        if (out < fallback.out || (out === fallback.out && short < fallback.short)) fallback = { zoom, hex: hex.index, out, short, room: least };
+        if (out < fallback.out || (out === fallback.out && short < fallback.short)) fallback = { zoom, hex: hex.index, out, short, room: least, ground };
       }
     }
     if (best !== null && best.room >= ROOM_WANTED_PX) {
-      fits = { zoom, hex: best.hex, room: best.room };
+      fits = { zoom, hex: best.hex, room: best.room, ground: best.ground };
       break;
     }
-    if (best !== null && fits === null) fits = { zoom, hex: best.hex, room: best.room };
+    if (best !== null && fits === null) fits = { zoom, hex: best.hex, room: best.room, ground: best.ground };
   }
-  const chosen = fits ?? fallback;
-  return { zoom: chosen.zoom, hex: chosen.hex, room: chosen.room };
+  const chosen = fits ?? grounded ?? fallback;
+  return { zoom: chosen.zoom, hex: chosen.hex, room: chosen.room, ground: chosen.ground };
 }

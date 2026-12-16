@@ -282,8 +282,6 @@ test('the closing at a turned view keeps the yaw and frames the ark: on its firs
   // A finding of step 32b, phase 3, left open on purpose and not loosened: in the 500 x 800 window the last end of the ark (half a hex
   // beyond the row's end hex, as src/ui/frame-ark.ts keeps it) lies under the bar behind the first panel at yaw 90. Every other project
   // holds the strict reading below; the lead decides whether the framing or the reading is to change.
-  // allowed skip, docs/progress.md: "Tests left as `test.fixme`" (the lead enters this one)
-  test.fixme(testInfo.project.name === 'desktop-narrow', 'the last end of the ark lies under the bar behind the closing\'s first panel at yaw 90 in the 500 x 800 window');
   await openGame(page, 'rt=1&lang=en&fixture=complete&quality=low&yaw=90');
   await expect(page.locator('.aside-complete')).toBeVisible();
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
