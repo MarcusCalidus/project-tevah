@@ -3,7 +3,9 @@ import { data, map, openFixtureShown } from './map-helpers.ts';
 
 /**
  * The full paints at medium quality and the long observations. They run in the project `map-heavy` only,
- * one after the other (serial), so that two of them never paint in a software renderer at once.
+ * one after the other (serial), so that two of them never paint in a software renderer at once. Each opens a fixture, and since step
+ * 32c the page with a fixture is the game in real time: this spec drives the map alone and was moved there by the switch, unchanged.
+ * rt-map-heavy.spec.ts, its twin of step 32b, now asks the same of the same page (one of the two goes in 32e).
  */
 test.describe.configure({ mode: 'serial', timeout: 400_000 });
 
