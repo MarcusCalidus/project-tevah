@@ -102,6 +102,10 @@ describe('which browser spec runs in which project', () => {
     ] as const) expect(projectsOf(rt), rt).toEqual(projectsOf(twin));
   });
 
+  it('runs the view\'s turning under ?rt=1 in the three sizes, whatever becomes of its twins', () => {
+    expect(projectsOf('rt-map-turn.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape']);
+  });
+
   it('runs the title screen\'s translated-text test in every project but the heavy map one, as on main', () => {
     const expected = projects.map((project) => project.name ?? '').filter((name) => name !== 'map-heavy');
     expect(projectsOf('pseudo.spec.ts')).toEqual(expected);
