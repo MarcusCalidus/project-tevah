@@ -39,8 +39,8 @@ export const ARK_ZOOMS = [0.62, 0.7, 0.78, 0.86, 0.94] as const;
 
 /**
  * The zooms the search tries, nearest first: the same reach as `ARK_ZOOMS` (no nearer, no farther), in finer steps. In a turned view the
- * camera's reach over the land changes with the zoom, and a place that holds the ark may lie between two of the published steps (step 32b:
- * in a window 500 px wide at a quarter turn, only at 0.64).
+ * camera's reach over the land changes with the zoom, and the best place may lie between two of the published steps (step 32b: in a window
+ * 500 px wide at a quarter turn no place holds the ark with its height, and 0.64 gives the most room for the row and both of its ends).
  */
 const SEARCH_ZOOMS: readonly number[] = Array.from({ length: 17 }, (_, i) => Math.round((0.62 + i * 0.02) * 100) / 100);
 
