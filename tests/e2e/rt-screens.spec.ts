@@ -87,6 +87,8 @@ for (const lang of languages) {
       await closeEvents(page);
       await dispatch(page, { type: 'resume' });
       await expect(page.locator(SHELL)).toHaveAttribute('data-rt-running', '1');
+      // The notice names the part that is needed (the twin's reading of the tracker's card: play.spec.ts, "names the parts still to set").
+      await expect(page.locator('.rt-notice[data-notice="design:hull"]')).toContainText(text(lang, 'design.section.hull'));
       await page.locator('.rt-notice[data-notice="design:hull"] button', { hasText: text(lang, 'ui.plan.open_design') }).click();
       const design = page.locator('.design-screen');
       await expect(design).toBeVisible();
@@ -127,6 +129,20 @@ for (const lang of languages) {
       await expect(play(page)).toBeVisible();
       await expect(page.locator('.rt-notice[data-notice="focus"]')).toHaveCount(0);
       await expect(page.locator(SHELL)).toHaveAttribute('data-rt-running', '0');
+      // A season later the focus is still the same skill and the notice stays away (decision 123; play.spec.ts: "stays in focus into the next
+      // season"); put back to none, the notice that none is in focus returns.
+      expect(await stepUntil(page, SEASON + 1, SEASON + 100)).toBe(SEASON + 1);
+      await closeEvents(page);
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.view()?.focus)).toEqual(focus);
+      await expect(page.locator('.rt-notice[data-notice="focus"]')).toHaveCount(0);
+      await openFromStrip(page, 'skills');
+      await expect(skills.locator('.skill-card.is-focus')).toHaveCount(1);
+      await skills.locator('.skill-card.is-focus .skill-focus').click();
+      await expect(skills.locator('.skill-card.is-focus')).toHaveCount(0);
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.view()?.focus)).toBeNull();
+      await skills.locator('[data-role="back"]').click();
+      await expect(play(page)).toBeVisible();
+      await expect(page.locator('.rt-notice[data-notice="focus"]')).toHaveCount(1);
 
       await openFromStrip(page, 'notes');
       const notes = aside(page, 'notes');
