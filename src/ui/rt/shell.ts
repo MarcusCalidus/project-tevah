@@ -107,6 +107,8 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   let closingSeen = deps.lookFirst === true;
   /** Which closing panel opens first: the event, or (once the ark was looked at) the one on Genesis 6:22. */
   let closingPage: 'event' | 'did_so' = deps.lookFirst === true ? 'did_so' : 'event';
+  /** The closing's page the player left it on (the way to the title opens the menu): going back opens the closing there. */
+  let closingLeftOn: 'event' | 'did_so' | null = null;
   /** Where each screen was opened from, and what had the focus there: going back returns to that screen and that control. */
   const openers: Partial<Record<RtScreenName, { readonly screen: RtScreenName; readonly key: string | undefined }>> = {};
   /** The control that takes the focus once the screen going back to is drawn. */
@@ -251,9 +253,13 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
             onTitle: () => go('menu'),
             onLook: () => {
               closingPage = 'did_so';
+              closingLeftOn = null;
               go('play');
             },
-            start: closingPage,
+            start: closingLeftOn ?? closingPage,
+            onPage: (page) => {
+              closingLeftOn = page;
+            },
             onText: (content) => {
               sideText = content;
               if (content !== null) report();
@@ -399,6 +405,14 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   function focusOpener(screen: RtScreenName, key: string | undefined): void {
     if (key === undefined) return;
     const escaped = CSS.escape(key);
+    if (screen === 'complete') {
+      // The closing's own control (the way to the title) stands in its panel, not on the play screen under it.
+      const own = other?.node.querySelector<HTMLElement>(`[data-role="${escaped}"], [data-focus="${escaped}"]`);
+      if (own) {
+        own.focus({ preventScroll: true });
+        return;
+      }
+    }
     if (screen === 'play' || screen === 'complete') {
       if (!play) return;
       // A row of the strip's "more" card is gone with the card: the focus goes to the button that opens it.
@@ -425,6 +439,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
         closingSeen = false;
         closingPage = 'event';
       }
+      closingLeftOn = null;
       lastStatus = status;
       render();
       return;

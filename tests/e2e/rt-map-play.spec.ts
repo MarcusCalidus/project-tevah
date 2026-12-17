@@ -87,13 +87,13 @@ async function tapAt(page: Page, x: number, y: number): Promise<void> {
   else await page.mouse.click(x, y);
 }
 
-/** The meshes of the marks of the game in real time that the map draws now. */
 /** How far member, zone and aim have come up, as the turn page's `data-marks-level` writes it. */
 const levelsNow = (page: Page): Promise<string> =>
   page.evaluate(() => {
     const l = (window as unknown as Window).__tevahMap?.marksNow().levels;
     return l ? [l.member, l.zone, l.aim].map((v) => v.toFixed(2)).join(',') : '';
   });
+/** The meshes of the marks of the game in real time that the map draws now. */
 const groundMarksDrawn = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as Window).__tevahMap?.stats().groundMarks ?? 0);
 
 /** The map stands under the play screen and has drawn. */

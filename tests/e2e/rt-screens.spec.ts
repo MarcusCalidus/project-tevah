@@ -570,7 +570,7 @@ test.describe('in the pseudo-language', () => {
 // Step 32b, phase 6: screens.spec.ts measured the sample failure `design_mismatch` (section hull) from the four fixtures in English and from two
 // in German: every element's overflow, the sideways bounds, 44 px targets and the wide font. The food failure is measured above and in
 // rt-play.spec.ts; this is the other failure the game in real time has, reached as the design test above reaches it.
-test('no fixture carries a failure of its own: the failure panel is reached only by play', async ({ page }) => {
+test('no fixture of the side screens opens on a failure: the controller holds none and the failure panel does not stand', async ({ page }) => {
   for (const fixture of SIDE_FIXTURES) {
     await openGame(page, `rt=1&lang=en&fixture=${fixture}&quality=low&still=1`);
     await expect(page.locator(SHELL)).toHaveAttribute('data-rt-ready', '1');
@@ -724,12 +724,13 @@ test('the completion panels come in order: the event, then Genesis 6:22 with its
   await expect(page.locator('.aside-title')).toBeVisible();
   await expect(page.locator('[data-role="restore"]')).toBeVisible();
   // Back from the menu goes to where it was opened from: the closing, which stands until the player looks at the ark (src/ui/rt/shell.ts
-  // `back`, shell-logic.ts `rtScreenFor`). The turn page's twin returned to the play screen; in real time that is "Look at the ark" (above).
+  // `back`, shell-logic.ts `rtScreenFor`), on the page it was left on and with the focus on the control that opened the menu. The turn
+  // page's twin returned to the play screen; in real time that is "Look at the ark" (above).
   await page.locator('[data-role="back"]').click();
   await expect(aside(page, 'complete')).toBeVisible();
   await expect(aside(page, 'title')).toHaveCount(0);
-  await expect(aside(page, 'complete')).toHaveAttribute('data-page', 'event');
-  await aside(page, 'complete').locator('[data-role="next"]').click();
+  await expect(aside(page, 'complete')).toHaveAttribute('data-page', 'did_so');
+  await expect(aside(page, 'complete').locator('[data-role="title"]')).toBeFocused();
   await aside(page, 'complete').locator('[data-role="look"]').click();
   await expect(play(page)).toBeVisible();
   await expect(page.locator('.aside-screen')).toHaveCount(0);

@@ -280,8 +280,9 @@ async function turnedArk(page: Page, covered: string | null): Promise<{ problems
 }
 
 test('the closing at a turned view keeps the yaw and frames the ark: on its first panel and after "Look at the ark"', async ({ page }, testInfo) => {
-  // The strict reading holds in every project, the 500 x 800 window included: at a turned view the closing keeps the yaw and frames the
-  // ark's row and both of its ends clear of the bar behind the first panel (src/ui/frame-ark.ts).
+  // The strict reading (the ark's row and both of its ends clear of the bar behind the first panel, and after "Look at the ark") holds in
+  // every project but the landscape phone, which has the weaker one below (the middle of the row is free; docs/progress.md, U96): at a
+  // turned view the closing keeps the yaw and frames the ark (src/ui/frame-ark.ts).
   await openGame(page, 'rt=1&lang=en&fixture=complete&quality=low&yaw=90');
   await expect(page.locator('.aside-complete')).toBeVisible();
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
