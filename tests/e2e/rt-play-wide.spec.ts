@@ -127,7 +127,7 @@ test('every control of the screen is reached by the keyboard, in the order of th
   // The round buttons the layout shows (where the strip has no room, the "more" card holds the rest).
   const rounds = await page.locator('.hud-buttons .hud-round').evaluateAll((nodes) => nodes.filter((n) => n.getClientRects().length > 0).map((n) => (n as HTMLElement).dataset['focus'] ?? ''));
   expect(rounds.length).toBeGreaterThanOrEqual(4);
-  const order = ['stock:logs', 'stock:stores', 'unity', ...rounds, 'drawer', 'member:noah', 'member:japheth_wife', 'notice:carried:0', 'time-toggle', 'speed:1', 'speed:4'];
+  const order = ['map', 'stock:logs', 'stock:stores', 'unity', ...rounds, 'drawer', 'member:noah', 'member:japheth_wife', 'notice:carried:0', 'time-toggle', 'speed:1', 'speed:4'];
   for (const needed of order) expect(seen, `Tab reaches ${needed}`).toContain(needed);
   // And in that order: each stop comes after the one before it. The map is the screen's first stop (it stands first in the page, as on the
   // turn page, where the strip's keys are reached from it).
@@ -168,6 +168,27 @@ test('the map is reached by the keyboard alone, shows its ring, and takes the ar
   for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft', '+', '-', 'q', 'e']) await page.keyboard.press(key);
   await page.waitForTimeout(600);
   expect(await view()).toBe(before);
+});
+
+test('a panel that holds the game opens over the focused map and closes by Enter: the map has the focus again and an arrow moves the view', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+  await page.keyboard.press('Tab');
+  await expect(map(page)).toBeFocused();
+  await dispatch(page, { type: 'set_option', option: 'pause_at_season_end', on: true });
+  await stepUntil(page, 'season_end', 4 * SEASON);
+  const overlay = page.locator('.rt-overlay');
+  await expect(overlay).toBeVisible();
+  // The panel takes the focus; its own button, pressed with Enter, closes it (an event's panel first, then the season's).
+  for (let i = 0; i < 6 && (await overlay.isVisible()); i++) {
+    await expect(overlay.locator('button:focus')).toHaveCount(1);
+    await page.keyboard.press('Enter');
+  }
+  await expect(overlay).toBeHidden();
+  await expect(map(page)).toBeFocused();
+  const hex = await data(page, 'centre-hex');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect.poll(() => data(page, 'centre-hex')).not.toBe(hex);
 });
 
 test('the start is a sequence of texts: the intro, then the four instruction panels, each with its mark and link', async ({ page }) => {

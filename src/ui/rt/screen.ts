@@ -328,6 +328,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       panelEscape = null;
       if (closing) {
         const back = openers.pop();
+        // The map is a tab stop again now that the panel is gone: in step before the focus goes back to it.
+        holdMap();
         if (!focusOn(back)) focusOn('time-toggle');
       }
       return;
@@ -773,16 +775,19 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   /** The closing stands over the screen (the shell's): its keys do nothing under it either. */
   let underClosing = false;
 
+  /** The newest request to frame the ark: an older one that is still waiting neither asks the port nor writes the mark. */
+  let framingGen = 0;
   /** The closing frames the ark (the map's port does it, once the map has drawn its first frame). */
   function frameArk(panel: HTMLElement | null): void {
     if (!map.frameArk) return;
+    const gen = ++framingGen;
     root.dataset['arkFramed'] = '0';
     // The closing shows again over a map that was hidden (the menu was over it): hidden, the map has no size, and it measures its container
     // again only in the frame after it is shown. A framing asked before that is measured on a map without a size and ends at the farthest
     // zoom, away from the ark. So the ark is framed after that frame, not before.
     void afterNextFrames(2)
-      .then(() =>
-        map.frameArk!((frame) => {
+      .then((): Promise<boolean> | false =>
+        gen !== framingGen ? false : map.frameArk!((frame) => {
         if (panel && !panel.isConnected) return null;
         // Below the strip, beside or above the panel while it stands. Unlike the turn page's, the strip stays over the map under the
         // closing too (its way back, the notes and the menu), so the ark is kept below it then as well (step 32b).
@@ -792,7 +797,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         }),
       )
       .then((framed) => {
-        if (framed) root.dataset['arkFramed'] = '1';
+        if (framed && gen === framingGen) root.dataset['arkFramed'] = '1';
       });
   }
   update(true);

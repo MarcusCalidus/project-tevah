@@ -1824,3 +1824,77 @@ describe('the closing frames the ark again when it shows after another screen wa
     }
   });
 });
+
+describe('a newer request to frame the ark is the only one that asks the port and writes the mark (step 32b, phase 7)', () => {
+  it('two requests close together: the port is asked once (by the second), the mark is 0 until its answer, and an older answer never writes it', async () => {
+    dispose();
+    const g = globalThis as unknown as { requestAnimationFrame?: (fn: () => void) => number };
+    const had = g.requestAnimationFrame;
+    const queue: (() => void)[] = [];
+    g.requestAnimationFrame = (fn) => queue.push(fn);
+    const flush = (): void => {
+      for (let i = 0; i < 2; i++) queue.splice(0).forEach((fn) => fn());
+    };
+    try {
+      const answers: ((framed: boolean) => void)[] = [];
+      mount({ ...noMap(), frameArk: () => new Promise<boolean>((resolve) => answers.push(resolve)) });
+      const screen = mountedScreen as unknown as { frameArk(panel: null): void };
+      screen.frameArk(null);
+      screen.frameArk(null);
+      flush();
+      await settle();
+      // The first request was superseded during its wait: it never asked the port.
+      expect(answers).toHaveLength(1);
+      expect(root.dataset['arkFramed']).toBe('0');
+      answers[0]!(true);
+      await settle();
+      expect(root.dataset['arkFramed']).toBe('1');
+      // A third request, and an older answer arriving after it was asked: it does not write the mark.
+      screen.frameArk(null);
+      flush();
+      await settle();
+      expect(answers).toHaveLength(2);
+      screen.frameArk(null);
+      expect(root.dataset['arkFramed']).toBe('0');
+      answers[1]!(true);
+      await settle();
+      expect(root.dataset['arkFramed']).toBe('0');
+      flush();
+      await settle();
+      expect(answers).toHaveLength(3);
+      answers[2]!(true);
+      await settle();
+      expect(root.dataset['arkFramed']).toBe('1');
+    } finally {
+      if (had) g.requestAnimationFrame = had;
+      else delete g.requestAnimationFrame;
+    }
+  });
+});
+
+describe('the focus goes back to the map when a panel over the game closes (step 32b, phase 7)', () => {
+  it('a panel opens over the focused map and closes by its button: the map has the focus again, not the time button', async () => {
+    await closePanels();
+    const stage = q('.rt-stage');
+    const node = fakeDocument.createElement('div');
+    stage.append(node);
+    const screen = mountedScreen as unknown as { refresh(): void };
+    screen.refresh();
+    expect(node.getAttribute('tabindex')).toBe('0');
+    node.focus();
+    expect(fakeDocument.activeElement === node).toBe(true);
+    // The season's end, with "pause at the end of each season": a panel opens over the game.
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    let left = 4 * rt.SEASON_TICKS;
+    while (left > 0 && !controller.clock().pausedBy.some((p) => p.cause === 'season_end')) {
+      const result = await controller.step(left);
+      left -= result.ran;
+      if (result.ran === 0) break;
+    }
+    await settle();
+    expect(root.dataset['panel']).not.toBe('');
+    expect(fakeDocument.activeElement === node).toBe(false);
+    await closePanels();
+    expect(fakeDocument.activeElement === node).toBe(true);
+  });
+});
