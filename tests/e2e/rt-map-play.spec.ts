@@ -25,6 +25,7 @@ interface MapHook {
   rtFigures(): readonly Figure[];
   screenOfPoint(point: RtPoint): { x: number; y: number; visible: boolean } | null;
   pickPoint(clientX: number, clientY: number): { point: RtPoint; hex: number } | null;
+  stats(): { groundMarks: number };
   marksNow(): { member: RtPoint | null; follows: string | null; zone: { centre: RtPoint; reachMm: number } | null; aim: RtPoint | null };
 }
 type Window = RtWindow & { __tevahMap?: MapHook };
@@ -73,6 +74,9 @@ async function tapAt(page: Page, x: number, y: number): Promise<void> {
   if (touch()) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
 }
+
+/** The meshes of the marks of the game in real time that the map draws now. */
+const groundMarksDrawn = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as Window).__tevahMap?.stats().groundMarks ?? 0);
 
 /** The map stands under the play screen and has drawn. */
 async function mapReady(page: Page): Promise<void> {
@@ -148,6 +152,12 @@ async function walkAimTo(page: Page, target: RtPoint, fits: (at: RtPoint) => Pro
 
 const memberOf = (page: Page, id: string) => page.evaluate((m) => (window as unknown as Window).__tevahRt?.view()?.members.find((x) => x.id === m) ?? null, id);
 
+// Not covered in real time (step 32b, phase 5; no test.fixme, because the lint rule wants an entry of docs/progress.md for it), for the lead:
+// map-marks.spec's reading of `data-marks-level` (the three marks "have come up": 1.00,1.00,1.00) and of `data-zone-strokes` (at least 4 by the river, at least 2 elsewhere). The renderer writes those
+// attributes only for the page's `?marks=` hook (src/render/index.ts, reportMarks), which the page in real time does not pass on, and the
+// map's hook offers no other number for them. The count of marks drawn is read in the zone test below (6); the strokes and the levels need an attribute or a
+// hook in src/, which this step may not add.
+
 for (const lang of languages) {
   test.describe(`in ${lang}`, () => {
     test('a tap on a figure chooses that member, and their diamond stays under the figure as it walks', async ({ page }) => {
@@ -210,6 +220,9 @@ for (const lang of languages) {
       const marks = await page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow());
       expect(marks?.zone?.reachMm).toBe(rt.zoneReachOf('feller'));
       expect(marks?.zone?.centre).toEqual(marks?.aim);
+      // The member's mark, the zone's outline and the aim's diamond are all drawn: the map's own count of the meshes of its marks, as the
+      // twin's (two for each of the three marks).
+      await expect.poll(() => groundMarksDrawn(page)).toBe(6);
       await expectTargets(page, `${lang}: a list with the map`);
     });
 
