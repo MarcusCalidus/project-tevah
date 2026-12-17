@@ -1062,6 +1062,16 @@ export interface GroundMarksState {
   readonly levels: { readonly member: number; readonly zone: number; readonly aim: number };
 }
 
+/** What a test reads of the marks' state: how far each mark has come up (0 to 1) and the strokes of the zone's outline (0 without a zone). */
+export interface MarksReading {
+  readonly levels: { readonly member: number; readonly zone: number; readonly aim: number };
+  readonly zoneStrokes: number;
+}
+
+export function readMarks(state: GroundMarksState): MarksReading {
+  return { levels: { member: state.levels.member, zone: state.levels.zone, aim: state.levels.aim }, zoneStrokes: state.zone ? state.zone.strokes : 0 };
+}
+
 export class GroundMarks {
   readonly group = new Group();
   private readonly heights: HeightGrid;

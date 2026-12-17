@@ -331,6 +331,27 @@
   width: min(100%, 44rem);
 }
 
+/*
+ * The earlier years in real time (step 32b): the start of this season stands above the years, so the room the years may take is not a
+ * fixed share of the window. The dialog is a column no taller than the window, and the years take what the rest leaves, scrolling inside
+ * it (at least 110 px; where even that does not fit, the dialog scrolls in its wrapper as before). The reading order stays the same.
+ */
+.panel-wrap > .aside-panel.with-season {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+}
+
+.aside-panel.with-season > * {
+  flex: 0 0 auto;
+}
+
+.aside-panel.with-season .year-list {
+  flex: 0 1 auto;
+  min-height: 110px;
+  max-height: none;
+}
+
 .eyebrow {
   font-size: 0.75rem;
   font-variant: small-caps;

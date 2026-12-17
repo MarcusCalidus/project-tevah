@@ -382,3 +382,18 @@ export async function brokenWordsUnder(page: Page, root: string, options: { afte
     return out;
   }, [root, options.afterHyphen === true] as const);
 }
+
+/**
+ * The chin (or the end of the beard) of each portrait, as a fraction of the picture's height, read off the picture by eye, pinned to
+ * the picture's checksum: a portrait that is rendered again no longer matches, and the test fails until its chin is measured again.
+ */
+export const CHIN: Readonly<Record<string, { readonly y: number; readonly sha256: string }>> = {
+  noah: { y: 0.74, sha256: '93673bf32f75bf3155c3c1e26133ac927bce5e10ab62e02dfc47867c9ccef796' },
+  noah_wife: { y: 0.55, sha256: '321c8946395a9cb310aad423a077cc3123e7964f852f6dab993d9cbbc6cf79a3' },
+  shem: { y: 0.74, sha256: '5b6bf32856b9378f068c5d0282002eee823170c72da132ca9e1fc05615698279' },
+  shem_wife: { y: 0.56, sha256: '176d6278a53e1fed140433219b89bd8de11c388e8ad78f4358700f968b10feba' },
+  ham: { y: 0.67, sha256: '1498f52121e35fcbe1010f97333d13236c3d865ba0a03b5814b973b35398eba7' },
+  ham_wife: { y: 0.55, sha256: '1dfe06a9784ffd14666cf9cfe75e6b28fb8fc40c2077c4ed45f75641610d1e45' },
+  japheth: { y: 0.74, sha256: 'd40aa030ae1a98e1b1dd6bb95fcab3ddfc9c1962bdcd47f6bcb228a376741ad9' },
+  japheth_wife: { y: 0.57, sha256: 'b10f7b46f6d2d70e82ca5b1b2e3287831bd003627050909bc8e742ffa883e88b' },
+};

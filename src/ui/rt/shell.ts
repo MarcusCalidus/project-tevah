@@ -52,6 +52,11 @@ export interface RtShellDeps {
   readonly setLanguage: (language: 'en' | 'de') => void;
   /** A game was loaded when the page opened: the title comes first and offers "Continue" (the test hooks leave this off). */
   readonly titleFirst?: boolean;
+  /**
+   * The finished ark opens as it is looked at, with the closing already read (the page's hook `panel=none` with a fixture, for the tests
+   * and the checkpoint's pictures); the closing's button in the strip opens its panel on Genesis 6:22. Nothing else changes.
+   */
+  readonly lookFirst?: boolean;
   /** The map behind the play screen (step 29b); without it, the play screen's empty stage. */
   readonly map?: RtMapPort;
 }
@@ -99,9 +104,11 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   /** The section the design opens at (a notice or a failure names it); else the screen chooses. */
   let designAt: SectionId | undefined;
   /** The player went on from the closing to look at the ark: it does not open by itself again. */
-  let closingSeen = false;
+  let closingSeen = deps.lookFirst === true;
   /** Which closing panel opens first: the event, or (once the ark was looked at) the one on Genesis 6:22. */
-  let closingPage: 'event' | 'did_so' = 'event';
+  let closingPage: 'event' | 'did_so' = deps.lookFirst === true ? 'did_so' : 'event';
+  /** The closing's page the player left it on (the way to the title opens the menu): going back opens the closing there. */
+  let closingLeftOn: 'event' | 'did_so' | null = null;
   /** Where each screen was opened from, and what had the focus there: going back returns to that screen and that control. */
   const openers: Partial<Record<RtScreenName, { readonly screen: RtScreenName; readonly key: string | undefined }>> = {};
   /** The control that takes the focus once the screen going back to is drawn. */
@@ -246,9 +253,13 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
             onTitle: () => go('menu'),
             onLook: () => {
               closingPage = 'did_so';
+              closingLeftOn = null;
               go('play');
             },
-            start: closingPage,
+            start: closingLeftOn ?? closingPage,
+            onPage: (page) => {
+              closingLeftOn = page;
+            },
             onText: (content) => {
               sideText = content;
               if (content !== null) report();
@@ -316,6 +327,9 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
     if (screen === 'design') node.className = 'screen game-screen design-screen';
     slot.append(node);
     other = { key, node, ...mountSide(screen, node) };
+    // The closing stands over the map: the camera shows the whole ark in the part that the panel leaves free (step 32b, as the published
+    // game's closing). The view's direction stays the player's.
+    if (screen === 'complete') play?.frameArk(node.querySelector<HTMLElement>('.panel-wrap'));
     // Every covering screen takes the focus when it opens: the control it gave itself, else its way back (the design gives itself none).
     if (covers(screen) && !node.contains(document.activeElement)) node.querySelector<HTMLElement>('.step-back, [data-role="back"], button')?.focus({ preventScroll: true });
   }
@@ -391,6 +405,14 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   function focusOpener(screen: RtScreenName, key: string | undefined): void {
     if (key === undefined) return;
     const escaped = CSS.escape(key);
+    if (screen === 'complete') {
+      // The closing's own control (the way to the title) stands in its panel, not on the play screen under it.
+      const own = other?.node.querySelector<HTMLElement>(`[data-role="${escaped}"], [data-focus="${escaped}"]`);
+      if (own) {
+        own.focus({ preventScroll: true });
+        return;
+      }
+    }
     if (screen === 'play' || screen === 'complete') {
       if (!play) return;
       // A row of the strip's "more" card is gone with the card: the focus goes to the button that opens it.
@@ -417,6 +439,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
         closingSeen = false;
         closingPage = 'event';
       }
+      closingLeftOn = null;
       lastStatus = status;
       render();
       return;

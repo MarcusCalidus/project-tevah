@@ -903,6 +903,24 @@ He answered the three points that were left the same day, in his own words:
 
 Written into `CONTRIBUTING.md` section 8 (the fixed word; the study note) and `docs/glossary.md` (the row for the Flood, which had named „Sintflut“ for 1. Mose 7).
 
+## 2026-12-16: the closing may put the camera on the finished ark
+
+Step 32b of the refactor brought the closing to the game in real time. The published game's closing puts the camera on the whole finished ark, beside its panel and again after "Look at the ark"; the real-time row of decision 127 says the camera never moves or turns by itself. The lead built the closing in real time as the published one, never turning the view, called it an exception to that row and put it to the maintainer as his to confirm or refuse.
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 248 | **"the exception you mentiones is approved"** | When the ark is complete, the closing may move the camera so that the finished ark is in view: when the closing opens and once more when "Look at the ark" leaves its panels. The view is never turned |
+
+**The lead's readings, not decided.** The approval is for this one moment and for moving, not for turning: nothing else moves the camera by itself, and the playback of work on the map stays as decision 127 has it. A camera that a test hook placed stays where it was put. Reduced motion and `?still=1` put the camera there at once (section 4: nothing eases for a player whose device asks for reduced motion). Where a turned view in a short or narrow window cannot hold the whole ark, the place with the most of it in view is taken and the view still does not turn (U96 in `docs/progress.md`). Decision 87 is untouched: the closing's two panels and their text are still not approved.
+
+### What decision 248 does to earlier decisions
+
+| Earlier decision | What it said | What holds now |
+| --- | --- | --- |
+| 127 | "Stay where I left it. The map never moves by itself." For real time: the camera never moves or turns by itself | Holds, with one exception: the closing over the finished ark moves the camera to frame it. It never turns the view |
+
+Written into `CONTRIBUTING.md` section 4 (the game in real time: the camera).
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

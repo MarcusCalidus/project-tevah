@@ -10,6 +10,7 @@ import { rtGatheringKey, rtRoleKey, rtStayKey } from '../../i18n/rt-keys.ts';
 import { MEMBERS, PREPARE_TOPICS, rt, WORSHIP_FORMATS } from '../../sim/index.ts';
 import type { RtView, RtWorship } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
+import { createCheckMark } from '../mark.ts';
 import type { RtCtx } from './ctx.ts';
 import { say } from './keys.ts';
 import { workPlace } from './places.ts';
@@ -66,7 +67,11 @@ export function buildDrawer(ctx: RtCtx, view: RtView): SideContent {
   const worship = h('div', 'rt-worship');
   worship.setAttribute('role', 'group');
   worship.setAttribute('aria-label', t('ui.rt.drawer.worship'));
-  worship.append(h('h4', 'rt-sub-h', t('ui.rt.drawer.worship')));
+  const worshipHead = h('h4', 'rt-sub-h', t('ui.rt.drawer.worship'));
+  // The ways of holding the evening are a content item (`worship.formats`): its mark while it is not yet checked, as the turn page's plan has it.
+  const worshipMark = createCheckMark('worship.formats');
+  if (worshipMark) worshipHead.append(' ', worshipMark);
+  worship.append(worshipHead);
   const rotation = view.routine.rotation;
   const choices = h('div', 'rt-choices');
   const toggles: HTMLElement[] = [];

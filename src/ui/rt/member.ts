@@ -262,7 +262,19 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
     together.hidden = talk.hidden && comfort.hidden;
   });
 
-  return { nodes, live, label: t('ui.rt.member.label', { member: name }) };
+  /*
+   * On the landscape phone the card is low: opened, it starts at the work's choices (step 32b), so that at least two of them are in view, as
+   * the turn page kept two orders in view. What the Now section says stands on the member's tile beside it, which is brought into view;
+   * where the Now section offers something to do (the call home, calling an errand off), it stays at the top.
+   */
+  const opened = (): void => {
+    if (ctx.layout() !== 'phone' || !recall.hidden || !callOff.hidden || typeof body.getBoundingClientRect !== 'function') return;
+    body.scrollTop += work.root.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    const tile = body.closest('.rt-play')?.querySelector<HTMLElement>(`.rt-member[data-member="${member}"]`);
+    tile?.scrollIntoView?.({ block: 'nearest' });
+  };
+
+  return { nodes, live, label: t('ui.rt.member.label', { member: name }), opened };
 }
 
 /** A section of the panel with its heading. */

@@ -61,6 +61,11 @@ export interface RtScreen {
   setActive(active: boolean): void;
   /** The closing's panels stand over the screen (`data-closing`): the stage stays and the interface steps back (play.css). */
   setClosing(closing: boolean): void;
+  /**
+   * Puts the camera on the whole finished ark in the part of the map that `panel` (the closing's) leaves free, or below the strip without
+   * one (step 32b, as the published game's closing), at the yaw the view has. `data-ark-framed` is "0" until the map has drawn it, then "1".
+   */
+  frameArk(panel: HTMLElement | null): void;
   /** The content ids of the texts its panel shows now, for the sound (`sound.ts`). */
   texts(): readonly string[];
   dispose(): void;
@@ -110,6 +115,21 @@ function controlTakes(target: EventTarget | null, key: string): boolean {
   return false;
 }
 
+/** Resolves after `n` animation frames (a timer where the document draws none). */
+function afterNextFrames(n: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame !== 'function') {
+      setTimeout(resolve, 0);
+      return;
+    }
+    const step = (left: number): void => {
+      if (left <= 0) resolve();
+      else requestAnimationFrame(() => step(left - 1));
+    };
+    step(n);
+  });
+}
+
 export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   const { controller } = deps;
   const map = deps.map ?? noMap();
@@ -117,7 +137,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
 
   const root = h('main', 'screen map-screen play-screen rt-play');
   const stage = h('div', 'rt-stage');
-  stage.setAttribute('aria-hidden', 'true');
+  // The stage is not hidden from assistive technology: the map in it is a named group (`nameMap`), and what the canvas draws is told by the
+  // interface's own parts.
   const hud = h('div', 'hud rt-hud');
   const overlay = h('div', 'overlay rt-overlay');
   overlay.hidden = true;
@@ -188,7 +209,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       if (result.ok && orderStroke(action, before)) deps.sound?.('sound.order_given');
       if (!result.ok) {
         ui.refusal = refusalText(action, result.reason);
-        announce(say(ui.refusal), 'refusal');
+        spokenRefusal = say(ui.refusal);
+        announce(spokenRefusal, 'refusal');
       } else if (action.type === 'return_to') {
         announceWhere();
       }
@@ -306,6 +328,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       panelEscape = null;
       if (closing) {
         const back = openers.pop();
+        // The map is a tab stop again now that the panel is gone: in step before the focus goes back to it.
+        holdMap();
         if (!focusOn(back)) focusOn('time-toggle');
       }
       return;
@@ -346,6 +370,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   type Spoken = 'event' | 'refusal' | 'pause' | 'state';
   const ORDER: Readonly<Record<Spoken, number>> = { event: 0, refusal: 1, pause: 2, state: 3 };
   let pending: { readonly text: string; readonly kind: Spoken }[] = [];
+  /** The words of the refusal last said, while it stands. */
+  let spokenRefusal: string | null = null;
   function announce(text: string, kind: Spoken): void {
     if (pending.length === 0) {
       queueMicrotask(() => {
@@ -505,14 +531,20 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     root.dataset['tick'] = String(view.tick);
     // Once the ark is complete and only looked at, the strip keeps the way back to the closing, the notes and the menu (rt.css).
     root.dataset['complete'] = String(view.complete);
+    nameMap(view.complete);
     strip.update(view);
     timebar.update(view);
     roster.update(view);
     side.update(view, full);
     notices.update(noticeInputs(view), ui.refusal);
+    // A refusal taken away takes its words out of the live region with it, as on the turn page: the region holds no refusal that no longer stands.
+    if (ui.refusal === null && spokenRefusal !== null) {
+      if (live.textContent === spokenRefusal) live.textContent = '';
+      spokenRefusal = null;
+    }
     renderPanel();
     // Under a panel, the closing or another screen the map is a picture behind something: the player's input does not turn it.
-    map.holdTurn(covered());
+    holdMap();
     // A panel that holds the game closes the strip's cards: under it one would look pressable and take no click (step 29c).
     if (panelShown !== '' && ui.popover !== null) {
       ui.popover = null;
@@ -524,6 +556,38 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     if (full) measureMapFree(false);
     stay.update(view);
     deps.onUpdate?.();
+  }
+
+  /**
+   * The map's name and role (step 32b), on the map's container, the stage's one child. The map is a tab stop while it is free (`syncMapStop`): its
+   * keys are the renderer's input on the window, which rests while a button has the focus. The name tells the keys of the state it is in: in play
+   * the arrows move the view or, while a place is being chosen, that place; at "Look at the ark" they move the view only.
+   */
+  function nameMap(looking: boolean): void {
+    const node = stage.firstElementChild;
+    if (!node) return;
+    syncMapStop(node);
+    if (node.getAttribute('role') !== 'group') node.setAttribute('role', 'group');
+    const label = t(looking ? 'ui.map.label_look' : 'ui.rt.map.label');
+    if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
+  }
+
+  /** The map is a tab stop while it is free, so that a keyboard player can reach the renderer's keys (they rest while a button has the focus). */
+  function syncMapStop(node: Element): void {
+    if (covered()) {
+      if (node.hasAttribute('tabindex')) node.removeAttribute('tabindex');
+      if (node.getAttribute('data-focus') === 'map') node.removeAttribute('data-focus');
+    } else {
+      if (node.getAttribute('tabindex') !== '0') node.setAttribute('tabindex', '0');
+      if (node.getAttribute('data-focus') !== 'map') node.setAttribute('data-focus', 'map');
+    }
+  }
+
+  /** What covers the map changed: the port holds the turn, and the container is a tab stop or is not. */
+  function holdMap(): void {
+    map.holdTurn(covered());
+    const node = stage.firstElementChild;
+    if (node) syncMapStop(node);
   }
 
   /** Something covers the screen: another screen, the closing, or a panel over the game. The map takes no tap and no key under it. */
@@ -710,6 +774,32 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   let active = true;
   /** The closing stands over the screen (the shell's): its keys do nothing under it either. */
   let underClosing = false;
+
+  /** The newest request to frame the ark: an older one that is still waiting neither asks the port nor writes the mark. */
+  let framingGen = 0;
+  /** The closing frames the ark (the map's port does it, once the map has drawn its first frame). */
+  function frameArk(panel: HTMLElement | null): void {
+    if (!map.frameArk) return;
+    const gen = ++framingGen;
+    root.dataset['arkFramed'] = '0';
+    // The closing shows again over a map that was hidden (the menu was over it): hidden, the map has no size, and it measures its container
+    // again only in the frame after it is shown. A framing asked before that is measured on a map without a size and ends at the farthest
+    // zoom, away from the ark. So the ark is framed after that frame, not before.
+    void afterNextFrames(2)
+      .then((): Promise<boolean> | false =>
+        gen !== framingGen ? false : map.frameArk!((frame) => {
+        if (panel && !panel.isConnected) return null;
+        // Below the strip, beside or above the panel while it stands. Unlike the turn page's, the strip stays over the map under the
+        // closing too (its way back, the notes and the menu), so the ark is kept below it then as well (step 32b).
+        const top = Math.max(0, head.getBoundingClientRect().bottom - frame.top);
+        const r = panel?.getBoundingClientRect();
+        return { top, panel: r ? { left: r.left - frame.left, top: r.top - frame.top, right: r.right - frame.left, bottom: r.bottom - frame.top } : null };
+        }),
+      )
+      .then((framed) => {
+        if (framed && gen === framingGen) root.dataset['arkFramed'] = '1';
+      });
+  }
   update(true);
   root.dataset['layout'] = layout;
   fitUnderStrip();
@@ -735,7 +825,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       if (next === active) return;
       active = next;
       root.hidden = !next;
-      map.holdTurn(covered());
+      holdMap();
       if (!next) return;
       // A panel that stood while the screen was hidden is drawn again, so that it takes the focus now that it can be seen.
       panelShown = '';
@@ -744,10 +834,15 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       fitUnderStrip();
     },
     setClosing: (next) => {
+      const was = underClosing;
       underClosing = next;
       root.dataset['closing'] = String(next);
-      map.holdTurn(covered());
+      holdMap();
+      // The closing's panels are gone and the ark is looked at: it is framed once more, in the whole map below the strip. Nothing moves the
+      // camera after that.
+      if (was && !next && controller.status().kind === 'complete') frameArk(null);
     },
+    frameArk,
     texts: () => shownTexts,
     dispose: () => {
       stay.dispose();

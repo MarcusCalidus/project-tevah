@@ -79,8 +79,10 @@
   min-height: 0;
 }
 
+/* The way to the overview keeps the room its words take (a translation a little longer than the English too); the heading beside it wraps. */
 .rt-drawer-toggle {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
   min-height: 44px;
@@ -149,19 +151,28 @@
   --tile: 44px;
 }
 
+/*
+ * A tile's marks stand at the face's lower right corner and, where there are more, upwards along its right edge (step 32b): each stands
+ * just right of the face (FACE_BOX in portraits.ts, whose right edge is at 77 % of the picture), whatever the tile's size, so that no
+ * mark covers a face. They reach into the gap between the face and the words, never to the words: a mark's size (`--rt-mark`, its whole
+ * box) is at most 23 % of the tile plus the gap and 2.6 px, which each layout keeps.
+ */
 .rt-badges {
+  --rt-mark: 24px;
   position: absolute;
-  right: -7px;
+  right: calc(0.23 * var(--tile) - var(--rt-mark) - 0.4px);
   bottom: -7px;
   display: flex;
+  flex-direction: column-reverse;
   gap: 2px;
 }
 
 .rt-mark {
   display: grid;
+  box-sizing: border-box;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: var(--rt-mark);
+  height: var(--rt-mark);
   color: var(--ui-text);
   background: var(--ui-clay);
   border: 2px solid var(--ui-rim);
@@ -844,6 +855,11 @@
   --rt-roster-w: 270px;
 }
 
+.rt-play[data-layout='compact'] .rt-badges,
+.rt-play[data-layout='mid'] .rt-badges {
+  --rt-mark: 22px;
+}
+
 .rt-play[data-layout='compact'] .rt-member {
   min-height: 44px;
   padding-top: 2px;
@@ -924,6 +940,14 @@
   min-height: 0;
 }
 
+/*
+ * The notices end above the middle of the map, as the turn page kept it free (step 32b): a tap in the middle reaches the map. Their list
+ * scrolls inside the column (`--rt-strip` is the strip's bottom, fitUnderStrip; where the strip is lower than its default, they end higher).
+ */
+.rt-play[data-layout='narrow'] .rt-notices {
+  max-height: calc(50% - var(--rt-strip) - 28px);
+}
+
 .rt-play[data-layout='narrow'] .rt-roster {
   order: 2;
   flex: 0 0 auto;
@@ -939,6 +963,16 @@
   flex-direction: row;
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+/* The marks a little smaller beside the smaller face, so that they stay in the gap before the words. */
+.rt-play[data-layout='narrow'] .rt-badges {
+  --rt-mark: 20px;
+}
+
+.rt-play[data-layout='narrow'] .rt-mark svg.glyph {
+  width: 13px;
+  height: 13px;
 }
 
 /* Wide enough for the longest word of a tile's line beside the face, also in a wide font: „Archenbaustelle.“ and „abgeschnitten,“. */
@@ -997,9 +1031,8 @@
   padding: 2px 6px 2px 2px;
 }
 
-.rt-play[data-layout='phone'] .rt-mark {
-  width: 18px;
-  height: 18px;
+.rt-play[data-layout='phone'] .rt-badges {
+  --rt-mark: 18px;
 }
 
 .rt-play[data-layout='phone'] .rt-mark svg.glyph {
@@ -1028,6 +1061,19 @@
   max-width: 460px;
   max-height: calc(100% - var(--rt-strip) - var(--rt-bar) - 24px - var(--rt-bottom));
   z-index: 2;
+}
+
+/*
+ * With a card open on the landscape phone (a member, a list, the overview) the notices give way to it, and the card would lie over the
+ * compass's place beside them (step 32b). The compass then stands at the right edge under the strip, where the notices stood, and the card
+ * ends a compass's width and a gap before it (on a phone wider than about 760 px the card's own greatest width ends it sooner anyway).
+ */
+.rt-play[data-layout='phone']:not([data-side='']) .rt-side {
+  right: calc(var(--rt-edge-right) + 60px);
+}
+
+.rt-play[data-layout='phone']:not([data-side='']) .rt-hud > .hud-compass {
+  right: var(--rt-edge-right);
 }
 
 .rt-play[data-layout='phone'] .rt-side-body {

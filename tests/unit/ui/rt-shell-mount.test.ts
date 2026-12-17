@@ -398,6 +398,26 @@ describe('the focus, Escape and the live region', () => {
     expect(liveRegion.textContent).toBe('');
   });
 
+  it('back from the menu opened by "To the title" reopens the closing on its second panel with the focus on "To the title" (step 32b, phase 7)', async () => {
+    const h = harness({ testCampaignOverStoredText: carried('complete') });
+    const controller = await started(h);
+    const { shell, host } = mount(recorded(controller));
+    await settle();
+    expect(shell.shown()).toBe('complete');
+    expect(one(host, '[data-page]').dataset['page']).toBe('event');
+    one(host, '[data-role="next"]').click();
+    expect(one(host, '[data-page]').dataset['page']).toBe('did_so');
+    one(host, '[data-role="title"]').focus();
+    one(host, '[data-role="title"]').click();
+    await settle();
+    expect(shell.shown()).toBe('menu');
+    pressKey('Escape');
+    await settle();
+    expect(shell.shown()).toBe('complete');
+    expect(one(host, '[data-page]').dataset['page']).toBe('did_so');
+    expect(fakeDocument.activeElement === one(host, '[data-role="title"]')).toBe(true);
+  });
+
   it('under the closing the play screen’s keys do nothing: "3" sets no speed, Space does not resume', async () => {
     const h = harness({ testCampaignOverStoredText: carried('complete') });
     const controller = await started(h);

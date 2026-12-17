@@ -1,10 +1,9 @@
 import { brokenWordsUnder } from './hud-helpers.ts';
-import type { Page } from '@playwright/test';
 import { contentItems } from '../../src/content/index.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { contentIdShowing, expect, expectOnlyTranslatedText, markCount, noticeKey, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
-import { openScreen } from './screens-harness.ts';
+import { layoutProblems, openScreen } from './screens-harness.ts';
 
 /**
  * The side screens (title, its credits, menu, notes, skills and the three panels), mounted by `src/ui/preview.ts` from a fixture, at the
@@ -22,35 +21,6 @@ function text(_lang: 'en', key: string): string {
   const entry = entries[key];
   if (entry === undefined) throw new Error(`No English text for ${key}`);
   return entry;
-}
-
-/** Problems with the box model of what is on the page now. */
-async function measureLayout(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    const root = document.documentElement;
-    if (root.scrollWidth > root.clientWidth) out.push(`page scrolls sideways: ${root.scrollWidth} > ${root.clientWidth}`);
-    if (root.scrollHeight > root.clientHeight) out.push(`page scrolls: ${root.scrollHeight} > ${root.clientHeight}`);
-    for (const node of document.querySelectorAll<HTMLElement>('.aside-screen *')) {
-      if (node.closest('svg')) continue;
-      if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX === 'visible' && node.clientWidth > 0) out.push(`${node.className || node.tagName} is wider than its box: ${node.scrollWidth} > ${node.clientWidth}`);
-      const r = node.getBoundingClientRect();
-      if (r.width > 0 && (r.right > window.innerWidth + 0.5 || r.left < -0.5)) out.push(`${node.className || node.tagName} is outside the window sideways`);
-    }
-    for (const node of document.querySelectorAll<HTMLElement>('.aside-screen button, .aside-screen a')) {
-      const r = node.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      if (r.width < 44 || r.height < 44) out.push(`${node.className} is ${Math.round(r.width)} x ${Math.round(r.height)}`);
-    }
-    return out;
-  });
-}
-
-/** The same with the system's own font and with a wide one (Linux, Android and Windows have wider fonts than a Mac). */
-async function layoutProblems(page: Page): Promise<string[]> {
-  const narrow = await measureLayout(page);
-  const wide = await withWideFont(page, () => measureLayout(page));
-  return [...narrow, ...wide.map((problem) => `wide font: ${problem}`)];
 }
 
 for (const screen of SCREENS) {

@@ -1,8 +1,15 @@
+import type { Page } from '@playwright/test';
 import { getMap, rt } from '../../src/sim/index.ts';
-import { expect, languages, test } from './fixtures.ts';
-import { expectLayout } from './hud-helpers.ts';
-import { SEASON, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, measureStayAsks, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { expect, languages, test, withWideFont } from './fixtures.ts';
+import type { Lang } from './fixtures.ts';
+import { expectLayout, expectMiddleFree, expectStockNames } from './hud-helpers.ts';
+import { SEASON, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectSaved, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
+
+// The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
+// that open the map (playwright.config.ts). A limit is not a check. On a slow runner of CI a test of 35 to 53 seconds ran past one minute
+// (step 32b, CI's third run on pull request 133).
+test.describe.configure({ timeout: 120_000 });
 
 /**
  * The play screen of the game in real time (step 29a) behind `?rt=1`, without the map: the strip, the family, a member's panel, the
@@ -80,6 +87,8 @@ for (const lang of languages) {
       await page.keyboard.press('Escape');
       await expect(side(page)).toBeHidden();
       await expect(tile(page, 'shem')).toBeFocused();
+      // The tile is no longer the chosen one once its panel has closed (play.spec.ts: aria-pressed false again).
+      await expect(tile(page, 'shem')).toHaveAttribute('aria-pressed', 'false');
       // Space on a button is the button's: it opens the panel again and does not start time.
       await page.keyboard.press('Space');
       await expect(side(page)).toBeVisible();
@@ -302,6 +311,11 @@ for (const lang of languages) {
       await expect(page.locator('.rt-notice[data-notice="food_short"]')).toBeVisible();
     });
 
+    test("a joiner's lines name the stage they give, whole and inside the panel, also with a wide font", async ({ page }) => {
+      await checkJoinerStageLine(page, lang);
+      await expect(side(page).locator('.rt-brings-now')).toBeVisible();
+    });
+
     // Decision 204's four places are two tests (step 22l): each opens its own game, and on a big upright tablet under CI's software drawing
     // the two together ran up to the 60 s limit.
     test('what a stay at home would keep the family from is said before the choice, in the first place, the evening\'s switches, and fits (decision 204)', async ({ page }) => {
@@ -435,7 +449,7 @@ for (const lang of languages) {
       expect(tick).toBe(SEASON);
       await closeEvents(page);
       await page.evaluate(() => (window as Window).__tevahRt?.flush());
-      await expect(screen(page)).toHaveAttribute('data-rt-saving', 'ok');
+      await expectSaved(screen(page));
       await page.reload();
       await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
       await expect(screen(page)).toHaveAttribute('data-rt-tick', String(SEASON));
@@ -484,4 +498,189 @@ test.describe('decision 204\'s answers off the main thread (step 22k)', () => {
     const frames = measured.framesDuring.reduce((sum, n) => sum + n, 0);
     expect(frames, `frames painted during ${String(Math.round(answering))} ms of answers`).toBeGreaterThanOrEqual(Math.floor(answering / 34));
   });
+});
+
+// ---- Step 32b: what the turn page's play-narrow.spec.ts asked of the play screen in every layout and still means in real time (and what
+// play.spec.ts asked that play-narrow.spec.ts asked too), asked of the page of `?rt=1` as strictly. What play.spec.ts alone asked, in the
+// gate's three sizes, is in rt-play-wide.spec.ts. A fixture opens the game paused, as it was carried over.
+
+/** Opens a fixture on the page of `?rt=1`, paused as it comes, with the screen ready. */
+async function openRtFixture(page: Page, fixture: string, lang: Lang | 'xx' = 'en', extra = ''): Promise<void> {
+  await page.goto(`/?rt=1&still=1&quality=low&nosave=1&lang=${lang}&fixture=${fixture}${extra}`);
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+  await expect(play(page)).toHaveAttribute('data-ready', '1');
+}
+
+/** The layout the screen has chosen. */
+const layoutOf = (page: Page): Promise<string | null> => play(page).getAttribute('data-layout');
+
+test.describe('from fixtures', () => {
+  for (const fixture of ['start', 'early', 'midgame', 'late']) {
+    for (const lang of languages) {
+      test(`nothing overflows, every target is 44 px and the middle of the map is free, from the ${fixture} fixture in ${lang}`, async ({ page }) => {
+        await openRtFixture(page, fixture, lang);
+        if ((await panel(page, 'commission').count()) > 0) {
+          await expectLayout(page, 'first panel');
+          await readCommission(page, lang);
+        }
+        await expectLayout(page, 'map and strip');
+        await expectTargets(page, 'map and strip');
+        await expectMiddleFree(page, 'map and strip');
+        await tile(page, 'noah').click();
+        await expect(side(page)).toBeVisible();
+        await expectLayout(page, 'a member chosen');
+        await expectTargets(page, 'a member chosen');
+        await side(page).locator('[data-focus="role:feller"]').click();
+        await expect(side(page).locator('[data-focus="list-title"]')).toBeVisible();
+        await expectLayout(page, 'the list of places');
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await expect(side(page)).toBeHidden();
+        await page.locator('.rt-roster [data-focus="drawer"]').click();
+        await expect(side(page).locator('.rt-worship')).toBeVisible();
+        await expectLayout(page, 'the overview');
+        await expectTargets(page, 'the overview');
+        await page.keyboard.press('Escape');
+        await page.locator('[data-focus="unity"]').click();
+        await expect(page.locator('.popover')).toBeVisible();
+        await expectLayout(page, 'unity');
+        await page.locator('[data-focus="unity"]').click();
+        await expect(page.locator('.popover')).toBeHidden();
+        await expectMiddleFree(page, 'with the card closed');
+      });
+    }
+  }
+});
+
+for (const lang of languages) {
+  test(`the numbers of the strip, the year and the unity word never break across lines, also with a wide font, in ${lang}`, async ({ page }) => {
+    await openRtFixture(page, 'late', lang);
+    const lines = (): Promise<string[]> =>
+      page.evaluate(() => {
+        const out: string[] = [];
+        for (const node of document.querySelectorAll<HTMLElement>('.hud-top .hud-num, .hud-unity b, .rt-calendar-words b, .rt-calendar-words i')) {
+          if (node.getBoundingClientRect().width === 0) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rows = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
+          if (rows > 1) out.push(`"${node.textContent}" is on ${rows} lines`);
+        }
+        return out;
+      });
+    expect(await lines()).toEqual([]);
+    expect(await withWideFont(page, lines)).toEqual([]);
+    // There are numbers and words to look at: six stocks, the unity word and the year.
+    expect(await page.locator('.hud-top .hud-stock .hud-num').count()).toBe(6);
+    await expect(page.locator('.hud-unity b')).not.toHaveText('');
+    await expect(page.locator('.rt-calendar-words b')).not.toHaveText('');
+  });
+
+}
+
+for (const lang of languages) {
+  test(`the six stocks show their names on the wide layouts and not on the phone or in a narrow window, whole, in their pebbles and clear of each other, also with a wide font, in ${lang}`, async ({ page }) => {
+    await openRtFixture(page, 'midgame', lang);
+    await expectStockNames(page, lang);
+  });
+}
+
+test('the earlier years are reached through the "more" card where the strip has no room for them, and then there is no earlier-years button in the strip', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  const more = page.locator('.hud-buttons [data-focus="more"]');
+  const years = page.locator('.hud-buttons [data-focus="years"]');
+  if (await more.isVisible()) {
+    await expect(years).toBeHidden();
+    await more.click();
+    await page.locator('[data-focus="more-years"]').click();
+  } else if ((await layoutOf(page)) === 'phone') {
+    // The landscape phone has neither: the earlier years are in the menu (rt-helpers.ts `openFromStrip`).
+    await expect(years).toBeHidden();
+    await page.locator('.hud-buttons [data-focus="menu"]').click();
+    await page.locator('.aside-screen[data-screen="title"] [data-role="restore"]').click();
+  } else {
+    await expect(years).toBeVisible();
+    await years.click();
+  }
+  await expect(page.locator('.aside-restore')).toBeVisible();
+});
+
+// ---- Step 32b, phase 6: what play-narrow.spec.ts asked of the folds of the narrow layouts and still means in real time.
+
+/** The layout each project of this spec stands in (playwright.config.ts): the names the screen gives itself. */
+const LAYOUT_OF_PROJECT: Readonly<Record<string, string>> = {
+  desktop: 'full',
+  tablet: 'full',
+  'phone-landscape': 'phone',
+  'tablet-portrait': 'mid',
+  'desktop-narrow': 'narrow',
+  'tablet-slide-over': 'narrow',
+};
+
+test('the layout is named by its window, and in the mid and narrow layouts the "more" card holds what the strip folds away, measured open, closed by Escape with the focus back on its button', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  const layout = await layoutOf(page);
+  const width = page.viewportSize()?.width ?? 0;
+  expect(layout).toBe(LAYOUT_OF_PROJECT[test.info().project.name]);
+  if (layout === 'mid' || layout === 'narrow') expect(layout).toBe(width >= 700 ? 'mid' : 'narrow');
+  const more = page.locator('.hud-buttons [data-focus="more"]');
+  if (layout !== 'mid' && layout !== 'narrow') {
+    await expect(more).toHaveCount(0);
+    return;
+  }
+  if (layout === 'mid') {
+    await expect(page.locator('.hud-buttons [data-focus="skills"]')).toBeVisible();
+    await expect(page.locator('.hud-buttons [data-focus="notes"]')).toBeVisible();
+    await more.click();
+    await expect(page.locator('[data-focus="more-skills"]')).toHaveCount(0);
+    await expect(page.locator('[data-focus="more-menu"]')).toBeVisible();
+  } else {
+    await expect(page.locator('.hud-buttons [data-focus="skills"]')).toHaveCount(0);
+    await expect(page.locator('.hud-buttons [data-focus="notes"]')).toHaveCount(0);
+    await more.click();
+    for (const entry of ['more-skills', 'more-notes', 'more-menu']) await expect(page.locator(`[data-focus="${entry}"]`)).toBeVisible();
+  }
+  await expectLayout(page, 'the more card');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.popover')).toBeHidden();
+  await expect(more).toBeFocused();
+});
+
+for (const lang of languages) {
+  test(`the menu, the notes, the skills and the design open from the strip, hide the play screen and close again by their own Back button, in ${lang}`, async ({ page }) => {
+    await openRtFixture(page, 'midgame', lang);
+    for (const [entry, screenSelector, back] of [
+      ['menu', '.aside-title', '[data-role="back"]'],
+      ['notes', '.aside-notes', '[data-role="back"]'],
+      ['skills', '.aside-skills', '[data-role="back"]'],
+    ] as const) {
+      await openFromStrip(page, entry);
+      await expect(page.locator(screenSelector)).toBeVisible();
+      await expect(play(page)).toBeHidden();
+      await page.locator(`${screenSelector} ${back}`).click();
+      await expect(play(page)).toBeVisible();
+      await expect(page.locator(screenSelector)).toHaveCount(0);
+    }
+    await openFromStrip(page, 'design');
+    await expect(page.locator('.design-screen')).toBeVisible();
+    await expect(play(page)).toBeHidden();
+    await page.locator('.step-back').click();
+    await expect(play(page)).toBeVisible();
+    await expect(page.locator('.rt-play .rt-stage .map-view')).toHaveAttribute('data-map-ready', '1');
+  });
+}
+
+// Step 32b, phase 6: play.spec.ts "the focus goes to the map when the start texts close, by button and by Escape". The map is no focus stop in
+// real time; the code sends the focus to the pause button of the time bar (src/ui/rt/screen.ts, `closePanel`: `focusOn('time-toggle')` when
+// nothing opened the panel), so that it is on a control of the play screen and not lost on the body. The Escape half does not exist: Escape
+// closes nothing at the commission (src/ui/rt/panels.ts: "where Escape closes nothing (a failure, the commission)"), which is asserted here.
+test('the focus goes to the time bar\'s pause button when the start texts close by the panel\'s own button; Escape closes nothing at the commission', async ({ page }) => {
+  const focused = (): Promise<string | undefined> => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus']);
+  await openRt(page, 'en');
+  await expect(panel(page, 'commission')).toBeVisible();
+  await panel(page, 'commission').locator('[data-focus="commission-next"]').focus();
+  await page.keyboard.press('Escape');
+  await expect(panel(page, 'commission')).toBeVisible();
+  await readCommission(page, 'en');
+  await expect.poll(focused).toBe('time-toggle');
 });

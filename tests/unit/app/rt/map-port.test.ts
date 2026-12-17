@@ -5,6 +5,7 @@ import { FIELD_ZONE_REACH_MM, HAUL_ZONE_REACH_MM, TAR_ZONE_REACH_MM, WOOD_ZONE_R
 import { KEY_STEP_MAX_MM, KEY_STEP_MIN_MM, keyStep, rtMapAdapter, stepAt } from '../../../../src/app/rt/map-port.ts';
 import type { RtMapContainer, RtMapKey, RtMapSurface, RtMapTap } from '../../../../src/app/rt/map-port.ts';
 import type { RtController } from '../../../../src/app/rt/index.ts';
+import { frameArkIn } from '../../../../src/ui/frame-ark.ts';
 import { harness, started } from './helpers.ts';
 
 /**
@@ -24,6 +25,35 @@ interface FakeMap extends RtMapSurface {
   asked: [number, number, boolean] | null;
   tap(tap: RtMapTap): void;
   yawNow: number;
+  /** Where the camera looks (millimetres) and its zoom. */
+  cam: { x: number; y: number; zoom: number };
+  /** How far the camera may stand from the map's middle, millimetres at zoom 0 (as the renderer, it is held over the land: less the farther it is). */
+  reachMm: number;
+}
+
+/** The middle of the fake's land, millimetres. */
+function landMiddle(): RtPoint {
+  const points = getMap().hexes.map((hex) => rt.centreOf(hex.index));
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+}
+
+/** The fake's screen: 800 by 600 px, the camera's point in the middle, turned by the yaw; farther away (a larger zoom) everything is smaller. */
+function fakeScreenOf(cam: { x: number; y: number; zoom: number }, yaw: number, hex: number): { x: number; y: number; visible: boolean } {
+  return fakeScreenOfPoint(cam, yaw, rt.centreOf(hex));
+}
+
+/** The same for a ground point (millimetres); the framing's tests put it in place of the keyboard's tests' simpler one. */
+function fakeScreenOfPoint(cam: { x: number; y: number; zoom: number }, yaw: number, at: RtPoint): { x: number; y: number; visible: boolean } {
+  const c = cam;
+  const scale = 0.002 / cam.zoom;
+  const dx = (at.x - c.x) * scale;
+  const dy = (at.y - c.y) * scale;
+  // Facing `yaw` (0 north, a quarter turn east): what lies that way is up on the screen.
+  const x = 400 + dx * Math.cos(yaw) + dy * Math.sin(yaw);
+  const y = 300 - dx * Math.sin(yaw) + dy * Math.cos(yaw);
+  return { x, y, visible: x >= 0 && y >= 0 && x <= 800 && y <= 600 };
 }
 
 function fakeMap(): FakeMap {
@@ -37,6 +67,8 @@ function fakeMap(): FakeMap {
     figure: () => null,
     asked: null,
     yawNow: 0,
+    cam: { ...rt.centreOf(getMap().home), zoom: 0.5 },
+    reachMm: Infinity,
     tap: (tap) => {
       for (const fn of taps) fn(tap);
     },
@@ -66,7 +98,16 @@ function fakeMap(): FakeMap {
     // The middle of the map lies over the ground at home; one millimetre is a hundredth of a pixel on the screen.
     pickPoint: () => ({ point: rt.centreOf(getMap().home), hex: getMap().home }),
     screenOfPoint: (p) => ({ x: p.x / 100, y: p.y / 100, visible: true }),
-    moveTo: (hex, options) => void fake.calls.push(`moveTo ${hex} ${JSON.stringify(options ?? {})}`),
+    moveTo: (hex, options) => {
+      fake.calls.push(`moveTo ${hex} ${JSON.stringify(options ?? {})}`);
+      const zoom = options?.zoom ?? fake.cam.zoom;
+      const to = rt.centreOf(hex);
+      const middle = landMiddle();
+      const reach = fake.reachMm * (1 - zoom);
+      const held = (v: number, m: number): number => Math.min(m + reach, Math.max(m - reach, v));
+      fake.cam = { x: held(to.x, middle.x), y: held(to.y, middle.y), zoom };
+    },
+    screenOf: (hex) => fakeScreenOf(fake.cam, fake.yawNow, hex),
     holdTurn: (held: boolean) => void fake.calls.push(`holdTurn ${String(held)}`),
     get yaw() {
       return fake.yawNow;
@@ -425,5 +466,159 @@ describe('the map behind the play screen of the game in real time (step 29b)', (
     expect(map.follows).toBeNull();
     expect(map.zone).toBeNull();
     expect(map.aim).toBeNull();
+  });
+
+  describe('the closing frames the ark (step 32b)', () => {
+    /** An adapter whose map has drawn `frames` frames (not yet its first while `ready` is false), with timers run by hand. */
+    async function framing(options: { keepCamera?: boolean; yaw?: number; reachMm?: number } = {}): Promise<{
+      map: FakeMap;
+      adapter: ReturnType<typeof rtMapAdapter<RtMapContainer>>;
+      drawn: { ready: boolean; frames: number };
+      run: () => void;
+    }> {
+      const controller = await started(harness(), 12);
+      const map = fakeMap();
+      map.yawNow = options.yaw ?? 0;
+      if (options.reachMm !== undefined) map.reachMm = options.reachMm;
+      map.screenOfPoint = (p) => fakeScreenOfPoint(map.cam, map.yawNow, p);
+      const drawn = { ready: false, frames: 0 };
+      let queue: (() => void)[] = [];
+      const adapter = rtMapAdapter({
+        map,
+        controller,
+        container: fakeContainer(),
+        keys: () => () => undefined,
+        shown: () => true,
+        drawn: () => drawn,
+        later: (fn) => void queue.push(fn),
+        ...(options.keepCamera === true ? { keepCamera: true } : {}),
+      });
+      const run = (): void => {
+        const now = queue;
+        queue = [];
+        for (const fn of now) fn();
+      };
+      return { map, adapter, drawn, run };
+    }
+    const moves = (map: FakeMap): string[] => map.calls.filter((c) => c.startsWith('moveTo'));
+    /** A panel as wide as the fake's 800 by 600 px over its lower third, and the free part above it, where the published way aims. */
+    const panelLow = { top: 0, panel: { left: 0, top: 400, right: 800, bottom: 600 } };
+    const aboveThePanel = { x0: 0, y0: 0, x1: 800, y1: 400 };
+
+    // A camera that may go anywhere, and one held over the land as the renderer holds it (where the published way alone leaves the ark
+    // partly outside in a turned view, and every place is tried).
+    // (Turned 1.1 with a reach of 600 m, and 2.3 with 300 m, the published way alone leaves an end of the ark outside: the next test.)
+    for (const [yaw, reachMm] of [[0, Infinity], [1.1, Infinity], [Math.PI, Infinity], [0, 600_000], [1.1, 600_000], [2.3, 600_000], [2.3, 300_000]] as const) {
+      it(`waits for the map's first frame, then puts every hex of the ark in the free part at the yaw the view has (${yaw.toFixed(2)}, camera's reach ${String(reachMm)}), never turning it`, async () => {
+        const { map, adapter, drawn, run } = await framing({ yaw, reachMm });
+        let framed: boolean | null = null;
+        void adapter.port.frameArk(() => panelLow).then((done) => (framed = done));
+        run();
+        expect(moves(map), 'nothing moves before the first frame').toEqual([]);
+        drawn.ready = true;
+        run();
+        // The last move eases (the map moves at once only under reduced motion); the ones before it measure.
+        const last = moves(map).at(-1) ?? '';
+        expect(last).not.toContain('instant');
+        expect(map.calls).not.toContain('turnNorth');
+        expect(map.yawNow).toBe(yaw);
+        for (const hex of getMap().arkRow) {
+          const p = fakeScreenOf(map.cam, yaw, hex);
+          expect(p.x, `hex ${hex}`).toBeGreaterThanOrEqual(aboveThePanel.x0 + 6);
+          expect(p.x, `hex ${hex}`).toBeLessThanOrEqual(aboveThePanel.x1 - 6);
+          expect(p.y, `hex ${hex}`).toBeGreaterThanOrEqual(aboveThePanel.y0 + 6);
+          expect(p.y, `hex ${hex}`).toBeLessThanOrEqual(aboveThePanel.y1 - 6);
+        }
+        // It is done once the map has drawn a frame with the camera there.
+        await Promise.resolve();
+        expect(framed).toBeNull();
+        drawn.frames++;
+        run();
+        await Promise.resolve();
+        expect(framed).toBe(true);
+      });
+    }
+
+    it('the published way alone does not hold the whole ark in those two turned views; the search does', async () => {
+      for (const [yaw, reachMm] of [[1.1, 600_000], [2.3, 300_000]] as const) {
+        const map = fakeMap();
+        map.yawNow = yaw;
+        map.reachMm = reachMm;
+        map.screenOfPoint = (p) => fakeScreenOfPoint(map.cam, yaw, p);
+        const holds = (): boolean =>
+          getMap().arkRow.every((hex) => {
+            const p = fakeScreenOf(map.cam, yaw, hex);
+            return p.visible && p.x >= aboveThePanel.x0 + 6 && p.x <= aboveThePanel.x1 - 6 && p.y >= aboveThePanel.y0 + 6 && p.y <= aboveThePanel.y1 - 6;
+          });
+        frameArkIn(map, { width: 800, height: 600 }, aboveThePanel);
+        expect(holds(), `published, ${yaw}`).toBe(false);
+        frameArkIn(map, { width: 800, height: 600 }, aboveThePanel, { search: panelLow });
+        expect(holds(), `searched, ${yaw}`).toBe(true);
+      }
+    });
+
+    it('where the ark with its height fits nowhere, the search keeps its row and both ends inside (a short room, the ark upright on the screen)', () => {
+      // The fake's room is 360 px high under a bar of 240, and the camera is held over the land (600 m); the ark stands upright on the
+      // screen. With its height leaned up no place holds it; the row and the ends are what the search keeps (the fewest points outside,
+      // which it took before, left an end under the bar).
+      const yaw = Math.PI / 2;
+      const map = fakeMap();
+      map.yawNow = yaw;
+      map.reachMm = 600_000;
+      map.screenOfPoint = (p) => fakeScreenOfPoint(map.cam, yaw, p);
+      const short = { top: 240, panel: null };
+      frameArkIn(map, { width: 800, height: 600 }, { x0: 0, y0: 240, x1: 800, y1: 600 }, { search: short });
+      const row = getMap().arkRow;
+      const a = rt.centreOf(row[0] ?? 0);
+      const b = rt.centreOf(row[row.length - 1] ?? 0);
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      const u = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+      const ends = [
+        { x: a.x - u.x * 10_000, y: a.y - u.y * 10_000 },
+        { x: b.x + u.x * 10_000, y: b.y + u.y * 10_000 },
+      ];
+      const points = [...row.map((hex) => fakeScreenOf(map.cam, yaw, hex)), ...ends.map((p) => fakeScreenOfPoint(map.cam, yaw, p))];
+      for (const p of points) {
+        expect(p.visible).toBe(true);
+        expect(p.x).toBeGreaterThanOrEqual(0);
+        expect(p.x).toBeLessThanOrEqual(800);
+        expect(p.y).toBeGreaterThan(240);
+        expect(p.y).toBeLessThanOrEqual(600);
+      }
+      expect(map.yawNow).toBe(yaw);
+    });
+
+    it('leaves a camera the address placed where it is, moves nothing when the panel is gone, and ends with the port', async () => {
+      const kept = await framing({ keepCamera: true });
+      kept.drawn.ready = true;
+      expect(await kept.adapter.port.frameArk(() => panelLow)).toBe(false);
+      expect(moves(kept.map)).toEqual([]);
+
+      const gone = await framing();
+      gone.drawn.ready = true;
+      expect(await gone.adapter.port.frameArk(() => null)).toBe(false);
+      expect(moves(gone.map)).toEqual([]);
+
+      const later = await framing();
+      const first = later.adapter.port.frameArk(() => panelLow);
+      later.adapter.port.dispose();
+      later.drawn.ready = true;
+      later.run();
+      expect(await first).toBe(false);
+      expect(moves(later.map)).toEqual([]);
+    });
+
+    it('a newer framing takes over from one under way', async () => {
+      const { map, adapter, drawn, run } = await framing();
+      const older = adapter.port.frameArk(() => panelLow);
+      const newer = adapter.port.frameArk(() => ({ top: 0, panel: null }));
+      drawn.ready = true;
+      run();
+      expect(await older).toBe(false);
+      drawn.frames++;
+      run();
+      expect(await newer).toBe(true);
+      expect(moves(map).length).toBeGreaterThan(0);
+    });
   });
 });

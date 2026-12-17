@@ -2,7 +2,8 @@ import type { Page } from '@playwright/test';
 import { expect, languages, openGame, test, text } from './fixtures.ts';
 import { compassClashesEverywhere, compassUnderPanel } from './compass-helpers.ts';
 import { endSeason, readAndClose, selection, tile } from './hud-helpers.ts';
-import { centre, data, map, openMapShown, pageNotZoomedOrScrolled, signedYaw } from './map-helpers.ts';
+import { data, map, openMapShown, pageNotZoomedOrScrolled, signedYaw } from './map-helpers.ts';
+import { compass, drawnYaw, expectYaw, mapPoint, middle, needle, openRtGame, panByKeys, press, readRtCommission, rightDrag, sameAngle, tryToTurn, turnByKey, watchContextMenus } from './turn-helpers.ts';
 
 // A software renderer paints the 3D map slowly, on CI and on a loaded machine: a time limit is not a check.
 test.describe.configure({ timeout: 120_000 });
@@ -16,80 +17,6 @@ test.describe.configure({ timeout: 120_000 });
  *
  * Runs where map.spec.ts runs: desktop, tablet and phone-landscape (playwright.config.ts).
  */
-
-const compass = (page: Page) => page.locator('.hud-compass');
-
-/** The middle of the map in whole pixels, so that a drag's distance is exact. */
-async function middle(page: Page): Promise<{ x: number; y: number }> {
-  const c = await centre(page);
-  return { x: Math.round(c.x), y: Math.round(c.y) };
-}
-
-/** Drags with the right mouse button from a point, `dx` pixels sideways. */
-async function rightDrag(page: Page, from: { x: number; y: number }, dx: number): Promise<void> {
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down({ button: 'right' });
-  await page.mouse.move(from.x + dx, from.y, { steps: 8 });
-  await page.mouse.up({ button: 'right' });
-}
-
-async function expectYaw(page: Page, degrees: number): Promise<void> {
-  await expect(map(page)).toHaveAttribute('data-yaw', (((degrees % 360) + 360) % 360).toFixed(1));
-}
-
-/** Presses a key `times` times. */
-async function press(page: Page, key: string, times: number): Promise<void> {
-  for (let i = 0; i < times; i++) await page.keyboard.press(key);
-}
-
-/** Q or E pressed `times` times with the focus on the map (the map's keys do nothing while a button has the focus). */
-async function turnByKey(page: Page, key: 'q' | 'e', times: number): Promise<void> {
-  await map(page).focus();
-  await press(page, key, times);
-}
-
-/** Records whether every context menu the page asked for was refused (the map cancels it). */
-async function watchContextMenus(page: Page): Promise<() => Promise<boolean[]>> {
-  await page.evaluate(() => {
-    const w = window as unknown as { __menus: boolean[] };
-    w.__menus = [];
-    window.addEventListener('contextmenu', (e) => w.__menus.push(e.defaultPrevented));
-  });
-  return () => page.evaluate(() => (window as unknown as { __menus: boolean[] }).__menus);
-}
-
-/**
- * Something that is seen to happen after the inputs before it: three arrow keys pan the map at once (reduced motion), so once the
- * centre has moved, every input before them has been handled and drawn. (With the focus on the map the arrows also move the selection.)
- */
-async function panByKeys(page: Page): Promise<void> {
-  const hex = await data(page, 'centre-hex');
-  await map(page).focus();
-  await press(page, 'ArrowRight', 3);
-  await expect.poll(() => data(page, 'centre-hex')).not.toBe(hex);
-}
-
-/** The angle of the compass's needle, degrees, from its `transform="rotate(a 16 16)"`. */
-async function needle(page: Page): Promise<number> {
-  const transform = (await page.locator('.hud-compass .compass-needle').getAttribute('transform')) ?? '';
-  const m = /^rotate\((-?[\d.]+) 16 16\)$/.exec(transform);
-  expect(m, `the needle's transform "${transform}"`).not.toBeNull();
-  return Number(m?.[1]);
-}
-
-/** The map's `data-yaw` as a fresh frame draws it: asks for a frame that moves nothing and waits until `data-frames` has grown. */
-async function drawnYaw(page: Page): Promise<string> {
-  const frames = Number(await data(page, 'frames'));
-  await page.evaluate(() => (window as unknown as { __tevahMap: { setPath(hexes: null): void } }).__tevahMap.setPath(null));
-  await expect.poll(async () => Number(await data(page, 'frames'))).toBeGreaterThan(frames);
-  return data(page, 'yaw');
-}
-
-/** Equal angles, modulo 360, to within `tolerance` degrees. */
-function sameAngle(a: number, b: number, tolerance = 0.15): boolean {
-  const d = (((a - b) % 360) + 540) % 360 - 180;
-  return Math.abs(d) <= tolerance;
-}
 
 /** The parts of the interface that the compass's box overlaps (more than a pixel each way): the strip, the tracker's cards, the tiles, notices, the member's panel, the end button. */
 async function compassOverlaps(page: Page): Promise<string[]> {
@@ -107,63 +34,6 @@ async function compassOverlaps(page: Page): Promise<string[]> {
     }
     return out;
   });
-}
-
-/** The page is quiet and every input before has been handled: two frames of the browser. */
-async function settled(page: Page): Promise<void> {
-  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-}
-
-/** Tries every way to turn the view that does not need the focus on the map: a right-drag at a point, then Q and E with the focus on nothing. */
-async function tryToTurn(page: Page, at: { x: number; y: number }): Promise<void> {
-  await rightDrag(page, at, 100);
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await press(page, 'q', 2);
-  await press(page, 'e', 1);
-  await settled(page);
-}
-
-/** A point of the window where the map itself is hit (not the interface over it), nearest the middle of the given band. */
-async function mapPoint(page: Page, band: { top: number; bottom: number } = { top: 0.3, bottom: 0.7 }): Promise<{ x: number; y: number }> {
-  const point = await page.evaluate((b) => {
-    const host = document.querySelector('.map-view') as HTMLElement;
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    for (let dy = 0; dy <= (b.bottom - b.top) * h; dy += 10) {
-      for (const sy of [1, -1]) {
-        const y = Math.round(((b.top + b.bottom) / 2) * h + sy * dy);
-        for (let dx = 0; dx < w / 2 - 20; dx += 20) {
-          for (const sx of [1, -1]) {
-            const x = Math.round(w / 2 + sx * dx);
-            const at = document.elementFromPoint(x, y);
-            if (at && host.contains(at)) return { x, y };
-          }
-        }
-      }
-    }
-    return null;
-  }, band);
-  expect(point, 'a point where the map itself is under the pointer').not.toBeNull();
-  return point as { x: number; y: number };
-}
-
-/** Opens the game in real time (seed 12, still), past nothing: its commission stands over the map. */
-async function openRtGame(page: Page): Promise<void> {
-  await page.goto('/?rt=1&seed=12&still=1&lang=en&nosave=1&quality=low');
-  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
-  await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1');
-  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
-}
-
-/** Reads the real-time game's commission to its end with its own button. */
-async function readRtCommission(page: Page): Promise<void> {
-  const dialog = page.locator('.rt-overlay .dialog[data-kind="commission"]');
-  await expect(dialog).toBeVisible();
-  for (let i = 0; i < 12 && (await dialog.count()) > 0; i++) {
-    await dialog.locator('[data-focus="commission-next"]').click();
-    await page.waitForTimeout(30);
-  }
-  await expect(dialog).toHaveCount(0);
 }
 
 test('the view turns where the player moves and zooms the map, with the compass: the turn-based play screen and the ark looked at; a right-drag opens no context menu over the map and one still opens elsewhere', async ({ page }, testInfo) => {

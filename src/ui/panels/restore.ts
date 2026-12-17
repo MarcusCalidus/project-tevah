@@ -43,6 +43,8 @@ export function mountRestore(host: HTMLElement, deps: RestoreDeps): Mounted {
     root.replaceChildren();
     const wrap = el('div', 'panel-wrap');
     const panel = el('div', 'aside-panel');
+    // In real time the start of this season stands above the years: the dialog then holds to the window and the years scroll in what is left.
+    if (deps.season) panel.classList.add('with-season');
     panel.setAttribute('role', 'group');
     panel.setAttribute('aria-labelledby', 'restore-heading');
     const heading = el('h1', undefined, 'ui.restore.heading');

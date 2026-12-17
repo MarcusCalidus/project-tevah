@@ -48,6 +48,18 @@ export const tile = (page: Page, member: string): Locator => page.locator(`.rt-m
 export const why = (page: Page): Locator => page.locator('.rt-why');
 export const side = (page: Page): Locator => page.locator('.rt-side');
 
+/**
+ * Waits until the game is being saved (`data-rt-saving="ok"` on the screen's root), for longer than an ordinary expectation. Every
+ * storage operation of the game has a limit of four seconds (`STORAGE_TIMEOUT_MS`, src/app/controller/slot.ts); one that runs out leaves
+ * the root at `unavailable` until the late answer has been read again, which the game does by itself. On a machine under load the page's
+ * main thread is busy for seconds at a time while the map is built, so that limit does run out now and then, and the way back took up to
+ * ten and a half seconds in a probe of 18 runs (step 32b, after CI's second run on pull request 133: 14 ran out, all 14 came back by
+ * themselves). What a test asserts after this stays as it is: the game is saved, and a reload brings it back.
+ */
+export async function expectSaved(root: Locator): Promise<void> {
+  await expect(root, 'the game is being saved (a storage operation that ran out of time is read again by the game itself)').toHaveAttribute('data-rt-saving', 'ok', { timeout: 30_000 });
+}
+
 export async function openRt(page: Page, lang: Lang, query = '&nosave=1'): Promise<void> {
   await page.goto(`/?rt=1&seed=${SEED}&still=1&lang=${lang}${query}`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
@@ -610,6 +622,70 @@ export async function expectMoreSigns(page: Page, where: string): Promise<void> 
       )
       .toMatch(/^(true true true|false false false)$/);
   }
+}
+
+/**
+ * A column that does overflow says so while it is scrolled (play-compact.spec.ts, the twin's reading of its card): at the top there is more
+ * below, with the sign, the content and the fade (the mask) all saying so; scrolled to its end there is none and the sign and the fade are
+ * gone; scrolled back to the top they are back. Says whether the column was shown and overflowed at all (nothing is asserted for one that
+ * does not), so that a caller can require it.
+ */
+export async function expectMoreFollowsScrolling(page: Page, selector: string, where: string): Promise<boolean> {
+  const column = page.locator(selector);
+  if (!(await column.isVisible())) return false;
+  if (!(await column.evaluate((node) => node.scrollHeight - node.clientHeight > 2))) return false;
+  const state = (): Promise<string> =>
+    column.evaluate((node) => {
+      const more = node.scrollHeight - node.scrollTop - node.clientHeight > 2;
+      const masked = getComputedStyle(node).maskImage !== 'none';
+      return `${node.dataset['more'] ?? 'unset'} ${String(more)} ${String(masked)}`;
+    });
+  await column.evaluate((node) => node.scrollTo(0, 0));
+  await expect.poll(state, { message: `${where}: ${selector} at the top` }).toBe('true true true');
+  await column.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+  await expect.poll(state, { message: `${where}: ${selector} at the end` }).toBe('false false false');
+  await column.evaluate((node) => node.scrollTo(0, 0));
+  await expect.poll(state, { message: `${where}: ${selector} back at the top` }).toBe('true true true');
+  return true;
+}
+
+/**
+ * What a season of a joiner brings, with the stage's name in the line (the turn page's building card showed the stage's name whole,
+ * play.spec.ts: not cut, not out of its box, not broken inside a word, also with a wide font): the fixture `stage_end` has the hull's frame
+ * a few beams from done, and a joiner there gives that stage. Every line of the "gives" part is measured, in the system's font and a wide one.
+ */
+export async function checkJoinerStageLine(page: Page, lang: Lang): Promise<void> {
+  await openRt(page, lang, '&nosave=1&fixture=stage_end');
+  await closeEvents(page);
+  expect(await dispatch(page, { type: 'set_role', member: 'noah', role: 'joiner' })).toEqual({ ok: true });
+  await tile(page, 'noah').click();
+  await expect(side(page)).toBeVisible();
+  const items = side(page).locator('.rt-brings-now .rt-brings-gives .rt-brings-item:visible');
+  await expect(items.first()).toBeVisible();
+  const measure = (): Promise<string[]> =>
+    items.evaluateAll((nodes) => {
+      const out: string[] = [];
+      const panelBox = document.querySelector<HTMLElement>('.rt-side')?.getBoundingClientRect();
+      for (const node of nodes as HTMLElement[]) {
+        const name = (node.textContent ?? '').trim();
+        const r = node.getBoundingClientRect();
+        if (node.scrollWidth > node.clientWidth + 1) out.push(`"${name}" is cut sideways: ${node.scrollWidth} > ${node.clientWidth}`);
+        if (panelBox && (r.right > panelBox.right + 0.5 || r.left < panelBox.left - 0.5)) out.push(`"${name}" is out of its panel`);
+        if (getComputedStyle(node).textOverflow === 'ellipsis' && node.scrollWidth > node.clientWidth) out.push(`"${name}" ends in an ellipsis`);
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rows = new Set([...range.getClientRects()].map((q) => Math.round(q.top / 4))).size;
+        const words = name.split(/\s+/).length;
+        if (rows > words) out.push(`"${name}" is on ${rows} lines for ${words} words`);
+      }
+      return out;
+    });
+  expect(await measure(), `${lang}: a joiner's lines`).toEqual([]);
+  expect(await withWideFont(page, measure), `${lang}: a joiner's lines, wide font`).toEqual([]);
+  // The line names a stage of the ark, in this language.
+  const stages = ['frame', 'deck_1', 'deck_2', 'deck_3', 'deck_4', 'compartments', 'coating', 'window', 'door'].map((id) => text(lang, `stage.${id}`));
+  const shown = await items.allInnerTexts();
+  expect(shown.some((line) => stages.some((stage) => line.includes(stage))), `${lang}: a line names a stage of the ark (${shown.join(' | ')})`).toBe(true);
 }
 
 // Decision 204's line stands in four places: the evening's (`checkStayEvening`) and the three of comfort (`checkStayComfort`). The two halves
