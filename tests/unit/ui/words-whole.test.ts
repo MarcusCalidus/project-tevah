@@ -42,4 +42,17 @@ describe('a word with a hyphen inside it stays whole in a short line', () => {
     setWordsWhole(node, '');
     expect(node.childNodes.length).toBe(0);
   });
+
+  it('sets a line of the pseudo-language in one piece: its markers are never parted from the words between them', () => {
+    // The browser tests' check of "no text in code" (tests/e2e/pseudo-check.ts) reads each text node by itself: a marked line cut at
+    // "turn-based" is three nodes, none of them a whole marked text, and the walk over the fixtures fails on it (CI on step 32b).
+    const node = make();
+    setWordsWhole(node, '⟦Paused: this game comes from the turn-based version.⟧');
+    expect(node.textContent).toBe('⟦Paused: this game comes from the turn-based version.⟧');
+    expect(wholes(node)).toEqual([]);
+    expect(node.childNodes.length).toBe(1);
+    // And back in a played language the word is whole again.
+    setWordsWhole(node, 'Paused: this game comes from the turn-based version.');
+    expect(wholes(node)).toEqual(['turn-based']);
+  });
 });
