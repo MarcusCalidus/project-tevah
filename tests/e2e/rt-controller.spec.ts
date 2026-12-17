@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { RtHooks } from '../../src/app/rt/page.ts';
 import { expect, test, text } from './fixtures.ts';
+import { expectSaved } from './rt-helpers.ts';
 
 /**
  * The controller of the game in real time behind `?rt=1` (step 28): the screen's root carries the controller's state as data
@@ -72,7 +73,7 @@ async function reloadAtSeasonStart(page: Page, seed: number): Promise<string[]> 
     return { tick: rt.tick() ?? -1, standing };
   });
   expect(saved.tick).toBeGreaterThan(0);
-  await expect(screen(page)).toHaveAttribute('data-rt-saving', 'ok');
+  await expectSaved(screen(page));
   await page.reload();
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(screen(page)).toHaveAttribute('data-rt-tick', String(saved.tick));
@@ -199,7 +200,7 @@ test('?rt=1 keeps its game in a record of its own: a stored turn-based game is n
   // On this seed nothing pauses in those seven ticks, so the game hidden there stands at no pause of its own.
   expect(hidden.standing).toEqual([]);
   await hideAndShow(page);
-  await expect(screen(page)).toHaveAttribute('data-rt-saving', 'ok');
+  await expectSaved(screen(page));
   const after = await records(page, ['campaign', 'plan', DB.hook]);
   expect(after['campaign']).toBe(TURN_BASED_SAVE);
   expect(after['plan']).toBeNull();

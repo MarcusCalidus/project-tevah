@@ -48,6 +48,18 @@ export const tile = (page: Page, member: string): Locator => page.locator(`.rt-m
 export const why = (page: Page): Locator => page.locator('.rt-why');
 export const side = (page: Page): Locator => page.locator('.rt-side');
 
+/**
+ * Waits until the game is being saved (`data-rt-saving="ok"` on the screen's root), for longer than an ordinary expectation. Every
+ * storage operation of the game has a limit of four seconds (`STORAGE_TIMEOUT_MS`, src/app/controller/slot.ts); one that runs out leaves
+ * the root at `unavailable` until the late answer has been read again, which the game does by itself. On a machine under load the page's
+ * main thread is busy for seconds at a time while the map is built, so that limit does run out now and then, and the way back took up to
+ * ten and a half seconds in a probe of 18 runs (step 32b, after CI's second run on pull request 133: 14 ran out, all 14 came back by
+ * themselves). What a test asserts after this stays as it is: the game is saved, and a reload brings it back.
+ */
+export async function expectSaved(root: Locator): Promise<void> {
+  await expect(root, 'the game is being saved (a storage operation that ran out of time is read again by the game itself)').toHaveAttribute('data-rt-saving', 'ok', { timeout: 30_000 });
+}
+
 export async function openRt(page: Page, lang: Lang, query = '&nosave=1'): Promise<void> {
   await page.goto(`/?rt=1&seed=${SEED}&still=1&lang=${lang}${query}`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
