@@ -143,7 +143,8 @@ import { PaintQueue } from './painting.ts';
 import type { PaintTag } from './painting.ts';
 import { groundHit, pickGround, pickHex } from './pick.ts';
 import type { GroundPick } from './pick.ts';
-import { GroundMarks, wornWays, zoneGround, zoneSeed } from './groundmarks.ts';
+import type { MarksReading } from './groundmarks.ts';
+import { GroundMarks, readMarks, wornWays, zoneGround, zoneSeed } from './groundmarks.ts';
 import { demoMarks } from './marks-demo.ts';
 import type { MarksDemo } from './marks-demo.ts';
 import { familyOf } from './figures.ts';
@@ -417,8 +418,8 @@ export interface MapView {
   figureAt(x: number, y: number, touch: boolean): string | null;
   /** The selected member's diamond at the feet of that member's figure as it is drawn, following it frame by frame; null: none. */
   followMemberMark(key: string | null): void;
-  /** For tests: where the marks of the game in real time stand now, millimetres (the member's where its figure was last drawn), and the figure the member's follows. */
-  marksNow(): { readonly member: MmPoint | null; readonly follows: string | null; readonly zone: ZoneMark | null; readonly aim: MmPoint | null };
+  /** For tests: where the marks of the game in real time stand now, millimetres (the member's where its figure was last drawn), and the figure the member's follows, with how far each mark has come up (levels, 0 to 1) and the strokes of the zone's outline (zoneStrokes, 0 without a zone). */
+  marksNow(): { readonly member: MmPoint | null; readonly follows: string | null; readonly zone: ZoneMark | null; readonly aim: MmPoint | null } & MarksReading;
   onCameraChanged(fn: (info: CameraInfo) => void): () => void;
   stats(): RenderStats;
   dispose(): void;
@@ -1585,7 +1586,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     },
     marksNow() {
       const member = markFollows ? (markFollowAt ? mmOfScene(markFollowAt.x, markFollowAt.z) : null) : marksGiven.member;
-      return { member, follows: markFollows, zone: marksGiven.zone, aim: marksGiven.aim };
+      return { member, follows: markFollows, zone: marksGiven.zone, aim: marksGiven.aim, ...readMarks(groundMarks.state) };
     },
     figureAt(x: number, y: number, touch: boolean): string | null {
       if (disposed || !rtMode || planningAmount() >= 1) return null;

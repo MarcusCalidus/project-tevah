@@ -7,6 +7,7 @@ import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
 import { closeEvents, closePanel, dispatch, expectTargets, openFromStrip, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, text, tile } from './rt-helpers.ts';
 import type { Window as RtWindow } from './rt-helpers.ts';
+import { demoMarks } from '../../src/render/marks-demo.ts';
 import { compassClashesEverywhere } from './compass-helpers.ts';
 
 /**
@@ -21,12 +22,23 @@ interface Figure {
   readonly x: number;
   readonly y: number;
 }
+interface MarksNow {
+  member: RtPoint | null;
+  follows: string | null;
+  zone: { centre: RtPoint; reachMm: number } | null;
+  aim: RtPoint | null;
+  levels: { member: number; zone: number; aim: number };
+  zoneStrokes: number;
+}
 interface MapHook {
   rtFigures(): readonly Figure[];
   screenOfPoint(point: RtPoint): { x: number; y: number; visible: boolean } | null;
   pickPoint(clientX: number, clientY: number): { point: RtPoint; hex: number } | null;
   stats(): { groundMarks: number };
-  marksNow(): { member: RtPoint | null; follows: string | null; zone: { centre: RtPoint; reachMm: number } | null; aim: RtPoint | null };
+  marksNow(): MarksNow;
+  setMemberMark(point: RtPoint | null): void;
+  setZoneMark(zone: { centre: RtPoint; reachMm: number } | null): void;
+  setAimMark(point: RtPoint | null): void;
 }
 type Window = RtWindow & { __tevahMap?: MapHook };
 
@@ -76,6 +88,12 @@ async function tapAt(page: Page, x: number, y: number): Promise<void> {
 }
 
 /** The meshes of the marks of the game in real time that the map draws now. */
+/** How far member, zone and aim have come up, as the turn page's `data-marks-level` writes it. */
+const levelsNow = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    const l = (window as unknown as Window).__tevahMap?.marksNow().levels;
+    return l ? [l.member, l.zone, l.aim].map((v) => v.toFixed(2)).join(',') : '';
+  });
 const groundMarksDrawn = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as Window).__tevahMap?.stats().groundMarks ?? 0);
 
 /** The map stands under the play screen and has drawn. */
@@ -150,13 +168,46 @@ async function walkAimTo(page: Page, target: RtPoint, fits: (at: RtPoint) => Pro
   throw new Error(`the aim found no place that fits near the target: from ${JSON.stringify(start)} to ${JSON.stringify(target)}, reached ${JSON.stringify(await aimNow(page))}`);
 }
 
+/** The distance between two hexes in hexes. */
+function hexesApart(a: number, b: number): number {
+  const x = getMap().hexes[a];
+  const y = getMap().hexes[b];
+  if (!x || !y) return Infinity;
+  return Math.max(Math.abs(x.q - y.q), Math.abs(x.r - y.r), Math.abs(x.q + x.r - y.q - y.r));
+}
+
+/**
+ * Explores through the game's own `explore` orders, one hex beyond the explored land at a time (ham walking, the game stepped by the hook,
+ * so no waiting for real time), until every target hex is explored. An outline is drawn on explored land only.
+ */
+async function exploreTo(page: Page, targets: readonly number[]): Promise<void> {
+  const map = getMap();
+  const explored = (): Promise<number[]> => page.evaluate(() => (window as unknown as { __tevahRt?: { view(): { explored: number[] } | null } }).__tevahRt?.view()?.explored ?? []);
+  for (const target of targets) {
+    for (let round = 0; round < 40; round++) {
+      const seen = await explored();
+      if (seen[target] === 1) break;
+      // The land hex nearest the target that lies next to explored land and is not explored itself.
+      const next = map.hexes
+        .filter((h) => h.terrain !== 'water' && seen[h.index] !== 1 && map.hexes.some((o) => seen[o.index] === 1 && hexesApart(o.index, h.index) === 1))
+        .sort((a, b) => hexesApart(a.index, target) - hexesApart(b.index, target))[0];
+      expect(next, 'a hex to explore next').toBeDefined();
+      if (!next) return;
+      const at = rt.centreOf(next.index);
+      expect(await dispatch(page, { type: 'order', member: 'ham', order: { kind: 'explore', x: at.x, y: at.y } })).toEqual({ ok: true });
+      await stepUntil(page, 'season_end', 60);
+      for (let n = 0; n < 40 && (await explored())[next.index] !== 1; n++) await stepUntil(page, 'season_end', 100);
+    }
+    expect((await explored())[target], `hex ${target} is explored`).toBe(1);
+  }
+}
+
 const memberOf = (page: Page, id: string) => page.evaluate((m) => (window as unknown as Window).__tevahRt?.view()?.members.find((x) => x.id === m) ?? null, id);
 
-// Not covered in real time (step 32b, phase 5; no test.fixme, because the lint rule wants an entry of docs/progress.md for it), for the lead:
-// map-marks.spec's reading of `data-marks-level` (the three marks "have come up": 1.00,1.00,1.00) and of `data-zone-strokes` (at least 4 by the river, at least 2 elsewhere). The renderer writes those
-// attributes only for the page's `?marks=` hook (src/render/index.ts, reportMarks), which the page in real time does not pass on, and the
-// map's hook offers no other number for them. The count of marks drawn is read in the zone test below (6); the strokes and the levels need an attribute or a
-// hook in src/, which this step may not add.
+// Where the readings of map-marks.spec are made in real time: the zone test below reads that the three marks come up (levels 1.00,1.00,1.00)
+// and that the outline has at least 1 stroke, from `marksNow()` (the renderer's test hook; the turn page reads the same numbers from
+// the attributes of its `?marks=` hook). The strokes of the twin's three places (the ark's ground, at least 2; by the river, at least 4; the mist's edge, at least 2) are read in the
+// test "a zone at the ark's ground, by the river and at the mist's edge ..." at the end of this file.
 
 for (const lang of languages) {
   test.describe(`in ${lang}`, () => {
@@ -223,6 +274,14 @@ for (const lang of languages) {
       // The member's mark, the zone's outline and the aim's diamond are all drawn: the map's own count of the meshes of its marks, as the
       // twin's (two for each of the three marks).
       await expect.poll(() => groundMarksDrawn(page)).toBe(6);
+      // The three have come up fully (as the turn page's reading, two decimals), and the zone's outline has its strokes.
+      await expect.poll(() => levelsNow(page)).toBe('1.00,1.00,1.00');
+      const set = await page.evaluate(() => {
+        const m = (window as unknown as Window).__tevahMap?.marksNow();
+        return { member: m?.member !== null, zone: m?.zone !== null, aim: m?.aim !== null, strokes: m?.zoneStrokes ?? 0 };
+      });
+      expect(set).toMatchObject({ member: true, zone: true, aim: true });
+      expect(set.strokes).toBeGreaterThanOrEqual(1);
       await expectTargets(page, `${lang}: a list with the map`);
     });
 
@@ -464,3 +523,31 @@ for (const lang of languages) {
     expect(await compassClashesEverywhere(page, 'rt')).toEqual([]);
   });
 }
+
+// A zone by the river and a zone at the mist's edge, as map-marks.spec's `water` and `mist` (outline strokes at least 4 and at least 2).
+// The land is explored through the game's own `explore` orders (one hex beyond the explored land at a time, ham walking, the game stepped
+// by the hook, so no waiting for real time) until the two woods of marks-demo.ts's places are explored: an outline is drawn on explored
+// land only. The marks are then set with the map's own setters at those places, because the game's controls would not name them (a role's
+// zone there asks about land under threat first, and its member must walk there before the engine takes it), and the zone's reach is the demo's.
+test('a zone at the ark’s ground (at least 2 strokes), by the river (at least 4) and at the mist’s edge (at least 2) has its outline, and the three marks come up', async ({ page }) => {
+  await start(page, 'en', '&zoom=0.5');
+  const map = getMap();
+  const hexOfPlace = { demo: 10 * map.cols + 7, water: 10 * map.cols + 16, mist: 14 * map.cols + 13 };
+  // The land round the ark's place too, so that the mist's edge does not cut its outline.
+  const ring = (hex: number): number[] => map.hexes.filter((h) => h.terrain !== 'water' && hexesApart(h.index, hex) <= 1).map((h) => h.index);
+  await exploreTo(page, [...ring(hexOfPlace.demo), hexOfPlace.water, hexOfPlace.mist]);
+  for (const which of ['demo', 'water', 'mist'] as const) {
+    const d = demoMarks(map, which, []);
+    await page.evaluate((m) => {
+      const view = (window as unknown as Window).__tevahMap;
+      // The member's diamond 30 m off the zone's point, so that the aim's diamond has its own place.
+      view?.setMemberMark({ x: m.aim.x + 30000, y: m.aim.y });
+      view?.setZoneMark(m.zone);
+      view?.setAimMark(m.aim);
+    }, d);
+    await expect.poll(() => levelsNow(page)).toBe('1.00,1.00,1.00');
+    const strokes = (await page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow().zoneStrokes)) ?? 0;
+    expect(strokes).toBeGreaterThanOrEqual(which === 'water' ? 4 : 2);
+    await expect.poll(() => groundMarksDrawn(page)).toBe(6);
+  }
+});
