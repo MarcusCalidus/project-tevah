@@ -12,21 +12,28 @@ test.describe.configure({ timeout: 120_000 });
 
 /**
  * Three arrow keys pan the map at once (reduced motion), so once the centre has moved, every input before them has been handled and
- * drawn (the twin's `panByKeys`, with the focus let go first, as for `turnByKey`).
+ * drawn (the twin's `panByKeys`, with the focus on the map, as for `turnByKey`).
  */
 async function panByKeys(page: Page): Promise<void> {
   const hex = await data(page, 'centre-hex');
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await focusTheMap(page);
   await press(page, 'ArrowRight', 3);
   await expect.poll(() => data(page, 'centre-hex')).not.toBe(hex);
 }
 
 /**
- * Q or E pressed `times` times with nothing else holding the focus: the map of the game in real time is no focus stop (it has no tabindex,
- * so `focus()` on it does nothing), and the map's keys do nothing while a button has the focus, so the focus is let go first.
+ * The focus where a player has it when the map takes keys: on the map's container, which is a tab stop while the map is free (the renderer's
+ * keys rest while a button has the focus). While something covers the map it is no tab stop and takes no focus: the focus is then let go, so
+ * that the keys that follow meet nothing but the page.
  */
+async function focusTheMap(page: Page): Promise<void> {
+  if ((await map(page).getAttribute('tabindex')) === '0') await map(page).focus();
+  else await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
+/** Q or E pressed `times` times with the focus on the map (`focusTheMap`), as a player has it. */
 async function turnByKey(page: Page, key: 'q' | 'e', times: number): Promise<void> {
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await focusTheMap(page);
   await press(page, key, times);
 }
 

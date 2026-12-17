@@ -146,11 +146,11 @@ test('"Look at the ark": the map moves and zooms, and nothing can be ordered', a
   await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.7);
   await expect(page.locator('.rt-side')).toBeHidden();
   await expect(page.locator('.rt-side .rt-choice')).toHaveCount(0);
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await map(page).focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.rt-side')).toBeHidden();
 
-  // The map still moves and zooms, by the keyboard too (its keys are the page's while nothing else has the focus); nothing is chosen.
+  // The map still moves and zooms, by the keyboard too (the map is a tab stop while it is free, and its keys act with the focus on it); nothing is chosen.
   await expect(map(page)).toHaveAttribute('data-selected', '');
   const zoom = Number(await map(page).getAttribute('data-zoom'));
   await page.keyboard.press('+');

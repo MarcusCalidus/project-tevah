@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import { PREPARE_TOPICS, rt, WORSHIP_FORMATS } from '../../src/sim/index.ts';
 import { contentIdShowing, deployedUrl, expect, expectOnlyTranslatedText, languages, markCount, pseudoUrl, test, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
+import { data, map } from './map-helpers.ts';
 import { brokenWordsUnder, CHIN, expectLayout, expectMiddleFree, scrollToEnd } from './hud-helpers.ts';
 import { SEASON, closeEvents, closePanel, dispatch, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, text, tile } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
@@ -115,7 +116,7 @@ test('the keyboard: Escape closes the top panel, and the buttons show their focu
   await expect(page.locator('[data-focus="unity"]')).toBeFocused();
 });
 
-test('every control of the screen is reached by the keyboard, in the order of the screen: strip, family, notices, time bar', async ({ page }) => {
+test('every control of the screen is reached by the keyboard, in the order of the screen: the map, strip, family, notices, time bar', async ({ page }) => {
   await openRtFixture(page, 'midgame');
   const seen: string[] = [];
   for (let step = 0; step < 60; step++) {
@@ -128,8 +129,45 @@ test('every control of the screen is reached by the keyboard, in the order of th
   expect(rounds.length).toBeGreaterThanOrEqual(4);
   const order = ['stock:logs', 'stock:stores', 'unity', ...rounds, 'drawer', 'member:noah', 'member:japheth_wife', 'notice:carried:0', 'time-toggle', 'speed:1', 'speed:4'];
   for (const needed of order) expect(seen, `Tab reaches ${needed}`).toContain(needed);
-  // And in that order: each stop comes after the one before it.
+  // And in that order: each stop comes after the one before it. The map is the screen's first stop (it stands first in the page, as on the
+  // turn page, where the strip's keys are reached from it).
   expect(seen.filter((stop) => order.includes(stop)), 'the order of the stops').toEqual(order);
+});
+
+test('the map is reached by the keyboard alone, shows its ring, and takes the arrows, plus and Q; with a button focused the same keys leave it where it is', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
+  const focused = (): Promise<string> => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus'] ?? '');
+  const view = async (): Promise<string> => [await data(page, 'centre-hex'), await data(page, 'zoom'), await data(page, 'yaw')].join('|');
+  // Tab from the page reaches the map first; Tab goes on to the strip, and Shift+Tab from that control comes back to the map.
+  await page.keyboard.press('Tab');
+  expect(await focused()).toBe('map');
+  await page.keyboard.press('Tab');
+  expect(await focused()).not.toBe('map');
+  await page.keyboard.press('Shift+Tab');
+  expect(await focused()).toBe('map');
+  await expect(map(page)).toBeFocused();
+  // The ring is the turn page's: the focus came by the keyboard, so `:focus-visible` holds, and the outline is drawn.
+  expect(await map(page).evaluate((node) => node.matches(':focus-visible'))).toBe(true);
+  await expect(map(page)).toHaveCSS('outline-style', 'solid');
+  await expect(map(page)).toHaveCSS('outline-width', '3px');
+  // The keys act on the map.
+  const hex = await data(page, 'centre-hex');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect.poll(() => data(page, 'centre-hex')).not.toBe(hex);
+  const zoom = Number(await data(page, 'zoom'));
+  await page.keyboard.press('+');
+  await expect.poll(async () => Number(await data(page, 'zoom'))).toBeLessThan(zoom);
+  const yaw = await data(page, 'yaw');
+  await page.keyboard.press('e');
+  await expect.poll(() => data(page, 'yaw')).not.toBe(yaw);
+  // With the focus on a button (by the keyboard) the same keys leave the view where it is.
+  await page.keyboard.press('Tab');
+  expect(await focused()).not.toBe('map');
+  const before = await view();
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft', '+', '-', 'q', 'e']) await page.keyboard.press(key);
+  await page.waitForTimeout(600);
+  expect(await view()).toBe(before);
 });
 
 test('the start is a sequence of texts: the intro, then the four instruction panels, each with its mark and link', async ({ page }) => {

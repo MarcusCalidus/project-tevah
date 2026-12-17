@@ -5,6 +5,7 @@ import { rtRoleRefusalKey } from '../../src/i18n/rt-keys.ts';
 import type { RtRoleRefusal } from '../../src/sim/index.ts';
 import { expect, languages, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
+import { data, map } from './map-helpers.ts';
 import { closeEvents, closePanel, dispatch, expectTargets, openFromStrip, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, text, tile } from './rt-helpers.ts';
 import type { Window as RtWindow } from './rt-helpers.ts';
 import { demoMarks } from '../../src/render/marks-demo.ts';
@@ -408,6 +409,32 @@ for (const lang of languages) {
       await expect(side(page).locator('.rt-pick-hint')).toHaveCount(0);
       expect((await memberOf(page, 'shem'))?.role).toBeNull();
       await expect.poll(() => page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow().aim ?? null)).toBeNull();
+      // With the map's own container focused (it is a tab stop while it is free, as a Tab would put the focus there): the arrows move the
+      // aim and Enter takes it, while plus, minus, Q and E still zoom and turn the view (step 32b, phase 7).
+      await tile(page, 'shem').click();
+      await side(page).locator('[data-focus="role:feller"]').click();
+      await side(page).locator('[data-focus="list-pick"]').focus();
+      await page.keyboard.press('Enter');
+      await expect(side(page).locator('.rt-pick-hint')).toBeVisible();
+      await map(page).focus();
+      await expect(map(page)).toBeFocused();
+      await page.keyboard.press('ArrowUp');
+      const first = await page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow().aim ?? null);
+      expect(first).not.toBeNull();
+      await page.keyboard.press('ArrowRight');
+      const second = await page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow().aim ?? null);
+      expect(second && first && second.x - first.x).toBeGreaterThan(0);
+      const zoom = Number(await data(page, 'zoom'));
+      await page.keyboard.press('+');
+      await expect.poll(async () => Number(await data(page, 'zoom'))).toBeLessThan(zoom);
+      const yaw = await data(page, 'yaw');
+      await page.keyboard.press('e');
+      await expect.poll(() => data(page, 'yaw')).not.toBe(yaw);
+      // The aim is where the arrows left it; Enter takes it, and the role is given with that zone.
+      expect(await page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow().aim ?? null)).toEqual(second);
+      await page.keyboard.press('Enter');
+      await expect(tile(page, 'shem')).toHaveAttribute('data-role', 'feller');
+      expect((await memberOf(page, 'shem'))?.zone).toEqual(second);
     });
 
     test('a point in land under threat asks first, by a tap and from the keyboard, and No gives nothing; the alert’s recall works with the map shown', async ({ page }) => {
