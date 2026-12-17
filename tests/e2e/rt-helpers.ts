@@ -612,6 +612,31 @@ export async function expectMoreSigns(page: Page, where: string): Promise<void> 
   }
 }
 
+/**
+ * A column that does overflow says so while it is scrolled (play-compact.spec.ts, the twin's reading of its card): at the top there is more
+ * below, with the sign, the content and the fade (the mask) all saying so; scrolled to its end there is none and the sign and the fade are
+ * gone; scrolled back to the top they are back. Says whether the column was shown and overflowed at all (nothing is asserted for one that
+ * does not), so that a caller can require it.
+ */
+export async function expectMoreFollowsScrolling(page: Page, selector: string, where: string): Promise<boolean> {
+  const column = page.locator(selector);
+  if (!(await column.isVisible())) return false;
+  if (!(await column.evaluate((node) => node.scrollHeight - node.clientHeight > 2))) return false;
+  const state = (): Promise<string> =>
+    column.evaluate((node) => {
+      const more = node.scrollHeight - node.scrollTop - node.clientHeight > 2;
+      const masked = getComputedStyle(node).maskImage !== 'none';
+      return `${node.dataset['more'] ?? 'unset'} ${String(more)} ${String(masked)}`;
+    });
+  await column.evaluate((node) => node.scrollTo(0, 0));
+  await expect.poll(state, { message: `${where}: ${selector} at the top` }).toBe('true true true');
+  await column.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+  await expect.poll(state, { message: `${where}: ${selector} at the end` }).toBe('false false false');
+  await column.evaluate((node) => node.scrollTo(0, 0));
+  await expect.poll(state, { message: `${where}: ${selector} back at the top` }).toBe('true true true');
+  return true;
+}
+
 // Decision 204's line stands in four places: the evening's (`checkStayEvening`) and the three of comfort (`checkStayComfort`). The two halves
 // each open their own game and are two tests wherever they run (step 22l): together they ran up to the 60 s limit on a big upright tablet
 // under CI's software drawing, with every assertion kept.

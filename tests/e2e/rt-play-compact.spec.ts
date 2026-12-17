@@ -3,7 +3,7 @@ import { expect, test, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectMiddleFree, expectStockNames } from './hud-helpers.ts';
 import { compassClashesEverywhere } from './compass-helpers.ts';
-import { checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, text, tile } from './rt-helpers.ts';
+import { checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, expectMoreFollowsScrolling, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, text, tile } from './rt-helpers.ts';
 
 /**
  * The play screen of the game in real time (step 29a), and its other screens (step 29c), in the compact wide layout: a window 1100 px wide or more and 600 to 739 px high, as
@@ -239,5 +239,19 @@ for (const lang of LANGS) {
     await closeEvents(page);
     await expect(play(page)).toHaveAttribute('data-layout', 'compact');
     expect(await compassClashesEverywhere(page, 'rt')).toEqual([]);
+  });
+}
+
+// Step 32b, phase 6: the twin's reading that `data-more` follows the scrolling (play-compact.spec.ts, the card at 1100 x 600): true at the top,
+// false at the end, true again, with the content and the fade agreeing each time. At 1100 x 600 the family's column does overflow.
+for (const lang of LANGS) {
+  test(`the family's column scrolls inside itself with a fade while there is more below, and the sign follows the scrolling, at 1100 x 600, ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 600 });
+    await openRt(page, lang);
+    await readCommission(page, lang);
+    await stepUntil(page, 1, 1);
+    await closeEvents(page);
+    await expect(play(page)).toHaveAttribute('data-layout', 'compact');
+    expect(await expectMoreFollowsScrolling(page, '.rt-roster-list', `${lang}: 1100 x 600`), 'the family\'s column overflows at this size').toBe(true);
   });
 }
