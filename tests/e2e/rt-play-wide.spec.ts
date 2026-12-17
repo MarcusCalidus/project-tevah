@@ -790,3 +790,44 @@ for (const lang of languages) {
   });
 }
 
+
+// ---- Step 32b, phase 6: what play.spec.ts asked and was asserted nowhere in real time.
+
+test("a member's panel with what a season brings open counts no warnings, worship evenings or prayers, and no line of it carries a digit with them", async ({ page }) => {
+  await openRt(page, 'en');
+  await readCommission(page, 'en');
+  await stepUntil(page, 1, 1);
+  await closeEvents(page);
+  await tile(page, 'shem').click();
+  await expect(side(page)).toBeVisible();
+  // The twin's expression (play.spec.ts: "What the worship, prayers or warnings come to is never in an outlook"), and the wider one of the unity test.
+  const counted = /(?:worship|prayer|warn)\w*\s*[:(]?\s*\d/i;
+  const widerCounted = /\d\s*(?:x|×|times)?\s*(?:warn|worship|prayer|evening|visit)|(?:warn|worship|prayer|evening|visit)\w*\s*[:(]?\s*\d/i;
+  const check = async (where: string): Promise<void> => {
+    const shown = await side(page).innerText();
+    expect(shown, where).not.toMatch(counted);
+    expect(shown, where).not.toMatch(widerCounted);
+  };
+  await check("the member's panel");
+  await side(page).locator('[data-focus="role:hewer"]').click();
+  await expect(side(page).locator('.rt-brings-now .rt-brings-gives .rt-brings-item').first()).toBeVisible();
+  await check('a hewer, with the lines of what a season brings');
+  await side(page).locator('[data-focus="role:feller"]').click();
+  await expect(side(page).locator('.rt-places .rt-choice').first()).toBeVisible();
+  await check('the list of places, with a line in each row');
+});
+
+test('the layout is named on the screen by its window: full at 1440 x 900 and 1180 x 820, the phone\'s at 844 x 390', async ({ page }) => {
+  await openRt(page, 'en');
+  await readCommission(page, 'en');
+  const sizes: Readonly<Record<string, readonly [number, number, string]>> = {
+    desktop: [1440, 900, 'full'],
+    tablet: [1180, 820, 'full'],
+    'phone-landscape': [844, 390, 'phone'],
+  };
+  const expected = sizes[test.info().project.name];
+  expect(expected, 'a project of the three sizes').toBeDefined();
+  if (!expected) return;
+  expect(page.viewportSize()).toEqual({ width: expected[0], height: expected[1] });
+  await expect(play(page)).toHaveAttribute('data-layout', expected[2]);
+});

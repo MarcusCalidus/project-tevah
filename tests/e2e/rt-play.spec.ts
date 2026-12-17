@@ -3,7 +3,7 @@ import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectMiddleFree, expectStockNames } from './hud-helpers.ts';
-import { SEASON, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -82,6 +82,8 @@ for (const lang of languages) {
       await page.keyboard.press('Escape');
       await expect(side(page)).toBeHidden();
       await expect(tile(page, 'shem')).toBeFocused();
+      // The tile is no longer the chosen one once its panel has closed (play.spec.ts: aria-pressed false again).
+      await expect(tile(page, 'shem')).toHaveAttribute('aria-pressed', 'false');
       // Space on a button is the button's: it opens the panel again and does not start time.
       await page.keyboard.press('Space');
       await expect(side(page)).toBeVisible();
@@ -302,6 +304,10 @@ for (const lang of languages) {
       await checkOutlookLines(page, lang);
       // The notice still stands (nothing but the player's dismissal puts it away while the food does not last).
       await expect(page.locator('.rt-notice[data-notice="food_short"]')).toBeVisible();
+    });
+
+    test("a joiner's lines name the stage they give, whole and inside the panel, also with a wide font", async ({ page }) => {
+      await checkJoinerStageLine(page, lang);
     });
 
     // Decision 204's four places are two tests (step 22l): each opens its own game, and on a big upright tablet under CI's software drawing

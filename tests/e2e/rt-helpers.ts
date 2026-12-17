@@ -637,6 +637,45 @@ export async function expectMoreFollowsScrolling(page: Page, selector: string, w
   return true;
 }
 
+/**
+ * What a season of a joiner brings, with the stage's name in the line (the turn page's building card showed the stage's name whole,
+ * play.spec.ts: not cut, not out of its box, not broken inside a word, also with a wide font): the fixture `stage_end` has the hull's frame
+ * a few beams from done, and a joiner there gives that stage. Every line of the "gives" part is measured, in the system's font and a wide one.
+ */
+export async function checkJoinerStageLine(page: Page, lang: Lang): Promise<void> {
+  await openRt(page, lang, '&nosave=1&fixture=stage_end');
+  await closeEvents(page);
+  expect(await dispatch(page, { type: 'set_role', member: 'noah', role: 'joiner' })).toEqual({ ok: true });
+  await tile(page, 'noah').click();
+  await expect(side(page)).toBeVisible();
+  const items = side(page).locator('.rt-brings-now .rt-brings-gives .rt-brings-item:visible');
+  await expect(items.first()).toBeVisible();
+  const measure = (): Promise<string[]> =>
+    items.evaluateAll((nodes) => {
+      const out: string[] = [];
+      const panelBox = document.querySelector<HTMLElement>('.rt-side')?.getBoundingClientRect();
+      for (const node of nodes as HTMLElement[]) {
+        const name = (node.textContent ?? '').trim();
+        const r = node.getBoundingClientRect();
+        if (node.scrollWidth > node.clientWidth + 1) out.push(`"${name}" is cut sideways: ${node.scrollWidth} > ${node.clientWidth}`);
+        if (panelBox && (r.right > panelBox.right + 0.5 || r.left < panelBox.left - 0.5)) out.push(`"${name}" is out of its panel`);
+        if (getComputedStyle(node).textOverflow === 'ellipsis' && node.scrollWidth > node.clientWidth) out.push(`"${name}" ends in an ellipsis`);
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rows = new Set([...range.getClientRects()].map((q) => Math.round(q.top / 4))).size;
+        const words = name.split(/\s+/).length;
+        if (rows > words) out.push(`"${name}" is on ${rows} lines for ${words} words`);
+      }
+      return out;
+    });
+  expect(await measure(), `${lang}: a joiner's lines`).toEqual([]);
+  expect(await withWideFont(page, measure), `${lang}: a joiner's lines, wide font`).toEqual([]);
+  // The line names a stage of the ark, in this language.
+  const stages = ['frame', 'deck_1', 'deck_2', 'deck_3', 'deck_4', 'compartments', 'coating', 'window', 'door'].map((id) => text(lang, `stage.${id}`));
+  const shown = await items.allInnerTexts();
+  expect(shown.some((line) => stages.some((stage) => line.includes(stage))), `${lang}: a line names a stage of the ark (${shown.join(' | ')})`).toBe(true);
+}
+
 // Decision 204's line stands in four places: the evening's (`checkStayEvening`) and the three of comfort (`checkStayComfort`). The two halves
 // each open their own game and are two tests wherever they run (step 22l): together they ran up to the 60 s limit on a big upright tablet
 // under CI's software drawing, with every assertion kept.

@@ -95,6 +95,9 @@ for (const lang of languages) {
       // Opening it paused the game, as the player.
       await expect(page.locator(SHELL)).toHaveAttribute('data-rt-running', '0');
       await expect(page.locator(SHELL)).toHaveAttribute('data-rt-paused-by', 'player');
+      // The play screen is hidden while the design is open, and the address says so (play.spec.ts: the design screen).
+      await expect(play(page)).toBeHidden();
+      await expect(page).toHaveURL(/#design$/);
       await expect(design.locator('.step[data-section="hull"]')).toHaveAttribute('aria-current', 'step');
       await expect(live(page)).toHaveText(text(lang, 'ui.design.title'));
       // The instruction panel is the existing text, with its reference's link.
@@ -113,6 +116,9 @@ for (const lang of languages) {
       await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.player'));
       await expect(page.locator('.rt-notice[data-notice="design:hull"]')).toHaveCount(0);
       await expectLayout(page, `${lang}: back from the design`);
+      // The map is at the window's full width again (play.spec.ts: "the map at full width after coming back").
+      await expect(page.locator('.rt-play .rt-stage .map-view')).toHaveAttribute('data-map-ready', '1');
+      expect((await page.locator('.rt-play .rt-stage .map-view').boundingBox())?.width).toBe(page.viewportSize()?.width);
     });
 
     test('a skill is put in focus from the notice that none is; the notes open from the strip and close with the focus back on their button', async ({ page }) => {
@@ -687,8 +693,21 @@ test('the completion panels come in order: the event, then Genesis 6:22 with its
   await expect(page.locator('#complete-title')).toHaveText(text('en', 'instruction.did_so.title'));
   await expect(page.locator('.aside-complete .aside-link')).toHaveAttribute('href', /wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/6$/);
   await expect(page.locator('.aside-complete .check-mark')).toHaveCount(markCount(['instruction.did_so']));
+  // The second panel tells Genesis 6:22 in its own words (play.spec.ts: the body of the panel).
+  await expect(page.locator('.aside-complete')).toContainText(text('en', 'instruction.did_so.body'));
   await page.locator('[data-role="title"]').click();
   await expect(page.locator('.aside-title')).toBeVisible();
+  await expect(page.locator('[data-role="restore"]')).toBeVisible();
+  // Back from the menu goes to where it was opened from: the closing, which stands until the player looks at the ark (src/ui/rt/shell.ts
+  // `back`, shell-logic.ts `rtScreenFor`). The turn page's twin returned to the play screen; in real time that is "Look at the ark" (above).
+  await page.locator('[data-role="back"]').click();
+  await expect(aside(page, 'complete')).toBeVisible();
+  await expect(aside(page, 'title')).toHaveCount(0);
+  await expect(aside(page, 'complete')).toHaveAttribute('data-page', 'event');
+  await aside(page, 'complete').locator('[data-role="next"]').click();
+  await aside(page, 'complete').locator('[data-role="look"]').click();
+  await expect(play(page)).toBeVisible();
+  await expect(page.locator('.aside-screen')).toHaveCount(0);
 });
 
 test('returning to an earlier year says what is lost and asks once; Escape leaves the question', async ({ page }) => {
