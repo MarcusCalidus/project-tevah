@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { rt } from '../../src/sim/index.ts';
 import type { RtSoundHooks } from '../../src/app/rt/page.ts';
 import { expect, test, text } from './fixtures.ts';
-import { closeEvents, dispatch, openFromStrip, openRt, panel, readCommission, screen, stepToAlert, stepUntil } from './rt-helpers.ts';
+import { closeEvents, dispatch, openFromStrip, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, tile } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -132,6 +132,8 @@ test('Lamech\'s death with the compartments finished: the mourning once, no cue,
   expect(at).toBeGreaterThanOrEqual(0);
   expect(all.slice(at)).toEqual(['playRotation ["music.coating"] {"pauseMs":30000}', 'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}', 'playInterlude "music.mourning"']);
   expect(all.filter((call) => call === 'playRotation ["music.coating","music.seasons"] {"pauseMs":30000}')).toHaveLength(1);
+  // The mourning is the only interlude of the whole run.
+  expect(all.filter((call) => call.startsWith('playInterlude'))).toEqual(['playInterlude "music.mourning"']);
   // No cue for the stage that was finished and checked: the mourning stands in its place.
   expect(all.some((call) => call.includes('sound.stage_checked'))).toBe(false);
 });
@@ -162,6 +164,7 @@ test('the design screen holds the sound for as long as it is open', async ({ pag
   await openRt(page, 'en');
   await readCommission(page, 'en');
   const at = (await music(page)).length;
+  const asked = (await sounds(page)).asked;
   await page.evaluate(() => (window.location.hash = '#design'));
   await expect(page.locator('.design-screen')).toBeVisible();
   await expect.poll(() => texts(page)).toEqual([expect.stringMatching(/^instruction\./)]);
@@ -169,12 +172,22 @@ test('the design screen holds the sound for as long as it is open', async ({ pag
   await page.locator('.design-screen .step-back').click();
   await expect(page.locator('.design-screen')).toHaveCount(0);
   expect(await since(page, at)).toEqual(['hold', 'release']);
+  // The design screen asks for no short sound of its own (the twin's "none for the design screen").
+  expect((await sounds(page)).asked).toEqual(asked);
   // The notes view too (decision 150).
   await page.evaluate(() => (window.location.hash = '#notes'));
   await expect(page.locator('.aside-screen[data-screen="notes"]')).toBeVisible();
   expect(await since(page, at)).toEqual(['hold', 'release', 'hold']);
   await page.evaluate(() => (window.location.hash = '#play'));
   await expect.poll(() => since(page, at)).toEqual(['hold', 'release', 'hold', 'release']);
+  // The notes view asks for no short sound either.
+  expect((await sounds(page)).asked).toEqual(asked);
+  // A member's panel opened and closed asks for none (the twin's "selection panel").
+  await tile(page, 'noah').click();
+  await expect(side(page)).toBeVisible();
+  await side(page).locator('[data-focus="side-close"]').click();
+  await expect(side(page)).toBeHidden();
+  expect((await sounds(page)).asked).toEqual(asked);
 });
 
 test('the menu, the skills and the earlier years open and close with the two panel sounds; the options and the title have none', async ({ page }, info) => {
