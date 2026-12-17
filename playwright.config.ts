@@ -38,8 +38,8 @@ const RT_PLAY_WIDE = spec('rt-play-wide'); // step 32b: what play.spec.ts asked 
 const RT_PLAY = spec('rt-play'); // the play screen of the game in real time (step 29a): the three sizes of the gate, an upright tablet and the two narrow windows
 const RT_PLAY_COMPACT = spec('rt-play-compact'); // the same screen in a wide window of 600 to 739 px high: one project, `desktop`, which opens its own window
 const RT_ROTATE = spec('rt-rotate'); // the upright phone only: the request to turn it hides every screen
-const RT_SCREENS = spec('rt-screens'); // the other screens of the game in real time (step 29c): where rt-play runs
-const RT_SOUND = spec('rt-sound'); // the sound of the game in real time (step 30): the gate's three sizes (a phone fetches no recording)
+const RT_SCREENS = spec('rt-screens'); // the other screens of the game in real time (step 29c): where rt-play runs, and (step 32c) on the slow phone, where screens.spec.ts ran
+const RT_SOUND = spec('rt-sound'); // the sound of the game in real time (step 30): wherever sound.spec.ts ran (step 32c), all but the upright phone (a phone fetches no recording)
 const RT_MAP_PLAY = spec('rt-map-play'); // the map joined to the play screen of the game in real time (step 29b): where rt-play runs
 const RT_INTERFACE = [spec('rt-design'), spec('rt-title')]; // the design screen and (step 32c) the title: not on the upright phone (rt-rotate asserts the screens hidden there)
 const RT_CLOSING = spec('rt-closing'); // the finished ark behind the closing: every project that shows the map and the screens
@@ -50,8 +50,8 @@ const RT_MAP_PHONE = spec('rt-map-phone'); // the landscape phone's opening zoom
 const RT_MAP_HEAVY = spec('rt-map-heavy'); // the full paints and long observations: in the project map-heavy only
 const RT_MAP_SMOKE = spec('rt-map-smoke'); // the map on the slow phone only
 const NOT_GATE = [MAP_HEAVY, RT_MAP_HEAVY, RT_MAP_SMOKE];
-// The extra layout projects (no map suite) keep the layout, title, play screen, screens, closing, fonts and fixture walk specs.
-const layoutOnly = { testIgnore: [RT_PLAY_WIDE, RT_CONTROLLER, RT_SAVES, RT_PLAY_COMPACT, RT_SOUND, RT_ROTATE, RT_MAP, RT_MAP_TURN, MAP_RT, RT_MAP_TOUCH, RT_MAP_PHONE, MAP_HEAVY, RT_MAP_HEAVY, RT_MAP_SMOKE] };
+// The extra layout projects (no map suite) keep the layout, title, play screen, screens, sound, closing, fonts and fixture walk specs.
+const layoutOnly = { testIgnore: [RT_PLAY_WIDE, RT_CONTROLLER, RT_SAVES, RT_PLAY_COMPACT, RT_ROTATE, RT_MAP, RT_MAP_TURN, MAP_RT, RT_MAP_TOUCH, RT_MAP_PHONE, MAP_HEAVY, RT_MAP_HEAVY, RT_MAP_SMOKE] };
 
 const projects: Project[] = [
   { name: 'desktop', testIgnore: [RT_ROTATE, RT_MAP_TOUCH, RT_MAP_PHONE, ...NOT_GATE], use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { rotateScreen: false } },
@@ -93,7 +93,7 @@ const projects: Project[] = [
   {
     // Stand-in for a low-end phone: the landscape phone with the CPU slowed down 6 times (tests/e2e/fixtures.ts).
     name: 'phone-landscape-slow',
-    testIgnore: [RT_PLAY_WIDE, RT_CONTROLLER, RT_SAVES, RT_PLAY, RT_MAP_PLAY, RT_SCREENS, RT_SOUND, RT_PLAY_COMPACT, RT_ROTATE, RT_CLOSING, RT_FONTS, RT_MAP, RT_MAP_TURN, MAP_RT, RT_MAP_TOUCH, RT_MAP_PHONE, MAP_HEAVY, RT_MAP_HEAVY, RT_FIXTURE_WALK],
+    testIgnore: [RT_PLAY_WIDE, RT_CONTROLLER, RT_SAVES, RT_PLAY, RT_MAP_PLAY, RT_PLAY_COMPACT, RT_ROTATE, RT_CLOSING, RT_FONTS, RT_MAP, RT_MAP_TURN, MAP_RT, RT_MAP_TOUCH, RT_MAP_PHONE, MAP_HEAVY, RT_MAP_HEAVY, RT_FIXTURE_WALK],
     use: {
       ...common,
       viewport: { width: 844, height: 390 },

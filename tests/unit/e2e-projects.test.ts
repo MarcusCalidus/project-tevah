@@ -72,13 +72,14 @@ describe('which browser spec runs in which project', () => {
   it('runs the play screen of the game in real time (step 29a) in the gate\'s three sizes, on an upright tablet and in the narrow windows, its compact window on the desktop, and its rotate request on the upright phone', () => {
     expect(projectsOf('rt-play.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape', 'tablet-portrait', 'desktop-narrow', 'tablet-slide-over']);
     expect(projectsOf('rt-play-compact.spec.ts')).toEqual(['desktop']);
-    // The other screens of the game in real time (step 29c) run where its play screen runs.
-    expect(projectsOf('rt-screens.spec.ts')).toEqual(projectsOf('rt-play.spec.ts'));
+    // The other screens of the game in real time (step 29c) run where its play screen runs, and on the slow phone, where screens.spec.ts
+    // ran: its ports run where their originals ran (step 32c).
+    expect(projectsOf('rt-screens.spec.ts')).toEqual([...projectsOf('rt-play.spec.ts'), 'phone-landscape-slow']);
     expect(projectsOf('rt-rotate.spec.ts')).toEqual(['phone-portrait']);
   });
 
-  it('runs the sound of the game in real time (step 30) in the gate\'s three sizes', () => {
-    expect(projectsOf('rt-sound.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape']);
+  it('runs the sound of the game in real time (step 30) wherever sound.spec.ts ran: its ports run where their originals ran (step 32c)', () => {
+    expect(projectsOf('rt-sound.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape', 'tablet-portrait', 'desktop-narrow', 'tablet-slide-over', 'phone-landscape-slow']);
   });
 
   // Step 32c deleted the turn page's specs: each spec that step 32b wrote as a twin keeps the projects its turn-based twin had, as the

@@ -8,10 +8,11 @@ import type { Window } from './rt-helpers.ts';
 /**
  * The sound of the game in real time (step 30): what the page asks of the sound engine, read from `window.__tevahSound`
  * (the pieces, rotations, pieces in between, holds and releases, the short sounds, and what the narration fetched). The game is driven by
- * `window.__tevahRt.step`, never by real time. What is heard is judged by ear, not here. Seed 12, in the gate's three sizes.
+ * `window.__tevahRt.step`, never by real time. What is heard is judged by ear, not here. Seed 12, wherever sound.spec.ts ran (step 32c).
  */
 
-const PHONES = ['phone-landscape'];
+/** The projects that are phones, as sound.spec.ts named them: a phone fetches no recording. */
+const PHONES = ['phone-landscape', 'phone-landscape-slow', 'phone-portrait'];
 const AMBIENCE = ['water/water-forest-stream.m4a', 'leaves/leaves-soft-wind.m4a', 'birds/birds-forest.m4a', 'herd/sheep-herd.m4a', 'market/market-a.m4a'];
 
 type SoundWindow = { __tevahSound?: RtSoundHooks; __contexts?: number };
