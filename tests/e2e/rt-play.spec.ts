@@ -667,18 +667,15 @@ for (const lang of languages) {
 
 // Step 32b, phase 6: play.spec.ts "the focus goes to the map when the start texts close, by button and by Escape". The map is no focus stop in
 // real time; the code sends the focus to the pause button of the time bar (src/ui/rt/screen.ts, `closePanel`: `focusOn('time-toggle')` when
-// nothing opened the panel), so that it is on a control of the play screen and not lost on the body.
-test('the focus goes to the time bar\'s pause button when the start texts close, by Escape and by the panel\'s own button', async ({ page }) => {
+// nothing opened the panel), so that it is on a control of the play screen and not lost on the body. The Escape half does not exist: Escape
+// closes nothing at the commission (src/ui/rt/panels.ts: "where Escape closes nothing (a failure, the commission)"), which is asserted here.
+test('the focus goes to the time bar\'s pause button when the start texts close by the panel\'s own button; Escape closes nothing at the commission', async ({ page }) => {
   const focused = (): Promise<string | undefined> => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus']);
   await openRt(page, 'en');
   await expect(panel(page, 'commission')).toBeVisible();
   await panel(page, 'commission').locator('[data-focus="commission-next"]').focus();
   await page.keyboard.press('Escape');
-  await expect(panel(page, 'commission')).toHaveCount(0);
-  await expect.poll(focused).toBe('time-toggle');
-  await page.goto(page.url());
-  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
-  await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+  await expect(panel(page, 'commission')).toBeVisible();
   await readCommission(page, 'en');
   await expect.poll(focused).toBe('time-toggle');
 });
