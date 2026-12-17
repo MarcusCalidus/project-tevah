@@ -5,6 +5,10 @@ import type { RtHooks } from '../../src/app/rt/page.ts';
 import { expect, test, text } from './fixtures.ts';
 import { expectSaved, openFromStrip, readCommission } from './rt-helpers.ts';
 
+// These tests open the play screen, which paints the 3D map behind the interface: on a slow runner that takes twice what it takes here.
+// A time limit is not a check (playwright.config.ts: specs that open the map set a longer limit of their own).
+test.describe.configure({ timeout: 120_000 });
+
 /**
  * The saved games of the published versions on the real save slot (step 32c; CONTRIBUTING section 5, decisions 175 and 225,
  * docs/rtwp-rules.md section 18). Every test here works on the browser's own IndexedDB: the records are written into the save slot's
