@@ -7,7 +7,7 @@ import { SEASON, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, ch
 import type { Window } from './rt-helpers.ts';
 
 /**
- * The play screen of the game in real time (step 29a) behind `?rt=1`, without the map: the strip, the family, a member's panel, the
+ * The play screen of the game in real time (step 29a), without the map: the strip, the family, a member's panel, the
  * notices, the time bar and the panels that stand while the game is paused for them, in English and German, in every layout the gate
  * measures (desktop, tablet, the phone held sideways, an upright tablet and two narrow windows; the compact wide window has
  * rt-play-compact.spec.ts). The game is driven by `window.__tevahRt.step`; no test waits for real time to pass: each waits on an
@@ -496,12 +496,12 @@ test.describe('decision 204\'s answers off the main thread (step 22k)', () => {
 });
 
 // ---- Step 32b: what the turn page's play-narrow.spec.ts asked of the play screen in every layout and still means in real time (and what
-// play.spec.ts asked that play-narrow.spec.ts asked too), asked of the page of `?rt=1` as strictly. What play.spec.ts alone asked, in the
+// play.spec.ts asked that play-narrow.spec.ts asked too), asked of the page of the game in real time as strictly. What play.spec.ts alone asked, in the
 // gate's three sizes, is in rt-play-wide.spec.ts. A fixture opens the game paused, as it was carried over.
 
-/** Opens a fixture on the page of `?rt=1`, paused as it comes, with the screen ready. */
+/** Opens a fixture on the page of the game in real time, paused as it comes, with the screen ready. */
 async function openRtFixture(page: Page, fixture: string, lang: Lang | 'xx' = 'en', extra = ''): Promise<void> {
-  await page.goto(`/?rt=1&still=1&quality=low&nosave=1&lang=${lang}&fixture=${fixture}${extra}`);
+  await page.goto(`/?still=1&quality=low&nosave=1&lang=${lang}&fixture=${fixture}${extra}`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
   await expect(play(page)).toHaveAttribute('data-ready', '1');

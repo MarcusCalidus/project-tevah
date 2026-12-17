@@ -48,11 +48,27 @@ export const tile = (page: Page, member: string): Locator => page.locator(`.rt-m
 export const why = (page: Page): Locator => page.locator('.rt-why');
 export const side = (page: Page): Locator => page.locator('.rt-side');
 
+/**
+ * Opens the game (seed 12, still) as a player starts it: every address but a fixture's opens on the title (step 32c), where "New game"
+ * starts the game at its commission; a fixture opens on the play screen. With `nosave=1` (the default) the game lives in memory, without
+ * it in the browser's IndexedDB, empty in a new browser context.
+ */
 export async function openRt(page: Page, lang: Lang, query = '&nosave=1'): Promise<void> {
-  await page.goto(`/?rt=1&seed=${SEED}&still=1&lang=${lang}${query}`);
+  await page.goto(`/?seed=${SEED}&still=1&lang=${lang}${query}`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+  if (!/(^|&)fixture=/.test(query)) await newGameFromTitle(page);
   await expect(play(page)).toHaveAttribute('data-ready', '1');
+}
+
+/** "New game" on the title of a visit with nothing stored: the game starts, paused at tick 0 with its commission. */
+export async function newGameFromTitle(page: Page): Promise<void> {
+  const title = page.locator('.aside-screen[data-screen="title"]');
+  await expect(title).toBeVisible();
+  await expect(title.locator('[data-role="continue"]')).toHaveCount(0);
+  await title.locator('[data-role="new_game"]').click();
+  await expect(screen(page)).toHaveAttribute('data-rt-tick', '0');
+  await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'start');
 }
 
 /** Reads the commission to its end with the panel's own button: the game stays paused. */
@@ -543,7 +559,11 @@ export function stayText(lang: Lang, first: string, second?: string): string {
     : text(lang, 'ui.rt.stay_fields.one').replace('{first}', item(first));
 }
 
-/** Loads a campaign text through the hook's own record (`rt_hook_campaign`) and the controller's `load_save`: the page must save (no `nosave`). */
+/**
+ * Loads a campaign text through the save slot's own record (`campaign`, since step 32c; the hook's record `rt_hook_campaign` before) and
+ * the controller's `load_save`: the page must save (no `nosave`). The text is written behind the controller's back, so it finds another
+ * game there and plays it.
+ */
 export async function loadPrepared(page: Page, campaignText: string): Promise<void> {
   await page.evaluate(async (campaign) => {
     const db = await new Promise<IDBDatabase>((done, fail) => {
@@ -556,7 +576,7 @@ export async function loadPrepared(page: Page, campaignText: string): Promise<vo
     });
     try {
       const tx = db.transaction('tevah-saves', 'readwrite');
-      tx.objectStore('tevah-saves').put(campaign, 'rt_hook_campaign');
+      tx.objectStore('tevah-saves').put(campaign, 'campaign');
       await new Promise<void>((done, fail) => {
         tx.oncomplete = () => done();
         tx.onerror = () => fail(tx.error);

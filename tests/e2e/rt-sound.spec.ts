@@ -2,11 +2,11 @@ import type { Page } from '@playwright/test';
 import { rt } from '../../src/sim/index.ts';
 import type { RtSoundHooks } from '../../src/app/rt/page.ts';
 import { expect, test, text } from './fixtures.ts';
-import { closeEvents, dispatch, openFromStrip, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, tile } from './rt-helpers.ts';
+import { SEED, closeEvents, dispatch, newGameFromTitle, openFromStrip, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, tile } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
- * The sound of the game in real time behind `?rt=1` (step 30): what the page asks of the sound engine, read from `window.__tevahSound`
+ * The sound of the game in real time (step 30): what the page asks of the sound engine, read from `window.__tevahSound`
  * (the pieces, rotations, pieces in between, holds and releases, the short sounds, and what the narration fetched). The game is driven by
  * `window.__tevahRt.step`, never by real time. What is heard is judged by ear, not here. Seed 12, in the gate's three sizes.
  */
@@ -42,20 +42,26 @@ const since = async (page: Page, from: number): Promise<readonly string[]> => (a
 
 test('nothing is made before the first tap, click or key press, and no audio or video element ever is', async ({ page }) => {
   await countContexts(page);
-  await openRt(page, 'en');
-  await expect(panel(page, 'commission')).toBeVisible();
+  // The page opens on the title (step 32c), as the turn-based page did: nothing is made there before a gesture.
+  await page.goto(`/?seed=${SEED}&still=1&lang=en&nosave=1`);
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+  await expect(page.locator('.aside-screen[data-screen="title"] [data-role="sound"]')).toBeVisible();
   await page.waitForTimeout(300);
   expect(await contexts(page)).toBe(0);
+  expect(await page.locator('audio, video').count()).toBe(0);
   await page.keyboard.press('Tab');
-  // A key that only modifies does not begin it either (sound.spec.ts).
+  // A key that only moves the focus or modifies does not begin it either (sound.spec.ts).
   await page.keyboard.press('Shift');
   await page.waitForTimeout(200);
   expect(await contexts(page)).toBe(0);
   await page.keyboard.press('a');
   await expect.poll(() => contexts(page)).toBe(1);
-  // Later presses and taps wake it again; they never make a second one.
+  // Later presses and taps wake it again; they never make a second one: a new game with its commission neither.
   await page.keyboard.press('a');
   await page.mouse.click(2, 2);
+  await newGameFromTitle(page);
+  await expect(panel(page, 'commission')).toBeVisible();
   await page.waitForTimeout(200);
   expect(await contexts(page)).toBe(1);
   expect(await page.locator('audio, video').count()).toBe(0);
@@ -64,12 +70,13 @@ test('nothing is made before the first tap, click or key press, and no audio or 
 test('the opening under the commission, silence from the first instruction panel, then the stage\'s rotation on the map', async ({ page }) => {
   await openRt(page, 'en');
   expect(await texts(page)).toEqual(['event.commission']);
-  // The opening is the music of the commission's first page (it begins at the first gesture).
-  expect(await music(page)).toEqual(['playMusic "music.opening"']);
+  // The first gesture is the click on "New game" on the title (step 32c): the title's theme begins with it, and the opening, the music
+  // of the commission's first page, follows as the commission stands.
+  expect(await music(page)).toEqual(['playMusic "music.title_theme" {"loop":true}', 'playMusic "music.opening"']);
   await panel(page, 'commission').locator('[data-focus="commission-next"]').click();
   expect(await texts(page)).toEqual(['instruction.reason']);
   // The first instruction panel holds the sound; the opening gives way to the rotation, which begins only at the release.
-  expect(await since(page, 1)).toEqual(['hold', 'playRotation ["music.clearing","music.seasons"] {"pauseMs":30000}']);
+  expect(await since(page, 2)).toEqual(['hold', 'playRotation ["music.clearing","music.seasons"] {"pauseMs":30000}']);
   const at = (await music(page)).length;
   await readCommission(page, 'en');
   // One panel after another is one silence (the hold for the next before the release of the one before), released when the map is free.
@@ -82,7 +89,7 @@ test('the opening under the commission, silence from the first instruction panel
 
 test('a stage finished and checked: the cue, as a piece in between', async ({ page }) => {
   // The turn-based fixture `stage_end` carried over: a few beams short of the hull's frame, with the beams at the site.
-  await page.goto('/?rt=1&fixture=stage_end&still=1&lang=en');
+  await page.goto('/?fixture=stage_end&still=1&lang=en');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
   await page.mouse.click(2, 2);
@@ -105,7 +112,7 @@ test('a stage finished and checked: the cue, as a piece in between', async ({ pa
 test('Lamech\'s death with the compartments finished: the mourning once, no cue, and the coating\'s rotation asked for', async ({ page }) => {
   // The turn-based fixture `lamech` carried over: the compartments a few beams short, with the beams at the site. Four joiners finish them
   // in the first season, and the death comes at the end of the season in which the coating became the current stage (src/sim/rt/season.ts).
-  await page.goto('/?rt=1&fixture=lamech&still=1&lang=en');
+  await page.goto('/?fixture=lamech&still=1&lang=en');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
   await page.mouse.click(2, 2);
@@ -308,7 +315,7 @@ test('the ambience is fetched from the start except on a phone, and the narratio
   expect(asked.filter((url) => url.includes('/narration/'))).toEqual([]);
 });
 
-// ---- Step 32b: the twins of sound.spec.ts under `?rt=1`. The sound switch stands in the menu (the title's screen over a game) and in the
+// ---- Step 32b: the twins of sound.spec.ts on the page of the game in real time. The sound switch stands in the menu (the title's screen over a game) and in the
 // options; a visit without `nosave=1` stores the options, as the turn page's does.
 
 /** The options a visit left behind, as the page stores them. */
@@ -316,9 +323,9 @@ const stored = (page: Page): Promise<unknown> => page.evaluate(() => JSON.parse(
 const soundSwitch = (page: Page) => page.locator('.aside-screen[data-screen="title"] [data-role="sound"]');
 const said = (page: Page) => page.evaluate(() => (window as SoundWindow).__tevahSound?.situation());
 
-/** The page with the menu open over a game: a fixture (in memory) or, with `stores`, a new game in the hook's record and the options stored. */
+/** The page with the menu open over a fixture (in memory), or without one the title of a fresh visit (step 32c), its options stored. */
 async function openMenu(page: Page, query: string): Promise<void> {
-  await page.goto(`/?rt=1&still=1&quality=low&${query}#menu`);
+  await page.goto(`/?still=1&quality=low&${query}#menu`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
   await expect(soundSwitch(page)).toBeVisible();
@@ -367,8 +374,9 @@ test('the language and the sound keep each other in the stored options', async (
 test('the game plays with the sound off: a new game, its texts and the map, with no sound engine made', async ({ page }) => {
   await countContexts(page);
   await page.addInitScript(() => window.localStorage.setItem('tevah.options', JSON.stringify({ sound: false })));
-  await page.goto('/?rt=1&lang=en&quality=low');
+  await page.goto('/?lang=en&quality=low');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await newGameFromTitle(page);
   // A slow phone paints the map behind the commission slowly.
   await expect(panel(page, 'commission')).toBeVisible({ timeout: 30_000 });
   await readCommission(page, 'en');
@@ -385,7 +393,7 @@ test('a failure, the closing and the notes view are reported as what they are', 
   await expect.poll(async () => (await said(page))?.phase).toBe('failed');
   expect(await said(page)).toMatchObject({ screen: 'play', phase: 'failed' });
   // The closing: its first page, then the last panel (held), then "Look at the ark": the phase is complete throughout.
-  await page.goto('/?rt=1&nosave=1&lang=en&quality=low&fixture=complete');
+  await page.goto('/?nosave=1&lang=en&quality=low&fixture=complete');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(page.locator('.aside-complete')).toBeVisible();
   await expect.poll(async () => (await said(page))?.texts).toEqual(['event.complete']);
@@ -395,12 +403,12 @@ test('a failure, the closing and the notes view are reported as what they are', 
   await page.locator('[data-role="look"]').click();
   await expect.poll(async () => (await said(page))?.texts).toEqual([]);
   expect(await said(page)).toMatchObject({ screen: 'play', phase: 'complete' });
-  await page.goto('/?rt=1&nosave=1&lang=en&quality=low&fixture=complete&panel=none');
+  await page.goto('/?nosave=1&lang=en&quality=low&fixture=complete&panel=none');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(page.locator('.rt-play')).toBeVisible();
   await expect.poll(async () => (await said(page))?.phase).toBe('complete');
   expect((await said(page))?.screen).toBe('play');
-  await page.goto('/?rt=1&nosave=1&lang=en&quality=low&fixture=start#notes');
+  await page.goto('/?nosave=1&lang=en&quality=low&fixture=start#notes');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect.poll(async () => (await said(page))?.notes).toBe(true);
 });
@@ -446,7 +454,7 @@ test('tabbing to the switch makes no audio context, Enter turns the sound off, a
 });
 
 test("a new game begun from the menu over a running game shows the commission's first text again, reported as a new opening", async ({ page }) => {
-  await page.goto('/?rt=1&nosave=1&lang=en&quality=low&fixture=midgame');
+  await page.goto('/?nosave=1&lang=en&quality=low&fixture=midgame');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(page.locator('.rt-play')).toBeVisible();
   await expect.poll(async () => (await said(page))?.screen).toBe('play');

@@ -121,8 +121,10 @@ export async function mapPoint(page: Page, band: { top: number; bottom: number }
 
 /** Opens the game in real time (seed 12, still), past nothing: its commission stands over the map. */
 export async function openRtGame(page: Page): Promise<void> {
-  await page.goto('/?rt=1&seed=12&still=1&lang=en&nosave=1&quality=low');
+  await page.goto('/?seed=12&still=1&lang=en&nosave=1&quality=low');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  // The page opens on the title (step 32c): "New game" starts the game at its commission.
+  await page.locator('.aside-screen[data-screen="title"] [data-role="new_game"]').click();
   await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1');
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
 }

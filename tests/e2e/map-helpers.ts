@@ -92,7 +92,7 @@ export async function openFixtureShown(page: Page, testInfo: TestInfo, query: st
 }
 
 /**
- * The page of the game in real time (`?rt=1`) with a fixture carried over, as `openMap` opens the turn page (step 32b): the fixture
+ * The page of the game in real time with a fixture carried over, as `openMap` opens the turn page (step 32b): the fixture
  * `early` by default, which opens on the play screen with nothing over the map. False on a portrait phone, where the rotate screen
  * hides the map.
  */
@@ -102,7 +102,7 @@ export async function openRtMap(page: Page, testInfo: TestInfo, query = '', lang
 
 /** As `openFixture`, on the page of the game in real time: the query names its own fixture, quality, still, hex and zoom. */
 export async function openRtFixture(page: Page, testInfo: TestInfo, query: string): Promise<boolean> {
-  await openGame(page, `rt=1&${query}`);
+  await openGame(page, query);
   await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-ready', '1');
   if (testInfo.project.metadata['rotateScreen'] === true) return false;
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });

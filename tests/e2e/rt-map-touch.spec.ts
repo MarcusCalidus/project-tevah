@@ -61,7 +61,7 @@ test('two fingers pinching away from the middle keep the land between them in pl
 });
 
 test('a finger that rests on a round button shows its name and does not open its screen; a short tap opens it', async ({ page }) => {
-  await openGame(page, 'rt=1&lang=en&fixture=midgame&quality=low');
+  await openGame(page, 'lang=en&fixture=midgame&quality=low');
   await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1');
   const box = page.locator('.rt-strip .hud-btn[data-k="design"]');
   const button = box.locator('button');

@@ -13,7 +13,7 @@ function text(_lang: 'en', key: string): string {
 }
 
 /**
- * The build-design screen of the game in real time (`?rt=1&fixture=<name>#design`, the same screen the turn page shows with
+ * The build-design screen of the game in real time (`?fixture=<name>#design`, the same screen the turn page shows with
  * `screen=design`), at every size its twin `design.spec.ts` runs at, in English, German and the pseudo-language. Each test asserts
  * what its twin asserts (step 32b), so that the twin can go with the turn page.
  */
@@ -22,7 +22,7 @@ const SECTIONS = ['hull', 'decks', 'compartments', 'coating', 'window', 'door'] 
 
 /** The design is reached by its address, as the strip's button reaches it (`#design`, src/ui/rt/shell-logic.ts). */
 const open = async (page: Page, fixture: string, lang = 'en', extra = ''): Promise<void> => {
-  await openGame(page, `rt=1&still=1&lang=${lang}&fixture=${fixture}${extra}#design`);
+  await openGame(page, `still=1&lang=${lang}&fixture=${fixture}${extra}#design`);
   await expect(page.locator('.design-screen .step').first()).toBeVisible();
 };
 

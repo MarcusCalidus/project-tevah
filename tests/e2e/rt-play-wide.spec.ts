@@ -7,18 +7,18 @@ import { contentIdShowing, deployedUrl, expect, expectOnlyTranslatedText, langua
 import type { Lang } from './fixtures.ts';
 import { data, map } from './map-helpers.ts';
 import { brokenWordsUnder, CHIN, expectLayout, expectMiddleFree, scrollToEnd } from './hud-helpers.ts';
-import { SEASON, closeEvents, closePanel, dispatch, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, text, tile } from './rt-helpers.ts';
+import { SEASON, closeEvents, closePanel, dispatch, newGameFromTitle, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, text, tile } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
  * Step 32b: what the turn page's play.spec.ts asked of the play screen in the gate's three sizes (desktop, tablet, the phone held sideways)
- * and still means in real time, asked of the page of `?rt=1` as strictly, and run where play.spec.ts runs (playwright.config.ts). A fixture
+ * and still means in real time, asked of the page of the game in real time as strictly, and run where play.spec.ts runs (playwright.config.ts). A fixture
  * opens the game paused, as it was carried over; the start texts are those of a new game of seed 12. What play-narrow.spec.ts asked in
  * every layout is in rt-play.spec.ts.
  */
-/** Opens a fixture on the page of `?rt=1`, paused as it comes, with the screen ready. */
+/** Opens a fixture on the page of the game in real time, paused as it comes, with the screen ready. */
 async function openRtFixture(page: Page, fixture: string, lang: Lang | 'xx' = 'en', extra = ''): Promise<void> {
-  await page.goto(`/?rt=1&still=1&quality=low&nosave=1&lang=${lang}&fixture=${fixture}${extra}`);
+  await page.goto(`/?still=1&quality=low&nosave=1&lang=${lang}&fixture=${fixture}${extra}`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
   await expect(play(page)).toHaveAttribute('data-ready', '1');
@@ -741,8 +741,9 @@ test.describe('in the pseudo-language', () => {
 
   test('every visible text of the play screen is a translated string', async ({ page }) => {
     test.slow();
-    await page.goto(`/?rt=1&seed=12&still=1&quality=low&nosave=1&lang=xx`);
+    await page.goto(`/?seed=12&still=1&quality=low&nosave=1&lang=xx`);
     await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+    await newGameFromTitle(page);
     await expectOnlyTranslatedText(page, 'commission');
     const commission = panel(page, 'commission');
     for (let i = 0; i < 10 && (await commission.count()) > 0; i++) await commission.locator('[data-focus="commission-next"]').click();
@@ -776,8 +777,9 @@ test.describe('in the pseudo-language', () => {
   test('the finished ark and a failure show only translated text', async ({ page }) => {
     await openRtFixture(page, 'complete', 'xx');
     await expectOnlyTranslatedText(page, 'complete');
-    await page.goto(`/?rt=1&seed=12&still=1&quality=low&nosave=1&lang=xx`);
+    await page.goto(`/?seed=12&still=1&quality=low&nosave=1&lang=xx`);
     await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+    await newGameFromTitle(page);
     await stepUntil(page, 'failure', 8 * SEASON);
     await expect(panel(page, 'failure')).toBeVisible();
     await expectOnlyTranslatedText(page, 'failure');

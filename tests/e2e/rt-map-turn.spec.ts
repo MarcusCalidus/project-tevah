@@ -38,7 +38,7 @@ async function turnByKey(page: Page, key: 'q' | 'e', times: number): Promise<voi
 }
 
 /**
- * The view's turning on the page of the game in real time (`?rt=1`): the twin of `map-turn.spec.ts` (step 32b, phase 3), and of the one
+ * The view's turning on the page of the game in real time: the twin of `map-turn.spec.ts` (step 32b, phase 3), and of the one
  * test of `map-marks.spec.ts` that reads a tap at two yaws. The right mouse button dragged, Q and E, the compass button that turns the
  * view back to north, and nowhere to turn while the map is a picture behind a panel. The tests read the map's `data-yaw` beside
  * `data-zoom`, `data-selected` and `data-centre-hex`, and the compass's `data-north` and its needle; pixels are never read.
@@ -47,7 +47,7 @@ async function turnByKey(page: Page, key: 'q' | 'e', times: number): Promise<voi
  * tap, a tap in real time chooses nothing (decision 176: a place is chosen only while a list is picking one), so those parts read the
  * ground point that the map hands on (`onGroundTapped`) and that nothing was chosen; where the twin ends a season and reads its report,
  * the game here is run on through the hook (there is no end of the season and no report in real time). The title has no map and no
- * compass: it is not on this page until step 32c, where title.spec.ts holds it.
+ * compass: rt-title.spec.ts holds that (step 32c).
  */
 
 test('the view turns where the player moves and zooms the map, with the compass: the play screen and the ark looked at; a right-drag opens no context menu over the map and one still opens elsewhere', async ({ page }, testInfo) => {
@@ -71,7 +71,7 @@ test('the view turns where the player moves and zooms the map, with the compass:
   await expectYaw(page, 55);
 
   // The finished ark, looked at (no closing panels with panel=none).
-  await openGame(page, 'rt=1&lang=en&fixture=complete&quality=low&panel=none&still=1');
+  await openGame(page, 'lang=en&fixture=complete&quality=low&panel=none&still=1');
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
   await expect(page.locator('.rt-play')).toHaveAttribute('data-complete', 'true');
   await expect(page.locator('.rt-play')).toHaveAttribute('data-closing', 'false');
@@ -109,7 +109,7 @@ test('the view does not turn where the map is a picture behind something: under 
 
   // The closing's panels over the finished ark: the interface (and with it the compass) is gone, and the map behind does not turn,
   // though it still moves and zooms in the part the panel leaves free. The context menu over the panel is the browser's.
-  await openGame(page, 'rt=1&lang=en&fixture=complete&quality=low&still=1');
+  await openGame(page, 'lang=en&fixture=complete&quality=low&still=1');
   await expect(page.locator('.aside-complete')).toBeVisible();
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
   await expect(page.locator('.rt-play')).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });

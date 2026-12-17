@@ -8,11 +8,11 @@ test.describe.configure({ timeout: 120_000 });
 
 /**
  * The map fed by the game in real time (step 25b) behind the test hook `?rtmap=1` (src/app/rt-map-page.ts): the controller
- * of `?rt=1` on memory stores, every change and tick handed to `MapView.setRtView`. The tests drive the game through
+ * of the game in real time on memory stores, every change and tick handed to `MapView.setRtView`. The tests drive the game through
  * `window.__tevahRt` (paused: `step` runs ticks one view at a time) and read where each figure is drawn and what it plays
  * through the map's `rtFigures()`; pixels are never read, and nothing waits for a fixed time (only for frames).
  *
- * Runs where map.spec.ts runs: desktop, tablet and phone-landscape (playwright.config.ts).
+ * Runs where rt-map.spec.ts runs: desktop, tablet and phone-landscape (playwright.config.ts).
  */
 
 interface RtFigure {
