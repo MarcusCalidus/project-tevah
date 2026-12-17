@@ -122,7 +122,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
 
   const root = h('main', 'screen map-screen play-screen rt-play');
   const stage = h('div', 'rt-stage');
-  stage.setAttribute('aria-hidden', 'true');
+  // The stage is not hidden from assistive technology: the map in it is a named group (`nameMap`), and what the canvas draws is told by the
+  // interface's own parts.
   const hud = h('div', 'hud rt-hud');
   const overlay = h('div', 'overlay rt-overlay');
   overlay.hidden = true;
@@ -513,6 +514,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     root.dataset['tick'] = String(view.tick);
     // Once the ark is complete and only looked at, the strip keeps the way back to the closing, the notes and the menu (rt.css).
     root.dataset['complete'] = String(view.complete);
+    nameMap(view.complete);
     strip.update(view);
     timebar.update(view);
     roster.update(view);
@@ -537,6 +539,19 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     if (full) measureMapFree(false);
     stay.update(view);
     deps.onUpdate?.();
+  }
+
+  /**
+   * The map's name and role (step 32b), on the map's container, the stage's one child. The map is not a focus stop: its keys are the page's
+   * (the renderer's input on the window), so it is a plain group, no tab stop. The name tells the keys of the state it is in: in play
+   * the arrows move the view or, while a place is being chosen, that place; at "Look at the ark" they move the view only.
+   */
+  function nameMap(looking: boolean): void {
+    const node = stage.firstElementChild;
+    if (!node) return;
+    if (node.getAttribute('role') !== 'group') node.setAttribute('role', 'group');
+    const label = t(looking ? 'ui.map.label_look' : 'ui.rt.map.label');
+    if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
   }
 
   /** Something covers the screen: another screen, the closing, or a panel over the game. The map takes no tap and no key under it. */

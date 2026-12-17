@@ -129,6 +129,7 @@ test('"Look at the ark": the map moves and zooms, and nothing can be ordered', a
   await expect(play(page)).toHaveAttribute('data-complete', 'true');
   await expect(play(page)).toHaveAttribute('data-closing', 'false');
   await expect(play(page)).toBeVisible();
+  await expect(map(page)).toHaveAttribute('aria-label', text('ui.map.label_look'));
 
   // Nothing about a member or a place is left announced (the fixture carried over says once why it is paused, and keeps that).
   expect(['', text('ui.rt.paused.carried_over')]).toContain(await page.locator('[data-live="rt"]').textContent());

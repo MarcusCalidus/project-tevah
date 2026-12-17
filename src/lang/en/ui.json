@@ -510,6 +510,7 @@
   "ui.rt.why.comfort_called": "Called home to comfort one another.",
   "ui.rt.why.cut_off": "Cut off from home, waiting in safety.",
   "ui.rt.why.recalled": "Called home, and staying there.",
+  "ui.rt.map.label": "The map. Arrow keys move the view, or the place you are choosing. Plus and minus zoom, Q and E turn it.",
   "ui.rt.mark.carrying": "Carrying {cargo}",
   "ui.rt.mark.recalled": "Called home",
   "ui.rt.mark.cut_off": "Cut off from home",

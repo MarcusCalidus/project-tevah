@@ -510,6 +510,7 @@
   "ui.rt.why.comfort_called": ["Zum Trösten nach Hause gerufen.", "b9d6c74b"],
   "ui.rt.why.cut_off": ["Von zu Hause abgeschnitten, wartet in Sicherheit.", "18b5be2f"],
   "ui.rt.why.recalled": ["Nach Hause gerufen und bleibt dort.", "98273995"],
+  "ui.rt.map.label": ["Die Karte. Mit den Pfeiltasten bewegst du die Ansicht oder den Ort, den du gerade wählst, mit Plus und Minus zoomst du, mit Q und E drehst du sie.", "6d9a2b29"],
   "ui.rt.mark.carrying": ["Trägt {cargo}", "16c2e3fa"],
   "ui.rt.mark.recalled": ["Nach Hause gerufen", "f61d1397"],
   "ui.rt.mark.cut_off": ["Von zu Hause abgeschnitten", "c383e685"],
