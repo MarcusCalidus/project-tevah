@@ -97,8 +97,12 @@ jobs:
     # A limit against a hung run, not a check. With the 3D map, software rendering and runners that differ in speed by
     # a factor of two from run to run. Measured once, on 2026-12-07 with 1,702 tests: the five shares took 10 to 26
     # minutes. The same day the single job took 64 to 118 minutes for the whole suite, so a slow runner may need twice
-    # the measured time, and the suite grows: two hours leave room.
-    timeout-minutes: 120
+    # the measured time, and the suite grows: two hours left room then. Measured again on 2026-12-17 with step 32b, which
+    # holds the turn page's tests and their twins of the game in real time side by side (792 tests in the desktop share
+    # alone): the five shares took 61 to 95 minutes in one run; in the next, on the same tests, the desktop share was
+    # cancelled at two hours with 641 of its 792 tests run and one failed. Three hours, until step 32d takes the turn
+    # page's tests away.
+    timeout-minutes: 180
     strategy:
       # Every share runs to its end, so that one failing share does not hide what the others found; the gate fails
       # when any of them failed or was cancelled.
