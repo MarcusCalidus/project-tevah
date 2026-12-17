@@ -62,13 +62,16 @@ export async function openRt(page: Page, lang: Lang, query = '&nosave=1'): Promi
 }
 
 /**
- * Waits for the saved state (`data-rt-saving="ok"` on the screen's root). Under load a storage operation can run out of its limit of four
- * seconds (`STORAGE_TIMEOUT_MS`) and the root reads `unavailable` for several seconds before the game reads again and comes back to `ok` by
- * itself (the lead's measurement on step 32b: 14 of 18 runs ran out, all came back within 1 to 10.5 seconds, nothing lost). Never read a
- * stored record, or reload, before this holds.
+ * Waits until the game is being saved (`data-rt-saving="ok"` on the screen's root), for longer than an ordinary expectation. Every
+ * storage operation of the game has a limit of four seconds (`STORAGE_TIMEOUT_MS`, src/app/controller/slot.ts); one that runs out leaves
+ * the root at `unavailable` until the late answer has been read again, which the game does by itself. On a machine under load the page's
+ * main thread is busy for seconds at a time while the map is built, so that limit does run out now and then, and the way back took up to
+ * ten and a half seconds in a probe of 18 runs (step 32b, after CI's second run on pull request 133: 14 ran out, all 14 came back by
+ * themselves). What a test asserts after this stays as it is: the game is saved, and a reload brings it back. Never read a stored record,
+ * or reload, before this holds.
  */
 export async function expectSaved(root: Locator): Promise<void> {
-  await expect(root).toHaveAttribute('data-rt-saving', 'ok', { timeout: 30_000 });
+  await expect(root, 'the game is being saved (a storage operation that ran out of time is read again by the game itself)').toHaveAttribute('data-rt-saving', 'ok', { timeout: 30_000 });
 }
 
 /** "New game" on the title of a visit with nothing stored: the game starts, paused at tick 0 with its commission. */

@@ -7,7 +7,7 @@ import { expect, expectOnlyTranslatedText, languages, markCount, noticeKey, open
 import type { Lang } from './fixtures.ts';
 import { brokenWordsUnder, expectLayout } from './hud-helpers.ts';
 import { layoutProblems } from './screens-harness.ts';
-import { closeEvents, dispatch, expectBelowStrip, expectScreenFits, expectTargets, newGameFromTitle, openFromStrip, openRt, panel, play, readCommission, screen, stepUntil, text, why } from './rt-helpers.ts';
+import { closeEvents, dispatch, expectBelowStrip, expectSaved, expectScreenFits, expectTargets, newGameFromTitle, openFromStrip, openRt, panel, play, readCommission, screen, stepUntil, text, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -39,7 +39,7 @@ for (const lang of languages) {
       expect(await stepUntil(page, SEASON, SEASON + 100)).toBe(SEASON);
       await closeEvents(page);
       await page.evaluate(() => (window as Window).__tevahRt?.flush());
-      await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'ok');
+      await expectSaved(page.locator(SHELL));
       await page.reload();
       await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
       const title = aside(page, 'title');
@@ -471,7 +471,7 @@ async function storedTitle(page: Page, lang: Lang | 'xx'): Promise<Locator> {
   expect(await stepUntil(page, SEASON, SEASON + 100)).toBe(SEASON);
   await closeEvents(page);
   await page.evaluate(() => (window as Window).__tevahRt?.flush());
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'ok');
+  await expectSaved(page.locator(SHELL));
   await page.reload();
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   const title = aside(page, 'title');

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { rt } from '../../src/sim/index.ts';
 import type { RtSoundHooks } from '../../src/app/rt/page.ts';
 import { expect, test, text } from './fixtures.ts';
-import { SEED, closeEvents, dispatch, newGameFromTitle, openFromStrip, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, tile } from './rt-helpers.ts';
+import { SEED, closeEvents, dispatch, expectSaved, newGameFromTitle, openFromStrip, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, tile } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -213,7 +213,7 @@ test('the menu, the skills and the earlier years open and close with the two pan
   expect(await stepUntil(page, 300, 400)).toBe(300);
   await closeEvents(page);
   await page.evaluate(() => (window as Window).__tevahRt?.flush());
-  await expect(screen(page)).toHaveAttribute('data-rt-saving', 'ok');
+  await expectSaved(screen(page));
   await page.reload();
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   const title = page.locator('.aside-screen[data-screen="title"]');
