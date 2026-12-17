@@ -1794,3 +1794,33 @@ describe('the map is a named group (step 32b)', () => {
     }
   });
 });
+
+describe('the closing frames the ark again when it shows after another screen was over it (step 32b, phase 7)', () => {
+  it('sets the mark to 0 at once, asks the port after the next frames, and sets it to 1 when the port has framed', async () => {
+    dispose();
+    const asked: number[] = [];
+    const g = globalThis as unknown as { requestAnimationFrame?: (fn: () => void) => number };
+    const had = g.requestAnimationFrame;
+    const queue: (() => void)[] = [];
+    g.requestAnimationFrame = (fn) => queue.push(fn);
+    try {
+      let finish: (framed: boolean) => void = () => undefined;
+      mount({ ...noMap(), frameArk: () => new Promise<boolean>((resolve) => (asked.push(1), (finish = resolve))) });
+      const screen = mountedScreen as unknown as { frameArk(panel: null): void };
+      screen.frameArk(null);
+      expect(root.dataset['arkFramed']).toBe('0');
+      // Not before the map has measured its container again: two frames pass first.
+      expect(asked).toEqual([]);
+      for (let i = 0; i < 2; i++) queue.splice(0).forEach((fn) => fn());
+      await settle();
+      expect(asked).toEqual([1]);
+      expect(root.dataset['arkFramed']).toBe('0');
+      finish(true);
+      await settle();
+      expect(root.dataset['arkFramed']).toBe('1');
+    } finally {
+      if (had) g.requestAnimationFrame = had;
+      else delete g.requestAnimationFrame;
+    }
+  });
+});

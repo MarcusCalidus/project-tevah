@@ -115,6 +115,21 @@ function controlTakes(target: EventTarget | null, key: string): boolean {
   return false;
 }
 
+/** Resolves after `n` animation frames (a timer where the document draws none). */
+function afterNextFrames(n: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame !== 'function') {
+      setTimeout(resolve, 0);
+      return;
+    }
+    const step = (left: number): void => {
+      if (left <= 0) resolve();
+      else requestAnimationFrame(() => step(left - 1));
+    };
+    step(n);
+  });
+}
+
 export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   const { controller } = deps;
   const map = deps.map ?? noMap();
@@ -762,15 +777,19 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   function frameArk(panel: HTMLElement | null): void {
     if (!map.frameArk) return;
     root.dataset['arkFramed'] = '0';
-    void map
-      .frameArk((frame) => {
+    // The closing shows again over a map that was hidden (the menu was over it): the map measures its container again in the frame after it
+    // is shown, and until the camera has been moved it puts the opening view back then. So the ark is framed after that frame, not before.
+    void afterNextFrames(2)
+      .then(() =>
+        map.frameArk!((frame) => {
         if (panel && !panel.isConnected) return null;
         // Below the strip, beside or above the panel while it stands. Unlike the turn page's, the strip stays over the map under the
         // closing too (its way back, the notes and the menu), so the ark is kept below it then as well (step 32b).
         const top = Math.max(0, head.getBoundingClientRect().bottom - frame.top);
         const r = panel?.getBoundingClientRect();
         return { top, panel: r ? { left: r.left - frame.left, top: r.top - frame.top, right: r.right - frame.left, bottom: r.bottom - frame.top } : null };
-      })
+        }),
+      )
       .then((framed) => {
         if (framed) root.dataset['arkFramed'] = '1';
       });

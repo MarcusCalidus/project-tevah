@@ -107,6 +107,21 @@ for (const lang of LANGS) {
   });
 }
 
+test('after Back from the menu the closing shows its second panel and the ark is framed again behind it, as when the closing opened', async ({ page }) => {
+  await openClosing(page, 'en');
+  await expect(play(page)).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });
+  await page.locator('[data-role="next"]').click();
+  await page.locator('[data-role="title"]').click();
+  await expect(page.locator('.aside-title')).toBeVisible();
+  await page.locator('[data-role="back"]').click();
+  await expect(page.locator('.aside-complete')).toHaveAttribute('data-page', 'did_so');
+  // The map was hidden under the menu and measured again when it came back: the ark is framed after that, and the mark says so.
+  await expect(play(page)).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-yaw', '0.0');
+  // What the first panel's test asks: every hex of the ark is in view and clear of the panel.
+  expect(await arkProblems(page, '.aside-complete .panel-wrap')).toEqual([]);
+});
+
 test('under reduced motion the camera is on the ark at once and stays there', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openClosing(page, 'en');
