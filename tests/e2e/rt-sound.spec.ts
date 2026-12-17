@@ -47,10 +47,14 @@ test('nothing is made before the first tap, click or key press, and no audio or 
   await page.waitForTimeout(300);
   expect(await contexts(page)).toBe(0);
   await page.keyboard.press('Tab');
+  // A key that only modifies does not begin it either (sound.spec.ts).
+  await page.keyboard.press('Shift');
   await page.waitForTimeout(200);
   expect(await contexts(page)).toBe(0);
   await page.keyboard.press('a');
   await expect.poll(() => contexts(page)).toBe(1);
+  // Later presses and taps wake it again; they never make a second one.
+  await page.keyboard.press('a');
   await page.mouse.click(2, 2);
   await page.waitForTimeout(200);
   expect(await contexts(page)).toBe(1);
@@ -168,9 +172,14 @@ test('the design screen holds the sound for as long as it is open', async ({ pag
   await page.evaluate(() => (window.location.hash = '#design'));
   await expect(page.locator('.design-screen')).toBeVisible();
   await expect.poll(() => texts(page)).toEqual([expect.stringMatching(/^instruction\./)]);
+  // While the design is open the screen is not the map (sound.spec.ts: the design screen holds the silence).
+  expect((await said(page))?.screen).toBe('cover');
   expect(await since(page, at)).toEqual(['hold']);
   await page.locator('.design-screen .step-back').click();
   await expect(page.locator('.design-screen')).toHaveCount(0);
+  // After leaving it the texts reported are empty again and the screen is the play screen.
+  await expect.poll(async () => (await said(page))?.texts).toEqual([]);
+  expect((await said(page))?.screen).toBe('play');
   expect(await since(page, at)).toEqual(['hold', 'release']);
   // The design screen asks for no short sound of its own (the twin's "none for the design screen").
   expect((await sounds(page)).asked).toEqual(asked);
@@ -275,15 +284,26 @@ test('nothing at a season\'s end: no short sound, and the music is not asked aga
 
 test('the ambience is fetched from the start except on a phone, and the narration fetches nothing', async ({ page }, info) => {
   const asked: string[] = [];
+  const answered: string[] = [];
   page.on('request', (request) => {
     if (request.url().includes('/audio/')) asked.push(request.url());
+  });
+  // Each recording's answer is a 200 (sound.spec.ts), so that a missing file is not passed by a request alone.
+  page.on('response', (response) => {
+    if (response.url().includes('/audio/')) answered.push(`${response.status()} ${new URL(response.url()).pathname}`);
   });
   await openRt(page, 'en');
   await readCommission(page, 'en');
   await page.waitForTimeout(500);
   const files = asked.map((url) => url.split('/audio/')[1] ?? '');
-  if (PHONES.includes(info.project.name)) expect(files).toEqual([]);
-  else expect([...files].sort()).toEqual(AMBIENCE.map((file) => `ambience/${file}`).sort());
+  if (PHONES.includes(info.project.name)) {
+    expect(files).toEqual([]);
+    expect(answered).toEqual([]);
+  } else {
+    expect([...files].sort()).toEqual(AMBIENCE.map((file) => `ambience/${file}`).sort());
+    await expect.poll(() => answered.length, { timeout: 15_000 }).toBe(AMBIENCE.length);
+    expect([...answered].sort()).toEqual(AMBIENCE.map((file) => `200 /audio/ambience/${file}`).sort());
+  }
   expect(await fetched(page)).toEqual([]);
   expect(asked.filter((url) => url.includes('/narration/'))).toEqual([]);
 });
@@ -446,4 +466,26 @@ test('the commission and the instruction panels of a new game make no short soun
   await expect(panel(page, 'commission')).toBeVisible({ timeout: 30_000 });
   await readCommission(page, 'en');
   expect((await sounds(page)).asked).toEqual([]);
+});
+
+// ---- Step 32b, phase 6: sound.spec.ts's "the interface says which texts stand on the screen".
+test('the interface says which texts stand on the screen: the commission, each instruction panel in order, and then the map; its fields are named', async ({ page }) => {
+  await openRt(page, 'en');
+  // The commission over the play screen (the map is in view: `play`). The fields are named, so that an extra one is caught.
+  await expect.poll(async () => (await said(page))?.texts).toEqual(['event.commission']);
+  expect(Object.keys((await said(page)) ?? {}).sort()).toEqual(['build', 'happenings', 'screen', 'texts', 'tick']);
+  expect(await said(page)).toMatchObject({ screen: 'play', texts: ['event.commission'] });
+  const next = panel(page, 'commission').locator('[data-focus="commission-next"]');
+  const seen: string[] = [];
+  for (const id of ['instruction.reason', 'instruction.household', 'instruction.animals', 'instruction.food']) {
+    await next.click();
+    await expect.poll(async () => (await said(page))?.texts[0]).toBe(id);
+    seen.push(id);
+  }
+  expect(seen).toHaveLength(4);
+  await next.click();
+  await expect(panel(page, 'commission')).toHaveCount(0);
+  await expect.poll(async () => (await said(page))?.texts).toEqual([]);
+  expect(Object.keys((await said(page)) ?? {}).sort()).toEqual(['build', 'happenings', 'screen', 'texts', 'tick']);
+  expect(await said(page)).toMatchObject({ screen: 'play', texts: [] });
 });
