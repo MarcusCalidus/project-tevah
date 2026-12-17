@@ -175,7 +175,10 @@ for (const format of [3, 4, 5] as const) {
     // The copy was written first, and only then the game in the new format: in the order the page asked the database.
     expect(slotWrites(await writes(page))).toEqual(['put turn_based_campaign_1', 'put campaign']);
 
-    // The menu lists the kept game, and deletes it only behind its own question.
+    // The menu lists the kept game, and deletes it only behind its own question. (Under load the list read after the copy can run out of
+    // its time limit; it is read again at the next write, which this second save moment makes: the controller's rule since step 32c.)
+    await hideAndShow(page);
+    await expectSaved(page.locator(SHELL));
     if (format === 4) {
       // The complete game opens on its closing: its way to the title leads to the menu.
       await page.locator('.aside-complete [data-role="next"]').click();
