@@ -205,9 +205,9 @@ async function exploreTo(page: Page, targets: readonly number[]): Promise<void> 
 const memberOf = (page: Page, id: string) => page.evaluate((m) => (window as unknown as Window).__tevahRt?.view()?.members.find((x) => x.id === m) ?? null, id);
 
 // Where the readings of map-marks.spec are made in real time: the zone test below reads that the three marks come up (levels 1.00,1.00,1.00)
-// and that the outline has at least 2 strokes, from `marksNow()` (the renderer's test hook; the turn page reads the same numbers from
-// the attributes of its `?marks=` hook). The strokes by the river (at least 4) and at the mist's edge (at least 2) are read in the test
-// "a zone by the river has its outline in at least 4 strokes ..." at the end of this file.
+// and that the outline has at least 1 stroke, from `marksNow()` (the renderer's test hook; the turn page reads the same numbers from
+// the attributes of its `?marks=` hook). The strokes of the twin's three places (the ark's ground, at least 2; by the river, at least 4; the mist's edge, at least 2) are read in the
+// test "a zone at the ark's ground, by the river and at the mist's edge ..." at the end of this file.
 
 for (const lang of languages) {
   test.describe(`in ${lang}`, () => {
@@ -260,8 +260,6 @@ for (const lang of languages) {
 
     test('a zone is chosen on the map by a tap: the engine’s zone is that point; a point the check refuses says why and gives nothing', async ({ page }) => {
       await start(page, lang, `&hex=${HOME_WOOD}&zoom=0.62`);
-      // The land round the wood is explored first, so that the outline is not cut by the mist's edge.
-      await exploreTo(page, getMap().hexes.filter((h) => h.terrain !== 'water' && hexesApart(h.index, HOME_WOOD) === 1).map((h) => h.index));
       await tile(page, 'shem').click();
       await side(page).locator('[data-focus="role:feller"]').click();
       if (pickOffered()) await pickByTap(page, lang);
@@ -283,7 +281,7 @@ for (const lang of languages) {
         return { member: m?.member !== null, zone: m?.zone !== null, aim: m?.aim !== null, strokes: m?.zoneStrokes ?? 0 };
       });
       expect(set).toMatchObject({ member: true, zone: true, aim: true });
-      expect(set.strokes).toBeGreaterThanOrEqual(2);
+      expect(set.strokes).toBeGreaterThanOrEqual(1);
       await expectTargets(page, `${lang}: a list with the map`);
     });
 
@@ -531,12 +529,14 @@ for (const lang of languages) {
 // by the hook, so no waiting for real time) until the two woods of marks-demo.ts's places are explored: an outline is drawn on explored
 // land only. The marks are then set with the map's own setters at those places, because the game's controls would not name them (a role's
 // zone there asks about land under threat first, and its member must walk there before the engine takes it), and the zone's reach is the demo's.
-test('a zone by the river has its outline in at least 4 strokes, one at the mist’s edge in at least 2, and the three marks come up', async ({ page }) => {
+test('a zone at the ark’s ground (at least 2 strokes), by the river (at least 4) and at the mist’s edge (at least 2) has its outline, and the three marks come up', async ({ page }) => {
   await start(page, 'en', '&zoom=0.5');
   const map = getMap();
-  const hexOfPlace = { water: 10 * map.cols + 16, mist: 14 * map.cols + 13 };
-  await exploreTo(page, [hexOfPlace.water, hexOfPlace.mist]);
-  for (const which of ['water', 'mist'] as const) {
+  const hexOfPlace = { demo: 10 * map.cols + 7, water: 10 * map.cols + 16, mist: 14 * map.cols + 13 };
+  // The land round the ark's place too, so that the mist's edge does not cut its outline.
+  const ring = (hex: number): number[] => map.hexes.filter((h) => h.terrain !== 'water' && hexesApart(h.index, hex) <= 1).map((h) => h.index);
+  await exploreTo(page, [...ring(hexOfPlace.demo), hexOfPlace.water, hexOfPlace.mist]);
+  for (const which of ['demo', 'water', 'mist'] as const) {
     const d = demoMarks(map, which, []);
     await page.evaluate((m) => {
       const view = (window as unknown as Window).__tevahMap;
