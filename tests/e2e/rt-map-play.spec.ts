@@ -411,7 +411,7 @@ for (const lang of languages) {
       await expect.poll(() => page.evaluate(() => (window as unknown as Window).__tevahMap?.marksNow().aim ?? null)).toBeNull();
       // With the map's own container focused (it is a tab stop while it is free, as a Tab would put the focus there): the arrows move the
       // aim and Enter takes it, while plus, minus, Q and E still zoom and turn the view (step 32b, phase 7).
-      await tile(page, 'shem').click();
+      // (Shem's panel is still open after Escape, on its first page: no tap on his tile, which would close it.)
       await side(page).locator('[data-focus="role:feller"]').click();
       await side(page).locator('[data-focus="list-pick"]').focus();
       await page.keyboard.press('Enter');
