@@ -352,6 +352,31 @@ for (const lang of languages) {
     expect(closed).toBe(2 * covering.length);
   });
 
+  // The twin's (play.spec.ts: "the menu over a running game, and the way to an earlier year with its question"), on every layout: the earlier
+  // years opened from the menu, Escape leaves the question and then the years, back in the menu, and its Back button goes to the play screen.
+  test(`${lang}: Escape from the earlier years opened from the menu goes back to the menu, and its Back goes to the play screen`, async ({ page }) => {
+    await freshGame(page, lang, '&nosave=1');
+    await stepUntil(page, SEASON + 40, SEASON + 200);
+    await closeEvents(page);
+    await openFromStrip(page, 'menu');
+    const menu = aside(page, 'title');
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('[data-role="new_game"]')).toBeVisible();
+    await menu.locator('[data-role="restore"]').click();
+    const restore = aside(page, 'restore');
+    await expect(restore).toBeVisible();
+    await restore.locator('.year-button').first().click();
+    await expect(restore.locator('.restore-warning')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(restore.locator('.restore-warning')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(restore).toHaveCount(0);
+    await expect(menu).toBeVisible();
+    await menu.locator('[data-role="back"]').click();
+    await expect(play(page)).toBeVisible();
+    await expect(page.locator('.aside-screen')).toHaveCount(0);
+  });
+
   test(`${lang}: the earlier years go back to the start of this season after the question, and the game stands there, paused`, async ({ page }) => {
     await freshGame(page, lang, '&nosave=1');
     const tick = await stepUntil(page, SEASON + 40, SEASON + 200);
