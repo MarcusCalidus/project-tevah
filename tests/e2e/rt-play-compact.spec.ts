@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures.ts';
+import { expect, test, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
-import { expectLayout, expectStockNames } from './hud-helpers.ts';
+import { expectLayout, expectMiddleFree, expectStockNames } from './hud-helpers.ts';
 import { compassClashesEverywhere } from './compass-helpers.ts';
 import { checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, text, tile } from './rt-helpers.ts';
 
@@ -29,10 +29,34 @@ for (const size of [...SIZES, { width: 1280, height: 620 }] as const) {
       await stepUntil(page, 1, 1);
       await closeEvents(page);
       await expectStockNames(page, lang);
+      // The twin's three readings (play-compact.spec.ts): the middle of the map is free, every round button carries its name, and the
+      // eight portraits show theirs.
+      await expectMiddleFree(page, `compact, ${where}`);
+      const labels = await page.locator('.hud-buttons .hud-btn .btn-name').all();
+      expect(labels.length, `the round buttons' names, ${where}`).toBeGreaterThan(0);
+      for (const label of labels) await expect(label).toBeVisible();
+      const names = page.locator('.rt-member .rt-name');
+      await expect(names).toHaveCount(8);
+      for (const name of await names.all()) await expect(name).toBeVisible();
       await tile(page, 'ham_wife').click();
       await expect(side(page)).toBeVisible();
       await expectLayout(page, `compact, a member's panel, ${where}`);
       await expectTargets(page, `compact, a member's panel, ${where}`);
+      // The panel lies inside the window and, where its content is taller than it, scrolls inside itself (overflow auto, nothing cut), with the
+      // system's font and with a wide one (the twin's reading: scrollIntoViewIfNeeded below also scrolls a box whose overflow is hidden).
+      const panelProblems = (): Promise<string[]> =>
+        page.evaluate(() => {
+          const out: string[] = [];
+          const panel = document.querySelector('.rt-side');
+          const r = panel?.getBoundingClientRect();
+          if (!r) return ['the member\'s panel: missing'];
+          if (r.bottom > window.innerHeight + 0.5 || r.top < -0.5 || r.right > window.innerWidth + 0.5) out.push(`the member's panel is outside the window: ${JSON.stringify(r)}`);
+          const body = document.querySelector<HTMLElement>('.rt-side-body');
+          if (body && body.scrollHeight > body.clientHeight + 1 && getComputedStyle(body).overflowY !== 'auto') out.push('the panel is cut and does not scroll');
+          return out;
+        });
+      expect(await panelProblems(), where).toEqual([]);
+      expect(await withWideFont(page, panelProblems), `${where}, wide font`).toEqual([]);
       // The panel scrolls inside itself down to the errands.
       await side(page).locator('[data-focus="order:visit_smith"]').scrollIntoViewIfNeeded();
       await expect(side(page).locator('[data-focus="order:visit_smith"]')).toBeInViewport();
