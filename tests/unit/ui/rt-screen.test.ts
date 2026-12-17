@@ -1740,7 +1740,7 @@ describe("the interface's memory after a return to the start of a year", () => {
 });
 
 describe('the map is a named group (step 32b)', () => {
-  it('has the role and the name of play, and of "Look at the ark" once the ark is complete, in both languages; it is no focus stop', () => {
+  it('has the role and the name of play, and of "Look at the ark" once the ark is complete, in both languages', () => {
     // The page's map container lies in the stage; here a plain node stands for it.
     const stage = q('.rt-stage');
     const node = fakeDocument.createElement('div');
@@ -1750,6 +1750,7 @@ describe('the map is a named group (step 32b)', () => {
     expect(stage.getAttribute('aria-hidden')).toBeNull();
     expect(node.getAttribute('role')).toBe('group');
     expect(node.getAttribute('aria-label')).toBe(t('ui.rt.map.label'));
+    // The commission stands at the start: the map is covered, so no tab stop.
     expect(node.getAttribute('tabindex')).toBeNull();
     const view = controller.view();
     if (!view) throw new Error('no view');
@@ -1761,5 +1762,35 @@ describe('the map is a named group (step 32b)', () => {
     screen.refresh();
     expect(node.getAttribute('aria-label')).toBe(t('ui.rt.map.label'));
     expect(node.getAttribute('aria-label')).toContain('Pfeiltasten');
+  });
+
+  it('is a tab stop while it is free and none while a panel, the closing or another screen covers it, in both languages (step 32b, phase 7)', async () => {
+    const stage = q('.rt-stage');
+    const node = fakeDocument.createElement('div');
+    stage.append(node);
+    const screen = mountedScreen as unknown as { refresh(): void; setClosing(on: boolean): void; setActive(on: boolean): void };
+    // A panel stands (the commission): covered, in each language.
+    for (const language of ['en', 'de'] as const) {
+      setLanguage(language);
+      screen.refresh();
+      expect(root.dataset['panel']).toBe('commission');
+      expect(node.getAttribute('tabindex'), `a panel covers it (${language})`).toBeNull();
+    }
+    await closePanels();
+    for (const language of ['en', 'de'] as const) {
+      setLanguage(language);
+      screen.refresh();
+      expect(root.dataset['panel']).toBe('');
+      expect(node.getAttribute('tabindex'), `free (${language})`).toBe('0');
+      expect(node.getAttribute('aria-label')).toBe(t('ui.rt.map.label'));
+      screen.setClosing(true);
+      expect(node.getAttribute('tabindex'), `the closing covers it (${language})`).toBeNull();
+      screen.setClosing(false);
+      expect(node.getAttribute('tabindex'), `the closing is gone (${language})`).toBe('0');
+      screen.setActive(false);
+      expect(node.getAttribute('tabindex'), `another screen covers it (${language})`).toBeNull();
+      screen.setActive(true);
+      expect(node.getAttribute('tabindex'), `back on the screen (${language})`).toBe('0');
+    }
   });
 });

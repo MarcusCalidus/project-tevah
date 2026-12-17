@@ -527,7 +527,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     }
     renderPanel();
     // Under a panel, the closing or another screen the map is a picture behind something: the player's input does not turn it.
-    map.holdTurn(covered());
+    holdMap();
     // A panel that holds the game closes the strip's cards: under it one would look pressable and take no click (step 29c).
     if (panelShown !== '' && ui.popover !== null) {
       ui.popover = null;
@@ -542,16 +542,35 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   }
 
   /**
-   * The map's name and role (step 32b), on the map's container, the stage's one child. The map is not a focus stop: its keys are the page's
-   * (the renderer's input on the window), so it is a plain group, no tab stop. The name tells the keys of the state it is in: in play
+   * The map's name and role (step 32b), on the map's container, the stage's one child. The map is a tab stop while it is free (`syncMapStop`): its
+   * keys are the renderer's input on the window, which rests while a button has the focus. The name tells the keys of the state it is in: in play
    * the arrows move the view or, while a place is being chosen, that place; at "Look at the ark" they move the view only.
    */
   function nameMap(looking: boolean): void {
     const node = stage.firstElementChild;
     if (!node) return;
+    syncMapStop(node);
     if (node.getAttribute('role') !== 'group') node.setAttribute('role', 'group');
     const label = t(looking ? 'ui.map.label_look' : 'ui.rt.map.label');
     if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
+  }
+
+  /** The map is a tab stop while it is free, so that a keyboard player can reach the renderer's keys (they rest while a button has the focus). */
+  function syncMapStop(node: Element): void {
+    if (covered()) {
+      if (node.hasAttribute('tabindex')) node.removeAttribute('tabindex');
+      if (node.getAttribute('data-focus') === 'map') node.removeAttribute('data-focus');
+    } else {
+      if (node.getAttribute('tabindex') !== '0') node.setAttribute('tabindex', '0');
+      if (node.getAttribute('data-focus') !== 'map') node.setAttribute('data-focus', 'map');
+    }
+  }
+
+  /** What covers the map changed: the port holds the turn, and the container is a tab stop or is not. */
+  function holdMap(): void {
+    map.holdTurn(covered());
+    const node = stage.firstElementChild;
+    if (node) syncMapStop(node);
   }
 
   /** Something covers the screen: another screen, the closing, or a panel over the game. The map takes no tap and no key under it. */
@@ -781,7 +800,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       if (next === active) return;
       active = next;
       root.hidden = !next;
-      map.holdTurn(covered());
+      holdMap();
       if (!next) return;
       // A panel that stood while the screen was hidden is drawn again, so that it takes the focus now that it can be seen.
       panelShown = '';
@@ -793,7 +812,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       const was = underClosing;
       underClosing = next;
       root.dataset['closing'] = String(next);
-      map.holdTurn(covered());
+      holdMap();
       // The closing's panels are gone and the ark is looked at: it is framed once more, in the whole map below the strip. Nothing moves the
       // camera after that.
       if (was && !next && controller.status().kind === 'complete') frameArk(null);
