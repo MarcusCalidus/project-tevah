@@ -308,6 +308,7 @@ for (const lang of languages) {
 
     test("a joiner's lines name the stage they give, whole and inside the panel, also with a wide font", async ({ page }) => {
       await checkJoinerStageLine(page, lang);
+      await expect(side(page).locator('.rt-brings-now')).toBeVisible();
     });
 
     // Decision 204's four places are two tests (step 22l): each opens its own game, and on a big upright tablet under CI's software drawing
@@ -663,3 +664,21 @@ for (const lang of languages) {
     await expect(page.locator('.rt-play .rt-stage .map-view')).toHaveAttribute('data-map-ready', '1');
   });
 }
+
+// Step 32b, phase 6: play.spec.ts "the focus goes to the map when the start texts close, by button and by Escape". The map is no focus stop in
+// real time; the code sends the focus to the pause button of the time bar (src/ui/rt/screen.ts, `closePanel`: `focusOn('time-toggle')` when
+// nothing opened the panel), so that it is on a control of the play screen and not lost on the body.
+test('the focus goes to the time bar\'s pause button when the start texts close, by Escape and by the panel\'s own button', async ({ page }) => {
+  const focused = (): Promise<string | undefined> => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus']);
+  await openRt(page, 'en');
+  await expect(panel(page, 'commission')).toBeVisible();
+  await panel(page, 'commission').locator('[data-focus="commission-next"]').focus();
+  await page.keyboard.press('Escape');
+  await expect(panel(page, 'commission')).toHaveCount(0);
+  await expect.poll(focused).toBe('time-toggle');
+  await page.goto(page.url());
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+  await readCommission(page, 'en');
+  await expect.poll(focused).toBe('time-toggle');
+});
