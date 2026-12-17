@@ -777,8 +777,9 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   function frameArk(panel: HTMLElement | null): void {
     if (!map.frameArk) return;
     root.dataset['arkFramed'] = '0';
-    // The closing shows again over a map that was hidden (the menu was over it): the map measures its container again in the frame after it
-    // is shown, and until the camera has been moved it puts the opening view back then. So the ark is framed after that frame, not before.
+    // The closing shows again over a map that was hidden (the menu was over it): hidden, the map has no size, and it measures its container
+    // again only in the frame after it is shown. A framing asked before that is measured on a map without a size and ends at the farthest
+    // zoom, away from the ark. So the ark is framed after that frame, not before.
     void afterNextFrames(2)
       .then(() =>
         map.frameArk!((frame) => {
