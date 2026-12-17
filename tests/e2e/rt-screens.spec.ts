@@ -520,6 +520,32 @@ test.describe('in the pseudo-language', () => {
   });
 });
 
+// Step 32b, phase 6: screens.spec.ts measured the sample failure `design_mismatch` (section hull) from the four fixtures in English and from two
+// in German: every element's overflow, the sideways bounds, 44 px targets and the wide font. The food failure is measured above and in
+// rt-play.spec.ts; this is the other failure the game in real time has, reached as the design test above reaches it.
+test('no fixture carries a failure of its own: the failure panel is reached only by play', async ({ page }) => {
+  for (const fixture of SIDE_FIXTURES) {
+    await openGame(page, `rt=1&lang=en&fixture=${fixture}&quality=low&still=1`);
+    await expect(page.locator(SHELL)).toHaveAttribute('data-rt-ready', '1');
+    expect(await page.evaluate(() => (window as Window).__tevahRt?.controller.failure()), fixture).toBeNull();
+    await expect(panel(page, 'failure'), fixture).toHaveCount(0);
+  }
+});
+
+for (const lang of languages) {
+  test(`the failure of a design that does not match fits, has big enough targets and is not cut with a wide font, in ${lang}`, async ({ page }) => {
+    await openRt(page, lang, '&fixture=stage_end');
+    await dispatch(page, { type: 'set_design', section: 'hull', values: { hull_material: 'any_wood' } });
+    await page.evaluate(() => (window as Window).__tevahRt?.step(1));
+    const failure = panel(page, 'failure');
+    await expect(failure).toBeVisible();
+    expect(await page.evaluate(() => (window as Window).__tevahRt?.controller.failure()?.failure.id)).toBe('design_mismatch');
+    expect(await layoutProblems(page)).toEqual([]);
+    await expectLayout(page, `${lang}: the failure of a design that does not match`);
+    await expectTargets(page, `${lang}: the failure of a design that does not match`);
+  });
+}
+
 test('the title over a stored game shows the prototype notice, the stored game and the links', async ({ page }) => {
   const title = await storedTitle(page, 'en');
   await expect(title.getByRole('heading', { level: 1 })).toHaveText(text('en', 'ui.game_title'));
