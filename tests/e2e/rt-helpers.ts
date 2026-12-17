@@ -61,6 +61,16 @@ export async function openRt(page: Page, lang: Lang, query = '&nosave=1'): Promi
   await expect(play(page)).toHaveAttribute('data-ready', '1');
 }
 
+/**
+ * Waits for the saved state (`data-rt-saving="ok"` on the screen's root). Under load a storage operation can run out of its limit of four
+ * seconds (`STORAGE_TIMEOUT_MS`) and the root reads `unavailable` for several seconds before the game reads again and comes back to `ok` by
+ * itself (the lead's measurement on step 32b: 14 of 18 runs ran out, all came back within 1 to 10.5 seconds, nothing lost). Never read a
+ * stored record, or reload, before this holds.
+ */
+export async function expectSaved(root: Locator): Promise<void> {
+  await expect(root).toHaveAttribute('data-rt-saving', 'ok', { timeout: 30_000 });
+}
+
 /** "New game" on the title of a visit with nothing stored: the game starts, paused at tick 0 with its commission. */
 export async function newGameFromTitle(page: Page): Promise<void> {
   const title = page.locator('.aside-screen[data-screen="title"]');

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import type { RtHooks } from '../../src/app/rt/page.ts';
 import { expect, test, text } from './fixtures.ts';
-import { openFromStrip, readCommission } from './rt-helpers.ts';
+import { expectSaved, openFromStrip, readCommission } from './rt-helpers.ts';
 
 /**
  * The saved games of the published versions on the real save slot (step 32c; CONTRIBUTING section 5, decisions 175 and 225,
@@ -166,7 +166,7 @@ for (const format of [3, 4, 5] as const) {
     await open(page);
     await enter(page);
     await hideAndShow(page);
-    await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'ok');
+    await expectSaved(page.locator(SHELL));
     const after = await records(page, ALL);
     expect(after['turn_based_campaign_1']).toBe(FORMAT[format]);
     expect(isRt6(after['campaign'])).toBe(true);
@@ -202,7 +202,7 @@ test('a copy that fails blocks the write: with every kept record taken the old g
   await open(page);
   await enter(page);
   await hideAndShow(page);
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'keep_failed');
+  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'keep_failed', { timeout: 30_000 });
   // The strip says it in words; the card it opens says why.
   const word = page.locator('.rt-strip').getByText(text('en', 'ui.bar.saving_off'), { exact: true });
   await expect(word).toBeVisible();
@@ -232,7 +232,7 @@ test('a copy that fails blocks the write: when IndexedDB refuses the copy the ol
   await open(page);
   await enter(page);
   await hideAndShow(page);
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'keep_failed');
+  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'keep_failed', { timeout: 30_000 });
   // A pause is another save moment: it is tried again, and refused again.
   await page.evaluate(async () => {
     const hooks = (window as Window).__tevahRt;
@@ -240,7 +240,7 @@ test('a copy that fails blocks the write: when IndexedDB refuses the copy the ol
     await hooks?.dispatch({ type: 'pause' });
     await hooks?.flush();
   });
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'keep_failed');
+  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'keep_failed', { timeout: 30_000 });
   expect(await records(page, ALL)).toEqual({ campaign: FORMAT[5], plan: PLAN, ...Object.fromEntries(KEPT.map((k) => [k, null])) });
   await page.reload();
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
@@ -251,7 +251,7 @@ test('a copy that fails blocks the write: when IndexedDB refuses the copy the ol
   await open(second);
   await enter(second);
   await hideAndShow(second);
-  await expect(second.locator(SHELL)).toHaveAttribute('data-rt-saving', 'ok');
+  await expectSaved(second.locator(SHELL));
   const saved = await records(second, ALL);
   expect(saved['turn_based_campaign_1']).toBe(FORMAT[5]);
   expect(isRt6(saved['campaign'])).toBe(true);
@@ -277,7 +277,7 @@ test('the plan record is never written, changed or deleted: through a played and
     return (hooks.tick() ?? 0) % hooks.seasonTicks;
   });
   expect(reached).toBe(0);
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'ok');
+  await expectSaved(page.locator(SHELL));
   let now = await records(page, ['campaign', 'plan']);
   expect(isRt6(now['campaign'])).toBe(true);
   expect(now['plan']).toBe(PLAN);
@@ -326,6 +326,7 @@ test('a new game over a carried-over game asks first, and with the Yes keeps the
   await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', '0');
   await expect(page.locator(SHELL)).toHaveAttribute('data-rt-paused-by', 'start');
   await flush(page);
+  await expectSaved(page.locator(SHELL));
   const after = await records(page, ALL);
   expect(after['turn_based_campaign_1']).toBe(FORMAT[5]);
   expect(isRt6(after['campaign'])).toBe(true);
@@ -345,6 +346,7 @@ test('the earlier years of a carried-over game keep the old text before the year
   await years.locator('[data-role="confirm"]').click();
   await expect(page.locator('.rt-play')).toBeVisible();
   await flush(page);
+  await expectSaved(page.locator(SHELL));
   const after = await records(page, ['campaign', 'turn_based_campaign_1']);
   expect(after['turn_based_campaign_1']).toBe(FORMAT[3]);
   expect(isRt6(after['campaign'])).toBe(true);
@@ -365,6 +367,7 @@ test('a stored text that cannot be read is told on the title, and a new game kee
   await start.locator('[data-role="confirm_new"]').click();
   await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', '0');
   await flush(page);
+  await expectSaved(page.locator(SHELL));
   const after = await records(page, ['campaign', 'turn_based_campaign_1']);
   expect(after['turn_based_campaign_1']).toBe(broken);
   expect(isRt6(after['campaign'])).toBe(true);
@@ -379,14 +382,14 @@ test('two tabs that carried the same game over: the first keeps the old text and
   await enter(page);
   await enter(second);
   await hideAndShow(page);
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'ok');
+  await expectSaved(page.locator(SHELL));
   const first = await records(page, ALL);
   expect(first['turn_based_campaign_1']).toBe(FORMAT[5]);
   expect(isRt6(first['campaign'])).toBe(true);
   // One tick on in the second tab: the same game at the same tick would be the same text, which is no conflict (the slot's rule).
   await second.evaluate(() => (window as Window).__tevahRt?.step(1));
   await hideAndShow(second);
-  await expect(second.locator(SHELL)).toHaveAttribute('data-rt-saving', 'conflict');
+  await expect(second.locator(SHELL)).toHaveAttribute('data-rt-saving', 'conflict', { timeout: 30_000 });
   // The second tab wrote nothing over the first one's game, and kept no second copy.
   expect(await records(second, ALL)).toEqual(first);
   await second.close();
@@ -430,7 +433,7 @@ test('a game saved in real time loads again after a reload, as it was saved; the
     await hooks.flush();
     return hooks.tick() ?? -1;
   });
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'ok');
+  await expectSaved(page.locator(SHELL));
   const stored = (await records(page, ['campaign']))['campaign'];
   expect(isRt6(stored)).toBe(true);
   await page.reload();
@@ -456,7 +459,7 @@ test('the options stored before the switch keep loading, and stay apart from sav
   // A save writes nothing into the options, and the options write nothing into the save slot.
   await enter(page);
   await hideAndShow(page);
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'ok');
+  await expectSaved(page.locator(SHELL));
   expect(await page.evaluate(() => window.localStorage.getItem('tevah.options'))).toBe(old);
   const kept = await records(page, ['campaign', 'turn_based_campaign_1']);
   expect(kept['turn_based_campaign_1']).toBe(FORMAT[5]);

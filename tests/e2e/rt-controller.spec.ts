@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { RtHooks } from '../../src/app/rt/page.ts';
 import { expect, test, text } from './fixtures.ts';
-import { newGameFromTitle } from './rt-helpers.ts';
+import { expectSaved, newGameFromTitle } from './rt-helpers.ts';
 
 /**
  * The controller of the game in real time (step 28; the game itself since step 32c): the screen's root carries the controller's state as
@@ -79,7 +79,7 @@ async function reloadAtSeasonStart(page: Page, seed: number): Promise<string[]> 
     return { tick: rt.tick() ?? -1, standing };
   });
   expect(saved.tick).toBeGreaterThan(0);
-  await expect(screen(page)).toHaveAttribute('data-rt-saving', 'ok');
+  await expectSaved(screen(page));
   await page.reload();
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(screen(page)).toHaveAttribute('data-rt-tick', String(saved.tick));
