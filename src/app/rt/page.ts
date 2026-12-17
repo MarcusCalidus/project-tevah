@@ -4,7 +4,7 @@ import { getLanguage, setLanguage, t } from '../../i18n/index.ts';
 import { isFixtureName, rt } from '../../sim/index.ts';
 import { mountRtShell } from '../../ui/rt/index.ts';
 import type { RtView } from '../../sim/index.ts';
-import { memorySaveStores, randomSeed } from '../controller/index.ts';
+import { indexedDbSaveStores, memorySaveStores, randomSeed } from '../controller/index.ts';
 import { settleFonts } from '../fonts.ts';
 import { parseMapHooks, yawRadians } from '../map-page.ts';
 import { mountMap } from '../../render/index.ts';
@@ -29,15 +29,14 @@ import { COMMISSION_TEXT } from '../sound/situation.ts';
 import type { ShortSound } from '../sound/situation.ts';
 import { createRtController } from './controller.ts';
 import type { FrameScheduler, VisibilitySource } from './controller.ts';
-import { indexedDbHookStores } from './hook-record.ts';
-import { memoryKeptStore } from './kept.ts';
+import { indexedDbKeptStore, memoryKeptStore } from './kept.ts';
 import { consoleWarning, createStayAsker } from './stay-asker.ts';
 import type { StayMode, StayWorkerPort } from './stay-asker.ts';
 import type { StayReply } from './stay-work.ts';
 import type { ClockView, RtController, RtControllerAction, RtActionResult, StepResult } from './types.ts';
 
 /*
- * The page of `?rt=1` (docs/rtwp-plan.md, steps 28 to 31): the controller of the game in real time with
+ * The page of the game (since step 32c every visitor's; until then behind `?rt=1`): the controller of the game in real time with
  * the shell of step 29c (`src/ui/rt/shell.ts`: the play screen of step 29a and the other screens) mounted
  * into its root. The root carries the controller's state as data attributes, so that browser tests wait on
  * attributes, and `window.__tevahRt` drives the game without waiting for real time.
@@ -52,7 +51,7 @@ export interface HookPlace {
   readonly doing: string;
 }
 
-/** `window.__tevahRt`: installed with `?rt=1` only. */
+/** `window.__tevahRt`: installed by the page for the browser tests and the pictures. */
 export interface RtHooks {
   /** Runs up to `n` ticks at once through the clock's path (events, pauses, save moments), also while paused; stops after a tick that pauses. */
   step(n: number): Promise<StepResult>;
@@ -75,7 +74,7 @@ export interface RtHooks {
   readonly seasonTicks: number;
 }
 
-/** `window.__tevahSound` under `?rt=1`, for the browser tests (as on the turn-based page, with the holds and the narration's requests). */
+/** `window.__tevahSound`, for the browser tests (as on the turn-based page, with the holds and the narration's requests). */
 export interface RtSoundHooks {
   /** What the interface last told the sound. */
   situation(): RtSoundSituation | undefined;
@@ -230,13 +229,18 @@ function reflect(root: HTMLElement, controller: RtController, full: boolean): vo
 }
 
 /**
- * Builds the controller (the hook's own IndexedDB record, or memory with `?nosave=1` (holding `stored` when given), or a fixture of the
- * season engine carried over on a slot in memory of its own with `?fixture=`), starts a new campaign when no
- * game was loaded (paused at the commission, as the test bed of steps 28 and 29a opens), mounts the shell and
- * installs the hooks. A game loaded from the record opens on the title, which offers "Continue" (as the
- * turn-based game opens); a fixture opens on the play screen.
+ * Builds the controller and mounts the shell (step 32c). The controller works on the player's save slot in IndexedDB
+ * (`indexedDbSaveStores`, the records `campaign` and `plan`) with the kept records of the turn-based version beside it
+ * (`indexedDbKeptStore`): a stored game of any published format is read and played, a turn-based one carried over, and its old text
+ * is copied to a kept record before the first write over it (`kept.ts`). With `?nosave=1` (holding `stored` when given) or `?fixture=`
+ * (a fixture of the season engine carried over, on a slot in memory of its own) nothing of the player's is read or written.
+ *
+ * Where the page opens, one rule: on the title, with "Continue" where a game was loaded, unless the address names a fixture, which
+ * opens on the play screen (or on the screen its hash names) as the browser tests and the checkpoint need it. `?nosave=1` opens on
+ * the title too, with nothing stored, as the turn-based page did. A new game is started only by the player ("New game" on the title),
+ * paused at the commission; the map's test hook `?rtmap=1` asks for one itself (`newGame`), since it shows no title.
  */
-export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => OptionsStorage | undefined, stored: string | null = null, options: { readonly map?: boolean } = {}): Promise<void> {
+export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => OptionsStorage | undefined, stored: string | null = null, options: { readonly map?: boolean; readonly newGame?: boolean } = {}): Promise<void> {
   // The typefaces are asked for at once and settled before anything is drawn, as on the turn-based page.
   const fonts = settleFonts();
   /** The page's one map (step 29b), for the sound's scene: what the camera sees is handed on to the sound here and nowhere else. */
@@ -244,13 +248,6 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
   const { sound, narration } = rtSound(storage, sceneOfMap(() => map));
   const fixture = hooks.fixture !== undefined && isFixtureName(hooks.fixture) ? hooks.fixture : undefined;
   const inMemory = hooks.nosave || fixture !== undefined;
-  // While `?rt=1` is a test bed, its game lives in a record of its own (`hook-record.ts`, key `rt_hook_campaign`):
-  // the page neither reads nor writes the turn-based game's `campaign` and `plan` records, so it carries no
-  // turn-based game over and needs no kept records (in memory, always empty). The controller can do both, and
-  // its unit tests cover them on injected stores. STEP 32 must give the controller the slot's own records here,
-  // `indexedDbSaveStores()` and `indexedDbKeptStore()`, so that the game in real time carries the player's
-  // turn-based game over and keeps a copy of it; whatever was saved under `rt_hook_campaign` in between was
-  // never published and may be left behind.
   // The worker of decision 204's answers, made now, with the page (`data-rt-stay` on the root says where they are worked out).
   let stayMode: (mode: StayMode) => void = () => undefined;
   const stay = createStayAsker({
@@ -261,9 +258,12 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
   });
   const controller = await createRtController({
     stay,
-    // `stored` (only the map's test hook `?rtmap=1` gives one): a saved game in memory, played as a loaded one.
-    stores: inMemory ? memorySaveStores(stored) : indexedDbHookStores(),
-    kept: memoryKeptStore(),
+    // The player's save slot and the kept records beside it; in memory with `?nosave=1` and `?fixture=` (the controller puts a
+    // fixture on a slot of its own in any case). `stored` (only the map's test hook `?rtmap=1` gives one): a saved game in memory,
+    // played as a loaded one. The record `rt_hook_campaign`, where `?rt=1` kept its game until step 32c, is no longer opened and is
+    // left as it is.
+    stores: inMemory ? memorySaveStores(stored) : indexedDbSaveStores(),
+    kept: inMemory ? memoryKeptStore() : indexedDbKeptStore(),
     options: { read: () => readOptions(storage()), write: (change) => writeOptions(storage(), change) },
     now: () => performance.now(),
     frames: animationFrames,
@@ -272,8 +272,9 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
     ...(hooks.seed !== undefined ? { seed: hooks.seed } : {}),
     ...(fixture !== undefined ? { fixture } : {}),
   });
-  const loaded = controller.view() !== null;
-  if (!loaded) await controller.dispatch({ type: 'new_campaign' });
+  // No game is started by the page: the title offers "New game". Only the map's test hook, which has no title, asks for one.
+  const started = options.newGame === true && controller.view() === null;
+  if (started) await controller.dispatch({ type: 'new_campaign' });
 
   await fonts;
   const palette = document.createElement('style');
@@ -333,7 +334,8 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
       setLanguage(language);
       writeOptions(storage(), { lang: language });
     },
-    ...(loaded && fixture === undefined ? { titleFirst: true } : {}),
+    // The title first for every address but a fixture's (one rule; see above); the map's test hook keeps the new game it asked for.
+    ...(fixture === undefined && !started ? { titleFirst: true } : {}),
     // `panel=none` with a fixture, as on the turn page: the finished ark is looked at directly (the checkpoint's pictures).
     ...(fixture !== undefined && hooks.panel === 'none' ? { lookFirst: true } : {}),
     ...(adapter ? { map: adapter.port } : {}),
