@@ -260,7 +260,6 @@ for (const lang of languages) {
     expect(sameAngle(await needle(page), 0)).toBe(true);
 
     // Reached by Tab.
-    await map(page).focus();
     let reached = false;
     for (let step = 0; step < 80 && !reached; step++) {
       await page.keyboard.press('Tab');
@@ -300,12 +299,12 @@ for (const lang of languages) {
 
 for (const lang of languages) {
   test(`a click on the compass with a member's panel open turns the view to north, and the panel stays, in ${lang}`, async ({ page }, testInfo) => {
-    // A finding of step 32b, phase 3, left open on purpose and not loosened: on the landscape phone (844 x 390) a member's panel lies over
-    // the compass, so that a tap on the compass reaches the panel's heading (the twin's panel on the turn page leaves the compass free).
+    // As the twin's: with a member's panel open the compass stays free on every window, the landscape phone (844 x 390) included, so that a
+    // tap on it turns the view to north and does not reach the panel.
     await openRtMapShown(page, testInfo, '&still=1&zoom=0.4', lang);
     await tile(page, 'noah').click();
     await expect(page.locator('.rt-side')).toBeVisible();
-    expect(await compassClash(page, '.rt-play', true), "with a member's panel open").toEqual([]);
+    expect(await compassClash(page, '.rt-play'), "with a member's panel open").toEqual([]);
     await turnByKey(page, 'e', 12);
     await expectYaw(page, 180);
     await expect.poll(async () => sameAngle(await needle(page), 180)).toBe(true);
@@ -428,7 +427,7 @@ test('nothing turns the view by itself: panning, zooming, a panel and the game r
   await keep('after the game ran on');
   // The notices stand at the edge: the compass is clear of them and of everything else.
   await expect(page.locator('.rt-notice:not([hidden])').first()).toBeVisible();
-  expect(await compassClash(page, '.rt-play', true), 'with the notices at the edge').toEqual([]);
+  expect(await compassClash(page, '.rt-play'), 'with the notices at the edge').toEqual([]);
 });
 
 test('turned, nothing is drawn while nothing moves, as facing north; after a turn the frames stop again; reduced motion plays no turn back to north', async ({ page }, testInfo) => {
@@ -472,7 +471,6 @@ test('once the map is quiet everything in it has been drawn once, so that the fi
       return { geometries: s.geometries, textures: s.textures };
     });
   const before = await loaded();
-  await map(page).focus();
   // Under ?still=1 each press of E turns the view by 15 degrees: 24 presses are a whole turn.
   for (let i = 0; i < 24; i++) await page.keyboard.press('e');
   await expectYaw(page, 0);
