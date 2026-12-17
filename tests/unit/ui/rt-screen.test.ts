@@ -1738,3 +1738,28 @@ describe("the interface's memory after a return to the start of a year", () => {
     expect(standing(atStart)).toBe(true);
   });
 });
+
+describe('the map is a named group (step 32b)', () => {
+  it('has the role and the name of play, and of "Look at the ark" once the ark is complete, in both languages; it is no focus stop', () => {
+    // The page's map container lies in the stage; here a plain node stands for it.
+    const stage = q('.rt-stage');
+    const node = fakeDocument.createElement('div');
+    stage.append(node);
+    const screen = mountedScreen as unknown as { refresh(): void };
+    screen.refresh();
+    expect(stage.getAttribute('aria-hidden')).toBeNull();
+    expect(node.getAttribute('role')).toBe('group');
+    expect(node.getAttribute('aria-label')).toBe(t('ui.rt.map.label'));
+    expect(node.getAttribute('tabindex')).toBeNull();
+    const view = controller.view();
+    if (!view) throw new Error('no view');
+    const spy = vi.spyOn(controller, 'view').mockReturnValue({ ...view, complete: true });
+    screen.refresh();
+    expect(node.getAttribute('aria-label')).toBe(t('ui.map.label_look'));
+    spy.mockRestore();
+    setLanguage('de');
+    screen.refresh();
+    expect(node.getAttribute('aria-label')).toBe(t('ui.rt.map.label'));
+    expect(node.getAttribute('aria-label')).toContain('Pfeiltasten');
+  });
+});
