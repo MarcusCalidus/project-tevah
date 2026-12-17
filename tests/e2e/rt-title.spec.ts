@@ -2,10 +2,14 @@ import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PICTURE_PARTS, PICTURE_SIZE } from '../../src/ui/title/layout.ts';
-import { expect, languages, markCount, noticeKey, openGame, test } from './fixtures.ts';
+import { expect, expectFontsFromOwnOrigin, languages, markCount, noticeKey, openGame, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
 import { text } from './rt-helpers.ts';
 import { layoutProblems } from './screens-harness.ts';
+
+// These tests open the play screen, which paints the 3D map behind the interface: on a slow runner that takes twice what it takes here.
+// A time limit is not a check (playwright.config.ts: specs that open the map set a longer limit of their own).
+test.describe.configure({ timeout: 120_000 });
 
 /**
  * The title of a fresh visit (step 32c): since the game in real time is the page every visitor gets, every address but a fixture's
@@ -76,6 +80,110 @@ test('a new game: the title of a fresh visit, then the commission over the map, 
   await expect(commission).toHaveCount(0);
   await expect(page).toHaveURL(/#play$/);
   await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-running', '0');
+});
+
+/** Counts every WebGL context the page asks for (`window.__webgl`), from before its first script on. */
+async function countWebgl(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const counted = window as unknown as { __webgl: number };
+    counted.__webgl = 0;
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      if (kind.startsWith('webgl')) counted.__webgl += 1;
+      return (get as (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) => RenderingContext | null).call(this, kind, ...rest);
+    } as typeof get;
+  });
+}
+const webgl = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { __webgl: number }).__webgl);
+
+/** Nothing of the map exists: no WebGL context was asked for, no canvas stands, no map has drawn (step 32c). */
+async function expectNoMap(page: Page): Promise<void> {
+  expect(await webgl(page)).toBe(0);
+  await expect(page.locator('canvas')).toHaveCount(0);
+  await expect(page.locator('[data-map-ready]')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __tevahMap?: unknown }).__tevahMap === undefined)).toBe(true);
+}
+
+/** The boxes of every control on the play screen that can be clicked, as they stand now. */
+const controlBoxes = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.rt-play button, .rt-play a[href], .rt-play [tabindex="0"]:not(.map-view)')]
+      .filter((node) => node.getClientRects().length > 0)
+      .map((node) => {
+        const r = node.getBoundingClientRect();
+        return `${node.dataset['focus'] ?? node.dataset['role'] ?? node.className} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+      }),
+  );
+
+test('the title of a fresh visit makes nothing of the map, nor do the notes, the credits or the options opened from it; "New game" makes it, and nothing that can be clicked moves when it has drawn', async ({ page }) => {
+  test.setTimeout(120_000);
+  await countWebgl(page);
+  await page.goto('/?lang=en&quality=low');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(title(page)).toBeVisible();
+  await expectNoMap(page);
+  // The notes, the credits and the options from the title, and back to it.
+  await title(page).locator('[data-role="notes"]').click();
+  await expect(page.locator('.aside-screen[data-screen="notes"]')).toBeVisible();
+  await expectNoMap(page);
+  await page.keyboard.press('Escape');
+  await expect(title(page)).toBeVisible();
+  await title(page).locator('[data-role="credits"]').click();
+  await expect(page.locator('.aside-title[data-credits]')).toBeVisible();
+  await expectNoMap(page);
+  await page.locator('[data-role="credits_back"]').click();
+  await title(page).locator('[data-role="options"]').click();
+  await expect(page.locator('.aside-screen[data-screen="options"]')).toBeVisible();
+  await expectNoMap(page);
+  await page.keyboard.press('Escape');
+  await expect(title(page)).toBeVisible();
+  await expectNoMap(page);
+  // "New game": the play screen and its map, which is made now and draws under the commission.
+  await title(page).locator('[data-role="new_game"]').click();
+  await expect(page.locator('.rt-overlay .dialog[data-kind="commission"]')).toBeVisible();
+  await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1');
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
+  const before = await controlBoxes(page);
+  await expect(page.locator('.rt-play .map-view')).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await webgl(page)).toBeGreaterThan(0);
+  await expect(page.locator('.rt-play .map-view canvas')).toHaveCount(1);
+  expect(await controlBoxes(page)).toEqual(before);
+  expect(before.length).toBeGreaterThan(3);
+});
+
+test('over a stored game the title stands without the map, on the hidden play screen; "Continue" makes it, and it draws', async ({ page }) => {
+  test.setTimeout(120_000);
+  await countWebgl(page);
+  await storedTitle(page, fixtureRecord('midgame'));
+  // The play screen of the carried-over game stands hidden under the title, its map's place empty.
+  await expect(page.locator('.rt-play .map-view')).toHaveCount(1);
+  await expectNoMap(page);
+  await title(page).locator('[data-role="continue"]').click();
+  await expect(page.locator('.rt-play')).toBeVisible();
+  await expect(page.locator('.rt-play .map-view')).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+  await expect(page.locator('.rt-play .map-view canvas')).toHaveCount(1);
+  expect(await webgl(page)).toBeGreaterThan(0);
+});
+
+test('"Continue" over a stored complete game opens the closing, and its framing of the ark waits for the map made then', async ({ page }) => {
+  test.setTimeout(120_000);
+  await countWebgl(page);
+  await storedTitle(page, fixtureRecord('complete'));
+  await expectNoMap(page);
+  await title(page).locator('[data-role="continue"]').click();
+  await expect(page.locator('.aside-complete')).toBeVisible();
+  // The ark is framed only on a map that exists and has drawn with the closing over it.
+  await expect(page.locator('.rt-play')).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });
+  await expect(page.locator('.rt-play .map-view')).toHaveAttribute('data-map-ready', '1');
+  expect(await webgl(page)).toBeGreaterThan(0);
+});
+
+// The test of title.spec.ts, which ran in every project of this spec (the slow phone too, where rt-fonts.spec.ts does not run).
+test("the title loads its two typefaces from the game's own address and no request leaves it", async ({ page }) => {
+  await expectFontsFromOwnOrigin(page, 'lang=en', ['Literata', 'Source Sans 3'], async () => {
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  });
 });
 
 for (const fixture of ['start', 'midgame', 'late', 'complete'] as const) {
