@@ -3,7 +3,7 @@ import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectMiddleFree, expectStockNames } from './hud-helpers.ts';
-import { SEASON, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, measureStayAsks, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { SEASON, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 /**
@@ -592,3 +592,68 @@ test('the earlier years are reached through the "more" card where the strip has 
   }
   await expect(page.locator('.aside-restore')).toBeVisible();
 });
+
+// ---- Step 32b, phase 6: what play-narrow.spec.ts asked of the folds of the narrow layouts and still means in real time.
+
+/** The layout each project of this spec stands in (playwright.config.ts): the names the screen gives itself. */
+const LAYOUT_OF_PROJECT: Readonly<Record<string, string>> = {
+  desktop: 'full',
+  tablet: 'full',
+  'phone-landscape': 'phone',
+  'tablet-portrait': 'mid',
+  'desktop-narrow': 'narrow',
+  'tablet-slide-over': 'narrow',
+};
+
+test('the layout is named by its window, and in the mid and narrow layouts the "more" card holds what the strip folds away, measured open, closed by Escape with the focus back on its button', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  const layout = await layoutOf(page);
+  const width = page.viewportSize()?.width ?? 0;
+  expect(layout).toBe(LAYOUT_OF_PROJECT[test.info().project.name]);
+  if (layout === 'mid' || layout === 'narrow') expect(layout).toBe(width >= 700 ? 'mid' : 'narrow');
+  const more = page.locator('.hud-buttons [data-focus="more"]');
+  if (layout !== 'mid' && layout !== 'narrow') {
+    await expect(more).toHaveCount(0);
+    return;
+  }
+  if (layout === 'mid') {
+    await expect(page.locator('.hud-buttons [data-focus="skills"]')).toBeVisible();
+    await expect(page.locator('.hud-buttons [data-focus="notes"]')).toBeVisible();
+    await more.click();
+    await expect(page.locator('[data-focus="more-skills"]')).toHaveCount(0);
+    await expect(page.locator('[data-focus="more-menu"]')).toBeVisible();
+  } else {
+    await expect(page.locator('.hud-buttons [data-focus="skills"]')).toHaveCount(0);
+    await expect(page.locator('.hud-buttons [data-focus="notes"]')).toHaveCount(0);
+    await more.click();
+    for (const entry of ['more-skills', 'more-notes', 'more-menu']) await expect(page.locator(`[data-focus="${entry}"]`)).toBeVisible();
+  }
+  await expectLayout(page, 'the more card');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.popover')).toBeHidden();
+  await expect(more).toBeFocused();
+});
+
+for (const lang of languages) {
+  test(`the menu, the notes, the skills and the design open from the strip, hide the play screen and close again by their own Back button, in ${lang}`, async ({ page }) => {
+    await openRtFixture(page, 'midgame', lang);
+    for (const [entry, screenSelector, back] of [
+      ['menu', '.aside-title', '[data-role="back"]'],
+      ['notes', '.aside-notes', '[data-role="back"]'],
+      ['skills', '.aside-skills', '[data-role="back"]'],
+    ] as const) {
+      await openFromStrip(page, entry);
+      await expect(page.locator(screenSelector)).toBeVisible();
+      await expect(play(page)).toBeHidden();
+      await page.locator(`${screenSelector} ${back}`).click();
+      await expect(play(page)).toBeVisible();
+      await expect(page.locator(screenSelector)).toHaveCount(0);
+    }
+    await openFromStrip(page, 'design');
+    await expect(page.locator('.design-screen')).toBeVisible();
+    await expect(play(page)).toBeHidden();
+    await page.locator('.step-back').click();
+    await expect(play(page)).toBeVisible();
+    await expect(page.locator('.rt-play .rt-stage .map-view')).toHaveAttribute('data-map-ready', '1');
+  });
+}
