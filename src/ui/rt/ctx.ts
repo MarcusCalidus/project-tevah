@@ -56,6 +56,11 @@ export interface RtMapPort {
   coveredBy?(test: () => boolean): () => void;
   /** Puts the map into the play screen's stage, under the interface (step 29b); the screen calls it once, as it is built. */
   mount?(stage: HTMLElement): void;
+  /**
+   * Whether the play screen can be seen: told once it is built (true) and whenever another screen covers it or stops covering it (step
+   * 32c). A map that is made only when it is first seen (`laterMapPort` of the page) is made then; nothing of it exists before.
+   */
+  visible?(shown: boolean): void;
   /** The screen lets the port go: its picking ends and its marks go. */
   dispose(): void;
 }

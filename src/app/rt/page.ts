@@ -12,6 +12,8 @@ import type { MapView } from '../../render/index.ts';
 import { sceneOfMap } from '../sound/scene.ts';
 import type { SceneSource } from '../sound/scene.ts';
 import { rtMapAdapter } from './map-port.ts';
+import { laterMapPort } from './map-later.ts';
+import { facesNorth } from '../../render/camera.ts';
 import type { Hooks } from '../hooks.ts';
 import { narrationIsOn, readOptions, soundIsOn, writeOptions } from '../options.ts';
 import type { OptionsStorage } from '../options.ts';
@@ -296,33 +298,46 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
   app.replaceChildren(root, rotate);
   // The map (step 29b): one for the whole page, made once and fed by the controller through the adapter, which hands the play screen its
   // port. Each play screen puts it into its stage; under another screen it stays alive, hidden with the play screen. `?rtmap=1` has its own.
-  const adapter =
+  // It is made only when a play screen is first seen (step 32c, `laterMapPort`): the title of a freshly opened page, and the notes, credits
+  // and options opened from it, stand without a renderer, as the published page's title does. Its container stands in the stage at once,
+  // empty until then (no canvas, no `data-map-ready`).
+  const startYaw = mapHooks.yaw !== undefined ? yawRadians(mapHooks.yaw) : 0;
+  const mapPort =
     options.map === false
       ? null
       : (() => {
           const container = document.createElement('div');
           container.className = 'map-view rt-map';
-          map = mountMap(container, {
-            quality: mapHooks.quality ?? 'auto',
-            still: mapHooks.still,
-            start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}), ...(mapHooks.toward !== undefined ? { toward: mapHooks.toward } : {}), ...(mapHooks.yaw !== undefined ? { yaw: yawRadians(mapHooks.yaw) } : {}) },
-          });
-          // For the browser tests and the pictures: the map, whose `rtFigures()` and `screenOfPoint` let a test tap a figure or a place.
-          (window as unknown as { __tevahMap?: MapView }).__tevahMap = map;
-          return rtMapAdapter({
-            map,
-            controller,
-            container,
-            // Every key press, before anything else on the page sees it: while a place is picked and nothing covers the map, the arrows (and
-            // Enter, once they have set an aim) are the map's; Escape ends the picking.
-            keys: (fn) => {
-              const listener = (event: KeyboardEvent): void => fn(event);
-              window.addEventListener('keydown', listener, true);
-              return () => window.removeEventListener('keydown', listener, true);
+          return laterMapPort({
+            yaw: startYaw,
+            facingNorth: facesNorth(startYaw),
+            place: (stage) => {
+              if (container.parentElement !== stage) stage.append(container);
             },
-            // The closing frames the ark once the map has drawn (step 32b); a camera the address placed with a fixture stays (as on the turn page).
-            drawn: () => ({ ready: container.dataset['mapReady'] === '1', frames: Number(container.dataset['frames'] ?? '0') }),
-            ...(fixture !== undefined && (mapHooks.hex !== undefined || mapHooks.zoom !== undefined) ? { keepCamera: true } : {}),
+            make: () => {
+              map = mountMap(container, {
+                quality: mapHooks.quality ?? 'auto',
+                still: mapHooks.still,
+                start: { ...(mapHooks.hex !== undefined ? { hex: mapHooks.hex } : {}), ...(mapHooks.zoom !== undefined ? { zoom: mapHooks.zoom } : {}), ...(mapHooks.toward !== undefined ? { toward: mapHooks.toward } : {}), ...(mapHooks.yaw !== undefined ? { yaw: startYaw } : {}) },
+              });
+              // For the browser tests and the pictures: the map, whose `rtFigures()` and `screenOfPoint` let a test tap a figure or a place.
+              (window as unknown as { __tevahMap?: MapView }).__tevahMap = map;
+              return rtMapAdapter({
+                map,
+                controller,
+                container,
+                // Every key press, before anything else on the page sees it: while a place is picked and nothing covers the map, the arrows
+                // (and Enter, once they have set an aim) are the map's; Escape ends the picking.
+                keys: (fn) => {
+                  const listener = (event: KeyboardEvent): void => fn(event);
+                  window.addEventListener('keydown', listener, true);
+                  return () => window.removeEventListener('keydown', listener, true);
+                },
+                // The closing frames the ark once the map has drawn (step 32b); a camera the address placed with a fixture stays (as on the turn page).
+                drawn: () => ({ ready: container.dataset['mapReady'] === '1', frames: Number(container.dataset['frames'] ?? '0') }),
+                ...(fixture !== undefined && (mapHooks.hex !== undefined || mapHooks.zoom !== undefined) ? { keepCamera: true } : {}),
+              }).port;
+            },
           });
         })();
   mountRtShell(root, {
@@ -338,7 +353,7 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
     ...(fixture === undefined && !started ? { titleFirst: true } : {}),
     // `panel=none` with a fixture, as on the turn page: the finished ark is looked at directly (the checkpoint's pictures).
     ...(fixture !== undefined && hooks.panel === 'none' ? { lookFirst: true } : {}),
-    ...(adapter ? { map: adapter.port } : {}),
+    ...(mapPort ? { map: mapPort } : {}),
   });
   stayMode = (mode) => (root.dataset['rtStay'] = mode);
   stayMode(stay.mode());

@@ -804,6 +804,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   root.dataset['layout'] = layout;
   fitUnderStrip();
   root.dataset['ready'] = '1';
+  // The screen stands: the map's port hears that it can be seen (the shell hides a screen it builds under another one in the same step).
+  map.visible?.(true);
 
   return {
     root,
@@ -825,6 +827,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       if (next === active) return;
       active = next;
       root.hidden = !next;
+      map.visible?.(next);
       holdMap();
       if (!next) return;
       // A panel that stood while the screen was hidden is drawn again, so that it takes the focus now that it can be seen.
