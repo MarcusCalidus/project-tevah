@@ -1,6 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, expectOnlyTranslatedText, languages, openGame, pseudoUrl, test, text, withWideFont } from './fixtures.ts';
 
+// The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
+// that open the map (playwright.config.ts). A limit is not a check. On a slow runner of CI a test of 35 to 53 seconds ran past one minute
+// (step 32b, CI's third run on pull request 133).
+test.describe.configure({ timeout: 120_000 });
+
 /**
  * The page of the game in real time (`?rt=1`) as it opens: the twins of `layout.spec.ts`, `rotate.spec.ts` and `prod.spec.ts` (step
  * 32b), in every project but the heavy map's, as theirs. A new game opens on the play screen with the commission over the map.

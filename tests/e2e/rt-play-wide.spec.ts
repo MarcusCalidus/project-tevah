@@ -10,6 +10,11 @@ import { brokenWordsUnder, CHIN, expectLayout, expectMiddleFree, scrollToEnd } f
 import { SEASON, closeEvents, closePanel, dispatch, openRt, panel, play, readCommission, screen, side, stepToAlert, stepUntil, text, tile } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
+// The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
+// that open the map (playwright.config.ts). A limit is not a check. On a slow runner of CI a test of 35 to 53 seconds ran past one minute
+// (step 32b, CI's third run on pull request 133).
+test.describe.configure({ timeout: 120_000 });
+
 /**
  * Step 32b: what the turn page's play.spec.ts asked of the play screen in the gate's three sizes (desktop, tablet, the phone held sideways)
  * and still means in real time, asked of the page of `?rt=1` as strictly, and run where play.spec.ts runs (playwright.config.ts). A fixture

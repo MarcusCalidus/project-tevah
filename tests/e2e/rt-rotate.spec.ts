@@ -2,6 +2,11 @@ import type { Page } from '@playwright/test';
 import { expect, languages, openGame, test } from './fixtures.ts';
 import { SEASON, SEED, screen, stepUntil, text } from './rt-helpers.ts';
 
+// The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
+// that open the map (playwright.config.ts). A limit is not a check. On a slow runner of CI a test of 35 to 53 seconds ran past one minute
+// (step 32b, CI's third run on pull request 133).
+test.describe.configure({ timeout: 120_000 });
+
 /** The play screen of the game in real time (step 29a) on a phone held upright: only the request to turn it, and no control. */
 for (const lang of languages) {
   test(`an upright phone shows only the request to turn it, in ${lang}`, async ({ page }) => {

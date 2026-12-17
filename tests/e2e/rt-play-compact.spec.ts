@@ -5,6 +5,11 @@ import { expectLayout, expectMiddleFree, expectStockNames } from './hud-helpers.
 import { compassClashesEverywhere } from './compass-helpers.ts';
 import { checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, expectMoreFollowsScrolling, expectScreenFits, expectTargets, openFromStrip, openRt, play, readCommission, side, stepUntil, text, tile } from './rt-helpers.ts';
 
+// The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
+// that open the map (playwright.config.ts). A limit is not a check. On a slow runner of CI a test of 35 to 53 seconds ran past one minute
+// (step 32b, CI's third run on pull request 133).
+test.describe.configure({ timeout: 120_000 });
+
 /**
  * The play screen of the game in real time (step 29a), and its other screens (step 29c), in the compact wide layout: a window 1100 px wide or more and 600 to 739 px high, as
  * a laptop's browser leaves it. The family's column, a member's panel, the notices and the time bar fit, in English and German. The spec
