@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SaveStores } from '../../../../src/app/controller/store.ts';
-import { createRtController } from '../../../../src/app/rt/index.ts';
-import type { RtControllerDeps } from '../../../../src/app/rt/index.ts';
+import { createRtController, memoryKeptStore } from '../../../../src/app/rt/index.ts';
+import type { KeptStore, RtControllerDeps } from '../../../../src/app/rt/index.ts';
 import { titleModel } from '../../../../src/ui/title/flow.ts';
 import { titleSaving, titleStored } from '../../../../src/ui/rt/shell-logic.ts';
 import { SAVE_3, harness } from './helpers.ts';
@@ -97,5 +97,35 @@ describe('the first read of the real save slot runs out of time (step 32c)', () 
     expect(h.kept.texts[0]).toBe(SAVE_3);
     expect(h.writes).toHaveLength(1);
     expect(h.campaign.peek()).not.toBe(SAVE_3);
+  });
+});
+
+describe('a read of the kept records that runs out of time (step 32c)', () => {
+  it('after the copy, a list that does not answer is read again at the next save moment, so that the menu lists the kept game', async () => {
+    const real = memoryKeptStore();
+    let lists = 0;
+    // The second list (the one after the copy) never answers, as IndexedDB under a busy main thread; the others do.
+    const kept: KeptStore = {
+      list: () => {
+        lists += 1;
+        return lists === 2 ? new Promise(() => undefined) : real.list();
+      },
+      keep: (text) => real.keep(text),
+      remove: (text) => real.remove(text),
+    };
+    const h = harness({ campaignText: SAVE_3, kept, storageTimeoutMs: LIMIT });
+    const c = await createRtController(h.deps);
+    expect(c.kept()).toEqual([]);
+    h.visibility(true);
+    await c.flush();
+    expect(h.campaign.peek()).not.toBe(SAVE_3);
+    await vi.waitFor(() => expect(lists).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, LIMIT * 3));
+    expect(c.kept()).toBeNull();
+    // The next save moment reads the kept records again.
+    h.visibility(false);
+    h.visibility(true);
+    await c.flush();
+    await vi.waitFor(() => expect(c.kept()?.map((game) => game.kind)).toEqual(['readable']));
   });
 });
