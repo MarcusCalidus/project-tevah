@@ -134,6 +134,23 @@ async function hideAndShow(page: Page): Promise<void> {
 
 const flush = (page: Page): Promise<void> => page.evaluate(() => (window as Window).__tevahRt?.flush());
 
+/**
+ * A save moment whose copy of the old game is refused, made again until the game says so. Right after "Continue" the map is still
+ * being made (since step 32c it is made when the play screen is first seen) and the page's main thread is busy for seconds at a time,
+ * past the four seconds a storage operation has. A write held past that limit is read again once by the slot itself
+ * (`src/app/controller/slot.ts`, `LATE_REJECTED_RETRIES`); where that reading is held too, `saving()` stays `unavailable` until the next
+ * save moment. That is the slot's rule, held by `tests/unit/app/rt/controller-late.test.ts` ("it ends: where every write fails late…")
+ * and `tests/unit/app/timeouts.test.ts` ("it ends: a store whose every write fails late…"), and this spec does not test it: on a slow
+ * runner one save moment here ended at `unavailable` for good (CI on pull request 135, 2026-12-18). So the test makes the next save
+ * moment itself, as a player's next pause would. What is expected is unchanged: the game says `keep_failed`, and nothing was written.
+ */
+async function refusedSaveMoment(page: Page): Promise<void> {
+  await expect(async () => {
+    await hideAndShow(page);
+    await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'keep_failed', { timeout: 10_000 });
+  }).toPass({ timeout: 60_000 });
+}
+
 /** The keys of the game's writes that touched the campaign record or a kept one, in order. */
 const slotWrites = (log: readonly [string, string][]): string[] => log.filter(([, key]) => key === 'campaign' || key.startsWith('turn_based_campaign_')).map(([kind, key]) => `${kind} ${key}`);
 
@@ -208,8 +225,7 @@ test('a copy that fails blocks the write: with every kept record taken the old g
   await store(page, { campaign: FORMAT[5], plan: PLAN, ...taken });
   await open(page);
   await enter(page);
-  await hideAndShow(page);
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'keep_failed', { timeout: 30_000 });
+  await refusedSaveMoment(page);
   // The strip says it in words; the card it opens says why.
   const word = page.locator('.rt-strip').getByText(text('en', 'ui.bar.saving_off'), { exact: true });
   await expect(word).toBeVisible();
@@ -238,8 +254,7 @@ test('a copy that fails blocks the write: when IndexedDB refuses the copy the ol
   await store(page, { campaign: FORMAT[5], plan: PLAN });
   await open(page);
   await enter(page);
-  await hideAndShow(page);
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-saving', 'keep_failed', { timeout: 30_000 });
+  await refusedSaveMoment(page);
   // A pause is another save moment: it is tried again, and refused again.
   await page.evaluate(async () => {
     const hooks = (window as Window).__tevahRt;
