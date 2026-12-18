@@ -5,6 +5,27 @@ import { expect, openGame } from './fixtures.ts';
 export const map = (page: Page) => page.locator('.map-view');
 
 /**
+ * Waits until the map has drawn every frame that opening it asks for, so that a test can go on to say that nothing more is drawn.
+ * The marks alone do not say that. The last paint of the ground asks for its frame up to 0.3 s later (`PAINT_FRAME_MS` in
+ * `src/render/index.ts`), and the one draw of everything in the scene (step 26k: not counted as a frame, marked `data-drawn-all`) can
+ * run in between. A software renderer then needs seconds for those two pictures and holds every frame back meanwhile: measured on
+ * the landscape phone's project, the paint's frame came 2.1 to 3.7 s after `data-painted="1"` in about half of the runs, and within
+ * 0.25 s in the others. A test that read the frame count 0.3 s after the marks could read it before that frame, and counted it as
+ * drawn "while nothing moves" (CI on pull request 136, 2026-12-18: 12 for 11).
+ *
+ * So: the three marks; then 0.4 s, by which a frame the last paint asked for has been asked for; then two animation frames of the
+ * page, which come only once the renderer lets frames through again, and after any frame asked for before them. The wait draws
+ * nothing in the map and counts no frame. What a test asserts after it is unchanged.
+ */
+export async function mapAtRest(page: Page): Promise<void> {
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  await expect(map(page)).toHaveAttribute('data-drawn-all', '1', { timeout: 60_000 });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+}
+
+/**
  * Opens the fixture page; false on a portrait phone, where the rotate screen hides the map.
  * The fixture is `early`, not `start`: in the first season the commission's texts lie over the map
  * and take the pointer and the keys until the player has read them.
