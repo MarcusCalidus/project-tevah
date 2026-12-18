@@ -18,9 +18,8 @@ function text(_lang: 'en', key: string): string {
 }
 
 /**
- * The build-design screen of the game in real time (`?fixture=<name>#design`, the same screen the turn page shows with
- * `screen=design`), at every size its twin `design.spec.ts` runs at, in English, German and the pseudo-language. Each test asserts
- * what its twin asserts (step 32b), so that the twin can go with the turn page.
+ * The build-design screen of the game in real time (`?fixture=<name>#design`), at every size the design spec of the
+ * turn page ran at (it went in step 32c), in English, German and the pseudo-language. Each test asserts what that spec asserted (step 32b).
  */
 const FIXTURES_SHOWN = ['start', 'design', 'midgame', 'late'] as const;
 const SECTIONS = ['hull', 'decks', 'compartments', 'coating', 'window', 'door'] as const;

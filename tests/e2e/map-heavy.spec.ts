@@ -2,8 +2,8 @@ import { expect, openGame, test } from './fixtures.ts';
 import { data, map, openRtFixtureShown } from './map-helpers.ts';
 
 /**
- * The full paints at medium quality and the long observations, on the page of the game in real time: the twin of
- * `map-heavy.spec.ts` (step 32b). They run in the project `map-heavy` only, one after the other (serial), so that two of them never paint
+ * The full paints at medium quality and the long observations, on the page of the game in real time (step 32b moved
+ * them there; step 32e kept this file of the two that held the same tests). They run in the project `map-heavy` only, one after the other (serial), so that two of them never paint
  * in a software renderer at once.
  */
 test.describe.configure({ mode: 'serial', timeout: 400_000 });
