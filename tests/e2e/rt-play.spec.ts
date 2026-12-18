@@ -695,3 +695,38 @@ test('the focus goes to the time bar\'s pause button when the start texts close 
   await readCommission(page, 'en');
   await expect.poll(focused).toBe('time-toggle');
 });
+
+// Step 32d's review: the deletion of the turn-based screen took the play screen's focus ring (src/ui/play/play.css) for every control but
+// the map. A round button of the strip, a stock, the unity word and a `.btn` (the time bar's pause button among them) are reached by Tab
+// from the page, and each shows the game's own outline, not the browser's: 3 px, solid, in the palette's dusk.
+test('the keyboard reaches a round button, a stock, the unity word and a button, and each shows the game\'s focus ring', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  const dusk = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--tevah-dusk)';
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+  expect(dusk, 'the palette names its dusk').toMatch(/^rgb/);
+  const kinds = ['hud-round', 'hud-stock', 'hud-unity', 'btn'] as const;
+  const found = new Map<string, { focus: string; style: string; width: string; colour: string }>();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  for (let i = 0; i < 80 && found.size < kinds.length; i++) {
+    await page.keyboard.press('Tab');
+    const now = await page.evaluate(() => {
+      const node = document.activeElement as HTMLElement | null;
+      if (!node || node === document.body || !node.matches(':focus-visible')) return null;
+      const style = getComputedStyle(node);
+      return { classes: [...node.classList], focus: node.dataset['focus'] ?? node.className, style: style.outlineStyle, width: style.outlineWidth, colour: style.outlineColor };
+    });
+    if (!now) continue;
+    for (const kind of kinds) if (!found.has(kind) && now.classes.includes(kind)) found.set(kind, now);
+  }
+  for (const kind of kinds) {
+    const reached = found.get(kind);
+    expect(reached, `Tab reaches a .${kind}`).toBeDefined();
+    expect({ style: reached?.style, width: reached?.width, colour: reached?.colour }, `the focus ring of .${kind} (${reached?.focus})`).toEqual({ style: 'solid', width: '3px', colour: dusk });
+  }
+});

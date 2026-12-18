@@ -133,6 +133,7 @@
   text-align: left;
 }
 
+:is(.btn, .text-link, .hud-round, .hud-stock, .hud-unity):focus-visible,
 .map-view:focus-visible {
   outline: 3px solid var(--tevah-dusk);
   outline-offset: 2px;
