@@ -28,6 +28,12 @@ export interface MapShot {
   readonly everyViewport: boolean;
   /** A box that scrolls inside itself, scrolled to its middle before the shot (`data-scroll` of the box). */
   readonly scroll?: string;
+  /**
+   * What the script does on the page before the shot, through the page's own interface (the title's views; step 32e): `stored` plays
+   * a new game on the page's own save slot and loads the page again, so that the title stands over a stored game; `credits` presses
+   * the title's credits button.
+   */
+  readonly before?: 'stored' | 'credits';
 }
 
 /** Zoom of each view (0 closest, 1 the planning view). */
@@ -226,16 +232,16 @@ export function mapShots(fixture: FixtureName): MapShot[] {
 
 /**
  * The title and its credits (`npm run checkpoint -- title`, step 29e), in every viewport and both languages: the title on its picture
- * with nothing stored, with a stored game (the preview hook's controller holds and has written one), with the content as not yet
+ * with nothing stored, with a stored game (the script plays a new game on the page's own slot and loads the page again: `before: 'stored'`), with the content as not yet
  * checked (the long prototype notice, decision 151), and the credits at their top and scrolled to their middle.
  */
 export function titleShots(): MapShot[] {
   return [
     { name: 'title', query: '', everyViewport: true },
-    { name: 'title-saved', query: 'fixture=start&screen=title', everyViewport: true },
+    { name: 'title-saved', query: '', everyViewport: true, before: 'stored' },
     { name: 'title-unchecked', query: 'content=unchecked', everyViewport: true },
-    { name: 'credits', query: 'fixture=start&screen=credits', everyViewport: true },
-    { name: 'credits-scrolled', query: 'fixture=start&screen=credits', everyViewport: true, scroll: 'credits' },
+    { name: 'credits', query: '', everyViewport: true, before: 'credits' },
+    { name: 'credits-scrolled', query: '', everyViewport: true, before: 'credits', scroll: 'credits' },
   ];
 }
 
