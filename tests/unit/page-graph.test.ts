@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -22,7 +22,10 @@ function staticImportsOf(file: string): string[] {
   for (const node of source.statements) {
     if (!ts.isImportDeclaration(node) && !ts.isExportDeclaration(node)) continue;
     const spec = node.moduleSpecifier;
-    if (spec && ts.isStringLiteral(spec) && spec.text.startsWith('.')) out.push(resolve(dirname(file), spec.text));
+    if (!spec || !ts.isStringLiteral(spec) || !spec.text.startsWith('.')) continue;
+    // A path written without its extension names the same file (the review's trial: `from './fixtures'` passed lint, the type check and this walk).
+    const target = resolve(dirname(file), spec.text);
+    out.push([target, `${target}.ts`, resolve(target, 'index.ts')].find((candidate) => existsSync(candidate) && statSync(candidate).isFile()) ?? target);
   }
   return out;
 }

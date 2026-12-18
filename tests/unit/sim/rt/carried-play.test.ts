@@ -165,8 +165,12 @@ function playOn(start: RtCampaign, done: (c: RtCampaign) => boolean, limit: numb
 describe('carried-over saves of formats 1, 2 and 3 played on in real time', () => {
   it('formats 1 and 2 play on as format 3 does: the same failure at the same tick, the same return, then on to season 34', { timeout: 60_000 }, () => {
     // The season engine's test played all three on for 12 seasons (turn 22 to 34) without a failure. In real time the
-    // format-3 save fails by its own history (rt/saves.test.ts): the larder runs out at the end of season 23 (5 of
-    // the 8 meals; measured), and the careful player goes back to the start of year 5 and plays on from there.
+    // harness's careful player fails once: its farmers' zones do not reach the carried field with its standing crop
+    // (the crop is carried as the save holds it; rt/saves.test.ts holds that, and plays the same save with the
+    // suggested roles without the larder running out), so the larder runs out at the end of season 23 (5 of the 8
+    // meals; measured), and the player goes back to the start of year 5 and plays on from there. The failure is the
+    // player's, not the carry-over's: what this test holds of the carry-over is that formats 1 and 2 are carried
+    // exactly as format 3 is (`rest`, the fields with their crop among it) and play on exactly as it does.
     const saves = { 3: SAVE_3, 2: JSON.stringify(toFormat2(JSON.parse(SAVE_3) as Json)), 1: JSON.stringify(toFormat1(JSON.parse(SAVE_3) as Json)) };
     const from3 = carried(SAVE_3);
     for (const [version, text] of Object.entries(saves)) {
@@ -219,9 +223,10 @@ describe('the recorded format-4 save, carried over at years 3, 10 and 30 and pla
     expect(currentOf(campaign.current)).toBe('door');
     expect(view(campaign.current).designMissing).toEqual(['door']);
     expect(campaign.current.built.frame).toBe(720);
-    // The season engine's test reached the entrance without a failure. In real time the larder runs out at the end of
-    // the third season of year 11 (7.5 of the 8 meals; measured), and the careful player goes back to the start of year
-    // 10, with the crop planned with more margin (rt-policy.ts, after `food_out`).
+    // The season engine's test reached the entrance without a failure. In real time the harness's careful player sows
+    // too little in year 10 (the larder is carried as the save holds it) and the larder runs out at the end of the
+    // second season of year 11 (7.5 of the 8 meals; measured); it goes back to the start of year 10, with the crop
+    // planned with more margin (rt-policy.ts, after `food_out`). The failure is the player's, not the carry-over's.
     let deckBefore = campaign.current.built.deck_1;
     const played = playOn(campaign, (c) => c.current.passed.includes('door'), campaign.current.tick + 40 * SEASON_TICKS, (c) => {
       if (c.current.tick % SEASON_TICKS === 0 && !c.current.passed.includes('door')) deckBefore = Math.min(deckBefore, c.current.built.deck_1);
@@ -241,7 +246,10 @@ describe('the recorded format-4 save, carried over at years 3, 10 and 30 and pla
     const campaign = carried(atYear(30));
     expect(currentOf(campaign.current)).toBe('door');
     expect(campaign.current.passed).toEqual(['hull', 'decks', 'compartments']);
-    expect(campaign.current.lamechDeathSeason).toBeGreaterThanOrEqual(0);
+    // The season of Lamech's death is carried as the save holds it (format5.test.ts at cf51d0b8 held the same of the loader), and lies behind.
+    const was = (JSON.parse(SAVE_4) as Json).restorePoints[29];
+    expect(was.lamechDeathTurn).toBeGreaterThanOrEqual(0);
+    expect(campaign.current.lamechDeathSeason).toBe(was.lamechDeathTurn);
     expect(campaign.current.lamechDeathSeason).toBeLessThan(campaign.current.tick / SEASON_TICKS);
     const coating = campaign.current.built.coating;
     let told = 0;
