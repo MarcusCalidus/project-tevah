@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { PICTURE_PARTS, PICTURE_SIZE } from '../../src/ui/title/layout.ts';
 import { expect, expectFontsFromOwnOrigin, languages, markCount, noticeKey, openGame, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { text } from './rt-helpers.ts';
+import { LEAVING_TITLE, text } from './rt-helpers.ts';
 import { layoutProblems } from './screens-harness.ts';
 
 // These tests open the play screen, which paints the 3D map behind the interface: on a slow runner that takes twice what it takes here.
@@ -140,7 +140,7 @@ test('the title of a fresh visit makes nothing of the map, nor do the notes, the
   await expectNoMap(page);
   // "New game": the play screen and its map, which is made now and draws under the commission.
   await title(page).locator('[data-role="new_game"]').click();
-  await expect(page.locator('.rt-overlay .dialog[data-kind="commission"]')).toBeVisible();
+  await expect(page.locator('.rt-overlay .dialog[data-kind="commission"]')).toBeVisible({ timeout: LEAVING_TITLE });
   await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1');
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
   const before = await controlBoxes(page);
@@ -160,7 +160,7 @@ test('over a stored game the title stands without the map, on the hidden play sc
   await expect(page.locator('.rt-play .map-view')).toHaveCount(1);
   await expectNoMap(page);
   await title(page).locator('[data-role="continue"]').click();
-  await expect(page.locator('.rt-play')).toBeVisible();
+  await expect(page.locator('.rt-play')).toBeVisible({ timeout: LEAVING_TITLE });
   await expect(page.locator('.rt-play .map-view')).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
   await expect(page.locator('.rt-play .map-view canvas')).toHaveCount(1);
   expect(await webgl(page)).toBeGreaterThan(0);
@@ -172,7 +172,7 @@ test('"Continue" over a stored complete game opens the closing, and its framing 
   await storedTitle(page, fixtureRecord('complete'));
   await expectNoMap(page);
   await title(page).locator('[data-role="continue"]').click();
-  await expect(page.locator('.aside-complete')).toBeVisible();
+  await expect(page.locator('.aside-complete')).toBeVisible({ timeout: LEAVING_TITLE });
   // The ark is framed only on a map that exists and has drawn with the closing over it.
   await expect(page.locator('.rt-play')).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });
   await expect(page.locator('.rt-play .map-view')).toHaveAttribute('data-map-ready', '1');

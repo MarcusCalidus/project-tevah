@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import type { RtHooks } from '../../src/app/rt/page.ts';
 import { expect, test, text } from './fixtures.ts';
-import { expectSaved, openFromStrip, readCommission } from './rt-helpers.ts';
+import { LEAVING_TITLE, expectSaved, openFromStrip, readCommission } from './rt-helpers.ts';
 
 // These tests open the play screen, which paints the 3D map behind the interface: on a slow runner that takes twice what it takes here.
 // A time limit is not a check (playwright.config.ts: specs that open the map set a longer limit of their own).
@@ -118,7 +118,7 @@ async function open(page: Page, query = ''): Promise<void> {
 async function enter(page: Page): Promise<void> {
   await title(page).locator('[data-role="continue"]').click();
   const complete = (await page.locator(SHELL).getAttribute('data-rt-status')) === 'complete';
-  await expect(page.locator(complete ? '.aside-complete' : '.rt-play')).toBeVisible();
+  await expect(page.locator(complete ? '.aside-complete' : '.rt-play')).toBeVisible({ timeout: LEAVING_TITLE });
 }
 
 /** Hides the page and shows it again, as the browser tells it: a save moment (rules section 18), also while paused. Waits for the write. */
@@ -330,7 +330,7 @@ test('a new game over a carried-over game asks first, and with the Yes keeps the
   expect(await records(page, ['campaign'])).toEqual({ campaign: FORMAT[5] });
   await start.locator('[data-role="new_game"]').click();
   await start.locator('[data-role="confirm_new"]').click();
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', '0');
+  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', '0', { timeout: LEAVING_TITLE });
   await expect(page.locator(SHELL)).toHaveAttribute('data-rt-paused-by', 'start');
   await flush(page);
   await expectSaved(page.locator(SHELL));
@@ -372,7 +372,7 @@ test('a stored text that cannot be read is told on the title, and a new game kee
   await start.locator('[data-role="new_game"]').click();
   await expect(start).toContainText(text('en', 'ui.title.ask_stored_unreadable'));
   await start.locator('[data-role="confirm_new"]').click();
-  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', '0');
+  await expect(page.locator(SHELL)).toHaveAttribute('data-rt-tick', '0', { timeout: LEAVING_TITLE });
   await flush(page);
   await expectSaved(page.locator(SHELL));
   const after = await records(page, ['campaign', 'turn_based_campaign_1']);

@@ -74,20 +74,29 @@ export async function expectSaved(root: Locator): Promise<void> {
   await expect(root, 'the game is being saved (a storage operation that ran out of time is read again by the game itself)').toHaveAttribute('data-rt-saving', 'ok', { timeout: 30_000 });
 }
 
+/**
+ * The limit of the first wait after the title is left ("New game", "Continue"). The map is made when the play screen is first seen
+ * (step 32c), so that wait holds the map's making, which blocks the page for seconds on a slow device: about three on the throttled
+ * phone alone, more than ten beside other work (the lead's gate on step 32c). The limit of the map specs' own first wait
+ * (map-helpers.ts); a limit is not a check.
+ */
+export const LEAVING_TITLE = 60_000;
+
 /** "New game" on the title of a visit with nothing stored: the game starts, paused at tick 0 with its commission. */
 export async function newGameFromTitle(page: Page): Promise<void> {
   const title = page.locator('.aside-screen[data-screen="title"]');
   await expect(title).toBeVisible();
   await expect(title.locator('[data-role="continue"]')).toHaveCount(0);
   await title.locator('[data-role="new_game"]').click();
-  await expect(screen(page)).toHaveAttribute('data-rt-tick', '0');
+  await expect(screen(page)).toHaveAttribute('data-rt-tick', '0', { timeout: LEAVING_TITLE });
   await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'start');
 }
 
 /** Reads the commission to its end with the panel's own button: the game stays paused. */
 export async function readCommission(page: Page, lang: Lang): Promise<void> {
   const dialog = panel(page, 'commission');
-  await expect(dialog).toBeVisible();
+  // Some tests read it right after the title was left.
+  await expect(dialog).toBeVisible({ timeout: LEAVING_TITLE });
   const close = text(lang, 'ui.rt.panel.close');
   for (let i = 0; i < 10; i++) {
     const button = dialog.locator('[data-focus="commission-next"]');
