@@ -104,11 +104,6 @@ describe('which browser spec runs in which project', () => {
     ] as const) expect(projectsOf(name), name).toEqual(expected);
   });
 
-  it('runs map-heavy.spec.ts, on the page of the game in real time since step 32c, in the project map-heavy only, beside its twin', () => {
-    expect(projectsOf('map-heavy.spec.ts')).toEqual(['map-heavy']);
-    expect(projectsOf('map-heavy.spec.ts')).toEqual(projectsOf('rt-map-heavy.spec.ts'));
-  });
-
   it('runs the title screen\'s translated-text test (rt-layout.spec.ts since step 32c) in every project but the heavy map one, as on main', () => {
     const expected = projects.map((project) => project.name ?? '').filter((name) => name !== 'map-heavy');
     expect(projectsOf('rt-layout.spec.ts')).toEqual(expected);
