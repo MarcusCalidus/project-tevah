@@ -29,25 +29,25 @@ const spec = (name: string): RegExp => new RegExp(`(^|[\\\\/])${name}\\.spec\\.t
 // every test that runs in a project asserts something there (no test ends early because it does not apply). Step 32c removed the turn
 // page's specs: each spec of the game in real time keeps the projects its turn-based twin had (tests/unit/e2e-projects.test.ts).
 const MAP_RT = spec('map-rt'); // the eight and the Nephilim fed by the game in real time with `?rtmap=1` (step 25b): where the map is shown
-const RT_MAP_TURN = spec('rt-map-turn'); // the view turned (Q and E, the right button, two fingers, `?yaw=`), the compass, a tap at two yaws: where the map is shown
-const RT_FIXTURE_WALK = spec('rt-pseudo-walk'); // every fixture in the pseudo-language: every project but phone-landscape-slow
-const RT_CONTROLLER = spec('rt-controller'); // the controller of the game in real time (step 28): one project, `desktop`; it tests no layout
-const RT_SAVES = spec('rt-saves'); // the saved games of the published versions on the real save slot (step 32c): one project, `desktop`; it tests no layout
-const RT_PLAY_WIDE = spec('rt-play-wide'); // step 32b: what play.spec.ts asked of the play screen, asked of the game in real time: the gate's three sizes
-const RT_PLAY = spec('rt-play'); // the play screen of the game in real time (step 29a): the three sizes of the gate, an upright tablet and the two narrow windows
-const RT_PLAY_COMPACT = spec('rt-play-compact'); // the same screen in a wide window of 600 to 739 px high: one project, `desktop`, which opens its own window
-const RT_ROTATE = spec('rt-rotate'); // the upright phone only: the request to turn it hides every screen
-const RT_SCREENS = spec('rt-screens'); // the other screens of the game in real time (step 29c): where rt-play runs, and (step 32c) on the slow phone, where screens.spec.ts ran
-const RT_SOUND = spec('rt-sound'); // the sound of the game in real time (step 30): wherever sound.spec.ts ran (step 32c), all but the upright phone (a phone fetches no recording)
-const RT_MAP_PLAY = spec('rt-map-play'); // the map joined to the play screen of the game in real time (step 29b): where rt-play runs
-const RT_INTERFACE = [spec('rt-design'), spec('rt-title')]; // the design screen and (step 32c) the title: not on the upright phone (rt-rotate asserts the screens hidden there)
-const RT_CLOSING = spec('rt-closing'); // the finished ark behind the closing: every project that shows the map and the screens
-const RT_MAP = spec('rt-map'); // camera, mouse, keys, stillness: the gate's three sizes
-const RT_FONTS = spec('rt-fonts'); // the two typefaces: no change of face in view, and where each kind of text takes which face
-const RT_MAP_TOUCH = spec('rt-map-touch'); // two fingers: touch screens only
-const RT_MAP_PHONE = spec('rt-map-phone'); // the landscape phone's opening zoom
-const RT_MAP_HEAVY = spec('rt-map-heavy'); // the full paints and long observations: in the project map-heavy only
-const RT_MAP_SMOKE = spec('rt-map-smoke'); // the map on the slow phone only
+const RT_MAP_TURN = spec('map-turn'); // the view turned (Q and E, the right button, two fingers, `?yaw=`), the compass, a tap at two yaws: where the map is shown
+const RT_FIXTURE_WALK = spec('pseudo-walk'); // every fixture in the pseudo-language: every project but phone-landscape-slow
+const RT_CONTROLLER = spec('controller'); // the controller of the game in real time (step 28): one project, `desktop`; it tests no layout
+const RT_SAVES = spec('saves'); // the saved games of the published versions on the real save slot (step 32c): one project, `desktop`; it tests no layout
+const RT_PLAY_WIDE = spec('play-wide'); // step 32b: what the turn page's play.spec.ts asked of the play screen, asked of the game in real time: the gate's three sizes
+const RT_PLAY = spec('play'); // the play screen of the game in real time (step 29a): the three sizes of the gate, an upright tablet and the two narrow windows
+const RT_PLAY_COMPACT = spec('play-compact'); // the same screen in a wide window of 600 to 739 px high: one project, `desktop`, which opens its own window
+const RT_ROTATE = spec('rotate'); // the upright phone only: the request to turn it hides every screen
+const RT_SCREENS = spec('screens'); // the other screens of the game in real time (step 29c): where play runs, and (step 32c) on the slow phone, where the turn page's screens.spec.ts ran
+const RT_SOUND = spec('sound'); // the sound of the game in real time (step 30): wherever the turn page's sound.spec.ts ran (step 32c), all but the upright phone (a phone fetches no recording)
+const RT_MAP_PLAY = spec('map-play'); // the map joined to the play screen of the game in real time (step 29b): where play runs
+const RT_INTERFACE = [spec('design'), spec('title')]; // the design screen and (step 32c) the title: not on the upright phone (rotate asserts the screens hidden there)
+const RT_CLOSING = spec('closing'); // the finished ark behind the closing: every project that shows the map and the screens
+const RT_MAP = spec('map'); // camera, mouse, keys, stillness: the gate's three sizes
+const RT_FONTS = spec('fonts'); // the two typefaces: no change of face in view, and where each kind of text takes which face
+const RT_MAP_TOUCH = spec('map-touch'); // two fingers: touch screens only
+const RT_MAP_PHONE = spec('map-phone'); // the landscape phone's opening zoom
+const RT_MAP_HEAVY = spec('map-heavy'); // the full paints and long observations: in the project map-heavy only
+const RT_MAP_SMOKE = spec('map-smoke'); // the map on the slow phone only
 const NOT_GATE = [RT_MAP_HEAVY, RT_MAP_SMOKE];
 // The extra layout projects (no map suite) keep the layout, title, play screen, screens, sound, closing, fonts and fixture walk specs.
 const layoutOnly = { testIgnore: [RT_PLAY_WIDE, RT_CONTROLLER, RT_SAVES, RT_PLAY_COMPACT, RT_ROTATE, RT_MAP, RT_MAP_TURN, MAP_RT, RT_MAP_TOUCH, RT_MAP_PHONE, RT_MAP_HEAVY, RT_MAP_SMOKE] };

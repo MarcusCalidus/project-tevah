@@ -12,7 +12,7 @@ test.describe.configure({ timeout: 120_000 });
 /**
  * The map behind the play screen of the game in real time (with a fixture carried over): the twin of `map.spec.ts`
  * (step 32b), at the sizes its twin runs at. The renderer's data attributes on `.map-view` are the same; pixels are never read.
- * Choosing a member or a place on the map is in rt-map-play.spec.ts; the touch screens' own tests in rt-map-touch.spec.ts.
+ * Choosing a member or a place on the map is in map-play.spec.ts; the touch screens' own tests in map-touch.spec.ts.
  */
 
 /** A place far from home: no member of the family and nothing of the household stands under the middle of the window. */

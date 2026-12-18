@@ -18,7 +18,7 @@ test.describe.configure({ timeout: 120_000 });
 /**
  * The other screens of the game in real time (step 29c): the shell (src/ui/rt/shell.ts) mounts the turn-based game's
  * title and menu, design, skills, notes, earlier years and closing on the controller of the game in real time, with the options and the
- * round buttons of the strip. In English and German, in the projects rt-play.spec.ts runs in (desktop, tablet, the phone held sideways,
+ * round buttons of the strip. In English and German, in the projects play.spec.ts runs in (desktop, tablet, the phone held sideways,
  * an upright tablet and two narrow windows). The game is driven by `window.__tevahRt.step`, never by real time. Seed 12.
  */
 
@@ -576,7 +576,7 @@ test.describe('in the pseudo-language', () => {
 
 // Step 32b, phase 6: screens.spec.ts measured the sample failure `design_mismatch` (section hull) from the four fixtures in English and from two
 // in German: every element's overflow, the sideways bounds, 44 px targets and the wide font. The food failure is measured above and in
-// rt-play.spec.ts; this is the other failure the game in real time has, reached as the design test above reaches it.
+// play.spec.ts; this is the other failure the game in real time has, reached as the design test above reaches it.
 test('no fixture of the side screens opens on a failure: the controller holds none and the failure panel does not stand', async ({ page }) => {
   for (const fixture of SIDE_FIXTURES) {
     await openGame(page, `lang=en&fixture=${fixture}&quality=low&still=1`);

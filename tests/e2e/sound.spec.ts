@@ -156,7 +156,7 @@ test('Lamech\'s death with the compartments finished: the mourning once, no cue,
 });
 
 test('an alert that concerns a member: the danger piece, once; the game paused by it asks nothing more', async ({ page }) => {
-  // The scenario of rt-play.spec.ts: seed 12, Ham explores towards the lower river, Shem fells in a wood there; the region comes under
+  // The scenario of play.spec.ts: seed 12, Ham explores towards the lower river, Shem fells in a wood there; the region comes under
   // threat while Shem is in it, and its alert lists him (found by stepping that scenario to the first alert that names somebody).
   await openRt(page, 'en');
   await readCommission(page, 'en');

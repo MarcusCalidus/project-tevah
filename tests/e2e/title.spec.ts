@@ -179,7 +179,7 @@ test('"Continue" over a stored complete game opens the closing, and its framing 
   expect(await webgl(page)).toBeGreaterThan(0);
 });
 
-// The test of title.spec.ts, which ran in every project of this spec (the slow phone too, where rt-fonts.spec.ts does not run).
+// The test the turn page's title.spec.ts had, which ran in every project of this spec (the slow phone too, where fonts.spec.ts does not run).
 test("the title loads its two typefaces from the game's own address and no request leaves it", async ({ page }) => {
   await expectFontsFromOwnOrigin(page, 'lang=en', ['Literata', 'Source Sans 3'], async () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

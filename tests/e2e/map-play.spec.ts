@@ -15,7 +15,7 @@ import { compassClashesEverywhere } from './compass-helpers.ts';
  * Step 29b: the map joined to the play screen of the game in real time. A member is chosen by a tap on the figure, a zone
  * and a place to explore are chosen on the map by a tap and from the keyboard, the simulation's check says yes or names its refusal, the
  * question for land under threat is asked as for a listed place, an alert's recall works with the map shown, and a covering screen leaves
- * the one map alive. Runs where rt-play.spec runs, in English and German. No test waits for real time: the game is stepped by the hook.
+ * the one map alive. Runs where play.spec runs, in English and German. No test waits for real time: the game is stepped by the hook.
  */
 
 interface Figure {

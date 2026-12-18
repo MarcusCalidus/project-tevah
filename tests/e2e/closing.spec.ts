@@ -10,7 +10,7 @@ test.describe.configure({ timeout: 120_000 });
 /**
  * The finished ark in the game in real time (`?fixture=complete`): the twin of `closing.spec.ts` (step 32b), at the sizes its
  * twin runs at. The closing's panels stand over the map; then "Look at the ark" leaves the map free to move and zoom, with no
- * family, no member's panel and no order. A phone held upright is in rt-rotate.spec.ts.
+ * family, no member's panel and no order. A phone held upright is in rotate.spec.ts.
  */
 type Lang = 'en' | 'de';
 const LANGS: readonly Lang[] = ['en', 'de'];

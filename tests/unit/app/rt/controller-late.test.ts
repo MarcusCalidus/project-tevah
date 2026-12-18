@@ -9,7 +9,7 @@ import { harness, started, stepThrough } from './helpers.ts';
 /*
  * Step 28b: a write of the game in real time that runs out of time (`storageTimeoutMs`) and then fails after all, as IndexedDB's own
  * limit fails it. Until step 28b nothing tried again until the next save moment, and the page said that saving was unavailable meanwhile
- * (the browser test `rt-controller.spec.ts`, a reload at a season's start, once found it so on CI). Fake timers: nothing really waits.
+ * (the browser test `controller.spec.ts`, a reload at a season's start, once found it so on CI). Fake timers: nothing really waits.
  */
 
 const LIMIT = 50;

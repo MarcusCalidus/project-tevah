@@ -95,7 +95,7 @@ for (const size of SIZES) {
       await expect(play(page)).toHaveAttribute('data-layout', 'compact');
     });
 
-    // Decision 204's four places are two tests (step 22l), as in rt-play.spec.ts: each opens its own game, and the two together ran to 22 s here.
+    // Decision 204's four places are two tests (step 22l), as in play.spec.ts: each opens its own game, and the two together ran to 22 s here.
     test(`what a stay at home would keep the family from fits at ${where}, in the first place, the evening's switches (decision 204)`, async ({ page }) => {
       await page.setViewportSize(size);
       await checkStayEvening(page, lang);

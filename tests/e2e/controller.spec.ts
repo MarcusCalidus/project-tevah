@@ -12,7 +12,7 @@ test.describe.configure({ timeout: 120_000 });
  * The controller of the game in real time (step 28; the game itself since step 32c): the screen's root carries the controller's state as
  * data attributes on `.rt-screen` (`data-rt-tick`, `-running`, `-speed`, `-paused-by`, `-saving`, `-status`, `-ready`), and
  * `window.__tevahRt` drives it. No test waits for a fixed time: each waits on an attribute. The saved games of the published versions on
- * the real save slot are rt-saves.spec.ts's. Runs on `desktop` only (playwright.config.ts): it tests the controller, not a layout.
+ * the real save slot are saves.spec.ts's. Runs on `desktop` only (playwright.config.ts): it tests the controller, not a layout.
  */
 
 const screen = (page: Page) => page.locator('.rt-screen');
@@ -55,7 +55,7 @@ test('a new game from the title is ready and paused at tick 0 with the play scre
   await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
   await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'start');
   await expect(screen(page)).toHaveAttribute('data-rt-status', 'playing');
-  // Step 29a mounted the play screen into the root (its own tests are rt-play.spec.ts): the root keeps its attributes.
+  // Step 29a mounted the play screen into the root (its own tests are play.spec.ts): the root keeps its attributes.
   await expect(page.locator('.rt-screen .rt-play')).toBeVisible();
   // The first tick tells that the hull's design must be set, which pauses: step(100) runs one tick.
   const first = await page.evaluate(() => (window as Window).__tevahRt?.step(100));

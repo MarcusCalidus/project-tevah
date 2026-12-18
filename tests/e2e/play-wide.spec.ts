@@ -19,7 +19,7 @@ test.describe.configure({ timeout: 120_000 });
  * Step 32b: what the turn page's play.spec.ts asked of the play screen in the gate's three sizes (desktop, tablet, the phone held sideways)
  * and still means in real time, asked of the page of the game in real time as strictly, and run where play.spec.ts runs (playwright.config.ts). A fixture
  * opens the game paused, as it was carried over; the start texts are those of a new game of seed 12. What play-narrow.spec.ts asked in
- * every layout is in rt-play.spec.ts.
+ * every layout is in play.spec.ts.
  */
 /** Opens a fixture on the page of the game in real time, paused as it comes, with the screen ready. */
 async function openRtFixture(page: Page, fixture: string, lang: Lang | 'xx' = 'en', extra = ''): Promise<void> {

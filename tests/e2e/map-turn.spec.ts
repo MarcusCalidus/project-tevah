@@ -47,7 +47,7 @@ async function turnByKey(page: Page, key: 'q' | 'e', times: number): Promise<voi
  * tap, a tap in real time chooses nothing (decision 176: a place is chosen only while a list is picking one), so those parts read the
  * ground point that the map hands on (`onGroundTapped`) and that nothing was chosen; where the twin ends a season and reads its report,
  * the game here is run on through the hook (there is no end of the season and no report in real time). The title has no map and no
- * compass: rt-title.spec.ts holds that (step 32c).
+ * compass: title.spec.ts holds that (step 32c).
  */
 
 test('the view turns where the player moves and zooms the map, with the compass: the play screen and the ark looked at; a right-drag opens no context menu over the map and one still opens elsewhere', async ({ page }, testInfo) => {
