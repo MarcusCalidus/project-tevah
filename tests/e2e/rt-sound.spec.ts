@@ -5,6 +5,11 @@ import { expect, test, text } from './fixtures.ts';
 import { SEED, closeEvents, dispatch, expectSaved, newGameFromTitle, openFromStrip, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, tile } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
+// The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
+// that open the map (playwright.config.ts). A limit is not a check. On a slow runner of CI a test of 35 to 53 seconds ran past one minute
+// (step 32b, CI's third run on pull request 133).
+test.describe.configure({ timeout: 120_000 });
+
 /**
  * The sound of the game in real time (step 30): what the page asks of the sound engine, read from `window.__tevahSound`
  * (the pieces, rotations, pieces in between, holds and releases, the short sounds, and what the narration fetched). The game is driven by
