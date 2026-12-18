@@ -605,6 +605,17 @@ test('the earlier years are reached through the "more" card where the strip has 
   await expect(page.locator('.aside-restore')).toBeVisible();
 });
 
+// What is left of play.spec.ts '"Earlier years" has a picture of its own, and the turning arrow is the end of the season only' (step 32c's
+// review): real time has no end button to keep apart, and the strip's round buttons each have a picture that no other has.
+test('every round button of the strip has a drawn picture of its own, "Earlier years" too where the strip has room for it', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  const shown = await page.locator('.hud-buttons .hud-round:visible').evaluateAll((nodes) => nodes.map((node) => ({ focus: (node as HTMLElement).dataset['focus'] ?? '', picture: node.querySelector('svg')?.innerHTML ?? '' })));
+  expect(shown.length, 'round buttons in the strip').toBeGreaterThan(0);
+  for (const { focus, picture } of shown) expect(picture.length, `the picture of "${focus}"`).toBeGreaterThan(40);
+  expect(new Set(shown.map((button) => button.picture)).size, 'two round buttons share a picture').toBe(shown.length);
+  if ((await layoutOf(page)) === 'full') expect(shown.map((button) => button.focus), 'the wide strip shows "Earlier years"').toContain('years');
+});
+
 // ---- Step 32b, phase 6: what play-narrow.spec.ts asked of the folds of the narrow layouts and still means in real time.
 
 /** The layout each project of this spec stands in (playwright.config.ts): the names the screen gives itself. */
