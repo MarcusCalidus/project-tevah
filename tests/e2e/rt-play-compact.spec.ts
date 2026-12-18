@@ -157,9 +157,9 @@ for (const size of SIZES) {
 
 // ---- Step 32b: the rest of what the turn page's play-compact.spec.ts asked of the compact layout and still means in real time.
 
-/** Opens a fixture on the page of `?rt=1`, paused as it comes. */
+/** Opens a fixture on the page of the game in real time, paused as it comes. */
 async function openRtFixture(page: Page, fixture: string, lang: Lang): Promise<void> {
-  await page.goto(`/?rt=1&still=1&quality=low&nosave=1&lang=${lang}&fixture=${fixture}`);
+  await page.goto(`/?still=1&quality=low&nosave=1&lang=${lang}&fixture=${fixture}`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-ready', '1');
   await expect(play(page)).toHaveAttribute('data-ready', '1');

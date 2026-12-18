@@ -305,7 +305,9 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
             afterAction(action, result.ok);
             return result;
           },
-          onPlay: () => go('play'),
+          // "Continue" goes to the game as its status shows it: a complete game that was loaded opens on its closing (step 32c: a
+          // request for the play screen there is refused by `rtScreenFor`, and the button did nothing).
+          onPlay: () => go(rtScreenFor(controller.status().kind, 'play', closingSeen)),
           onBack: () => back('menu'),
           onRestore: () => go('restore'),
           onNotes: () => go('notes'),

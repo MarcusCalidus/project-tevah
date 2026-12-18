@@ -2,7 +2,7 @@ import { expect, openGame, test } from './fixtures.ts';
 import { data, map, openRtFixtureShown } from './map-helpers.ts';
 
 /**
- * The full paints at medium quality and the long observations, on the page of the game in real time (`?rt=1`): the twin of
+ * The full paints at medium quality and the long observations, on the page of the game in real time: the twin of
  * `map-heavy.spec.ts` (step 32b). They run in the project `map-heavy` only, one after the other (serial), so that two of them never paint
  * in a software renderer at once.
  */
@@ -25,7 +25,7 @@ test('the water’s shimmer draws frames only while explored water is in view', 
   // a software renderer draws fewer).
   // (Here the test does not wait for the ground to be painted: in a software renderer each shimmer
   // frame is slow, and the painting, which also asks for a frame now and then, takes minutes.)
-  await openGame(page, 'rt=1&fixture=midgame&quality=medium&hex=354&zoom=0.4');
+  await openGame(page, 'fixture=midgame&quality=medium&hex=354&zoom=0.4');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
   frames = Number(await data(page, 'frames'));
   await page.waitForTimeout(3000);

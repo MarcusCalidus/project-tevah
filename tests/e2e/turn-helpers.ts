@@ -1,6 +1,7 @@
 import type { Page, TestInfo } from '@playwright/test';
 import { expect } from './fixtures.ts';
 import { centre, data, map } from './map-helpers.ts';
+import { LEAVING_TITLE } from './rt-helpers.ts';
 
 /**
  * What the tests of the view's turning share (map-turn.spec.ts on the turn-based page, rt-map-turn.spec.ts on the page of the game in real
@@ -121,9 +122,11 @@ export async function mapPoint(page: Page, band: { top: number; bottom: number }
 
 /** Opens the game in real time (seed 12, still), past nothing: its commission stands over the map. */
 export async function openRtGame(page: Page): Promise<void> {
-  await page.goto('/?rt=1&seed=12&still=1&lang=en&nosave=1&quality=low');
+  await page.goto('/?seed=12&still=1&lang=en&nosave=1&quality=low');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
-  await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1');
+  // The page opens on the title (step 32c): "New game" starts the game at its commission.
+  await page.locator('.aside-screen[data-screen="title"] [data-role="new_game"]').click();
+  await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1', { timeout: LEAVING_TITLE });
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
 }
 

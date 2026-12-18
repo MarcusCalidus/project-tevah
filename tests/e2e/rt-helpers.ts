@@ -49,28 +49,54 @@ export const why = (page: Page): Locator => page.locator('.rt-why');
 export const side = (page: Page): Locator => page.locator('.rt-side');
 
 /**
+ * Opens the game (seed 12, still) as a player starts it: every address but a fixture's opens on the title (step 32c), where "New game"
+ * starts the game at its commission; a fixture opens on the play screen. With `nosave=1` (the default) the game lives in memory, without
+ * it in the browser's IndexedDB, empty in a new browser context.
+ */
+export async function openRt(page: Page, lang: Lang, query = '&nosave=1'): Promise<void> {
+  await page.goto(`/?seed=${SEED}&still=1&lang=${lang}${query}`);
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+  if (!/(^|&)fixture=/.test(query)) await newGameFromTitle(page);
+  await expect(play(page)).toHaveAttribute('data-ready', '1');
+}
+
+/**
  * Waits until the game is being saved (`data-rt-saving="ok"` on the screen's root), for longer than an ordinary expectation. Every
  * storage operation of the game has a limit of four seconds (`STORAGE_TIMEOUT_MS`, src/app/controller/slot.ts); one that runs out leaves
  * the root at `unavailable` until the late answer has been read again, which the game does by itself. On a machine under load the page's
  * main thread is busy for seconds at a time while the map is built, so that limit does run out now and then, and the way back took up to
  * ten and a half seconds in a probe of 18 runs (step 32b, after CI's second run on pull request 133: 14 ran out, all 14 came back by
- * themselves). What a test asserts after this stays as it is: the game is saved, and a reload brings it back.
+ * themselves). What a test asserts after this stays as it is: the game is saved, and a reload brings it back. Never read a stored record,
+ * or reload, before this holds.
  */
 export async function expectSaved(root: Locator): Promise<void> {
   await expect(root, 'the game is being saved (a storage operation that ran out of time is read again by the game itself)').toHaveAttribute('data-rt-saving', 'ok', { timeout: 30_000 });
 }
 
-export async function openRt(page: Page, lang: Lang, query = '&nosave=1'): Promise<void> {
-  await page.goto(`/?rt=1&seed=${SEED}&still=1&lang=${lang}${query}`);
-  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
-  await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
-  await expect(play(page)).toHaveAttribute('data-ready', '1');
+/**
+ * The limit of the first wait after the title is left ("New game", "Continue"). The map is made when the play screen is first seen
+ * (step 32c), so that wait holds the map's making, which blocks the page for seconds on a slow device: about three on the throttled
+ * phone alone, more than ten beside other work (the lead's gate on step 32c). The limit of the map specs' own first wait
+ * (map-helpers.ts); a limit is not a check.
+ */
+export const LEAVING_TITLE = 60_000;
+
+/** "New game" on the title of a visit with nothing stored: the game starts, paused at tick 0 with its commission. */
+export async function newGameFromTitle(page: Page): Promise<void> {
+  const title = page.locator('.aside-screen[data-screen="title"]');
+  await expect(title).toBeVisible();
+  await expect(title.locator('[data-role="continue"]')).toHaveCount(0);
+  await title.locator('[data-role="new_game"]').click();
+  await expect(screen(page)).toHaveAttribute('data-rt-tick', '0', { timeout: LEAVING_TITLE });
+  await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'start');
 }
 
 /** Reads the commission to its end with the panel's own button: the game stays paused. */
 export async function readCommission(page: Page, lang: Lang): Promise<void> {
   const dialog = panel(page, 'commission');
-  await expect(dialog).toBeVisible();
+  // Some tests read it right after the title was left.
+  await expect(dialog).toBeVisible({ timeout: LEAVING_TITLE });
   const close = text(lang, 'ui.rt.panel.close');
   for (let i = 0; i < 10; i++) {
     const button = dialog.locator('[data-focus="commission-next"]');
@@ -555,7 +581,11 @@ export function stayText(lang: Lang, first: string, second?: string): string {
     : text(lang, 'ui.rt.stay_fields.one').replace('{first}', item(first));
 }
 
-/** Loads a campaign text through the hook's own record (`rt_hook_campaign`) and the controller's `load_save`: the page must save (no `nosave`). */
+/**
+ * Loads a campaign text through the save slot's own record (`campaign`, since step 32c; the hook's record `rt_hook_campaign` before) and
+ * the controller's `load_save`: the page must save (no `nosave`). The text is written behind the controller's back, so it finds another
+ * game there and plays it.
+ */
 export async function loadPrepared(page: Page, campaignText: string): Promise<void> {
   await page.evaluate(async (campaign) => {
     const db = await new Promise<IDBDatabase>((done, fail) => {
@@ -568,7 +598,7 @@ export async function loadPrepared(page: Page, campaignText: string): Promise<vo
     });
     try {
       const tx = db.transaction('tevah-saves', 'readwrite');
-      tx.objectStore('tevah-saves').put(campaign, 'rt_hook_campaign');
+      tx.objectStore('tevah-saves').put(campaign, 'campaign');
       await new Promise<void>((done, fail) => {
         tx.oncomplete = () => done();
         tx.onerror = () => fail(tx.error);

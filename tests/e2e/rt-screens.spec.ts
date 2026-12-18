@@ -7,7 +7,7 @@ import { expect, expectOnlyTranslatedText, languages, markCount, noticeKey, open
 import type { Lang } from './fixtures.ts';
 import { brokenWordsUnder, expectLayout } from './hud-helpers.ts';
 import { layoutProblems } from './screens-harness.ts';
-import { closeEvents, dispatch, expectBelowStrip, expectSaved, expectScreenFits, expectTargets, openFromStrip, openRt, panel, play, readCommission, screen, stepUntil, text, why } from './rt-helpers.ts';
+import { LEAVING_TITLE, closeEvents, dispatch, expectBelowStrip, expectSaved, expectScreenFits, expectTargets, newGameFromTitle, openFromStrip, openRt, panel, play, readCommission, screen, stepUntil, text, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 // The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
@@ -16,7 +16,7 @@ import type { Window } from './rt-helpers.ts';
 test.describe.configure({ timeout: 120_000 });
 
 /**
- * The other screens of the game in real time behind `?rt=1` (step 29c): the shell (src/ui/rt/shell.ts) mounts the turn-based game's
+ * The other screens of the game in real time (step 29c): the shell (src/ui/rt/shell.ts) mounts the turn-based game's
  * title and menu, design, skills, notes, earlier years and closing on the controller of the game in real time, with the options and the
  * round buttons of the strip. In English and German, in the projects rt-play.spec.ts runs in (desktop, tablet, the phone held sideways,
  * an upright tablet and two narrow windows). The game is driven by `window.__tevahRt.step`, never by real time. Seed 12.
@@ -67,7 +67,7 @@ for (const lang of languages) {
 
       // Continue: the game as it was saved, paused.
       await title.locator('[data-role="continue"]').click();
-      await expect(play(page)).toBeVisible();
+      await expect(play(page)).toBeVisible({ timeout: LEAVING_TITLE });
       await expect(page.locator(SHELL)).toHaveAttribute('data-rt-paused-by', 'loaded');
       await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.loaded'));
       await expect(live(page)).toHaveText(text(lang, 'ui.rt.shell.play'));
@@ -438,7 +438,7 @@ for (const lang of languages) {
   });
 }
 
-// ---- Step 32b: the twins of screens.spec.ts and of the title's own tests that mean something under `?rt=1`. The side screens open
+// ---- Step 32b: the twins of screens.spec.ts and of the title's own tests that mean something on the page of the game in real time. The side screens open
 // through the interface (the address's routes and the menu's buttons), never through the turn page's `screen=` hook; each assertion is
 // its twin's.
 
@@ -451,7 +451,7 @@ const rootOf = (name: Side): string => `.aside-${name === 'menu' || name === 'cr
 /** A fixture carried over, with a side screen opened as the player opens it: the menu, notes and skills by their route; the earlier years and the credits from the menu; the closing by itself (the complete fixture). */
 async function openSide(page: Page, name: Side, fixture: string, lang: Lang | 'xx' = 'en'): Promise<void> {
   const route = name === 'notes' || name === 'skills' ? `#${name}` : name === 'complete' ? '' : '#menu';
-  await openGame(page, `rt=1&lang=${lang}&fixture=${fixture}&quality=low&still=1${route}`);
+  await openGame(page, `lang=${lang}&fixture=${fixture}&quality=low&still=1${route}`);
   await expect(page.locator(SHELL)).toHaveAttribute('data-rt-ready', '1');
   if (name === 'credits') await page.locator('.aside-title [data-role="credits"]').click();
   if (name === 'restore') await page.locator('.aside-title [data-role="restore"]').click();
@@ -468,9 +468,10 @@ async function readAll(page: Page): Promise<void> {
 
 /** A game stored in the hook's record at the second season's start, and the page loaded again: the title over the stored game. */
 async function storedTitle(page: Page, lang: Lang | 'xx'): Promise<Locator> {
-  await page.goto(`/?rt=1&seed=12&still=1&quality=low&lang=${lang}`);
+  await page.goto(`/?seed=12&still=1&quality=low&lang=${lang}`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(page.locator(SHELL)).toHaveAttribute('data-rt-ready', '1');
+  await newGameFromTitle(page);
   await readAll(page);
   expect(await stepUntil(page, SEASON, SEASON + 100)).toBe(SEASON);
   await closeEvents(page);
@@ -485,9 +486,10 @@ async function storedTitle(page: Page, lang: Lang | 'xx'): Promise<Locator> {
 
 /** A new game of seed 12 played until its food runs out: the failure's panel stands. */
 async function toFailure(page: Page, lang: Lang | 'xx', query = ''): Promise<Locator> {
-  await page.goto(`/?rt=1&seed=12&still=1&quality=low&nosave=1&lang=${lang}${query}`);
+  await page.goto(`/?seed=12&still=1&quality=low&nosave=1&lang=${lang}${query}`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(page.locator(SHELL)).toHaveAttribute('data-rt-ready', '1');
+  await newGameFromTitle(page);
   await readAll(page);
   // Nobody works the fields: the food runs out.
   await stepUntil(page, 'failure', 8 * SEASON);
@@ -577,7 +579,7 @@ test.describe('in the pseudo-language', () => {
 // rt-play.spec.ts; this is the other failure the game in real time has, reached as the design test above reaches it.
 test('no fixture of the side screens opens on a failure: the controller holds none and the failure panel does not stand', async ({ page }) => {
   for (const fixture of SIDE_FIXTURES) {
-    await openGame(page, `rt=1&lang=en&fixture=${fixture}&quality=low&still=1`);
+    await openGame(page, `lang=en&fixture=${fixture}&quality=low&still=1`);
     await expect(page.locator(SHELL)).toHaveAttribute('data-rt-ready', '1');
     expect(await page.evaluate(() => (window as Window).__tevahRt?.controller.failure()), fixture).toBeNull();
     await expect(panel(page, 'failure'), fixture).toHaveCount(0);
@@ -607,7 +609,7 @@ test('the title over a stored game shows the prototype notice, the stored game a
   await title.locator('[data-role="new_game"]').click();
   await expect(title.locator('#title-ask-heading')).toBeVisible();
   await title.locator('[data-role="confirm_new"]').click();
-  await expect(panel(page, 'commission')).toBeVisible();
+  await expect(panel(page, 'commission')).toBeVisible({ timeout: LEAVING_TITLE });
 });
 
 test("the title over a stored game stands on its picture from the game's own address, which is only a picture, and has the sound switch", async ({ page }) => {
@@ -649,16 +651,16 @@ test('the menu offers the way back and the return to an earlier year, and asks b
 });
 
 test('with the content unchecked the menu carries the long notice and the notes, the failure and the closing carry the mark', async ({ page }) => {
-  await openGame(page, 'rt=1&lang=en&fixture=start&quality=low&content=unchecked#menu');
+  await openGame(page, 'lang=en&fixture=start&quality=low&content=unchecked#menu');
   await expect(page.locator('.prototype-notice')).toHaveText(text('en', 'ui.prototype_notice'));
-  await openGame(page, 'rt=1&lang=en&fixture=start&quality=low&content=unchecked#notes');
+  await openGame(page, 'lang=en&fixture=start&quality=low&content=unchecked#notes');
   const first = contentItems.find((i) => i.kind === 'note');
   expect(first).toBeDefined();
   await page.locator(`.notes-item[data-id="${first?.id}"]`).click();
   await expect(page.locator('.notes-entry .check-mark')).toHaveCount(1);
   const failure = await toFailure(page, 'en', '&content=unchecked');
   await expect(failure.locator('.check-mark')).toHaveCount(1);
-  await openGame(page, 'rt=1&lang=en&fixture=complete&quality=low&content=unchecked');
+  await openGame(page, 'lang=en&fixture=complete&quality=low&content=unchecked');
   await page.locator('[data-role="next"]').click();
   await expect(page.locator('.aside-complete .check-mark')).toHaveCount(1);
 });
@@ -1016,12 +1018,12 @@ test.describe('the credits', () => {
 
 test('the language switch changes the language and is remembered', async ({ page }) => {
   // The options are stored apart from the game; a visit without `nosave=1` stores them.
-  await page.goto('/?rt=1&lang=en&quality=low#menu');
+  await page.goto('/?lang=en&quality=low#menu');
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await page.getByRole('button', { name: text('de', 'ui.language_name_de') }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
   // A fresh visit without ?lang= uses the saved option.
-  await page.goto('/?rt=1&quality=low#menu');
+  await page.goto('/?quality=low#menu');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await page.getByRole('button', { name: text('en', 'ui.language_name_en') }).click();
@@ -1029,24 +1031,26 @@ test('the language switch changes the language and is remembered', async ({ page
 });
 
 test('?lang= wins over the saved option and nosave=1 does not save', async ({ page }) => {
-  await page.goto('/?rt=1&lang=en&quality=low#menu');
+  await page.goto('/?lang=en&quality=low#menu');
   await page.getByRole('button', { name: text('de', 'ui.language_name_de') }).click();
   // (Another address than the first: the same one with its #menu would only move to the hash, without loading the page again.)
-  await page.goto('/?rt=1&quality=low&lang=en#menu');
+  await page.goto('/?quality=low&lang=en#menu');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('en', 'ui.game_title'));
-  await page.goto('/?rt=1&lang=en&nosave=1&quality=low#menu');
+  await page.goto('/?lang=en&nosave=1&quality=low#menu');
   await page.getByRole('button', { name: text('en', 'ui.language_name_en') }).click();
-  await page.goto('/?rt=1&quality=low#menu');
+  await page.goto('/?quality=low#menu');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 });
 
 test.describe('browser language', () => {
   test.use({ locale: 'de-DE' });
   test('a German browser starts in German', async ({ page }) => {
-    await page.goto('/?rt=1&nosave=1&quality=low');
+    await page.goto('/?nosave=1&quality=low');
     await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
+    await newGameFromTitle(page);
     await expect(panel(page, 'commission').locator('.sheet-title')).toHaveText(text('de', 'ui.reportview.before'));
   });
 });

@@ -8,7 +8,7 @@ import { expect, openGame, test, withWideFont } from './fixtures.ts';
 test.describe.configure({ timeout: 120_000 });
 
 /**
- * The finished ark in the game in real time (`?rt=1&fixture=complete`): the twin of `closing.spec.ts` (step 32b), at the sizes its
+ * The finished ark in the game in real time (`?fixture=complete`): the twin of `closing.spec.ts` (step 32b), at the sizes its
  * twin runs at. The closing's panels stand over the map; then "Look at the ark" leaves the map free to move and zoom, with no
  * family, no member's panel and no order. A phone held upright is in rt-rotate.spec.ts.
  */
@@ -28,7 +28,7 @@ const play = (page: Page) => page.locator('.rt-play');
 const ROW = getMap().arkRow;
 
 async function openClosing(page: Page, lang: Lang): Promise<void> {
-  await openGame(page, `rt=1&lang=${lang}&fixture=complete&quality=low`);
+  await openGame(page, `lang=${lang}&fixture=complete&quality=low`);
   await expect(page.locator('.aside-complete')).toBeVisible();
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
   // The closing puts the camera on the ark once the map is ready, and the map then has to draw a frame with it. On a slow software
@@ -198,7 +198,7 @@ test('"Look at the ark": the whole ark is in the window, below the bar', async (
 });
 
 test('the finished ark with panel=none is looked at directly, with no plan', async ({ page }) => {
-  await openGame(page, 'rt=1&lang=en&fixture=complete&panel=none&quality=low');
+  await openGame(page, 'lang=en&fixture=complete&panel=none&quality=low');
   await expect(play(page)).toHaveAttribute('data-complete', 'true');
   await expect(play(page)).toHaveAttribute('data-closing', 'false');
   await expect(page.locator('.aside-complete')).toHaveCount(0);
@@ -207,7 +207,7 @@ test('the finished ark with panel=none is looked at directly, with no plan', asy
 });
 
 test('with the ark complete, the routes of the address open the screens only to read', async ({ page }) => {
-  await openGame(page, 'rt=1&lang=en&fixture=complete&panel=none&quality=low');
+  await openGame(page, 'lang=en&fixture=complete&panel=none&quality=low');
   await expect(play(page)).toHaveAttribute('data-complete', 'true');
   await expect(play(page)).toBeVisible();
   const route = (hash: string) => page.evaluate((h) => (window.location.hash = h), hash);
@@ -298,7 +298,7 @@ test('the closing at a turned view keeps the yaw and frames the ark: on its firs
   // The strict reading (the ark's row and both of its ends clear of the bar behind the first panel, and after "Look at the ark") holds in
   // every project but the landscape phone, which has the weaker one below (the middle of the row is free; docs/progress.md, U96): at a
   // turned view the closing keeps the yaw and frames the ark (src/ui/frame-ark.ts).
-  await openGame(page, 'rt=1&lang=en&fixture=complete&quality=low&yaw=90');
+  await openGame(page, 'lang=en&fixture=complete&quality=low&yaw=90');
   await expect(page.locator('.aside-complete')).toBeVisible();
   await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
   await expect(map(page)).toHaveAttribute('data-yaw', '90.0');

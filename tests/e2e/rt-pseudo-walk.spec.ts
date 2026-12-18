@@ -7,7 +7,7 @@ import { expect, expectOnlyTranslatedText, openGame, pseudoUrl, test } from './f
 test.describe.configure({ timeout: 120_000 });
 
 /**
- * The walk over every fixture, against the pseudo-language build, on the page of the game in real time (`?rt=1`, each fixture carried
+ * The walk over every fixture, against the pseudo-language build, on the page of the game in real time (each fixture carried
  * over): the twin of `pseudo-walk.spec.ts` (step 32b), where its twin runs (every project but phone-landscape-slow and the heavy map's).
  */
 test.use({ baseURL: pseudoUrl });
@@ -18,7 +18,7 @@ test('every fixture the page knows shows only translated text', async ({ page })
   expect(FIXTURES.length).toBeGreaterThan(0);
   for (const name of FIXTURES) {
     // The lowest quality and a still map: the text on screen does not depend on either, and the walk is cheaper.
-    await openGame(page, `rt=1&lang=xx&fixture=${name}&quality=low&still=1`);
+    await openGame(page, `lang=xx&fixture=${name}&quality=low&still=1`);
     await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-ready', '1');
     await expectOnlyTranslatedText(page, `fixture ${name}`);
   }

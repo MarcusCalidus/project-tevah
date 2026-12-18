@@ -169,8 +169,10 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
   const stores = keepingStores(fixtureRun ? memorySaveStores() : deps.stores, keptStore, rtFormatVersion(), (outcome) => {
     // Any write that gets past the copy (none was needed, or it was made) clears the name: a later failure is storage's own.
     keepFailed = outcome === 'failed';
-    // A copy that was made is listed: the player may delete it.
-    if (outcome === 'copied') void readKept();
+    // A copy that was made is listed: the player may delete it. A list that could not be read (it ran out of its time limit, as on a
+    // slow device whose main thread is busy while the map is built) is read again at the next write, so that the menu comes to list the
+    // kept games without a reload (step 32c).
+    if (outcome === 'copied' || kept === null) void readKept();
   });
   let disposed = false;
   const slot = createSlot(

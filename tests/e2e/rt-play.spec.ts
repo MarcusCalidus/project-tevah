@@ -3,7 +3,7 @@ import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectMiddleFree, expectStockNames } from './hud-helpers.ts';
-import { SEASON, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectSaved, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { LEAVING_TITLE, SEASON, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectSaved, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 // The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
@@ -12,7 +12,7 @@ import type { Window } from './rt-helpers.ts';
 test.describe.configure({ timeout: 120_000 });
 
 /**
- * The play screen of the game in real time (step 29a) behind `?rt=1`, without the map: the strip, the family, a member's panel, the
+ * The play screen of the game in real time (step 29a), without the map: the strip, the family, a member's panel, the
  * notices, the time bar and the panels that stand while the game is paused for them, in English and German, in every layout the gate
  * measures (desktop, tablet, the phone held sideways, an upright tablet and two narrow windows; the compact wide window has
  * rt-play-compact.spec.ts). The game is driven by `window.__tevahRt.step`; no test waits for real time to pass: each waits on an
@@ -474,7 +474,7 @@ for (const lang of languages) {
       // under it: Continue leads back, and the panel that holds the game shows again.
       await expect(dialog).toBeHidden();
       await page.locator('.aside-screen[data-screen="title"] [data-role="continue"]').click();
-      await expect(dialog).toBeVisible();
+      await expect(dialog).toBeVisible({ timeout: LEAVING_TITLE });
       await expect(dialog.locator('.sheet-title')).toHaveText(title ?? '');
       await closePanel(page, 'event');
       await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.loaded'));
@@ -501,12 +501,12 @@ test.describe('decision 204\'s answers off the main thread (step 22k)', () => {
 });
 
 // ---- Step 32b: what the turn page's play-narrow.spec.ts asked of the play screen in every layout and still means in real time (and what
-// play.spec.ts asked that play-narrow.spec.ts asked too), asked of the page of `?rt=1` as strictly. What play.spec.ts alone asked, in the
+// play.spec.ts asked that play-narrow.spec.ts asked too), asked of the page of the game in real time as strictly. What play.spec.ts alone asked, in the
 // gate's three sizes, is in rt-play-wide.spec.ts. A fixture opens the game paused, as it was carried over.
 
-/** Opens a fixture on the page of `?rt=1`, paused as it comes, with the screen ready. */
+/** Opens a fixture on the page of the game in real time, paused as it comes, with the screen ready. */
 async function openRtFixture(page: Page, fixture: string, lang: Lang | 'xx' = 'en', extra = ''): Promise<void> {
-  await page.goto(`/?rt=1&still=1&quality=low&nosave=1&lang=${lang}&fixture=${fixture}${extra}`);
+  await page.goto(`/?still=1&quality=low&nosave=1&lang=${lang}&fixture=${fixture}${extra}`);
   await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
   await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
   await expect(play(page)).toHaveAttribute('data-ready', '1');
@@ -603,6 +603,17 @@ test('the earlier years are reached through the "more" card where the strip has 
     await years.click();
   }
   await expect(page.locator('.aside-restore')).toBeVisible();
+});
+
+// What is left of play.spec.ts '"Earlier years" has a picture of its own, and the turning arrow is the end of the season only' (step 32c's
+// review): real time has no end button to keep apart, and the strip's round buttons each have a picture that no other has.
+test('every round button of the strip has a drawn picture of its own, "Earlier years" too where the strip has room for it', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  const shown = await page.locator('.hud-buttons .hud-round:visible').evaluateAll((nodes) => nodes.map((node) => ({ focus: (node as HTMLElement).dataset['focus'] ?? '', picture: node.querySelector('svg')?.innerHTML ?? '' })));
+  expect(shown.length, 'round buttons in the strip').toBeGreaterThan(0);
+  for (const { focus, picture } of shown) expect(picture.length, `the picture of "${focus}"`).toBeGreaterThan(40);
+  expect(new Set(shown.map((button) => button.picture)).size, 'two round buttons share a picture').toBe(shown.length);
+  if ((await layoutOf(page)) === 'full') expect(shown.map((button) => button.focus), 'the wide strip shows "Earlier years"').toContain('years');
 });
 
 // ---- Step 32b, phase 6: what play-narrow.spec.ts asked of the folds of the narrow layouts and still means in real time.
