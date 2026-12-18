@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { rt } from '../../src/sim/index.ts';
 import type { RtSoundHooks } from '../../src/app/rt/page.ts';
 import { expect, test, text } from './fixtures.ts';
-import { SEED, closeEvents, dispatch, expectSaved, newGameFromTitle, openFromStrip, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, tile } from './rt-helpers.ts';
+import { LEAVING_TITLE, SEED, closeEvents, dispatch, expectSaved, newGameFromTitle, openFromStrip, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, tile } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 // The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
@@ -230,7 +230,7 @@ test('the menu, the skills and the earlier years open and close with the two pan
   await page.keyboard.press('Escape');
   await expect(title).toBeVisible();
   await title.locator('[data-role="continue"]').click();
-  await expect(title).toHaveCount(0);
+  await expect(title).toHaveCount(0, { timeout: LEAVING_TITLE });
   // The pause the game was saved at has a panel of its own (a part of the design is needed), and it shows again over the play screen
   // (step 29a): closed as a player closes it, without a sound, so that the strip's buttons can be reached below.
   await closeEvents(page);
