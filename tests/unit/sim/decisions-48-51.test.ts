@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as sim from '../../../src/sim/index.ts';
 import { STATE_KEYS } from '../../../src/sim/validate.ts';
@@ -71,10 +72,12 @@ describe('saving: the new fields of section 22 and unknown fields', () => {
     expect(Object.keys(sim.newGame(1)).sort()).toEqual([...STATE_KEYS].sort());
   });
 
-
   it('format 3 (decision 48): a format-2 save loads; each warning response names Noah; the save itself is not changed', () => {
-    // The campaign is the recorded fixture `early` (its warning response names Noah), not one played with the season engine.
-    const c = sim.fixtureCampaign('early');
+    // Three seasons in which Noah warns at the first settlement, played by the season engine of commit cf51d0b8 and recorded
+    // (`saves/format5-seed1-warned-turn3.json`; the folder's README says how), because that engine was deleted in step 32d.
+    const recorded = sim.deserializeCampaign(readFileSync(new URL('./saves/format5-seed1-warned-turn3.json', import.meta.url), 'utf8'));
+    if (!recorded.ok) throw new Error(JSON.stringify(recorded));
+    const c = recorded.campaign;
     expect(sim.FORMAT_VERSION).toBe(5);
     const old = JSON.parse(sim.serializeCampaign(c)) as Json;
     old.formatVersion = 2;

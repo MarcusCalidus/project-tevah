@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as sim from '../../../src/sim/index.ts';
 import type { GameState } from '../../../src/sim/types.ts';
@@ -12,21 +13,20 @@ type Json = Record<string, any>;
 
 describe('save format 2 to 3: the restore points are migrated too', () => {
   /**
-   * The recorded fixture `early` with its warning response also in the restore point of year 2 (the response is copied from the
-   * current state): not a campaign played with the season engine, which was deleted in step 32d.
+   * Six seasons in which Noah warns at a settlement in a safe region: the restore point of year 2 holds a response. Played
+   * by the season engine of commit cf51d0b8 and recorded (`saves/format5-seed1-warned-turn6.json`; the folder's README says
+   * how), because that engine was deleted in step 32d.
    */
   function campaignWithWarnings(): sim.Campaign {
-    const base = sim.fixtureCampaign('early');
-    const response = base.current.lastEvents.find((e) => e.id === 'warn_response');
-    if (!response) throw new Error('no warning response in the fixture');
-    const second = base.restorePoints[1]!;
-    const restorePoints = base.restorePoints.map((r, i) => (i === 1 ? { ...second, lastEvents: [...second.lastEvents, response] } : r));
-    return { ...base, restorePoints };
+    const loaded = sim.deserializeCampaign(readFileSync(new URL('./saves/format5-seed1-warned-turn6.json', import.meta.url), 'utf8'));
+    if (!loaded.ok) throw new Error(JSON.stringify(loaded));
+    if (!loaded.campaign.restorePoints[1]?.lastEvents.some((e) => e.id === 'warn_response')) throw new Error('no campaign');
+    return loaded.campaign;
   }
 
   it('a warn_response without member in a restore point names Noah after loading', () => {
     const c = campaignWithWarnings();
-    expect(c.restorePoints.length).toBeGreaterThan(1);
+    expect(c.restorePoints).toHaveLength(2);
     const old = JSON.parse(sim.serializeCampaign(c)) as Json;
     old.formatVersion = 2;
     const stripped = { current: 0, seasonStart: 0, restorePoints: 0 };
