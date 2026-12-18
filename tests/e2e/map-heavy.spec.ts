@@ -1,5 +1,5 @@
 import { expect, openGame, test } from './fixtures.ts';
-import { data, map, openRtFixtureShown } from './map-helpers.ts';
+import { data, map, mapAtRest, openRtFixtureShown } from './map-helpers.ts';
 
 /**
  * The full paints at medium quality and the long observations, on the page of the game in real time (step 32b moved
@@ -11,8 +11,7 @@ test.describe.configure({ mode: 'serial', timeout: 400_000 });
 test('the water’s shimmer draws frames only while explored water is in view', async ({ page }, testInfo) => {
   // Medium quality has the shimmer; one size is enough for the rule.
   const settle = async (): Promise<number> => {
-    await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
-    await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 150_000 });
+    await mapAtRest(page, 150_000);
     await page.waitForTimeout(800);
     return Number(await data(page, 'frames'));
   };
@@ -183,9 +182,8 @@ test('the light never steps: the sky fades in at the medium level, and a change 
 test('the herds stand in their pens on the map and hold still for reduced motion', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openRtFixtureShown(page, testInfo, 'fixture=midgame&quality=low&hex=309&zoom=0.1');
-  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
-  // The sharp ground is painted in after the first frames, each picture asking for a frame: let it finish.
-  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 150_000 });
+  // The sharp ground is painted in after the first frames, each picture asking for a frame: let it finish, and its last frame be drawn.
+  await mapAtRest(page, 150_000);
   await expect.poll(async () => Number(await data(page, 'herds'))).toBeGreaterThan(0);
   await page.waitForTimeout(500);
   expect(await data(page, 'herds-moving')).toBe('0');
