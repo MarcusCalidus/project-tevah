@@ -50,8 +50,9 @@ import { HeightGrid } from '../../../src/render/heights.ts';
 import { demoMarks } from '../../../src/render/marks-demo.ts';
 import { pathShape } from '../../../src/render/marks.ts';
 import { tone } from '../../../src/render/standins.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const r = mapRect(map);

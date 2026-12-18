@@ -12,8 +12,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { arkPlan, BAY_M, COAT_STRIDE, coatEnds, COURSE_FOOT, COURSE_H, courseJoints, stepNode, trimCoat } from '../../../src/art/ark.ts';
 import type { ArkPiece, ArkPlan, CoatFront, CourseJoints } from '../../../src/art/ark.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView, StageInfo } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const late = playerView(fixtureState('late'));

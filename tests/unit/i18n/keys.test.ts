@@ -5,6 +5,7 @@ import type { Line } from '../../../src/i18n/keys.ts';
 import * as sim from '../../../src/sim/index.ts';
 import type { GameEvent, ReportEntry } from '../../../src/sim/index.ts';
 import { designOptionCases, inLanguage, keyCases, paramCases } from './cases.ts';
+import { fixtureCampaign } from '../../../src/sim/fixtures.ts';
 
 const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/\{([a-z0-9_]+)\}/g)].map((m) => m[1] as string))].sort();
 
@@ -59,7 +60,7 @@ function collect(): { reports: ReportEntry[]; events: GameEvent[] } {
   const reports: ReportEntry[] = [];
   const events: GameEvent[] = [];
   for (const name of sim.FIXTURES) {
-    const campaign = sim.fixtureCampaign(name);
+    const campaign = fixtureCampaign(name);
     for (const state of [campaign.current, campaign.seasonStart, ...campaign.restorePoints]) {
       events.push(...state.lastEvents);
       reports.push(...state.lastReport);

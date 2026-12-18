@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { BOIL_OUT, siteWork } from '../../../src/art/ark.ts';
 import type { GearPlace, StationPlace } from '../../../src/art/ark.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
 import { glbNodes } from './ark-glb.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /**
  * Step 26f: the tar pot and its boilers. The pot rests on a low ring of stones, and three short stubs of

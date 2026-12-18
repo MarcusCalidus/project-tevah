@@ -15,7 +15,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { arkPlan, BAY_M, courseJoints, stepNode } from '../../../src/art/ark.ts';
 import type { ArkPiece } from '../../../src/art/ark.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /** The kit's numbers (models_ark.py): JOINT_SEP, EDGE_SEP, PIECE_MIN, PIECE_SHORT, SEAM_PIECE_MAX, OPEN_HALF, OPEN_COURSES. */
 const JOINT_SEP = [1.8, 1.8, 0.9, 0.9];

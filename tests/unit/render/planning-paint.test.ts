@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap } from '../../../src/sim/index.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { install } from './fake-canvas.ts';
 import type { FakeCanvas } from './fake-canvas.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 // The planning view's painting (render/planning.ts) on a stand-in canvas: planning.ts and the paint
 // queue reach for the DOM, so they are loaded by path (the unit tests' type check has no DOM).

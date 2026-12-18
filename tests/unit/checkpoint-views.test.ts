@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureState, getMap, playerView } from '../../src/sim/index.ts';
+import { getMap, playerView } from '../../src/sim/index.ts';
 import { parseMapHooks } from '../../src/app/map-hooks.ts';
 import { arkShots, directionLabel, forestEdgeHex, homeShots, mapShots, regionsHex, ROUND_FIXTURES, ROUND_SCENES, ROUND_YAWS, roundPlain, roundOutRoot, ROUND_OWN_HOOKS, roundPlan, roundQuery, roundSheets, RoundError, settlementHex, titleShots, wrapYaw } from '../../tools/checkpoint/views.ts';
+import { fixtureState } from '../../src/sim/fixtures.ts';
 
 describe('the map checkpoint’s views', () => {
   const map = getMap();

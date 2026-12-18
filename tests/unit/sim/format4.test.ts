@@ -9,6 +9,7 @@ import { reseat } from '../../../src/sim/reseat.ts';
 import type { GameState } from '../../../src/sim/types.ts';
 import { invalidStateField } from '../../../src/sim/validate.ts';
 import { map } from './helpers.ts';
+import { fixtureCampaign } from '../../../src/sim/fixtures.ts';
 
 /*
  * Saves, format 3 to 4 (decision 79): an old campaign is re-seated on the map that makes room for
@@ -220,7 +221,7 @@ describe('save format 3 to 4 (decision 79): an old campaign is re-seated on toda
   });
 
   it('a new campaign survives the migration unchanged (it is already on today’s map)', () => {
-    const campaign = sim.fixtureCampaign('start');
+    const campaign = fixtureCampaign('start');
     const text = JSON.stringify({ ...JSON.parse(sim.serializeCampaign(campaign)), formatVersion: 3 });
     expect(load(text)).toEqual(campaign);
   });

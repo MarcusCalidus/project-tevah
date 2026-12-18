@@ -11,8 +11,9 @@ import { describe, expect, it } from 'vitest';
 import { familyLayout } from '../../../src/art/family.ts';
 import { keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../../../src/art/placement.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
-import { FIXTURES, fixtureState, getMap, MEMBERS, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, MEMBERS, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const shownIn = (v: PlayerView, hex: number): boolean => hex === map.home || hex === map.ark || map.arkFootprint.includes(hex) || (v.explored[hex] ?? 0) > 0;

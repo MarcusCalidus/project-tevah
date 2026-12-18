@@ -4,6 +4,7 @@ import { STAGE_DEFS } from '../../../src/sim/data/stages.ts';
 import { commandedDesign, emptyDesign } from '../../../src/sim/design.ts';
 import { atStage, exploreAll, learn, patch, quietGame, quietSeed } from './helpers.ts';
 import { fedGame, patchRt } from './rt/helpers.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /*
  * The maintainer's decisions of 2026-12-06:
@@ -74,13 +75,13 @@ describe('decision 91: the entrance second, and the frame waits for the hull and
 
 describe('the fixtures under decisions 90 and 91', () => {
   it('start: nothing set; the frame waits for the hull and the entrance', () => {
-    const s = sim.fixtureState('start');
+    const s = fixtureState('start');
     expect(s.turn).toBe(0);
     expect(sim.designMissing(s)).toEqual(['hull', 'door']);
   });
 
   it('early: year 3, the frame under way with the hull and the entrance set', () => {
-    const s = sim.fixtureState('early');
+    const s = fixtureState('early');
     expect(sim.yearOf(s.turn)).toBe(3);
     expect(sim.currentStage(s)).toBe('frame');
     expect(s.built.frame).toBeGreaterThan(0);
@@ -89,7 +90,7 @@ describe('the fixtures under decisions 90 and 91', () => {
   });
 
   it('midgame: the walls whole and the entrance built, the decks under way', () => {
-    const s = sim.fixtureState('midgame');
+    const s = fixtureState('midgame');
     expect(s.passed).toEqual(['hull', 'door']);
     expect(s.built.frame).toBe(720);
     expect(s.built.door).toBe(60);
@@ -98,17 +99,17 @@ describe('the fixtures under decisions 90 and 91', () => {
   });
 
   it('design: after the entrance, the decks wait for their design', () => {
-    const s = sim.fixtureState('design');
+    const s = fixtureState('design');
     expect(s.passed).toEqual(['hull', 'door']);
     expect(sim.currentStage(s)).toBe('deck_1');
     expect(sim.designMissing(s)).toEqual(['decks']);
   });
 
   it('late: the coating under way; complete: every section passed, the window last', () => {
-    const late = sim.fixtureState('late');
+    const late = fixtureState('late');
     expect(sim.currentStage(late)).toBe('coating');
     expect(late.built.coating).toBeGreaterThan(0);
-    const done = sim.fixtureState('complete');
+    const done = fixtureState('complete');
     expect(done.complete).toBe(true);
     expect(done.passed).toEqual(['hull', 'door', 'decks', 'compartments', 'coating', 'window']);
   });

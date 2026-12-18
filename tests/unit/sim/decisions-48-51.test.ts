@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as sim from '../../../src/sim/index.ts';
 import { STATE_KEYS } from '../../../src/sim/validate.ts';
 import { map } from './helpers.ts';
+import { fixtureCampaign } from '../../../src/sim/fixtures.ts';
 
 /*
  * Round 3 of the simulation core: decisions 48 (any member warns) and 51 (food goes into the ark
@@ -14,7 +15,7 @@ import { map } from './helpers.ts';
 type Json = Record<string, any>;
 
 describe('saving: the new fields of section 22 and unknown fields', () => {
-  const text = sim.serializeCampaign(sim.fixtureCampaign('early'));
+  const text = sim.serializeCampaign(fixtureCampaign('early'));
   /** The save with `change` applied to its parsed form. */
   const edited = (change: (c: Json) => void) => {
     const c = JSON.parse(text) as Json;

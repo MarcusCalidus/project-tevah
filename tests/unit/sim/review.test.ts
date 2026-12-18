@@ -7,6 +7,7 @@ import { siteCosts } from '../../../src/sim/world.ts';
 import { atStage, exploreAll, map, patch, quietSeed } from './helpers.ts';
 import { patchRt } from './rt/helpers.ts';
 import { prepared, ticks } from './rt/stay-cases.ts';
+import { fixtureCampaign, fixtureState } from '../../../src/sim/fixtures.ts';
 
 const game = (seed = quietSeed()) => exploreAll(sim.newGame(seed));
 
@@ -31,7 +32,7 @@ describe('section 21: the player’s view', () => {
   }
 
   it('holds what the interface needs and none of the hidden values', () => {
-    const view = sim.playerView(sim.fixtureCampaign('midgame'));
+    const view = sim.playerView(fixtureCampaign('midgame'));
     for (const k of hidden) expect(keys(view).has(k), k).toBe(false);
     expect('violence' in view).toBe(false);
     expect(typeof view.unity).toBe('string');
@@ -44,7 +45,7 @@ describe('section 21: the player’s view', () => {
   });
 
   it('does not change when only hidden values change', () => {
-    const state = sim.fixtureState('midgame');
+    const state = fixtureState('midgame');
     const other = patch(state, {
       seed: state.seed + 1,
       violence: state.violence + 5,
@@ -119,7 +120,7 @@ describe('robustness: nothing a caller does to a returned value changes a later 
     tryMutate(() => ((state as { turn: number }).turn = 5));
     tryMutate(() => ((state.explored as number[])[0] = 1));
     tryMutate(() => ((state.stock as { larder: number }).larder = 999));
-    const fixture = sim.fixtureCampaign('early');
+    const fixture = fixtureCampaign('early');
     tryMutate(() => ((fixture.current.regions[0] as { status: string }).status = 'unsafe'));
     const view = sim.playerView(fixture);
     tryMutate(() => ((view.stock as { beams: number }).beams = 1));
@@ -134,9 +135,9 @@ describe('robustness: nothing a caller does to a returned value changes a later 
     tryMutate(() => ((designed.state.design as { hull_length: number }).hull_length = 200));
     tryMutate(() => ((sim.emptyPlan() as { rest: boolean }).rest = true));
     tryMutate(() => ((sim.getMap().hexes[0] as { terrain: string }).terrain = 'water'));
-    for (const [name, value] of Object.entries({ state, fixture, fixtureState: sim.fixtureState('midgame'), view, loaded, designed, map: sim.getMap() })) frozenThroughout(value, name);
+    for (const [name, value] of Object.entries({ state, fixture, fixtureState: fixtureState('midgame'), view, loaded, designed, map: sim.getMap() })) frozenThroughout(value, name);
     // The fixture is the same when asked again.
-    expect(sim.fixtureCampaign('early')).toEqual(fixture);
+    expect(fixtureCampaign('early')).toEqual(fixture);
 
     // The engine in real time: its states, results, campaigns, saves read back, the view and every answer.
     const e = sim.rtEngine;
@@ -302,7 +303,7 @@ describe('robustness: nothing a caller does to a returned value changes a later 
   it('every question works from a campaign as from its state', () => {
     // The kept questions that take a state or a campaign (src/sim/api.ts, `Source`). The engine in real time asks of a state only
     // (rtEngine.view, checkOrder, checkRole, outlook and the stay's answers take an RtState: src/sim/rt/index.ts).
-    const campaign = sim.fixtureCampaign('midgame');
+    const campaign = fixtureCampaign('midgame');
     const state = campaign.current;
     const forest = map.forests[0]!;
     expect(sim.playerView(campaign)).toEqual(sim.playerView(state));
@@ -314,14 +315,14 @@ describe('robustness: nothing a caller does to a returned value changes a later 
     expect(sim.comfortPossible(campaign)).toBe(sim.comfortPossible(state));
     expect(sim.talkPossible(campaign)).toBe(sim.talkPossible(state));
     // And from another campaign's state, another answer: the campaign's own state is read, not a fixed one.
-    const late = sim.fixtureCampaign('late');
+    const late = fixtureCampaign('late');
     expect(sim.playerView(late)).toEqual(sim.playerView(late.current));
     expect(sim.playerView(late)).not.toEqual(sim.playerView(campaign));
   });
 });
 
 describe('saving: a broken save is refused with the field that is wrong', () => {
-  const text = sim.serializeCampaign(sim.fixtureCampaign('early'));
+  const text = sim.serializeCampaign(fixtureCampaign('early'));
   const DELETE = Symbol('delete');
   /** The save with the value at a dotted path replaced (or deleted). */
   const broken = (path: string, value: unknown) => {

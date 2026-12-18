@@ -176,8 +176,6 @@ export type {
 } from './rt/index.ts';
 
 // Fixtures.
-/** fixtureCampaign(name) / fixtureState(name): the prepared states, read from their records (for tests and the checkpoint tool). */
-export { fixtureCampaign, fixtureState } from './fixtures.ts';
 /**
  * The fixtures as recorded data (step 32a): fixtureText(name) loads, on demand, the recorded campaign of a fixture
  * as the text of a stored game (format 5), to be read with deserializeCampaign or rtSaves.loadRtCampaign.

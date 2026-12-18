@@ -21,8 +21,9 @@ import { fieldsFor, shownAt, shownHex } from '../../../src/render/explored.ts';
 import { plainOf } from '../../../src/render/fields.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { hexBuildKey } from '../../../src/render/objects.ts';
-import { FIXTURES, fixtureCampaign, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap, GameState, PlayerView } from '../../../src/sim/index.ts';
+import { fixtureCampaign, fixtureState } from '../../../src/sim/fixtures.ts';
 
 /** A map of its own: the plots keep their state per map. */
 const freshMap = (): GameMap => JSON.parse(JSON.stringify(getMap())) as GameMap;

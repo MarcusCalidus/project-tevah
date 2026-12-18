@@ -2,8 +2,9 @@ import { expect, languages, test } from './fixtures.ts';
 import { centre, data, map, openRtFixtureShown, openRtMapShown, pageNotZoomedOrScrolled, touch } from './map-helpers.ts';
 import { SUN_FROM } from '../../src/art/light.ts';
 import { hexAtPoint, hexCentre } from '../../src/render/coords.ts';
-import { fixtureState, getMap, rt } from '../../src/sim/index.ts';
+import { getMap, rt } from '../../src/sim/index.ts';
 import { dispatch, stepUntil } from './rt-helpers.ts';
+import { fixtureState } from '../../src/sim/fixtures.ts';
 
 // A software renderer paints the 3D map slowly, on CI and on a loaded machine: a time limit is not a check.
 test.describe.configure({ timeout: 120_000 });

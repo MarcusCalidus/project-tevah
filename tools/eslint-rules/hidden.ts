@@ -31,9 +31,8 @@ export const HOLDERS: readonly string[] = [
   'setDesign',
   'serializeCampaign',
   'deserializeCampaign',
-  // Prepared states.
-  'fixtureState',
-  'fixtureCampaign',
+  // Prepared states: `fixtureState` and `fixtureCampaign` are no longer exports of the index (step 32d's review: their records
+  // stay out of the page's import graph); they are read from src/sim/fixtures.ts, which no other layer may import (`tevah/layers`).
   // Step 32a: a fixture's recorded campaign, as the text of a stored game.
   'fixtureText',
   // The engine in real time (step 18): what makes and advances its state, the state itself, the region with its

@@ -17,7 +17,22 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
 
   it('lists the hidden properties of the two full states and the names the maintainer named', () => {
     expect([...HIDDEN_PROPERTIES].sort()).toEqual(['changeAt', 'lastWarnSeason', 'lastWarnTurn', 'nearSettlement', 'preparedUntil', 'restNeglect', 'safeAfter', 'worshipNeglect']);
-    for (const name of ['GameState', 'Campaign', 'setDesign', 'serializeCampaign', 'newGame', 'fixtureText', 'fixtureState', 'fixtureCampaign']) expect(HOLDERS).toContain(name);
+    for (const name of ['GameState', 'Campaign', 'setDesign', 'serializeCampaign', 'newGame', 'fixtureText']) expect(HOLDERS).toContain(name);
+  });
+
+  // Step 32d's review: fixtureState and fixtureCampaign left the index, so they are no longer HOLDERS; the file that has them
+  // stays out of every other layer, which reaches the simulation through its index only.
+  it('the prepared states are out of reach of every layer that works from the view, and of the app', async () => {
+    for (const path of [...LAYERS, 'src/app/probe.ts']) {
+      for (const code of [
+        "import { fixtureState } from '../sim/fixtures.ts';\nexport const a = fixtureState;",
+        "import { fixtureCampaign } from '../sim/fixtures.ts';\nexport const a = fixtureCampaign;",
+        "export const a = async () => (await import('../sim/fixtures.ts')).fixtureState;",
+      ]) {
+        expect(only(await lintAs(path, code), 'tevah/layers').length, `${path}: ${code}`).toBeGreaterThan(0);
+      }
+    }
+    expect(readFileSync('src/sim/index.ts', 'utf8')).not.toMatch(/\bfixture(State|Campaign)\b|fixtures\.ts/);
   });
 
   it.each(HOLDERS)('refuses to import %s in every layer that works from the view', async (name) => {

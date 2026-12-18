@@ -5,8 +5,9 @@
  */
 import { createHash } from 'node:crypto';
 import { arkPlan } from '../../../src/art/ark.ts';
-import { fixtureState, getMap, playerView, stageList } from '../../../src/sim/index.ts';
+import { getMap, playerView, stageList } from '../../../src/sim/index.ts';
 import type { PlayerView, StageId, StageInfo } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 export type Design = PlayerView['design'];
 

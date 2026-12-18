@@ -9,7 +9,8 @@ import { Crops, ROW_LEAST } from '../../../src/render/crops.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { shownAt } from '../../../src/render/explored.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const heights = HeightGrid.forMap(map, mapRect(map), 0.1);

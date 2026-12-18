@@ -24,8 +24,9 @@ import { hexCentre, mapRect } from '../../../src/render/coords.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { sceneReport, sightsOf, WORK_KINDS } from '../../../src/render/inview.ts';
 import type { WorkKind } from '../../../src/render/inview.ts';
-import { DESIGN_PARAMETERS, FIXTURES, fixtureCampaign, fixtureState, getMap, MEMBERS, playerView } from '../../../src/sim/index.ts';
+import { DESIGN_PARAMETERS, FIXTURES, getMap, MEMBERS, playerView } from '../../../src/sim/index.ts';
 import type { GameState, MemberId, Order, PlayerView, TaskId } from '../../../src/sim/index.ts';
+import { fixtureCampaign, fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const view = (f: (typeof FIXTURES)[number]): PlayerView => playerView(fixtureState(f));

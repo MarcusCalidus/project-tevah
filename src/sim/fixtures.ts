@@ -15,8 +15,10 @@ import start from './fixture-records/start.json' with { type: 'json' };
  * The eight fixtures, read synchronously from their records (`src/sim/fixture-records/`) for the unit tests and the checkpoint
  * tool: the records are the campaigns that the turn-based reference strategy played from the fixture seed (step 32a froze them
  * as data; step 32d deleted the season engine that computed them). Each is read through the path a stored game takes
- * (`deserializeCampaign` and its migrations). The page loads a record on demand instead (`fixtureText` in fixture-records.ts):
- * nothing the page runs imports this file.
+ * (`deserializeCampaign` and its migrations). This file is not exported by src/sim/index.ts (step 32d's review): its users (the
+ * unit tests, the browser tests' own side, tools/checkpoint/views.ts and tools/art-sheet/sheet.html) import it directly, and no
+ * other layer of src may (`tevah/layers`). The page loads a record on demand instead (`fixtureText` in fixture-records.ts);
+ * tests/unit/page-graph.test.ts fails when the static import graph of src/app/main.ts reaches this file or a record.
  */
 
 const RECORDS: Readonly<Record<FixtureName, unknown>> = {

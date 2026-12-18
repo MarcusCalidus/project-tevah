@@ -6,9 +6,10 @@ import { shownHex } from '../../../src/render/explored.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { nearnessOf, sceneReport, sightsOf, WORK_KINDS } from '../../../src/render/inview.ts';
 import type { Drawn, SceneReport, WorkKind } from '../../../src/render/inview.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
 import type { Scene, Work } from '../../../src/audio/engine/scene.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /**
  * The report and the sound engine's scene must stay alike (the controller passes one on as the other):

@@ -7,10 +7,11 @@ import { siteLayout } from '../../../src/art/placement.ts';
 import { arkExtent, siteWork } from '../../../src/art/ark.ts';
 import { shownAt, shownHex } from '../../../src/render/explored.ts';
 import { peopleOf, shownPeople } from '../../../src/render/figures.ts';
-import { DESIGN_PARAMETERS, FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { DESIGN_PARAMETERS, FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
 import { features } from '../../../src/art/features.ts';
 import { hexAtWorld } from '../../../src/art/hex.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const mid = playerView(fixtureState('midgame'));

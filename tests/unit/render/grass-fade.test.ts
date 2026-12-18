@@ -6,7 +6,8 @@ import { mapRect } from '../../../src/render/coords.ts';
 import { boxOf, standInLibrary } from '../../../src/render/models.ts';
 import { GRASS_FADE, grassFade, ObjectLayer } from '../../../src/render/objects.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 describe('the grass tufts sink away over a band of zoom (objects.ts grassFade)', () => {
   it('stands fully before the band and is gone beyond it', () => {

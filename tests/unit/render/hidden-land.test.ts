@@ -31,8 +31,9 @@ import { FIELD_RES, MIST_DRIFT, mistCover, mistValue, plainOf } from '../../../s
 import type { GroundFields } from '../../../src/render/fields.ts';
 import { clampedHex, HeightGrid } from '../../../src/render/heights.ts';
 import { riverGeometry } from '../../../src/render/water.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap, MapHex, PlayerView, TerrainId } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const FIXTURES = ['start', 'midgame', 'late'] as const;

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { arkPlan } from '../../../src/art/ark.ts';
-import { fixtureState, getMap, playerView, rtEngine } from '../../../src/sim/index.ts';
+import { getMap, playerView, rtEngine } from '../../../src/sim/index.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
 import { ark, arkLayer, finishedView, totalWork, viewAt } from './ark-files.ts';
 import type { ArkLayer } from './ark-files.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const { ARK_FADE_S, arkInputOf, steppedBack } = ark;
 
