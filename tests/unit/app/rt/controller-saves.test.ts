@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { rt, rtEngine, rtSaves } from '../../../../src/sim/index.ts';
 import type { ReplaceResult, SaveStores } from '../../../../src/app/controller/store.ts';
@@ -8,6 +9,7 @@ import type { KeptStore } from '../../../../src/app/rt/index.ts';
 import { SAVE_3, causes, harness, started, stepThrough } from './helpers.ts';
 
 const S = rt.SEASON_TICKS;
+const WARNED = readFileSync(new URL('../../sim/saves/format5-seed1-warned-turn6.json', import.meta.url), 'utf8');
 
 describe('saving (rules section 18)', () => {
   it('writes at every save moment and at nothing else', async () => {
@@ -275,4 +277,60 @@ describe('games of the turn-based version (decision 175)', () => {
     await c.flush();
     expect(h.kept.texts).toEqual([other, SAVE_3, null, null]);
   });
+
+  /*
+   * Step 32d's review (item 4.6): slot.test.ts at cf51d0b8 opened saves of formats 1 and 2 through the turn-based
+   * controller ("stays untouched until the campaign is next written, then is exact serializeCampaign output"). Here
+   * through the controller in real time. The source is the same as there: a campaign of seed 1 whose household has
+   * warned, at turn 6, recorded with the base's code (tests/unit/sim/saves/format5-seed1-warned-turn6.json), written
+   * back as format 2 and as format 1 the way slot.test.ts did it (warn_response loses the member; format 1 loses the
+   * tools and the smith's flag; nothing else is changed, so the later migrations run over it as they did there).
+   */
+  const older = (version: 1 | 2): string => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    type Json = Record<string, any>;
+    const each = (data: Json, change: (s: Json) => Json): Json => ({ ...data, current: change(data.current), seasonStart: change(data.seasonStart), restorePoints: data.restorePoints.map(change) });
+    const noMember = (s: Json): Json => ({
+      ...s,
+      lastEvents: s.lastEvents.map((e: Json) => (e.id === 'warn_response' ? { ...e, params: Object.fromEntries(Object.entries(e.params as Json).filter(([k]) => k !== 'member')) } : e)),
+    });
+    const noTools = (s: Json): Json => Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'tools' && k !== 'smithOfferTold'));
+    const data = each(JSON.parse(WARNED) as Json, noMember);
+    return JSON.stringify(version === 2 ? { ...data, formatVersion: 2 } : each({ ...data, formatVersion: 1 }, noTools));
+  };
+
+  for (const version of [2, 1] as const) {
+    it(`a format-${version} save opens carried over, stays untouched until the next save moment, then is written as the engine writes it with the old text kept`, async () => {
+      const text = older(version);
+      expect(JSON.parse(text)).toMatchObject({ formatVersion: version });
+      const warnings = (JSON.parse(text) as { current: { lastEvents: { id: string; params: object }[] } }).current.lastEvents.filter((e) => e.id === 'warn_response');
+      expect(warnings.length).toBeGreaterThan(0);
+      for (const w of warnings) expect(w.params).not.toHaveProperty('member');
+      if (version === 1) expect(text).not.toContain('smithOfferTold');
+      if (version === 1) expect(text).not.toContain('"tools"');
+      const loaded = rtSaves.loadRtCampaign(text);
+      if (!loaded.ok) throw new Error(JSON.stringify(loaded));
+      expect(loaded.carriedOver).toBe(true);
+      const h = harness({ campaignText: text });
+      const c = await createRtController(h.deps);
+      expect(c.view()).toEqual(rtEngine.view(loaded.campaign.current));
+      expect(c.view()?.tick).toBe(6 * S);
+      expect(causes(c.clock().pausedBy)).toEqual(['carried_over']);
+      expect(c.rtNotice()).toBe('carried_over');
+      // An action that is not a save moment writes nothing.
+      expect(await c.dispatch({ type: 'set_rest', on: true })).toEqual({ ok: true });
+      await c.flush();
+      expect(h.writes).toEqual([]);
+      expect(h.campaign.peek()).toBe(text);
+      // A design change is a save moment: the old text is kept byte for byte, and the game is written in format 6, as the engine writes it.
+      expect(await c.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } })).toEqual({ ok: true });
+      await c.flush();
+      expect(h.kept.texts[0]).toBe(text);
+      const rest = rtEngine.actCampaign(loaded.campaign, { type: 'set_rest', on: true });
+      const door = rest.ok && rtEngine.actCampaign(rest.campaign, { type: 'set_design', section: 'door', values: { door_position: 'side' } });
+      if (!door || !door.ok) throw new Error('refused');
+      expect(h.campaign.peek()).toBe(rtSaves.serializeRtCampaign(door.campaign));
+      expect(h.campaign.peek()?.startsWith('{"formatVersion":6,')).toBe(true);
+    });
+  }
 });
