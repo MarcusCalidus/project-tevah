@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as sim from '../../../src/sim/index.ts';
 import { STAGE_DEFS } from '../../../src/sim/data/stages.ts';
 import { commandedDesign, emptyDesign } from '../../../src/sim/design.ts';
-import { atStage, exploreAll, learn, patch, quietGame } from './helpers.ts';
+import { atStage, exploreAll, learn, patch, quietGame, quietSeed } from './helpers.ts';
+import { fedGame, patchRt } from './rt/helpers.ts';
 
 /*
  * The maintainer's decisions of 2026-12-06:
@@ -50,6 +51,25 @@ describe('decision 91: the entrance second, and the frame waits for the hull and
     expect(sim.designMissing(moved.state)).toEqual([]);
   });
 
+  // Step 32d's review: the season engine's half of this test (the season that finishes the frame fails) is asked of the engine in real
+  // time here, through its own action and tick.
+  it('the hull changed while the frame is built: the entrance, not yet begun, follows the new size and loses nothing', () => {
+    const frame = patch(atStage(base(), 'frame'), { built: { ...atStage(base(), 'frame').built, frame: 700 } });
+    const smaller = sim.setDesign(frame, 'hull', { hull_length: 250 });
+    if (!smaller.ok) throw new Error('refused');
+    expect(smaller.state.built.frame).toBe(680);
+    expect(smaller.state.built.door).toBe(0);
+    expect(sim.stageAmount(smaller.state.design, 'door')).toBe(57);
+    // In real time: the same change by the player's action; the frame it finishes fails the hull's check at the next tick, and nothing
+    // of that tick is kept.
+    const rtFrame = patchRt(fedGame(quietSeed()), { design: frame.design, built: frame.built, passed: frame.passed, learned: ['carpentry'] });
+    const changed = sim.rtEngine.act(rtFrame, { type: 'set_design', section: 'hull', values: { hull_length: 250 } });
+    if (!changed.ok) throw new Error(changed.reason);
+    expect(changed.state.built.frame).toBe(680);
+    expect(changed.state.built.door).toBe(0);
+    expect(sim.stageAmount(changed.state.design, 'door')).toBe(57);
+    expect(sim.rtEngine.tick(changed.state)).toEqual({ ok: false, failure: { id: 'design_mismatch', params: { section: 'hull' } } });
+  });
 });
 
 describe('the fixtures under decisions 90 and 91', () => {
