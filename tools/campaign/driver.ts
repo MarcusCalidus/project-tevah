@@ -4,7 +4,7 @@ import type { AnyUnitRecord, FailureRecord, RefusalRecord, RunRecord, TickRunRec
 /**
  * The seam between the harness (command line, batches, reports, statistics, failure accounting) and an engine.
  * Everything in `tools/campaign` outside a `*-driver.ts` file and `strategies.ts` plays through these types
- * and names no function of an engine. Two implementations: `season-driver.ts` and `tick-driver.ts`.
+ * and names no function of an engine. One implementation: `tick-driver.ts` (the season engine's `season-driver.ts` was deleted in step 32d).
  */
 
 /**

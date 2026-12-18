@@ -37,7 +37,7 @@ const PLAN = read('format5-seed11-turn17.plan.json');
 const DB = { name: 'tevah-game', version: 1, store: 'tevah-saves' } as const;
 const KEPT = ['turn_based_campaign_1', 'turn_based_campaign_2', 'turn_based_campaign_3', 'turn_based_campaign_4'] as const;
 const ALL = ['campaign', 'plan', ...KEPT] as const;
-/** The record the page of `?rt=1` kept its game in before step 32c (`src/app/rt/hook-record.ts`): left as it is. */
+/** The record the page kept its game in before step 32c (`src/app/rt/hook-record.ts`): left as it is. */
 const HOOK = 'rt_hook_campaign';
 
 const SHELL = '.rt-screen';
