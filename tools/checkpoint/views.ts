@@ -3,8 +3,9 @@ import { nephilimOf } from '../../src/art/people.ts';
 import { hexAtWorld } from '../../src/art/hex.ts';
 import { settlementLayout } from '../../src/art/placement.ts';
 import { arkPlan, siteWork } from '../../src/art/ark.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../src/sim/index.ts';
 import type { FixtureName, GameMap, PlayerView } from '../../src/sim/index.ts';
+import { fixtureState } from '../../src/sim/fixtures.ts';
 
 /**
  * The pictures of the map checkpoint (`npm run checkpoint -- map --fixture <name>`): for every

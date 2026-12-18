@@ -1,6 +1,7 @@
 /**
  * The map built step by step equals the map built fresh (the second review of step 24, blockers 1
- * and 2, and point S3): over the fixtures in their order and three seeded campaigns played forward,
+ * and 2, and point S3): over the fixtures in their order and three seeded campaigns played forward (in
+ * real time since step 32d's review),
  * after each new view every field's berm (its vertices), its stones, the crop rows and the land's
  * heights are those of a map built fresh from the same view; and nothing of a berm, its stones or the
  * rows is drawn where the mist as drawn may lie (render/explored.ts shownAt). The readers of the
@@ -21,8 +22,14 @@ import { fieldsFor, shownAt, shownHex } from '../../../src/render/explored.ts';
 import { plainOf } from '../../../src/render/fields.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { hexBuildKey } from '../../../src/render/objects.ts';
-import { FIXTURES, fixtureState, getMap, newCampaign, playerView, referenceSeason } from '../../../src/sim/index.ts';
-import type { Campaign, GameMap, PlayerView } from '../../../src/sim/index.ts';
+import { groundOf } from '../../../src/render/rt-view.ts';
+import type { GroundView } from '../../../src/render/rt-view.ts';
+import { FIXTURES, getMap, playerView, rt, rtEngine } from '../../../src/sim/index.ts';
+import type { GameMap, PlayerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
+import { CAREFUL } from '../../../tools/campaign/rt-policy.ts';
+import { playRun } from '../../../tools/campaign/run.ts';
+import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
 
 /** A map of its own: the plots keep their state per map. */
 const freshMap = (): GameMap => JSON.parse(JSON.stringify(getMap())) as GameMap;
@@ -37,7 +44,7 @@ class Built {
   readonly layerBerms = new BermCache();
   private readonly kept = new Map<number, { key: string; berm: number[]; stones: number[] }>();
   /** With `v`, built fresh for that view: the plots set first, then the land sampled from them. */
-  constructor(v?: PlayerView) {
+  constructor(v?: GroundView) {
     const r = mapRect(this.map);
     if (v) showPlots(this.map, (h) => shownHex(this.map, v, h));
     this.heights = HeightGrid.forMap(this.map, { x0: r.x0 - 1, z0: r.z0 - 1, x1: r.x1 + 1, z1: r.z1 + 1 }, 0.05);
@@ -45,12 +52,18 @@ class Built {
     this.crops = new Crops(this.map, this.heights);
   }
 
-  show(v: PlayerView, familyFirst: boolean): void {
-    // The family's layout sets the plots from its own view too (art/family.ts): before the land or after.
-    if (familyFirst) familyLayout(this.map, v, 'auto', {});
-    this.heights.reveal(this.map, (h) => shownHex(this.map, v, h), plainOf(fieldsFor(this.map, v)));
-    if (!familyFirst) familyLayout(this.map, v, 'auto', {});
-    this.crops.set(new Map(this.map.fields.map((f) => [f, 'growing'])), (h) => shownHex(this.map, v, h), 128);
+  show(v: Shown, familyFirst: boolean): void {
+    // Another reader of the plots, before the land or after: the family's layout of the turn-based page sets them from its own view
+    // (art/family.ts). The page in real time lays out no family from the plots; there the other reader is the plots set as that layout
+    // sets them (`showPlots` with the hexes the view shows), so that whoever asks first still takes no change away from the land.
+    const other = (): void => {
+      if (v.kind === 'turn') familyLayout(this.map, v.view, 'auto', {});
+      else showPlots(this.map, (h) => shownHex(this.map, v.view, h));
+    };
+    if (familyFirst) other();
+    this.heights.reveal(this.map, (h) => shownHex(this.map, v.view, h), plainOf(fieldsFor(this.map, v.view)));
+    if (!familyFirst) other();
+    this.crops.set(new Map(this.map.fields.map((f) => [f, 'growing'])), (h) => shownHex(this.map, v.view, h), 128);
   }
 
   /**
@@ -58,7 +71,7 @@ class Built {
    * stones as the object layer would hold them now (`layer`), which builds a field again only when
    * its key changed since the view before.
    */
-  drawn(v: PlayerView): { berms: Map<number, number[]>; stones: Map<number, number[]>; layer: Map<number, { berm: number[]; stones: number[] }>; rows: number[] } {
+  drawn(v: GroundView): { berms: Map<number, number[]>; stones: Map<number, number[]>; layer: Map<number, { berm: number[]; stones: number[] }>; rows: number[] } {
     const berms = new Map<number, number[]>();
     const stones = new Map<number, number[]>();
     const layer = new Map<number, { berm: number[]; stones: number[] }>();
@@ -92,16 +105,29 @@ class Built {
   }
 }
 
-/** Views a season or a few apart, for a seeded campaign played forward by the reference strategy. */
-function seeded(seed: number, every: number, upTo: number): PlayerView[] {
-  const out: PlayerView[] = [];
-  let c: Campaign = newCampaign(seed);
-  for (let t = 0; t < upTo && !c.current.complete; t++) {
-    if (t % every === 0) out.push(playerView(c.current));
-    const r = referenceSeason(c);
-    if (!r.ok) break;
-    c = r.campaign;
-  }
+/** A view as the map takes it: the turn-based page's (a fixture), or the ground of a view of the game in real time, as the page makes it. */
+type Shown = { readonly kind: 'turn'; readonly view: PlayerView } | { readonly kind: 'rt'; readonly view: GroundView };
+
+const S = rt.SEASON_TICKS;
+
+/**
+ * Views of campaigns played in real time (step 32d's review, item 6: the season engine that played seeds 11, 23 and 47 forward is
+ * gone; the engine in real time plays them now, with the harness's careful player). One view every `every` seasons up to `upTo`, each
+ * at another season of the year and another moment of the season, made as the page makes the map's input (`groundOf(view)`,
+ * render/rt-view.ts).
+ */
+function played(seed: number, every: number, upTo: number): Shown[] {
+  const out: Shown[] = [];
+  const at = (k: number): number => (k * every + (k % 4)) * S + 150 + 100 * (k % 3);
+  playRun(
+    tickRunDriver(CAREFUL, () => ({
+      tick(_before, after) {
+        if (after.tick === at(out.length)) out.push({ kind: 'rt', view: groundOf(rtEngine.view(after)) });
+      },
+    })),
+    seed,
+    upTo,
+  );
   return out;
 }
 
@@ -112,22 +138,23 @@ const close = (a: readonly number[], b: readonly number[], what: string): void =
   expect(worst, what).toBeLessThan(1e-6);
 };
 
-const runs: { name: string; views: PlayerView[] }[] = [
-  { name: 'the fixtures', views: FIXTURES.map((f) => playerView(fixtureState(f))) },
-  ...[11, 23, 47].map((seed) => ({ name: `seed ${seed}`, views: seeded(seed, 8, 64) })),
+const runs: { name: string; views: Shown[] }[] = [
+  { name: 'the fixtures', views: FIXTURES.map((f): Shown => ({ kind: 'turn', view: playerView(fixtureState(f)) })) },
+  ...[11, 23, 47].map((seed) => ({ name: `seed ${seed} in real time`, views: played(seed, 8, 64 * 2) })),
 ];
 
 describe('the map built step by step', () => {
   for (const { name, views } of runs) {
     for (const familyFirst of [false, true]) {
       it(`equals the map built fresh, and draws nothing in the mist: ${name}${familyFirst ? ', the family laid out first' : ''}`, () => {
-        expect(views.length).toBeGreaterThanOrEqual(3);
+        expect(views.length).toBeGreaterThanOrEqual(name === 'the fixtures' ? 8 : 16);
         const step = new Built();
         let fields = 0;
-        for (const [k, v] of views.entries()) {
-          step.show(v, familyFirst);
+        for (const [k, shown] of views.entries()) {
+          const v = shown.view;
+          step.show(shown, familyFirst);
           const fresh = new Built(v);
-          fresh.show(v, false);
+          fresh.show(shown, false);
           close(Array.from(step.heights.data), Array.from(fresh.heights.data), `${name} view ${k}: heights`);
           const a = step.drawn(v);
           const b = fresh.drawn(v);

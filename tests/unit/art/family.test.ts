@@ -4,8 +4,9 @@ import { groundModel, MAT, newSample, sampleGround } from '../../../src/art/grou
 import { homeLayout, onFieldEdge } from '../../../src/art/placement.ts';
 import { siteWork } from '../../../src/art/ark.ts';
 import { CALM_AT } from '../../../src/render/figures.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const views: Record<string, PlayerView> = Object.fromEntries(['start', 'midgame', 'late'].map((f) => [f, playerView(fixtureState(f as 'start'))]));

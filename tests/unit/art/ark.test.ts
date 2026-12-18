@@ -4,11 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { arkPlan, BAY_M, DOOR_VARIANT, FAR_FLOOR_AT, HALF_HI, HALF_LO, SEAM_VARIANT, siteWork, stepNode } from '../../../src/art/ark.ts';
 import type { ArkPiece, ArkPlan } from '../../../src/art/ark.ts';
 import { buildingGround } from '../../../src/art/site.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView, StageId, StageInfo } from '../../../src/sim/index.ts';
 import stageEndsBefore from './ark-stage-ends.json';
 import { deckSpans } from './ark-floors.ts';
 import { DESIGNS as VIEW_DESIGNS, stageAt, stageEndHashes } from './ark-views.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const base = playerView(fixtureState('complete'));

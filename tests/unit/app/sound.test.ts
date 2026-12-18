@@ -10,7 +10,6 @@ import { FETCH_ORDER, LITTLE_MEMORY_GB, MUSIC_INDEX, createMusicFiles, createSea
 import { MUSIC_IN_BUILD } from '../../../src/app/sound/music-build.ts';
 import { VOLUME_SETTLED_S } from '../../../src/app/sound/engine.ts';
 import { VOLUME_TIME_CONSTANT } from '../../../src/audio/engine/volume.ts';
-import { seasonEndSound } from '../../../src/ui/play/logic.ts';
 import { PHASE_OF_STAGE, begun, phaseOf, pieceOfPhase } from '../../../src/app/sound/stages.ts';
 import { BUILD_PHASES, CATALOG } from '../../../src/audio/catalog.ts';
 import { STAGES } from '../../../src/sim/index.ts';
@@ -1186,17 +1185,6 @@ describe('the stage pieces', () => {
     expect(cueOf(lines(['event.lamech_death'], 'region_threatened', 'warned')).interlude).toBe(PIECES.mourning);
     // Without Lamech's death the danger piece still comes first.
     expect(cueOf(lines(['worship.prayer'], 'region_unsafe')).interlude).toBe(PIECES.danger);
-  });
-});
-
-describe('the short sounds of the interface', () => {
-  it('has a season\'s-end sound for a season that was resolved, and none for a failed one', () => {
-    expect(seasonEndSound('playing')).toBe('sound.season_end');
-    expect(seasonEndSound('complete')).toBe('sound.season_end');
-    expect(seasonEndSound('failed')).toBeNull();
-    // The play screen asks through it.
-    expect(readFileSync('src/ui/play/screen.ts', 'utf8')).toMatch(/seasonEndSound\(host\.status\(\)\.kind\)/);
-    expect(readFileSync('src/ui/play/screen.ts', 'utf8')).not.toContain("options.sound?.('sound.season_end')");
   });
 });
 

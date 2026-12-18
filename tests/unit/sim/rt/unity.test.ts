@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
+import { SEASON_TICKS, SETTLEMENT_NEAR_MM } from '../../../../src/sim/data/rt.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { newGame } from '../../../../src/sim/newgame.ts';
+import { draw, drawInt } from '../../../../src/sim/random.ts';
 import { act } from '../../../../src/sim/rt/act.ts';
+import { centreOf, distanceMm } from '../../../../src/sim/rt/geometry.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
 import { endSeason } from '../../../../src/sim/rt/season.ts';
 import { tick } from '../../../../src/sim/rt/tick.ts';
 import { endsSeason } from '../../../../src/sim/rt/time.ts';
 import type { RtAction, RtEvent, RtState, RtWorship } from '../../../../src/sim/rt/types.ts';
 import { atStage } from '../helpers.ts';
-import { ACCOUNT, acting, allExplored, lastTickOf, patchRt, PRAYER, PREPARE_RIDICULE, PREPARE_VIOLENCE, RETELL, stillRegions, withoutRoutine } from './helpers.ts';
+import { ACCOUNT, acting, allExplored, at, lastTickOf, member, patchRt, play, PRAYER, PREPARE_RIDICULE, PREPARE_VIOLENCE, RETELL, stillRegions, withMembers, withoutRoutine } from './helpers.ts';
 
 /*
  * Rules sections 7 and 12 (tier 1 section 12 with its numbers): unity counted at each season's end,
@@ -265,5 +267,99 @@ describe('rules section 12: the unity word', () => {
     const { events } = seasons(household(96, []), 3);
     // 96 (close) − 3 = 93 (steady): told; − 5 = 88: still steady.
     expect(events.filter((e) => e.event.id === 'unity_word').map((e) => [Math.floor(e.tick / SEASON_TICKS), e.event.params.word])).toEqual([[0, 'steady']]);
+  });
+});
+
+/*
+ * Step 32d's review: the season engine's tests of ridicule near a settlement (unity.test.ts and decision-60.test.ts at cf51d0b8) went
+ * with it, and the rule's place in real time (season.ts, step 1) had no test of its own. The same numbers as there: the violence level
+ * 60, so the chance is 60 ÷ 100 × 0.3; −2, −1 while prepared for ridicule; season 1's draws; seeds 1 to 40.
+ */
+describe('rules section 12: ridicule near a settlement', () => {
+  const NEAR_CHANCE = (60 / 100) * 0.3;
+  /** Season 1 about to end, the level at 60 with the named events past, unity 50; nobody ridiculed and nobody near unless set. */
+  const seasonEnd = (seed: number, changes: Partial<RtState> = {}): RtState =>
+    patchRt(withoutRoutine(newRtGame(seed)), { tick: lastTickOf(1), violence: 60, namedEvents: 4, unity: 50, ridiculed: false, nearSettlement: false, ...changes });
+  const ended = (state: RtState): { unity: number; events: readonly RtEvent[] } => {
+    const r = endSeason(state);
+    if (!r.ok) throw new Error(`failed: ${r.failure.id}`);
+    return { unity: r.state.unity, events: r.events };
+  };
+  const told = (events: readonly RtEvent[]) => events.filter((e) => e.id === 'settlement_ridicule');
+
+  it('ridicule near a settlement: chance level ÷ 100 × 0.3 when someone worked within 40 m of one in the season; −2, −1 prepared', () => {
+    let hit = 0;
+    let missed = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const away = ended(seasonEnd(seed));
+      const near = ended(seasonEnd(seed, { nearSettlement: true }));
+      const prepared = ended(seasonEnd(seed, { nearSettlement: true, preparedUntil: { ridicule: 5, violence: -1 } }));
+      // Nobody near: never.
+      expect(told(away.events), `seed ${seed}`).toEqual([]);
+      const expected = draw(seed, 1, 'settlement_ridicule', 0) < NEAR_CHANCE;
+      if (expected) {
+        hit++;
+        expect(told(near.events), `seed ${seed}`).toEqual([{ id: 'settlement_ridicule', params: { variant: drawInt(seed, 1, 'settlement_ridicule_variant', 0, 0, 2) } }]);
+        expect(away.unity - near.unity, `seed ${seed}`).toBe(2);
+        expect(prepared.unity - near.unity, `seed ${seed}`).toBe(1);
+        expect(told(prepared.events), `seed ${seed}`).toEqual(told(near.events));
+      } else {
+        missed++;
+        expect(told(near.events), `seed ${seed}`).toEqual([]);
+        expect(near.unity, `seed ${seed}`).toBe(away.unity);
+        expect(prepared.unity, `seed ${seed}`).toBe(away.unity);
+      }
+    }
+    expect(hit).toBeGreaterThan(0);
+    expect(missed).toBeGreaterThan(0);
+  });
+
+  it('ridicule near a settlement is another cause than ridicule after a warning, and keeps its own −2 (decision 60)', () => {
+    let both = 0;
+    for (let seed = 1; seed <= 200 && both < 3; seed++) {
+      if (!(draw(seed, 1, 'settlement_ridicule', 0) < (80 / 100) * 0.3)) continue;
+      const at = (changes: Partial<RtState>) => ended(seasonEnd(seed, { violence: 80, unity: 60, ...changes }));
+      const neither = at({});
+      const warned = at({ ridiculed: true });
+      const near = at({ nearSettlement: true });
+      const all = at({ ridiculed: true, nearSettlement: true });
+      expect(told(all.events), `seed ${seed}`).toHaveLength(1);
+      expect(neither.unity - warned.unity, `seed ${seed}`).toBe(3);
+      expect(neither.unity - near.unity, `seed ${seed}`).toBe(2);
+      expect(warned.unity - all.unity, `seed ${seed}`).toBe(2);
+      expect(near.unity - all.unity, `seed ${seed}`).toBe(3);
+      both++;
+    }
+    expect(both).toBe(3);
+  });
+
+  it('who works near a settlement: within 40 m of one counts (tar pit 213), three steps away does not (pits 214 and 237), nor does a warner at it', () => {
+    const map = getMap();
+    const nearest = (h: number) => Math.min(...map.settlements.map((x) => distanceMm(centreOf(h), centreOf(x))));
+    expect(nearest(213)).toBeLessThanOrEqual(SETTLEMENT_NEAR_MM);
+    for (const far of [214, 237]) expect(nearest(far)).toBeGreaterThan(SETTLEMENT_NEAR_MM);
+    // Seed 2968, the far uplands open: Shem gathers tar at a pit of the uplands for most of season 0 (no season's end in the run).
+    for (const [pit, near] of [[213, true], [214, false], [237, false]] as const) {
+      const open = withoutRoutine(stillRegions(allExplored(newRtGame(2968)), ['far_uplands']));
+      const start = withMembers(acting(patchRt(open, { stock: { ...open.stock, larder: 500 } }), { type: 'set_role', member: 'shem', role: 'tar_gatherer', zone: centreOf(pit) }), { shem: { where: at(pit), route: [] } });
+      let worked = 0;
+      play(start, SEASON_TICKS - 10, {}, (_before, after) => {
+        const shem = member(after, 'shem');
+        if (shem.doing === 'gather_tar' && shem.where.kind === 'place' && shem.where.hex === pit) worked++;
+        expect(after.nearSettlement, `pit ${pit}, tick ${after.tick}`).toBe(near && worked > 0);
+      });
+      expect(worked, `pit ${pit}`).toBeGreaterThan(500);
+    }
+    // Noah warns at river_bend's settlement and comes home; nobody else works: the season's yes or no stays no.
+    const open = withoutRoutine(stillRegions(allExplored(newRtGame(2968)), ['river_bend']));
+    const sent = acting(patchRt(open, { stock: { ...open.stock, larder: 500 } }), { type: 'order', member: 'noah', order: { kind: 'warn', settlement: 187 } });
+    let warned = false;
+    let back = false;
+    play(sent, sent.tick + 3000, {}, (_before, after, events) => {
+      if (events.some((e) => e.id === 'warn_response')) warned = true;
+      if (warned && member(after, 'noah').order === null) back = true;
+      expect(after.nearSettlement, `tick ${after.tick}`).toBe(false);
+    });
+    expect([warned, back]).toEqual([true, true]);
   });
 });

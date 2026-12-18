@@ -11,7 +11,7 @@ import { endSeason } from '../../../../src/sim/rt/season.ts';
 import type { RtEvent, RtRegion, RtState } from '../../../../src/sim/rt/types.ts';
 import type { GameState, SeasonPlan } from '../../../../src/sim/types.ts';
 import { map } from '../helpers.ts';
-import { lastTickOf, patchRt, withoutRoutine } from './helpers.ts';
+import { allExplored, at, lastTickOf, patchRt, withMembers, withoutRoutine } from './helpers.ts';
 import { frozenSeason } from './oracle.ts';
 
 /** Every member stays; worship and rest are kept, so that they can be set aside in the comparison. */
@@ -234,6 +234,29 @@ describe('failures at a season’s end', () => {
     const result = endSeason(input);
     expect(result).toEqual({ ok: false, failure: { id: 'unity_lost', params: {} } });
     expect(JSON.stringify(input)).toBe(before);
+  });
+
+  // Step 32d's review: the season engine's "6 before 7" and "7 before 8" (resolution.test.ts at cf51d0b8) went with it. Here each pair
+  // holds in one season's end, and each failure is shown to hold there by itself once the other is taken away.
+  it('6 before 7: unity is lost before food runs out', () => {
+    const base = newRtGame(1);
+    const both = patchRt(base, { unity: 2, disagreement: { a: 'shem', b: 'ham', variant: 0 }, stock: { ...base.stock, larder: 0, stores: 0 }, tick: lastTickOf(0) });
+    expect(endSeason(both)).toEqual({ ok: false, failure: { id: 'unity_lost', params: {} } });
+    // The same season with unity to spare fails for the food.
+    expect(endSeason(patchRt(both, { unity: 60 }))).toMatchObject({ ok: false, failure: { id: 'food_out' } });
+  });
+
+  it('7 before 8: food runs out before the safety check', () => {
+    // Ham fells in a wood of river_bend, which becomes unsafe at this season's end (its window ends: changeAt is this season).
+    const base = allExplored(newRtGame(3));
+    const wood = map.forests.find((h) => map.hexes[h]?.region === 'river_bend') as number;
+    const inside = withMembers(patchRt(base, { tick: lastTickOf(0), regions: base.regions.map((r) => (r.id === 'river_bend' ? { ...r, status: 'threatened' as const, changeAt: 0, named: false } : r)) }), {
+      ham: { where: at(wood), route: [] },
+    });
+    const both = patchRt(inside, { stock: { ...inside.stock, larder: 0, stores: 0 } });
+    expect(endSeason(both)).toMatchObject({ ok: false, failure: { id: 'food_out' } });
+    // The same season with food enough fails for Ham inside the region.
+    expect(endSeason(patchRt(both, { stock: { ...both.stock, larder: 100 } }))).toEqual({ ok: false, failure: { id: 'member_in_danger', params: { member: 'ham', region: 'river_bend', count: 1 } } });
   });
 
   it('refuses to end a season of a complete campaign', () => {

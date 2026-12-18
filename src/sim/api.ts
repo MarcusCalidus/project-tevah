@@ -1,15 +1,11 @@
 import type { Campaign } from './campaign.ts';
 import { currentStage as stageOf, stageAmount as amountOf, stageList as listOf } from './design.ts';
-import type { MemberId, SectionId, StageId, UnityWord } from './ids.ts';
-import { checkOrder as check, ordersAt as ordersOn } from './orders.ts';
-import { orderOutlook as outlookOf } from './outlook.ts';
-import type { OutlookResult } from './outlook.ts';
-import { forecast as forecastOf, isThreatened as threatened, skillStatus as skillsOf, stageStatus as stagesOf, unityWord as wordOf } from './queries.ts';
-import type { Forecast, SkillInfo, StageInfo } from './queries.ts';
-import type { DesignValues, GameState, Order, OrderCheck, SeasonPlan } from './types.ts';
+import type { SectionId, StageId } from './ids.ts';
+import { isThreatened as threatened } from './queries.ts';
+import type { DesignValues, GameState, SeasonPlan } from './types.ts';
 import { designMissing as missingOf, designNeeded as neededOf, playerView as viewOf, talkPossible as talkOf } from './view.ts';
 import type { PlayerView } from './view.ts';
-import { comfortPossible as comfortOf, emptyPlan as empty, seasonPlan as seasonPlanOf } from './work.ts';
+import { comfortPossible as comfortOf, emptyPlan as empty } from './work.ts';
 import { deepFreeze, owned, pathTo as pathOf } from './world.ts';
 
 /*
@@ -25,16 +21,6 @@ function stateOf(source: Source): GameState {
   return owned('current' in source ? source.current : source);
 }
 
-/** Section 5: whether a member can be given an order now (with path cost d), or the refusal reason. */
-export function checkOrder(source: Source, member: MemberId, order: Order): OrderCheck {
-  return deepFreeze(check(stateOf(source), member, order));
-}
-
-/** The orders that fit a hex, each with its check. */
-export function ordersAt(source: Source, member: MemberId, hex: number): readonly { readonly order: Order; readonly check: OrderCheck }[] {
-  return deepFreeze(ordersOn(stateOf(source), member, hex));
-}
-
 /** Section 11: whether a hex lies in a threatened region. */
 export function isThreatened(source: Source, hex: number): boolean {
   return threatened(stateOf(source), hex);
@@ -43,34 +29,6 @@ export function isThreatened(source: Source, hex: number): boolean {
 /** Section 2: the cheapest path from the site to a hex and its cost d, or null. */
 export function pathTo(source: Source, hex: number): { readonly cost: number; readonly path: readonly number[] } | null {
   return deepFreeze(pathOf(stateOf(source), hex));
-}
-
-/**
- * Section 20 (decision 104): what one order of a member is expected to give and take this season,
- * with the rest of the plan as it stands; or the refusal reason, as `checkOrder` gives it.
- */
-export function orderOutlook(source: Source, plan: SeasonPlan, member: MemberId, order: Order): OutlookResult {
-  return deepFreeze(outlookOf(stateOf(source), plan, member, order));
-}
-
-/** A forecast for a plan without resolving it. */
-export function forecast(source: Source, plan: SeasonPlan): Forecast {
-  return deepFreeze(forecastOf(stateOf(source), plan));
-}
-
-/** Section 12: the word for family unity. */
-export function unityWord(source: Source): UnityWord {
-  return wordOf(stateOf(source));
-}
-
-/** Section 6: every skill with its progress and whether it can be the focus. */
-export function skillStatus(source: Source): readonly SkillInfo[] {
-  return deepFreeze(skillsOf(stateOf(source)));
-}
-
-/** Section 7: the stages of the current design with their progress. */
-export function stageStatus(source: Source): readonly StageInfo[] {
-  return deepFreeze(stagesOf(stateOf(source)));
 }
 
 /** Section 7: the stage being built, or null when all are finished. */
@@ -121,11 +79,3 @@ export function emptyPlan(): SeasonPlan {
   return deepFreeze(empty());
 }
 
-/**
- * Section 4: the plan a new season starts with, after `previous` (decision 123): rest days kept, no
- * worship evening, everybody stays, and the skill in focus kept from `previous` until it is learned
- * or the player changes it. With `previous` null (a new campaign), no focus.
- */
-export function seasonPlan(source: Source, previous: SeasonPlan | null): SeasonPlan {
-  return deepFreeze(seasonPlanOf(stateOf(source), previous));
-}

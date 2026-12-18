@@ -33,8 +33,6 @@ export const WARN_RIDICULE_LOSS = 3;
 export const SETTLEMENT_RIDICULE_LOSS = 2;
 /** Section 12: chance of ridicule near a settlement is `level ÷ 100 × SETTLEMENT_RIDICULE_FACTOR`. */
 export const SETTLEMENT_RIDICULE_FACTOR = 0.3;
-/** Section 12: a member working within this many steps of a settlement can draw ridicule. */
-export const SETTLEMENT_RIDICULE_RADIUS = 2;
 /** Section 11 and 12: a named violence event. */
 export const NAMED_EVENT_LOSS = 5;
 /** Section 11 and 12: a region next to the home region becomes unsafe. */

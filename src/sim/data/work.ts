@@ -13,11 +13,6 @@ export const TRAVEL_STEP = 0.02;
 /** Section 5: lower limit of the travel factor. */
 export const TRAVEL_MIN = 0.5;
 
-/** Section 5: `haul` brings `HAUL_BASE × … ÷ (1 + HAUL_DISTANCE × d)` units. */
-export const HAUL_BASE = 30;
-/** Section 5: distance divisor of `haul`. */
-export const HAUL_DISTANCE = 0.25;
-
 /** Section 5: `join` builds JOIN_FACTOR × work beams into the current timber stage. */
 export const JOIN_FACTOR = 0.8;
 /** Section 5: `gather_tar` yields GATHER_FACTOR × work raw tar. */
@@ -34,15 +29,6 @@ export const HEW_FACTOR = 1;
 export const FELL_FACTOR = 1;
 /** Section 9: `farm` adds FARM_FACTOR × work to `sown` or `tended`. */
 export const FARM_FACTOR = 1;
-
-/** Section 4: share of work that a worship evening costs. */
-export const WORSHIP_COST = 0.04;
-/** Section 4: share of work that rest days cost. */
-export const REST_COST = 0.06;
-/** Section 4: share of work that talking a disagreement through costs each of the four members of the two couples. */
-export const TALK_COST = 0.2;
-/** Section 4: share of work that comfort after a death costs. */
-export const COMFORT_COST = 0.05;
 
 /** Section 3: the practice group of each task (`null`: the task gives no practice). */
 export const TASK_GROUP: Readonly<Record<TaskId, PracticeGroup | null>> = {
@@ -61,22 +47,3 @@ export const TASK_GROUP: Readonly<Record<TaskId, PracticeGroup | null>> = {
   stay: null,
 };
 
-/**
- * Section 16: the order in which tasks are resolved. Section 16 does not list `visit_smith`
- * (section 22 came later); it comes last, so the smith is paid from the larder after the harvest
- * and the storing of the same season, and repairs the tools after the season's wear.
- */
-export const TASK_ORDER: readonly TaskId[] = [
-  'explore',
-  'fell',
-  'gather_tar',
-  'haul',
-  'hew',
-  'boil_tar',
-  'join',
-  'coat',
-  'farm',
-  'store',
-  'warn',
-  'visit_smith',
-];

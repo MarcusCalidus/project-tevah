@@ -1,28 +1,17 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { deserializeCampaign, serializeCampaign } from '../../../src/sim/campaign.ts';
 import { fixtureText, isFixtureName } from '../../../src/sim/fixture-records.ts';
-import { fixtureCampaign } from '../../../src/sim/fixtures.ts';
 import { FIXTURES } from '../../../src/sim/ids.ts';
 import { loadRtCampaign } from '../../../src/sim/rt/saves.ts';
 import { invalidStateField } from '../../../src/sim/validate.ts';
 
 /*
  * Step 32a: the eight fixtures as recorded data (src/sim/fixture-records/), read through the path a stored
- * game takes.
- *
- * STEP 32d: the first test holds each record to what its definition computes today (fixtures.ts plays the
- * reference strategy through the season engine); it goes with the season engine. The others stay.
+ * game takes. Step 32d: the season engine that computed them is gone; the records are the fixtures
+ * (`fixtures.ts` reads them).
  */
 
 describe('the fixtures as recorded data', () => {
-  it.each(FIXTURES)('%s: the record is, byte for byte, the campaign its definition computes today', async (name) => {
-    const text = await fixtureText(name);
-    expect(text).toBe(serializeCampaign(fixtureCampaign(name)));
-    // The file holds exactly that text, and the loader gives it back unchanged.
-    expect(readFileSync(new URL(`../../../src/sim/fixture-records/${name}.json`, import.meta.url), 'utf8')).toBe(text);
-  });
-
   it.each(FIXTURES)('%s: loads as a stored game does: format 5, every state valid, written again to the same bytes, and carried over into real time', async (name) => {
     const text = await fixtureText(name);
     const loaded = deserializeCampaign(text);

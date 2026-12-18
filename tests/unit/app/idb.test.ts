@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { createController, indexedDbSaveStores, SAVE_DATABASE, SAVE_OBJECT_STORE } from '../../../src/app/controller/index.ts';
-import { newCampaign, serializeCampaign } from '../../../src/sim/index.ts';
+import { indexedDbSaveStores, SAVE_DATABASE, SAVE_OBJECT_STORE } from '../../../src/app/controller/index.ts';
+import { rtSaves } from '../../../src/sim/index.ts';
 import { fakeIndexedDb, fire } from './fake-idb.ts';
+import { DESIGN_WRITE, DESIGN_WRITE_2, rtController, rtText } from './helpers.ts';
 
 /*
  * The IndexedDB save slot against a small stand-in for IndexedDB that answers asynchronously, as
  * the real one does. What this does not cover: the real browser's IndexedDB (its transactions,
  * quota and private mode). The browser tests of the interface step cover that.
+ *
+ * Step 32d: the tests that played a controller run through the controller of the game in real time (the turn-based one is gone).
  */
 
 describe('IndexedDB save slot', () => {
@@ -66,21 +69,21 @@ describe('IndexedDB save slot', () => {
 
   it('the controller saves through it, and reloads from it', async () => {
     const fake = fakeIndexedDb();
-    const controller = await createController({ stores: indexedDbSaveStores(fake.factory), seed: 17 });
+    const controller = await rtController(indexedDbSaveStores(fake.factory), { seed: 17 });
     expect(await controller.dispatch({ type: 'new_campaign' })).toEqual({ ok: true });
     await controller.flush();
-    expect(fake.data.get('campaign')).toBe(serializeCampaign(newCampaign(17)));
-    await controller.dispatch({ type: 'set_rest', on: true });
+    expect(fake.data.get('campaign')).toBe(rtText(17));
+    await controller.dispatch(DESIGN_WRITE_2);
     await controller.flush();
-    const again = await createController({ stores: indexedDbSaveStores(fake.factory) });
+    const again = await rtController(indexedDbSaveStores(fake.factory));
     expect(again.status()).toEqual({ kind: 'playing' });
-    expect(again.plan().rest).toBe(true);
+    expect(again.view()?.design).toMatchObject({ hull_length: 250 });
   });
 
   it('the controller goes on in memory when IndexedDB refuses', async () => {
     const fake = fakeIndexedDb();
     fake.failOpen = true;
-    const controller = await createController({ stores: indexedDbSaveStores(fake.factory), seed: 17 });
+    const controller = await rtController(indexedDbSaveStores(fake.factory), { seed: 17 });
     expect(await controller.dispatch({ type: 'new_campaign' })).toEqual({ ok: true });
     await controller.flush();
     expect(controller.saving()).toBe('unavailable');
@@ -138,14 +141,14 @@ describe('IndexedDB compare and swap', () => {
 
   it('two controllers on one database: the later writer gets a conflict and writes nothing', async () => {
     const fake = fakeIndexedDb();
-    const first = await createController({ stores: indexedDbSaveStores(fake.factory) });
+    const first = await rtController(indexedDbSaveStores(fake.factory));
     await first.dispatch({ type: 'new_campaign', seed: 3 });
     await first.flush();
-    const second = await createController({ stores: indexedDbSaveStores(fake.factory) });
-    await first.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } });
+    const second = await rtController(indexedDbSaveStores(fake.factory));
+    await first.dispatch(DESIGN_WRITE);
     await first.flush();
     const stored = fake.data.get('campaign');
-    await second.dispatch({ type: 'set_design', section: 'window', values: { window_gap: 1 } });
+    await second.dispatch(DESIGN_WRITE_2);
     await second.flush();
     expect(second.saving()).toBe('conflict');
     expect(fake.data.get('campaign')).toBe(stored);
@@ -192,22 +195,22 @@ describe('IndexedDB failures inside a write', () => {
   it('the controller keeps the record state and holds the write back for a retry', async () => {
     for (const failure of ['failPut', 'abortAtCommit'] as const) {
       const fake = fakeIndexedDb();
-      const controller = await createController({ stores: indexedDbSaveStores(fake.factory) });
+      const controller = await rtController(indexedDbSaveStores(fake.factory));
       await controller.dispatch({ type: 'new_campaign', seed: 4 });
       await controller.flush();
       const before = fake.data.get('campaign');
       fake[failure] = 1;
-      await controller.dispatch({ type: 'set_design', section: 'door', values: { door_position: 'side' } });
+      await controller.dispatch(DESIGN_WRITE);
       await controller.flush();
       expect(fake.data.get('campaign')).toBe(before);
       expect(controller.saving()).toBe('unavailable');
       // The next write sends the held-back campaign, compared against the text that is really stored.
-      await controller.dispatch({ type: 'set_rest', on: true });
+      await controller.dispatch(DESIGN_WRITE_2);
       await controller.flush();
       expect(controller.saving()).toBe('ok');
       expect(fake.data.get('campaign')).not.toBe(before);
-      expect(JSON.parse(fake.data.get('campaign') as string)).toMatchObject({ current: { design: { door_position: 'side' } } });
-      expect(JSON.parse(fake.data.get('plan') as string)).toMatchObject({ plan: { rest: true } });
+      const written = rtSaves.loadRtCampaign(fake.data.get('campaign') as string);
+      expect(written.ok && written.campaign.current.design.hull_length).toBe(250);
     }
   });
 });
@@ -225,7 +228,7 @@ describe('opening IndexedDB', () => {
   it('an open that never answers times out: play goes on in memory, and a late connection is closed', async () => {
     const fake = fakeIndexedDb();
     fake.hangOpen = true;
-    const controller = await createController({ stores: indexedDbSaveStores(fake.factory, { timeoutMs: 10 }) });
+    const controller = await rtController(indexedDbSaveStores(fake.factory, { timeoutMs: 10 }));
     expect(controller.status()).toEqual({ kind: 'no_campaign', notice: null });
     expect(controller.saving()).toBe('unavailable');
     expect(await controller.dispatch({ type: 'new_campaign', seed: 2 })).toEqual({ ok: true });

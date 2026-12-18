@@ -9,11 +9,12 @@ import { boundProfile, BOUND_FAR, BOUND_OUTER, BOUND_RISE, BOUND_SHARED, boundWi
 import { neighbourList } from '../../../src/art/features.ts';
 import { Ray, Vector3 } from 'three';
 import { pickHex } from '../../../src/render/pick.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
 import { fieldsFor, shownHex } from '../../../src/render/explored.ts';
 import { mistCover, mistValue, MIST_DRIFT, plainAt } from '../../../src/render/fields.ts';
 import type { GameMap } from '../../../src/sim/index.ts';
 import { measure } from './outline-measure.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const fields = map.hexes.filter((h) => h.terrain === 'field');

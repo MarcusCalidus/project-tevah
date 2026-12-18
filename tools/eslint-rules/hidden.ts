@@ -25,27 +25,16 @@ export const HOLDERS: readonly string[] = [
   // The state and the campaign.
   'GameState',
   'Campaign',
-  'EndSeasonResult',
   'LoadResult',
-  // Making, advancing and changing them.
+  // Making and changing them (the season engine's `newCampaign`, `endSeason`, `resolveSeason` and the rest were deleted in step 32d).
   'newGame',
-  'newCampaign',
-  'campaignFromState',
-  'resolveSeason',
-  'endSeason',
-  'changeDesign',
   'setDesign',
-  'restartSeason',
-  'returnToYear',
   'serializeCampaign',
   'deserializeCampaign',
-  // Prepared states and the scripted player.
-  'fixtureState',
-  'fixtureCampaign',
+  // Prepared states: `fixtureState` and `fixtureCampaign` are no longer exports of the index (step 32d's review: their records
+  // stay out of the page's import graph); they are read from src/sim/fixtures.ts, which no other layer may import (`tevah/layers`).
   // Step 32a: a fixture's recorded campaign, as the text of a stored game.
   'fixtureText',
-  'referenceSeason',
-  'referenceTurn',
   // The engine in real time (step 18): what makes and advances its state, the state itself, the region with its
   // hidden `changeAt`, and the results that carry a state.
   'rtEngine',
@@ -156,7 +145,7 @@ const rule = {
         if (name !== undefined && HIDDEN_SET.has(name)) hidden(node, name);
       },
       Property(node: Node) {
-        // const { unity } = state;  const { endSeason } = await import('../sim/index.ts');  const { endSeason } = sim;
+        // const { unity } = state;  const { setDesign } = await import('../sim/index.ts');  const { setDesign } = sim;
         if (node.parent?.type !== 'ObjectPattern') return;
         const name = node.computed ? staticString(node.key as Node) : nameOf(node.key as Node);
         if (name === undefined) return;

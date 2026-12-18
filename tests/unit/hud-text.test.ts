@@ -20,9 +20,4 @@ describe('the words of the play screen that a first-time player reads', () => {
     // German: the button and the heading are one word, as they were.
     expect(german['ui.skills.heading']).toBe(german['ui.bar.skills']);
   });
-
-  it('says, in a line of its own, that no skill is in focus, without a number', () => {
-    expect(english['ui.forecast.no_focus']).toMatch(/no skill/i);
-    expect(english['ui.forecast.no_focus']).not.toMatch(/\d/);
-  });
 });

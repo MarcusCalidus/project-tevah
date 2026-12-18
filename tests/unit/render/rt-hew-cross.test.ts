@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { glbNodes } from '../art/ark-glb.ts';
 import { siteWork } from '../../../src/art/ark.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
 import { hewSpot } from '../../../src/render/rt-spots.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /**
  * Step 25b, round 4, and step 26f: the hewing as the built files have it and where the hewers stand.

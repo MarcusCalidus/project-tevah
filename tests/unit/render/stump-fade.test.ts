@@ -8,10 +8,11 @@ import { boxOf, standInLibrary } from '../../../src/render/models.ts';
 import type { Model } from '../../../src/render/models.ts';
 import { ObjectLayer, STUMP_FADE, stumpFade, STUMPS } from '../../../src/render/objects.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
 import { readGlb } from '../glb.ts';
 import type { GlbPart } from '../glb.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /** A pale cut face of a few pixels is drawn as a plus sign (CONTRIBUTING section 3): stumps are square blocks before that. */
 

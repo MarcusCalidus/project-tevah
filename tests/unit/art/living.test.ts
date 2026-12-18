@@ -24,8 +24,9 @@ import { hexCentre, mapRect } from '../../../src/render/coords.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { sceneReport, sightsOf, WORK_KINDS } from '../../../src/render/inview.ts';
 import type { WorkKind } from '../../../src/render/inview.ts';
-import { DESIGN_PARAMETERS, FIXTURES, fixtureState, getMap, MEMBERS, newCampaign, playerView, referenceSeason } from '../../../src/sim/index.ts';
-import type { Campaign, MemberId, Order, PlayerView, TaskId } from '../../../src/sim/index.ts';
+import { DESIGN_PARAMETERS, FIXTURES, getMap, MEMBERS, playerView } from '../../../src/sim/index.ts';
+import type { GameState, MemberId, Order, PlayerView, TaskId } from '../../../src/sim/index.ts';
+import { fixtureCampaign, fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const view = (f: (typeof FIXTURES)[number]): PlayerView => playerView(fixtureState(f));
@@ -105,17 +106,18 @@ function randomPlan(v: PlayerView, seed: number): PlannedOrders {
   return out;
 }
 
-/** The views of a few seeded campaigns, a season at a time (the reference strategy plays them). */
+/**
+ * The views of played campaigns, a few seasons apart (step 32d: the season engine that played seeded campaigns forward by the
+ * reference strategy is gone): the year starts that the recorded fixtures keep, which are states of played campaigns, taken from
+ * the start on at a stride of `every` seasons, up to `upTo` seasons. Each seed number picks a fixture, in turn.
+ */
+const PLAYED = ['late', 'complete', 'lamech', 'midgame'] as const;
 function seededViews(seeds: readonly number[], every: number, upTo: number): PlayerView[] {
   const out: PlayerView[] = [];
-  for (const seed of seeds) {
-    let c: Campaign = newCampaign(seed);
-    for (let t = 0; t < upTo && !c.current.complete; t++) {
-      if (t % every === 0) out.push(playerView(c.current));
-      const r = referenceSeason(c);
-      if (!r.ok) break;
-      c = r.campaign;
-    }
+  for (const [k] of seeds.entries()) {
+    const states = fixtureCampaign(PLAYED[k % PLAYED.length] as (typeof PLAYED)[number]).restorePoints;
+    // A restore point is the start of a year, four seasons apart.
+    for (let i = 0; i < states.length && i * 4 < upTo; i += Math.max(1, Math.round(every / 4))) out.push(playerView(states[i] as GameState));
   }
   return out;
 }
@@ -709,7 +711,7 @@ describe('what is heard is what is drawn', () => {
 
 describe('a member with a work order is always drawn doing that work', () => {
   it('at every stage of the ark, for every kind of order, with up to all eight at the same work', () => {
-    const stages = seededViews([5], 2, 200);
+    const stages = seededViews([5, 6], 2, 200);
     expect(stages.length).toBeGreaterThan(40);
     let checked = 0;
     for (const v of [...FIXTURES.map(view), ...stages]) {

@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { FOOD_PER_SEASON } from '../../../../src/sim/data/food.ts';
 import { EXPLORE_REACH_MM, SEASON_TICKS, WARN_TICKS } from '../../../../src/sim/data/rt.ts';
-import { SMITH_PRICE } from '../../../../src/sim/data/tools.ts';
+import { SMITH_PRICE, TOOL_FULL } from '../../../../src/sim/data/tools.ts';
 import { HEX_COUNT, neighbours } from '../../../../src/sim/hex.ts';
+import { TOOL_SETS } from '../../../../src/sim/ids.ts';
+import type { ToolSet } from '../../../../src/sim/ids.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { newGame } from '../../../../src/sim/newgame.ts';
 import { act } from '../../../../src/sim/rt/act.ts';
+import { actCampaign, rtCampaignFromState, tickCampaign } from '../../../../src/sim/rt/campaign.ts';
 import { checkOrder } from '../../../../src/sim/rt/errands.ts';
 import { centreOf, distanceMm } from '../../../../src/sim/rt/geometry.ts';
+import { wornBy } from '../../../../src/sim/rt/labour.ts';
 import { newRtGame } from '../../../../src/sim/rt/newgame.ts';
 import type { RtAction, RtEvent, RtOrder, RtState } from '../../../../src/sim/rt/types.ts';
 import { sightFrom } from '../../../../src/sim/rt/walk.ts';
 import { withinReach } from '../../../../src/sim/rt/zones.ts';
-import { acting, allExplored, at, hexOf, member, patchRt, play, stillRegions, withMembers, withRegions, withoutRoutine } from './helpers.ts';
+import { acting, allExplored, at, careful, fedGame, hexOf, LONG_PLAY_MS, member, patchRt, play, stillRegions, toSmith, withMembers, withRegions, withoutRoutine } from './helpers.ts';
 import { frozenWarn } from './oracle.ts';
 
 const map = getMap();
@@ -205,6 +209,121 @@ describe('rules section 6: visit_smith', () => {
     // Paid for and on its way home with shem: still on its way.
     const paid = visit(worn(40, 30, 500)).state;
     expect(refusal(paid, { type: 'order', member: 'ham', order: { kind: 'visit_smith', settlement: SMITH, sets: ['shaping'] } })).toBe('set_on_its_way');
+  });
+});
+
+/*
+ * Step 32d's review: two tests of section 22 at the smith's (tools.test.ts at cf51d0b8) went with the season engine; here they are asked
+ * of the engine in real time, where a repair is paid at the smith's and the set is whole again when its member is home.
+ */
+describe('section 22 in real time: tools rise only at the smith\'s, and a failed season leaves no flag', () => {
+  it('the household cannot repair its tools itself: a set rises only at the smith\'s', { timeout: LONG_PLAY_MS }, () => {
+    // Sixty seasons of seed 12 with fellers, haulers and hewers at work, the map explored, the larder kept full (food is not the subject);
+    // a disagreement is talked through and a set that is not sharp is taken to a smith by a hauler (helpers.ts `toSmith`) at each season's
+    // start. Tools wear slowly, so the test lowers them (never raises them) at four season starts, so that the smith is needed.
+    const homeWood = map.forests.find((h) => map.hexes[h]?.region === 'home_valley') as number;
+    let s = acting(
+      allExplored(fedGame(12, 1e6)),
+      { type: 'set_role', member: 'noah', role: 'feller', zone: centreOf(homeWood) },
+      { type: 'set_role', member: 'shem', role: 'feller', zone: centreOf(homeWood) },
+      { type: 'set_role', member: 'ham', role: 'hauler' },
+      { type: 'set_role', member: 'japheth', role: 'hewer' },
+      { type: 'set_role', member: 'shem_wife', role: 'hauler' },
+      { type: 'set_role', member: 'japheth_wife', role: 'hewer' },
+    );
+    /** Sets paid for at the smith's and not yet home, by member. */
+    const paid = new Map<string, Set<ToolSet>>();
+    let rises = 0;
+    const risen = new Set<ToolSet>();
+    for (let season = 0; season < 60; season++) {
+      const lowered = season % 15 === 0 ? { felling: Math.min(s.tools.felling, 45), shaping: Math.min(s.tools.shaping, 25) } : s.tools;
+      s = careful(patchRt(s, { tools: lowered, stock: { ...s.stock, larder: 1e6 } }));
+      const visit = toSmith(s);
+      const now: RtAction[] = [...(visit ? [visit] : []), ...(s.disagreement && s.talk === null ? [{ type: 'talk' as const }] : [])];
+      s = play(s, s.tick + SEASON_TICKS, { [s.tick]: now }, (before, after, events) => {
+        for (const e of events) {
+          if (e.id !== 'tools_repaired') continue;
+          const who = String(e.params.member);
+          paid.set(who, new Set([...(paid.get(who) ?? []), e.params.set as ToolSet]));
+        }
+        for (const set of TOOL_SETS) {
+          if (after.tools[set] <= before.tools[set]) continue;
+          // A rise: to full, brought home by a member who paid for it at the smith's. The set is whole when they arrive, and the work of
+          // that same tick wears it as every tick does: full less k ticks' wear for the k members who used it in that tick.
+          rises++;
+          risen.add(set);
+          const wear = Array.from({ length: 9 }, (_, k) => wornBy(TOOL_FULL, set, k));
+          expect(wear, `${set} at tick ${before.tick}`).toContain(after.tools[set]);
+          const bringer = before.members.find((m) => m.repairs.includes(set) && !member(after, m.id).repairs.includes(set));
+          expect(bringer, `who brought ${set} home at tick ${before.tick}`).toBeDefined();
+          if (!bringer) continue;
+          // At home in that tick: the member arrives there and may set off for their role in the same tick.
+          const atHome = [map.home, ...neighbours(map.home)];
+          expect([hexOf(before, bringer.id), hexOf(after, bringer.id)].every((h) => atHome.includes(h)), `${bringer.id} home at tick ${before.tick}`).toBe(true);
+          expect(paid.get(bringer.id)?.has(set), `${bringer.id} paid for ${set}`).toBe(true);
+          paid.get(bringer.id)?.delete(set);
+        }
+      }).state;
+    }
+    expect(rises).toBeGreaterThanOrEqual(6);
+    expect([...risen].sort()).toEqual(['felling', 'shaping']);
+  });
+
+  it('a failed season leaves no flag: after the return the offer is told again', () => {
+    // Seed 2968, the map explored, river_bend and the far uplands open (Shem's way home is then short enough to leave river_bend in time
+    // once he is called), river_bend threatened and unsafe at the end of season 0 (its alert open), tools worn. Shem is sent
+    // to river_bend's smith with the player's yes: the offer is told at tick 466 and he is still in the region at the season's end.
+    const open = withoutRoutine(stillRegions(allExplored(newRtGame(SEED)), ['river_bend', 'far_uplands']));
+    const start = patchRt(open, {
+      tools: { felling: 50, shaping: 50 },
+      stock: { ...open.stock, larder: 500 },
+      regions: open.regions.map((r) => (r.id === 'river_bend' ? { ...r, status: 'threatened' as const, changeAt: 0, named: false } : r)),
+      alerts: [{ region: 'river_bend', members: [] }],
+    });
+    const send: RtAction = { type: 'order', member: 'shem', order: { kind: 'visit_smith', settlement: SMITH, sets: ['felling'] }, confirmed: true };
+    const sent = actCampaign(rtCampaignFromState(start), send);
+    if (!sent.ok) throw new Error(sent.reason);
+    let c = sent.campaign;
+    const offers: number[] = [];
+    let failed: Extract<ReturnType<typeof tickCampaign>, { failure: unknown }> | null = null;
+    while (!failed && c.current.tick < SEASON_TICKS) {
+      const r = tickCampaign(c);
+      if (!r.ok) {
+        if (!('failure' in r)) throw new Error('refused');
+        failed = r;
+        break;
+      }
+      if (r.events.some((e) => e.id === 'smith_offer')) offers.push(c.current.tick);
+      c = r.campaign;
+    }
+    expect(offers).toEqual([466]);
+    expect(c.current.smithOfferTold).toBe(true);
+    expect(failed?.failure).toEqual({ id: 'member_in_danger', params: { member: 'shem', region: 'river_bend', count: 1 } });
+    // Back at the season's start: the flag as it was there.
+    const back = failed?.campaign;
+    if (!back) throw new Error('no campaign');
+    expect(back.current.tick).toBe(0);
+    expect(back.current.smithOfferTold).toBe(false);
+    // The player sends him again and calls him home once he has paid: the offer is told again, once, and the season ends well.
+    const again = actCampaign(back, send);
+    if (!again.ok) throw new Error(again.reason);
+    c = again.campaign;
+    const told: number[] = [];
+    let recalled = false;
+    while (c.current.tick < 2 * SEASON_TICKS) {
+      if (told.length > 0 && !recalled) {
+        const r = actCampaign(c, { type: 'recall', region: 'river_bend' });
+        if (!r.ok) throw new Error(r.reason);
+        c = r.campaign;
+        recalled = true;
+      }
+      const r = tickCampaign(c);
+      if (!r.ok) throw new Error(`failed at ${c.current.tick}: ${JSON.stringify('failure' in r ? r.failure : r.refusal)}`);
+      if (r.events.some((e) => e.id === 'smith_offer')) told.push(c.current.tick);
+      c = r.campaign;
+    }
+    expect(told).toEqual([466]);
+    expect(c.current.smithOfferTold).toBe(true);
   });
 });
 

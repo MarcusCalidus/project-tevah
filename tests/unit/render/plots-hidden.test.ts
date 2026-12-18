@@ -4,7 +4,7 @@ import { hexAtWorld, worldCentre } from '../../../src/art/hex.ts';
 import { fieldEdgeLayout } from '../../../src/art/placement.ts';
 import { newPlotPoint, pieceVersion, plotAt, showPlots, shownToPlots } from '../../../src/art/plots.ts';
 import type { PlotPoint } from '../../../src/art/plots.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap, PlayerView } from '../../../src/sim/index.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import { Crops } from '../../../src/render/crops.ts';
@@ -12,6 +12,7 @@ import { HeightGrid } from '../../../src/render/heights.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { pickHex } from '../../../src/render/pick.ts';
 import { Ray, Vector3 } from 'three';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /**
  * Blocker 1 of the review of step 24: a field's piece tells nothing of hidden land. Each hidden

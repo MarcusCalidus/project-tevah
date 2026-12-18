@@ -13,11 +13,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
 import type { QualityName } from '../../../src/render/quality.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap, PlayerView, StageInfo } from '../../../src/sim/index.ts';
 import type { PlannedOrders } from '../../../src/art/family.ts';
 import type { ArkView } from '../../../src/art/ark.ts';
 import type { Quality } from '../../../src/render/quality.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /** One thing the ark draws (ArkLayer.drawn). */
 export interface Drawn {

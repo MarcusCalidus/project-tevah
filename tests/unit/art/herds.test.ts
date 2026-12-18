@@ -290,7 +290,8 @@ describe('the cattle beside the pen', () => {
     const { groundModel, hexDistance, MAT, newSample, sampleGround } = await import('../../../src/art/ground.ts');
     const { settlementPieces } = await import('../../../src/art/people.ts');
     const { worldCentre } = await import('../../../src/art/hex.ts');
-    const { FIXTURES, fixtureState, playerView } = await import('../../../src/sim/index.ts');
+    const { FIXTURES, playerView } = await import('../../../src/sim/index.ts');
+    const { fixtureState } = await import('../../../src/sim/fixtures.ts');
     const { shownHerds } = await import('../../../src/render/herds.ts');
     const model = groundModel(map);
     const sample = newSample();
@@ -394,7 +395,8 @@ describe('the cattle and the people', () => {
   it('keep clear of everyone’s whole way, the family’s too, in every fixture', async () => {
     const { allHerdsOf } = await import('../../../src/art/cattle.ts');
     const { familyLayout } = await import('../../../src/art/family.ts');
-    const { FIXTURES, fixtureState, playerView } = await import('../../../src/sim/index.ts');
+    const { FIXTURES, playerView } = await import('../../../src/sim/index.ts');
+    const { fixtureState } = await import('../../../src/sim/fixtures.ts');
     const cattle = allHerdsOf(map).filter((a) => a.key.includes(':cattle'));
     expect(cattle.length).toBeGreaterThan(0);
     const gap = (p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number => {

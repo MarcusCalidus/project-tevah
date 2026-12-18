@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { keepSiteGround, siteKey, siteWorkFresh, warmSiteGround } from '../../../src/art/ark.ts';
 import { showPlots } from '../../../src/art/plots.ts';
-import { fixtureState, getMap, playerView, rtEngine } from '../../../src/sim/index.ts';
+import { getMap, playerView, rtEngine } from '../../../src/sim/index.ts';
 import type { RtView } from '../../../src/sim/index.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
 import { policyOf } from '../render/rt-harness.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /**
  * Step 25b, round 2: the building ground's layout keeps what it learned of the ground (whether a room

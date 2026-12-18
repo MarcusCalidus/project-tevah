@@ -15,8 +15,9 @@ import { describe, expect, it } from 'vitest';
 import { arkPlan, stepNode } from '../../../src/art/ark.ts';
 import type { ArkPiece } from '../../../src/art/ark.ts';
 import { PALETTE, srgbToLinear } from '../../../src/art/palette.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import { Bvh, cross, dot, glbNodes } from './ark-glb.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 

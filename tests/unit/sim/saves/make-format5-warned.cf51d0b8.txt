@@ -1,0 +1,51 @@
+/*
+ * Step 32d (cure round): the source campaigns of two tests of loading a format-2 save, as the
+ * season engine of commit cf51d0b8 (the last before step 32d deleted it) played them. Those tests
+ * strip each warning response's member and load the text as format 2; a campaign in which nothing
+ * was built and no timber was felled passes migrations 3 to 4 and 4 to 5 unchanged, so the loaded
+ * campaign must equal the recorded one.
+ *
+ * Kept as text: it imports the code of that commit and runs only on a copy of it. Made with Node
+ * (it strips the types itself), outside the repository's src/:
+ *   git archive cf51d0b8 src/sim tests/unit/sim/helpers.ts package.json | tar -x -C <dir>
+ *   copy this file to <script>.mjs (anywhere); BASE=<dir> OUT=<out> node <script>.mjs
+ * It writes a.json (format5-seed1-warned-turn3.json) and b.json (format5-seed1-warned-turn6.json),
+ * each byte for byte as serializeCampaign wrote it. Two runs give the same bytes.
+ */
+import { writeFileSync, mkdirSync } from 'node:fs';
+const BASE = process.env.BASE;
+const OUT = process.env.OUT;
+const sim = await import(`${BASE}/src/sim/index.ts`);
+const { exploreAll, map, patch, plan, quietSeed } = await import(`${BASE}/tests/unit/sim/helpers.ts`);
+const { hexStatus } = await import(`${BASE}/src/sim/world.ts`);
+const game = (seed = quietSeed()) => exploreAll(sim.newGame(seed));
+const s0 = map.settlements[0];
+
+// tests/unit/sim/decisions-48-51.test.ts: three seasons in which Noah warns at the first settlement.
+let c = sim.campaignFromState(game());
+for (let k = 0; k < 3; k++) {
+  const r = sim.endSeason(c, plan({ noah: { task: 'warn', hex: s0 } }));
+  if (!r.ok) throw new Error('failed');
+  c = r.campaign;
+}
+const a = sim.serializeCampaign(c);
+
+// tests/unit/sim/review-2c.test.ts: six seasons in which Noah warns at a settlement in a safe region;
+// the first seed whose restore point of year 2 holds a response (seed 1).
+function campaignWithWarnings() {
+  for (let seed = 1; seed < 50; seed++) {
+    const start = game(seed);
+    let c = sim.campaignFromState(patch(start, { stock: { ...start.stock, larder: 200 } }));
+    for (let k = 0; k < 6 && c; k++) {
+      const hex = map.settlements.find((h) => hexStatus(c.current, h) === 'safe');
+      const r = sim.endSeason(c, plan(hex === undefined ? {} : { noah: { task: 'warn', hex } }));
+      c = r.ok ? r.campaign : null;
+    }
+    if (c?.restorePoints[1]?.lastEvents.some((e) => e.id === 'warn_response')) return c;
+  }
+  throw new Error('no campaign');
+}
+const b = sim.serializeCampaign(campaignWithWarnings());
+mkdirSync(OUT, { recursive: true });
+writeFileSync(`${OUT}/a.json`, a);
+writeFileSync(`${OUT}/b.json`, b);

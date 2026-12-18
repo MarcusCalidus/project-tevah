@@ -1,24 +1,5 @@
 import type { DesignOption } from './data/design.ts';
-import type {
-  Cargo,
-  DesignParameterId,
-  EventId,
-  FailureId,
-  HusbandId,
-  MemberId,
-  PracticeGroup,
-  PrepareTopic,
-  RefusalReason,
-  RegionId,
-  RegionStatus,
-  ReportId,
-  SectionId,
-  SkillId,
-  StageId,
-  TaskId,
-  ToolSet,
-  WorshipFormat,
-} from './ids.ts';
+import type { Cargo, DesignParameterId, EventId, FailureId, HusbandId, MemberId, PracticeGroup, PrepareTopic, RegionId, RegionStatus, ReportId, SectionId, SkillId, StageId, TaskId, ToolSet, WorshipFormat } from './ids.ts';
 
 /** Parameters of a report entry, event or failure: ids, numbers and yes/no values only, never text. */
 export type Params = Readonly<Record<string, string | number | boolean>>;
@@ -175,15 +156,3 @@ export interface GameState {
   readonly lastEvents: readonly GameEvent[];
 }
 
-/** Result of `resolveSeason`. */
-export type SeasonResult =
-  | {
-      readonly ok: true;
-      readonly state: GameState;
-      readonly report: readonly ReportEntry[];
-      readonly events: readonly GameEvent[];
-    }
-  | { readonly ok: false; readonly failure: Failure };
-
-/** Result of checking an order. `cost` is the path cost `d` from the site to the target. */
-export type OrderCheck = { readonly ok: true; readonly cost: number } | { readonly ok: false; readonly reason: RefusalReason };

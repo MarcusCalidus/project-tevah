@@ -9,18 +9,6 @@
 export { FORMAT_VERSION } from './campaign.ts';
 /** Campaign: current state, state at the season's start, one restore point per year. */
 export type { Campaign, LoadResult } from './campaign.ts';
-export type { EndSeasonResult } from './season-campaign.ts';
-/** newCampaign(seed): a new campaign at turn 0. campaignFromState(state): a campaign that starts from a state. */
-export { campaignFromState } from './campaign.ts';
-export { newCampaign } from './season-campaign.ts';
-/** endSeason(campaign, plan): resolves the season; on a failure (or the refusal campaign_complete) the campaign is returned unchanged. */
-export { endSeason } from './season-campaign.ts';
-/** changeDesign(campaign, section, values): a design change on the current state (section 8). */
-export { changeDesign } from './season-campaign.ts';
-/** restartSeason(campaign): back to the state at the start of the current season. */
-export { restartSeason } from './season-campaign.ts';
-/** returnToYear(campaign, year): back to the start of an earlier year; later restore points are discarded. restoreYears lists the years. */
-export { returnToYear, restoreYears } from './season-campaign.ts';
 /** serializeCampaign / deserializeCampaign: versioned JSON text; MIGRATIONS[v] turns format v into v + 1. */
 export { serializeCampaign, deserializeCampaign, MIGRATIONS } from './campaign.ts';
 
@@ -30,11 +18,9 @@ export type {
   GameState,
   SeasonPlan,
   Order,
-  OrderCheck,
   ReportEntry,
   GameEvent,
   Failure,
-  SeasonResult,
   Params,
   DesignValues,
   MemberState,
@@ -45,18 +31,8 @@ export type {
 } from './types.ts';
 /** newGame(seed): the state at turn 0; the commission is in `lastEvents`. */
 export { newGame } from './newgame.ts';
-/** resolveSeason(state, plan): pure; the next state with report and events, or a failure and no state. */
-export { resolveSeason } from './resolve.ts';
-/** What one member's order produced or is expected to produce. */
-export type { Output } from './resolve.ts';
 /** emptyPlan(): a plan with only rest days kept (decision 89): no worship evening, no focus, everybody stays. */
 export { emptyPlan } from './api.ts';
-/**
- * seasonPlan(source, previous): the plan a new season starts with (decision 123): emptyPlan() with
- * the skill in focus of `previous` kept while it can still be the focus (not yet learned). Null
- * `previous`: no focus. Never picks a skill of its own.
- */
-export { seasonPlan } from './api.ts';
 
 // The map (section 2).
 /**
@@ -89,22 +65,12 @@ export type { Source } from './api.ts';
 /** playerView(source): what the player may see (section 21); the interface and the renderer work from it. */
 export { playerView } from './api.ts';
 export type { PlayerView } from './view.ts';
-/** checkOrder(source, member, order): possible (with path cost d) or a refusal reason. ordersAt: the orders that fit a hex. */
-export { checkOrder, ordersAt } from './api.ts';
-/** normalizeOrder(order): the order as the season's resolution reads it (the footprint is one place, decision 79). Read-only, for the map's layout (decision 131). */
-export { normalizeOrder } from './orders.ts';
-/**
- * orderOutlook(source, plan, member, order): what the order is expected to give and take this
- * season with the rest of the plan as it stands (decision 104): gives and takes as resource ids
- * with plain amounts (each says whether it is exact or an expectation), the way's cost, the limit
- * that cut it, the practice group and the set of tools it wears. A refused order gives its reason.
- */
-export { orderOutlook } from './api.ts';
-export type { OrderOutlook, OutlookAmount, OutlookResult } from './outlook.ts';
 /** isThreatened(source, hex): the hex lies in a threatened region (warn before accepting the order). */
 export { isThreatened } from './api.ts';
 /** pathTo(source, hex): the cheapest path from the site and its cost d, or null. */
 export { pathTo } from './api.ts';
+/** normalizeOrder(order): the order as the season's resolution read it (the footprint is one place, decision 79). Read-only, for the map's layout (decision 131). */
+export { normalizeOrder } from './orders.ts';
 /** seasonOf / yearOf: the season and year of a turn. */
 export { seasonOf, yearOf } from './world.ts';
 /**
@@ -113,20 +79,9 @@ export { seasonOf, yearOf } from './world.ts';
  * the state it was sent with it, so that the answers asked on that state share what staycost.ts keeps beside a sealed one.
  */
 export { owned } from './world.ts';
-/**
- * forecast(source, plan): expected outputs (with the tools as they are), refused orders, the food
- * (seasons it lasts, the expected crop, whether it lasts to the next harvest), worn or blunt tools,
- * the current stage's need, years left, and whether several members warn while the household is not
- * prepared for ridicule (decision 64).
- */
-export { forecast } from './api.ts';
-export type { Forecast, SkillInfo, StageInfo } from './queries.ts';
-/** unityWord(source): the word for unity (never the number). */
-export { unityWord } from './api.ts';
+export type { SkillInfo, StageInfo } from './queries.ts';
 /** comfortPossible(source) and talkPossible(source): whether comfort and talk can be chosen this season. */
 export { comfortPossible, talkPossible } from './api.ts';
-/** skillStatus(source): each skill's progress and whether it can be the focus. stageStatus(source): each stage's progress. */
-export { skillStatus, stageStatus } from './api.ts';
 
 // The engine in real time (docs/rtwp-rules.md), beside the season engine until it carries a whole
 // campaign: two frozen objects and the types with the prefix `Rt`. `rtEngine` and the types that hold
@@ -220,15 +175,7 @@ export type {
   RecallRefusal as RtRecallRefusal,
 } from './rt/index.ts';
 
-// Reference strategy and fixtures.
-/** referenceTurn(state, options?): the design changes and plan of a careful player. referenceSeason(campaign, options?): plays them. */
-export { referenceTurn, referenceSeason, REFERENCE_DEFAULTS } from './strategy.ts';
-export type { ReferenceTurn, DesignChange, ReferenceOptions } from './strategy.ts';
-/**
- * fixtureCampaign(name) / fixtureState(name): prepared states played with the reference strategy from a fixed seed.
- * fixturePlan(name): the plan a fixture comes with for its season (`stage_end`, `lamech`), or null.
- */
-export { fixtureCampaign, fixturePlan, fixtureState } from './fixtures.ts';
+// Fixtures.
 /**
  * The fixtures as recorded data (step 32a): fixtureText(name) loads, on demand, the recorded campaign of a fixture
  * as the text of a stored game (format 5), to be read with deserializeCampaign or rtSaves.loadRtCampaign.
@@ -271,7 +218,6 @@ export {
   EVENT_IDS,
   FIXTURES,
   OUTLOOK_RESOURCES,
-  OUTLOOK_LIMITS,
 } from './ids.ts';
 export type {
   MemberId,
@@ -306,5 +252,4 @@ export type {
   EventId,
   FixtureName,
   OutlookResource,
-  OutlookLimit,
 } from './ids.ts';

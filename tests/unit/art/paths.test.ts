@@ -3,7 +3,8 @@ import { features, neighbourList, pathNetwork, toldPaths } from '../../../src/ar
 import type { Curve, PathNetwork } from '../../../src/art/features.ts';
 import { buildingGround } from '../../../src/art/site.ts';
 import { shownHex } from '../../../src/render/explored.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 

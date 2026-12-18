@@ -6,7 +6,7 @@
  * arrow, not an I-beam (that would be a T at each end); a tool is slanted, never hanging; a sprout's leaves are slanted;
  * a sheaf has no tie; the end of a path is a hollow diamond; the mark for "no order" is a dashed rounded square.
  */
-import type { SeasonId, TaskId } from '../../sim/index.ts';
+import type { SeasonId } from '../../sim/index.ts';
 import { svg } from '../dom.ts';
 
 const wrap = (inner: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="glyph">${inner}</svg>`;
@@ -66,21 +66,3 @@ export function glyph(name: GlyphName): SVGSVGElement {
 /** The glyph of a turn of the year, by its id. */
 export const turnGlyph = (season: SeasonId): GlyphName => season;
 
-const ORDER_GLYPHS: Readonly<Record<TaskId, GlyphName>> = {
-  fell: 'fell',
-  haul: 'haul',
-  hew: 'hew',
-  join: 'join',
-  gather_tar: 'gather_tar',
-  boil_tar: 'boil_tar',
-  coat: 'coat',
-  farm: 'farm',
-  store: 'store',
-  explore: 'explore',
-  warn: 'warn',
-  visit_smith: 'visit_smith',
-  stay: 'stay',
-};
-
-/** The glyph of an order's task. */
-export const orderGlyph = (task: TaskId): GlyphName => ORDER_GLYPHS[task];

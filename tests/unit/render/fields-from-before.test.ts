@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureState, getMap, playerView, rtEngine } from '../../../src/sim/index.ts';
+import { getMap, playerView, rtEngine } from '../../../src/sim/index.ts';
 import type { GroundView } from '../../../src/art/ground-view.ts';
 import { riverCourse } from '../../../src/art/placement.ts';
 import { groundFieldsWork } from '../../../src/render/fields.ts';
@@ -8,6 +8,7 @@ import { shownHex, stateOf } from '../../../src/render/explored.ts';
 import { RtSync } from '../../../src/render/rt-view.ts';
 import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
 import { policyOf } from './rt-harness.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /**
  * Step 25b, round 2: when land opens while the clock runs, the mist and the washes are worked out

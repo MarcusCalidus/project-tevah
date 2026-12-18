@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SEASON_TICKS } from '../../../../src/sim/data/rt.ts';
 import { PRACTICE_GROUPS, UNITY_WORDS } from '../../../../src/sim/ids.ts';
+import type { SectionId } from '../../../../src/sim/ids.ts';
 import { getMap } from '../../../../src/sim/mapgen.ts';
 import { centreOf, distanceMm } from '../../../../src/sim/rt/geometry.ts';
 import { rtEngine } from '../../../../src/sim/rt/index.ts';
@@ -227,5 +228,38 @@ describe('rules section 17: the view shows only explored land', () => {
     expect(walked).toBeGreaterThan(0);
     // Land was explored on the way, and what lies on it came into the view.
     expect(s.explored.filter((e) => e === 1).length).toBeGreaterThan(s0.explored.filter((e) => e === 1).length);
+  });
+});
+
+/*
+ * Step 32d's review: decisions-89-91.test.ts "tells which section the frame waits for: the hull, the entrance, or both; the first is the
+ * hull" asked the season engine's view and forecast; here the view of the engine in real time, and the event that tells it.
+ */
+describe('decision 91: the frame waits for the hull and the entrance, in the view in real time', () => {
+  const HULL = { hull_material: 'resinous', hull_length: 300, hull_width: 50, hull_height: 30 } as const;
+  const withDesign = (values: Partial<Record<string, string | number>>): RtState => {
+    const s = fedGame(1);
+    return patchRt(s, { design: { ...s.design, ...values } });
+  };
+
+  it('tells which section the frame waits for: the hull, the entrance, or both; the first is the hull', () => {
+    const cases: [RtState, SectionId[]][] = [
+      [withDesign({}), ['hull', 'door']],
+      [withDesign(HULL), ['door']],
+      [withDesign({ door_position: 'end' }), ['hull']],
+      [withDesign({ ...HULL, door_position: 'side' }), []],
+    ];
+    for (const [state, missing] of cases) {
+      const v = view(state);
+      expect(v.currentStage).toBe('frame');
+      expect(v.designMissing).toEqual(missing);
+      expect(v.designNeeded).toBe(missing[0] ?? null);
+      expect(v.stages.find((st) => st.stage === 'frame')?.designMissing).toEqual(missing);
+      // The first tick tells the section to set (the first of them), or nothing once both are set.
+      const r = rtEngine.tick(state);
+      if (!r.ok) throw new Error(r.failure.id);
+      const told = r.events.filter((e) => e.id === 'design_needed');
+      expect(told).toEqual(missing.length > 0 ? [{ id: 'design_needed', params: { stage: 'frame', section: missing[0] } }] : []);
+    }
   });
 });

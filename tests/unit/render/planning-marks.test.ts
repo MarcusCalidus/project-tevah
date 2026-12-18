@@ -8,9 +8,10 @@ import { mapRect } from '../../../src/render/coords.ts';
 import { fieldsFor, shownHex } from '../../../src/render/explored.ts';
 import { frontierValue, MIST_CLEAR, MIST_DRIFT, MIST_FULL, MIST_RANGE, mistCover, mistValue, plainCover, PLAIN_CLEAR, PLAIN_FULL, sampleField, TONGUE_SCALE } from '../../../src/render/fields.ts';
 import { PLANNING_FIELDS, PLANNING_MIST_SOFT, PLANNING_RIVER_EASE, PLANNING_WASH_BEND, planningWashPoint } from '../../../src/render/shaders.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap } from '../../../src/sim/index.ts';
 import { measure, STRAIGHT_TOL } from './outline-measure.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /**
  * The planning view freed from the lattice of hexes (step 26h, decision 211): its marks for woods,

@@ -18,8 +18,9 @@ import { boxOf, standInLibrary } from '../../../src/render/models.ts';
 import type { Model } from '../../../src/render/models.ts';
 import { ObjectLayer } from '../../../src/render/objects.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
 import { readGlb } from '../glb.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const pits = map.hexes.filter((h) => h.terrain === 'tarpit');

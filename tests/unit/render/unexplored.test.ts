@@ -4,8 +4,9 @@ import { showPlots } from '../../../src/art/plots.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import { HeightGrid, MIST_LEVEL } from '../../../src/render/heights.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const view = playerView(fixtureState('start'));

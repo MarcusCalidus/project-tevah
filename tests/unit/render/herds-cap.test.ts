@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { allHerdsOf } from '../../../src/art/cattle.ts';
 import { advancingHerd, movingHerd, shownHerds } from '../../../src/render/herds.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
-import { fixtureState, getMap, playerView, FIXTURES } from '../../../src/sim/index.ts';
+import { getMap, playerView, FIXTURES } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 

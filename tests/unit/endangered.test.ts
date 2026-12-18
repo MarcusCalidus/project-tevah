@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { endangered as endangeredBy } from '../../src/ui/play/logic.ts';
-import { emptyPlan, fixtureState, getMap, isThreatened } from '../../src/sim/index.ts';
+import { emptyPlan, getMap, isThreatened } from '../../src/sim/index.ts';
 import type { GameState, MemberId, Order, RegionId } from '../../src/sim/index.ts';
+import { fixtureState } from '../../src/sim/fixtures.ts';
 
 /** A state of the midgame fixture in which the named regions have the given status and every other one is safe. */
 function withRegions(status: 'safe' | 'threatened' | 'unsafe', only?: RegionId): GameState {

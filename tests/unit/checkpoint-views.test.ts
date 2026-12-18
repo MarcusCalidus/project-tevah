@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { fixtureState, getMap, playerView } from '../../src/sim/index.ts';
+import { getMap, playerView } from '../../src/sim/index.ts';
 import { parseMapHooks } from '../../src/app/map-hooks.ts';
 import { arkShots, directionLabel, forestEdgeHex, homeShots, mapShots, regionsHex, ROUND_FIXTURES, ROUND_SCENES, ROUND_YAWS, roundPlain, roundOutRoot, ROUND_OWN_HOOKS, roundPlan, roundQuery, roundSheets, RoundError, settlementHex, titleShots, wrapYaw } from '../../tools/checkpoint/views.ts';
+import { fixtureState } from '../../src/sim/fixtures.ts';
 
 describe('the map checkpoint’s views', () => {
   const map = getMap();
@@ -284,9 +285,12 @@ describe('the round mode’s query and output folder (step 26a, third round)', (
   });
 
   it('lets other hooks through, in the query of every picture, before the yaw', () => {
-    const plan = roundPlan({ fixtures: ['late'], at: home, query: 'rt=1&marks=demo', yaws: [90] });
-    expect(plan.sheets[0]?.pictures[0]?.query).toBe(`fixture=late&still=1&quality=high&hex=${home}&zoom=0.06&panel=none&rt=1&marks=demo&yaw=90`);
-    expect(parseMapHooks(`?${plan.sheets[0]?.pictures[0]?.query}`)).toMatchObject({ yaw: 90, marks: 'demo' });
+    // Hooks the page still reads (step 32d took `rt=1` and `marks=` away with the turn-based page).
+    const plan = roundPlan({ fixtures: ['late'], at: home, query: 'content=unchecked&seed=3', yaws: [90] });
+    const query = plan.sheets[0]?.pictures[0]?.query ?? '';
+    expect(query).toBe(`fixture=late&still=1&quality=high&hex=${home}&zoom=0.06&panel=none&content=unchecked&seed=3&yaw=90`);
+    expect(parseMapHooks(`?${query}`)).toMatchObject({ yaw: 90, still: true, quality: 'high' });
+    expect(Object.fromEntries(new URLSearchParams(query))).toMatchObject({ content: 'unchecked', seed: '3' });
     // A name that only contains a forbidden one is another hook.
     expect(() => roundPlan({ fixtures: ['late'], at: home, query: 'yaws=1&turns=2&hexes=3' })).not.toThrow();
   });

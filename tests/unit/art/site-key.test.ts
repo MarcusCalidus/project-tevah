@@ -8,8 +8,9 @@
 import { describe, expect, it } from 'vitest';
 import { siteKey, siteWork, siteWorkFresh } from '../../../src/art/ark.ts';
 import type { SiteBusy } from '../../../src/art/ark.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView, StageInfo } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const base = playerView(fixtureState('complete'));
