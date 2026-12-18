@@ -1,5 +1,5 @@
 import type { CampaignDriver } from './driver.ts';
-import { SEASON_DRIVER } from './season-driver.ts';
+import { TICK_DRIVER } from './tick-driver.ts';
 import { DEFAULT_TURN_LIMIT } from './run.ts';
 
 export interface Options {
@@ -17,10 +17,10 @@ export interface Options {
 export const DEFAULT_JSON = 'tools/out/campaign.json';
 export const DEFAULT_MARKDOWN = 'tools/out/campaign.md';
 
-/** The engines the harness can play: the season engine of tier 1, and the engine in ticks (docs/rtwp-rules.md). */
-export type EngineId = 'season' | 'rt';
-export const ENGINES: readonly EngineId[] = ['season', 'rt'];
-/** The engine in ticks writes its own files, so that a run of it never overwrites the season engine's. */
+/** The engines the harness can play: the engine in ticks (docs/rtwp-rules.md). The season engine was deleted in step 32d. */
+export type EngineId = 'rt';
+export const ENGINES: readonly EngineId[] = ['rt'];
+/** The engine in ticks writes its own files. */
 export const RT_JSON = 'tools/out/campaign-rt.json';
 export const RT_MARKDOWN = 'tools/out/campaign-rt.md';
 
@@ -33,12 +33,11 @@ export const usage = (driver: CampaignDriver): string => `Usage: npm run campaig
   --turn-limit <n>     seasons after which a run stops (default ${DEFAULT_TURN_LIMIT})
   --json <file>        JSON file (default ${DEFAULT_JSON})
   --markdown <file>    Markdown file (default ${DEFAULT_MARKDOWN})
-  --quick              the checks of the gate, of both engines; writes no file
-  --engine <name>      season (default) or rt, the engine in ticks; rt writes
-                       ${RT_JSON} and ${RT_MARKDOWN} by default; with --quick,
-                       the checks of the named engine alone
+  --quick              the checks of the gate; writes no file
+  --engine <name>      rt, the engine in ticks (the only one; the default); writes
+                       ${RT_JSON} and ${RT_MARKDOWN} by default
 Strategies: ${driver.strategies.map((s) => s.name).join(', ')}`;
-export const USAGE = usage(SEASON_DRIVER);
+export const USAGE = usage(TICK_DRIVER);
 
 function integer(name: string, value: string | undefined, min: number): number {
   if (value === undefined || !/^-?\d+$/.test(value)) throw new OptionsError(`${name} needs a whole number`);
@@ -53,7 +52,7 @@ function text(name: string, value: string | undefined): string {
 }
 
 /** Reads the command line (without node and the script). Throws OptionsError on a mistake. */
-export function parseOptions(args: readonly string[], driver: CampaignDriver = SEASON_DRIVER): Options {
+export function parseOptions(args: readonly string[], driver: CampaignDriver = TICK_DRIVER): Options {
   const names = driver.strategies.map((s) => s.name);
   let seeds = 20;
   let firstSeed = 1;
@@ -104,7 +103,7 @@ export function parseOptions(args: readonly string[], driver: CampaignDriver = S
 
 /**
  * Takes `--engine <name>` (or `--engine=<name>`) out of the command line, before `parseOptions` reads the rest with the
- * chosen engine's strategies. The season engine is the default. Throws OptionsError on an unknown engine or a repeated
+ * chosen engine's strategies. The engine in ticks is the default. Throws OptionsError on an unknown engine or a repeated
  * one.
  */
 export function splitEngine(args: readonly string[]): { readonly engine: EngineId; readonly rest: readonly string[] } {
@@ -122,12 +121,12 @@ export function splitEngine(args: readonly string[]): { readonly engine: EngineI
     if (engine !== null) throw new OptionsError('--engine given twice');
     engine = name as EngineId;
   }
-  return { engine: engine ?? 'season', rest };
+  return { engine: engine ?? 'rt', rest };
 }
 
 /**
- * The engines whose quick checks `--quick` runs: both when no engine is named (the gate's command,
- * `npm run campaign -- --quick`), the named one alone otherwise. Throws OptionsError as `splitEngine` does.
+ * The engines whose quick checks `--quick` runs: the engine in ticks (the gate's command, `npm run campaign -- --quick`).
+ * Throws OptionsError as `splitEngine` does.
  */
 export function quickEngines(args: readonly string[]): readonly EngineId[] {
   const named = args.some((a) => a === '--engine' || a.startsWith('--engine='));
@@ -136,9 +135,8 @@ export function quickEngines(args: readonly string[]): readonly EngineId[] {
 }
 
 /** The options for an engine: the engine in ticks writes its own files unless the command line names others. */
-export function optionsFor(engine: EngineId, rest: readonly string[], driver: CampaignDriver): Options {
+export function optionsFor(_engine: EngineId, rest: readonly string[], driver: CampaignDriver): Options {
   const options = parseOptions(rest, driver);
-  if (engine === 'season') return options;
   const named = (flag: string) => rest.some((a) => a === flag || a.startsWith(`${flag}=`));
   return { ...options, json: named('--json') ? options.json : RT_JSON, markdown: named('--markdown') ? options.markdown : RT_MARKDOWN };
 }
