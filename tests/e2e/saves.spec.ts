@@ -137,12 +137,14 @@ const flush = (page: Page): Promise<void> => page.evaluate(() => (window as Wind
 /**
  * A save moment whose copy of the old game is refused, made again until the game says so. Right after "Continue" the map is still
  * being made (since step 32c it is made when the play screen is first seen) and the page's main thread is busy for seconds at a time,
- * past the four seconds a storage operation has. A write held past that limit is read again once by the slot itself
- * (`src/app/controller/slot.ts`, `LATE_REJECTED_RETRIES`); where that reading is held too, `saving()` stays `unavailable` until the next
- * save moment. That is the slot's rule, held by `tests/unit/app/rt/controller-late.test.ts` ("it ends: where every write fails late…")
- * and `tests/unit/app/timeouts.test.ts` ("it ends: a store whose every write fails late…"), and this spec does not test it: on a slow
- * runner one save moment here ended at `unavailable` for good (CI on pull request 135, 2026-12-18). So the test makes the next save
- * moment itself, as a player's next pause would. What is expected is unchanged: the game says `keep_failed`, and nothing was written.
+ * past the four seconds a storage operation has. A write held past that limit is tried again once by the slot itself, reading first
+ * (`src/app/controller/slot.ts`, `LATE_REJECTED_RETRIES`); where that second try is held too, its read or its write, `saving()` stays
+ * `unavailable` until the next save moment. That is the slot's rule, held by `tests/unit/app/rt/controller-late.test.ts` ("it ends:
+ * where every write fails late…") and `tests/unit/app/timeouts.test.ts` ("it ends: a store whose every write fails late…"), and this
+ * spec does not test it: on a slow runner one save moment here ended at `unavailable` for good (CI on pull request 135, 2026-12-18).
+ * So the test makes the next save moment itself, as a player's next pause would. What is expected is unchanged: the game says
+ * `keep_failed`, and nothing was written, after however many save moments it took. That one save moment is enough where storage
+ * answers in time is held in the unit (`tests/unit/app/rt/controller-kept.test.ts`, "with all four records taken…").
  */
 async function refusedSaveMoment(page: Page): Promise<void> {
   await expect(async () => {
