@@ -2,7 +2,7 @@
 
 # So spielst du
 
-[English: How to play](how-to-play.rt.md)
+[English: How to play](how-to-play.md)
 
 Für alle, die in einem Spiel dieser Art noch nie weit gekommen sind. Die Ratschläge folgen dem umsichtigen Spieler, mit dem das Spiel getestet wird.
 

@@ -2,7 +2,7 @@
 
 # How to play
 
-[Deutsch: So spielst du](how-to-play.rt.de.md)
+[Deutsch: So spielst du](how-to-play.de.md)
 
 For anyone who has never gotten far in a game like this. The advice follows the careful player the game is tested with.
 
