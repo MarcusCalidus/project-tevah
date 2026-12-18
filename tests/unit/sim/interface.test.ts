@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as sim from '../../../src/sim/index.ts';
+import { CAREFUL } from '../../../tools/campaign/rt-policy.ts';
+import { playRun } from '../../../tools/campaign/run.ts';
+import { tickRunDriver } from '../../../tools/campaign/tick-driver.ts';
 
 const ID = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 const lists = {
@@ -56,6 +59,46 @@ describe('section 20: what the simulation tells the interface', () => {
     for (const id of [...sim.REPORT_IDS, ...sim.EVENT_IDS, ...sim.FAILURES, ...sim.REFUSAL_REASONS]) {
       expect(id).not.toMatch(/\s/);
     }
+  });
+
+  /*
+   * Step 32d's review (item 4.7): the season engine's test played a whole campaign of seed 4 with its reference
+   * strategy and read every report line and event. In real time there is no report; what the interface is told is the
+   * events of each tick (`RtEvent`). One whole campaign of seed 4 played by the harness's careful player, every tick
+   * seen. Parameters: ids, numbers, and two yes/no values: `ever_warned` (warn_reminder) as before, and `concerns`
+   * (region_threatened: whether the alert concerns anybody, src/sim/rt/season.ts about line 246), which real time adds.
+   */
+  it('emits only listed ids, with parameters that are ids, numbers or yes/no (ever_warned, concerns), over a whole campaign in real time', { timeout: 180_000 }, () => {
+    const events = new Set<string>();
+    const idParams = new Set(['member', 'task', 'reason', 'cargo', 'stage', 'section', 'skill', 'region', 'word', 'format', 'topic', 'kind', 'couple_a', 'couple_b', 'set', 'condition']);
+    const yesNoParams = new Set(['ever_warned', 'concerns']);
+    const yesNoSeen = new Set<string>();
+    const run = playRun(
+      tickRunDriver(CAREFUL, () => ({
+        tick(_before, _after, told) {
+          for (const entry of told) {
+            events.add(entry.id);
+            for (const [key, value] of Object.entries(entry.params)) {
+              expect(['string', 'number'].includes(typeof value) || (typeof value === 'boolean' && yesNoParams.has(key)), `${entry.id}.${key}`).toBe(true);
+              if (typeof value === 'boolean') yesNoSeen.add(key);
+              if (typeof value === 'string') {
+                expect(idParams.has(key), `${entry.id}.${key}`).toBe(true);
+                expect(value).toMatch(ID);
+              }
+              if (typeof value === 'number') expect(Number.isFinite(value), `${entry.id}.${key}`).toBe(true);
+            }
+          }
+        },
+      })),
+      4,
+      280,
+    ).record;
+    expect(run.completed).toBe(true);
+    expect(run.failures).toEqual([]);
+    const listed: readonly string[] = [...sim.EVENT_IDS, ...sim.rt.RT_EVENT_IDS];
+    for (const id of events) expect(listed, id).toContain(id);
+    for (const id of ['complete', 'lamech_death', 'warn_response', 'tools_repaired', 'tools_worn']) expect(events, id).toContain(id);
+    expect([...yesNoSeen].sort()).toEqual(['concerns', 'ever_warned']);
   });
 
 });
