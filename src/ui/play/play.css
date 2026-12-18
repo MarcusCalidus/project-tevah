@@ -133,7 +133,6 @@
   text-align: left;
 }
 
-:is(.btn, .select, .text-link, .hud-round, .hud-stock, .hud-unity, .hud-end, .tile, .hud-card, .hud-notice):focus-visible,
 .map-view:focus-visible {
   outline: 3px solid var(--tevah-dusk);
   outline-offset: 2px;
@@ -152,18 +151,10 @@
   text-align: left;
 }
 
-.switch-state {
-  font-weight: 700;
-}
-
 .field {
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.field-label {
-  font-weight: 700;
 }
 
 /* ---- Frames: plaster with a fired-clay rim, a reed band as header, inner shadow and a soft drop shadow ---- */
@@ -188,13 +179,6 @@
   border-radius: 9px 11px 0 0 / 11px 9px 0 0;
   background: var(--ui-reed);
   box-shadow: inset 0 -3px 0 var(--tevah-sand-shade);
-}
-
-.frame-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px 10px;
 }
 
 .hud-h {
@@ -223,8 +207,7 @@
 }
 
 .hud-num,
-.hud-unity b,
-.hud-season-chip {
+.hud-unity b {
   white-space: nowrap;
   hyphens: none;
 }
@@ -355,20 +338,6 @@ svg.glyph .glyph-dashed {
   margin-left: auto;
 }
 
-.hud-season-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 2px 14px 2px 8px;
-  font-family: var(--font-text);
-  font-weight: 700;
-  white-space: nowrap;
-  background: var(--ui-plaster);
-  border-radius: 999px;
-  box-shadow: inset 0 2px 3px var(--ui-shadow);
-}
-
 
 
 .hud-unity {
@@ -407,8 +376,7 @@ svg.glyph .glyph-dashed {
   font-weight: 700;
 }
 
-.hud-popover-host,
-.hud-banner-host {
+.hud-popover-host {
   position: absolute;
   z-index: 6;
   top: 100%;
@@ -421,10 +389,6 @@ svg.glyph .glyph-dashed {
 
 .hud-popover-host[data-side='right'] {
   justify-content: flex-end;
-}
-
-.hud-banner-host {
-  justify-content: center;
 }
 
 .popover {
@@ -451,10 +415,6 @@ svg.glyph .glyph-dashed {
   font-weight: 700;
 }
 
-.popover-season {
-  width: min(380px, 100%);
-}
-
 .popover .stack {
   display: flex;
   flex-direction: column;
@@ -469,77 +429,9 @@ svg.glyph .glyph-dashed {
   text-align: left;
 }
 
-.banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 6px 4px 12px;
-  pointer-events: auto;
-}
-
-/* The tracker. */
-.hud-tracker {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 262px;
-  margin-left: max(12px, env(safe-area-inset-left));
-}
-
-.hud-card {
-  display: block;
-  width: 100%;
-  padding: 0;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.hud-card:hover {
-  background: var(--tevah-parchment-pale);
-}
-
-.hud-card .frame-body {
-  gap: 3px;
-  padding: 6px 12px 8px;
-}
-
-.hud-card .what {
-  font-weight: 700;
-  font-size: 1rem;
-}
-
-.hud-card .figs,
-.hud-card .years {
-  font-size: 0.8125rem;
-}
-
-.hud-card .go {
-  align-self: flex-start;
-  margin-top: 4px;
-  padding: 8px 12px;
-  font-weight: 700;
-  color: var(--ui-on-fired);
-  background: var(--ui-fired);
-  border: 2px solid var(--ui-fired-deep);
-  border-radius: var(--ui-r-small);
-}
-
 
 
 /* The dock: the family row, the notices, and the right column with the selection, the plan's lines and the end button. */
-.hud-dock {
-  display: contents;
-}
-
-.hud-family {
-  position: absolute;
-  left: max(12px, env(safe-area-inset-left));
-  bottom: max(12px, env(safe-area-inset-bottom));
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
 
 .tile {
   position: relative;
@@ -627,87 +519,7 @@ svg.glyph .glyph-dashed {
   transform: rotate(45deg);
 }
 
-.hud-right {
-  position: absolute;
-  right: max(12px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
-  width: 490px;
-  /* Under the strip and the notices that hang from it, with a gap of 8 px above and below. */
-  max-height: calc(100% - var(--strip-h, 62px) - var(--popover-h, 0px) - var(--notices-h, 0px) - 28px);
-  pointer-events: none;
-}
-
-.hud-select,
-.hud-plan {
-  display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  width: 100%;
-  min-height: 0;
-}
-
-.hud-select > .frame-body,
-.hud-plan > .facts {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 /* The member's header stands at the top of the scrolling part: what the keyboard focuses is brought into view below it, not under it. */
-.hud-select > .frame-body {
-  scroll-padding-top: 88px;
-}
-
-.play-screen[data-layout='phone'] .hud-select > .frame-body {
-  scroll-padding-top: 62px;
-}
-
-.hud-select .frame-body {
-  gap: 8px;
-}
-
-.hud-plan {
-  max-height: 230px;
-}
-
-.hud-close {
-  width: 36px;
-  height: 36px;
-  min-width: 44px;
-  min-height: 44px;
-  margin: -6px -4px;
-}
-
-.sel-id {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  /* Who is chosen stays at the top of the panel while the orders scroll under it. */
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  padding: 2px 0 6px;
-  background: var(--ui-plaster);
-}
-
-.sel-id .tile {
-  flex: 0 0 auto;
-}
-
-.sel-name h3 {
-  font-family: var(--font-text);
-  font-size: 1.1875rem;
-  line-height: 1.15;
-}
-
-.sel-name p {
-  font-size: 0.8125rem;
-}
 
 .row {
   display: flex;
@@ -726,53 +538,6 @@ svg.glyph .glyph-dashed {
   gap: 6px;
 }
 
-.order-row {
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-  padding: 4px 10px 4px 6px;
-  text-align: left;
-}
-
-.order-row .ico {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  color: var(--ui-text);
-  background: var(--ui-plaster);
-  border: 2px solid var(--ui-rim);
-  border-radius: 50%;
-}
-
-.order-row[aria-pressed='true'] .ico {
-  color: var(--ui-text);
-}
-
-.order-row[aria-disabled='true'] .ico {
-  opacity: 0.65;
-}
-
-.order-main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.order-name {
-  font-size: 0.9375rem;
-  font-weight: 700;
-}
-
-.order-detail {
-  font-size: 0.75rem;
-}
-
-.order-warning {
-  font-weight: 700;
-}
-
 /* What an order gives and takes: a title and its amounts, each amount its own piece, with a gap between. */
 .outlook {
   display: flex;
@@ -780,30 +545,7 @@ svg.glyph .glyph-dashed {
   gap: 0 8px;
 }
 
-.outlook-title {
-  font-weight: 700;
-}
-
-.outlook-limit {
-  font-style: normal;
-  font-weight: 400;
-}
-
 /* What to do first stands apart from the shortfall above it: bold, with a small arrow before it. */
-.outlook-next {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  font-weight: 700;
-}
-
-.outlook-next svg.glyph {
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  margin-top: 1px;
-  stroke-width: 2.4;
-}
 
 .play-screen .facts {
   display: flex;
@@ -812,10 +554,6 @@ svg.glyph .glyph-dashed {
   margin: 0;
   padding: 6px 12px 8px;
   list-style: none;
-}
-
-.play-screen .hud-select .facts {
-  padding: 0;
 }
 
 .fact {
@@ -835,182 +573,7 @@ svg.glyph .glyph-dashed {
   transform: rotate(45deg);
 }
 
-.fact-risk::before,
-.fact-danger::before {
-  background: var(--ui-fired);
-}
-
-.fact-risk,
-.fact-danger,
-.fact-refused {
-  font-weight: 700;
-}
-
-.region-line {
-  font-weight: 700;
-}
-
 .hint {
-  font-size: 0.75rem;
-}
-
-.foot-text {
-  font-weight: 700;
-}
-
-.hud-confirm {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  /* Never taller than the window under the strip: where the words and the buttons do not fit, the body scrolls inside the card. */
-  max-height: calc(100dvh - var(--strip-h, 62px) - 24px);
-}
-
-.hud-confirm > .frame-body {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.hud-bottom .hud-confirm {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 0;
-}
-
-.hud-bottom {
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  gap: 12px;
-  pointer-events: none;
-}
-
-
-
-
-/* While the selection panel is open it has the room: the plan's lines step aside and "this season" scrolls inside itself. */
-.play-screen[data-panel='true'] .hud-plan {
-  display: none;
-}
-
-.season-controls .frame-body,
-.popover-season .frame-body {
-  padding: 4px 0 0;
-}
-
-.hud-season .frame-body {
-  padding: 8px 12px 10px;
-}
-
-.hud-end {
-  display: flex;
-  align-items: center;
-  padding: 0;
-  font: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  filter: drop-shadow(0 6px 8px var(--ui-shadow));
-}
-
-.hud-end .label {
-  position: relative;
-  z-index: 0;
-  box-sizing: border-box;
-  max-width: 190px;
-  min-width: 104px;
-  min-height: 44px;
-  margin-right: -26px;
-  hyphens: manual;
-  overflow-wrap: normal;
-  padding: 8px 34px 8px 14px;
-  font-weight: 700;
-  line-height: 1.15;
-  text-align: right;
-  background: var(--ui-plaster);
-  border: 3px solid var(--ui-rim);
-  border-right: 0;
-  border-radius: 16px 0 0 16px / 18px 0 0 18px;
-}
-
-.hud-end .disc {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  box-sizing: border-box;
-  width: 100px;
-  height: 100px;
-  color: var(--ui-on-fired);
-  background: radial-gradient(circle at 40% 30%, var(--tevah-household) 0, var(--ui-fired) 62%);
-  border: 5px solid var(--ui-fired-deep);
-  border-radius: 50%;
-  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--tevah-paper) 35%, transparent);
-}
-
-.hud-end .disc svg.glyph {
-  width: 46px;
-  height: 46px;
-  stroke-width: 2.2;
-}
-
-.hud-end:hover .disc {
-  background: var(--tevah-household);
-}
-
-.hud-end:active .disc {
-  box-shadow: inset 0 5px 8px var(--tevah-dusk);
-}
-
-.hud-end.is-ready .label {
-  background: var(--tevah-clay-pale);
-}
-
-/* Notices at the right edge. */
-.hud-notices {
-  position: absolute;
-  top: calc(var(--strip-h, 62px) + 8px + var(--popover-h, 0px));
-  right: max(12px, env(safe-area-inset-right));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  width: 280px;
-}
-
-.hud-notice {
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
-  gap: 2px 10px;
-  align-items: center;
-  width: 100%;
-  min-height: 48px;
-  padding: 6px 10px;
-  font: inherit;
-  text-align: left;
-  border-width: 4px;
-  cursor: pointer;
-}
-
-.hud-notice .ico {
-  display: grid;
-  grid-row: span 2;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  background: var(--ui-clay);
-  border: 2px solid var(--ui-rim);
-  border-radius: 50%;
-}
-
-.hud-notice b {
-  font-family: var(--font-text);
-  font-size: 0.875rem;
-}
-
-.hud-notice .t {
   font-size: 0.75rem;
 }
 
@@ -1033,87 +596,9 @@ svg.glyph .glyph-dashed {
   margin-left: 0;
 }
 
-
-
-.play-screen[data-layout='mid'] .hud-tracker {
-  flex-direction: row;
-  flex-wrap: wrap;
-  width: auto;
-  margin-right: 12px;
-}
-
-.play-screen[data-layout='mid'] .hud-card {
-  width: 260px;
-}
-
-.play-screen[data-layout='narrow'] .hud-tracker {
-  width: min(262px, calc(100% - 16px));
-  margin-left: 8px;
-}
-
-.play-screen[data-layout='narrow'][data-selection='true'] .hud-tracker {
-  display: none;
-}
-
 /* The dock of the two upright layouts: notices, the selection, the question, the family, and the end button, from the top. */
 .play-screen:is([data-layout='mid'], [data-layout='narrow']) {
   --tile: 48px;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-dock {
-  position: absolute;
-  left: max(8px, env(safe-area-inset-left));
-  right: max(8px, env(safe-area-inset-right));
-  bottom: max(8px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  /* The notices and cards are tilted a little: a gap of 16 px keeps their corners clear of the tracker. */
-  max-height: calc(100% - var(--head-h, 182px) - 16px);
-  pointer-events: none;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) :is(.hud-notices, .hud-family) {
-  position: static;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-right {
-  display: contents;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-notices {
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  order: 1;
-  width: auto;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-notice {
-  width: min(320px, 100%);
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-select {
-  order: 2;
-  align-self: stretch;
-  width: auto;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-confirm {
-  order: 3;
-  align-self: stretch;
-  width: auto;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-family {
-  order: 4;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-bottom {
-  order: 5;
-  align-self: stretch;
-  align-items: center;
-  justify-content: space-between;
 }
 
 /* Where the strip is under 700 px wide the six stocks stand as picture over number, so that they fit also with a wide font. */
@@ -1147,11 +632,6 @@ svg.glyph .glyph-dashed {
 
 /* Eight tiles in two staggered rows, so that no four gaps meet in a point. */
 @media (max-width: 479px) {
-  .play-screen[data-layout='narrow'] .hud-family {
-    flex-wrap: wrap;
-    max-width: 262px;
-    row-gap: 10px;
-  }
 
   .play-screen[data-layout='narrow'] .tile:nth-child(5) {
     margin-left: 24px;
@@ -1194,11 +674,6 @@ svg.glyph .glyph-dashed {
   gap: 4px;
 }
 
-.play-screen[data-layout='phone'] .hud-season-chip {
-  padding: 2px 8px 2px 5px;
-  font-size: 0.8125rem;
-}
-
 .play-screen[data-layout='phone'] .hud-unity {
   padding: 1px 8px;
 }
@@ -1207,36 +682,7 @@ svg.glyph .glyph-dashed {
   gap: 6px;
 }
 
-.play-screen[data-layout='phone'] .hud-tracker {
-  width: 236px;
-  gap: 6px;
-  margin-left: 8px;
-}
-
 /* On the phone the dashed footprint (the design is not set) is left out: the words say it, and the room goes to them. */
-.play-screen[data-layout='phone'] .hud-building svg.is-footprint {
-  display: none;
-}
-
-.play-screen[data-layout='phone'] .hud-card .frame-head {
-  min-height: 24px;
-  padding-top: 1px;
-  padding-bottom: 1px;
-}
-
-.play-screen[data-layout='phone'] .hud-card .frame-body {
-  padding: 3px 8px 5px;
-}
-
-.play-screen[data-layout='phone'] .hud-card .years {
-  display: none;
-}
-
-.play-screen[data-layout='phone'] .hud-family {
-  left: max(8px, env(safe-area-inset-left));
-  bottom: max(8px, env(safe-area-inset-bottom));
-  gap: 6px;
-}
 
 .play-screen[data-layout='phone'] .tile {
   border-width: 3px;
@@ -1256,115 +702,6 @@ svg.glyph .glyph-dashed {
 
 .play-screen[data-layout='phone'] .tile.is-selected {
   transform: translateY(-5px);
-}
-
-.play-screen[data-layout='phone'] .hud-right {
-  right: max(8px, env(safe-area-inset-right));
-  bottom: max(8px, env(safe-area-inset-bottom));
-  gap: 6px;
-  width: 318px;
-  /* Under the strip and the round notices that hang from it (they stand to the left of the column while a place is chosen). */
-  max-height: calc(100% - var(--strip-h, 56px) - var(--notices-h, 0px) - 18px);
-}
-
-.play-screen[data-layout='phone'] .hud-select {
-  max-height: 224px;
-}
-
-.play-screen[data-layout='phone'] .sel-id .tile {
-  --tile: 44px;
-}
-
-/* On the phone the selection panel has no band: only its close button stays, at the corner. */
-.play-screen[data-layout='phone'] .hud-select .frame-head {
-  position: absolute;
-  top: 0;
-  right: 0;
-  /* Above the member's header, which stays at the top of the scrolling part (.sel-id, z-index 2): the close button is never under it. */
-  z-index: 3;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.play-screen[data-layout='phone'] .hud-select .frame-head .hud-h {
-  display: none;
-}
-
-.play-screen[data-layout='phone'] .hud-select .hud-close {
-  margin: 0;
-}
-
-.play-screen[data-layout='phone'] .sel-id {
-  padding-right: 40px;
-}
-
-.play-screen[data-layout='phone'] .hud-bottom {
-  gap: 6px;
-}
-
-.play-screen[data-layout='phone'] .hud-end .disc {
-  width: 76px;
-  height: 76px;
-}
-
-.play-screen[data-layout='phone'] .hud-end .disc svg.glyph {
-  width: 34px;
-  height: 34px;
-}
-
-.play-screen[data-layout='phone'] .hud-end .label {
-  max-width: 200px;
-  padding: 6px 28px 6px 10px;
-  font-size: 0.8125rem;
-}
-
-.play-screen[data-layout='phone'] .hud-notices {
-  flex-direction: row;
-  top: calc(var(--strip-h, 56px) + 6px);
-  right: max(8px, env(safe-area-inset-right));
-  width: auto;
-  gap: 6px;
-}
-
-.play-screen[data-layout='phone'][data-selection='true'] .hud-notices {
-  right: 336px;
-}
-
-.play-screen[data-layout='phone'][data-selection='true'] .hud-right {
-  max-height: calc(100% - var(--strip-h, 56px) - 12px);
-}
-
-/* A card that hangs from the strip covers the corner where the round notices stand: they stand to its left while it is open. */
-.play-screen[data-layout='phone'][data-popover='true'] .hud-notices {
-  right: calc(max(8px, env(safe-area-inset-right)) + 380px + 8px);
-}
-
-/* Notices on a phone are round icons; the text is their accessible name and opens on a tap of the report or a dismissal. */
-.play-screen[data-layout='phone'] .hud-notice {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-width: 3px;
-  border-radius: 50%;
-}
-
-.play-screen[data-layout='phone'] .hud-notice :is(b, .t) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
-.play-screen[data-layout='phone'] .hud-notice .ico {
-  width: 30px;
-  height: 30px;
-  grid-row: auto;
 }
 
 /* ---- What must be read: over the map, in the middle ---- */
@@ -1439,12 +776,7 @@ svg.glyph .glyph-dashed {
   align-self: stretch;
 }
 
-.report-lines {
-  padding: 6px 0;
-}
-
-.note,
-.notice-line {
+.note {
   padding: 4px 8px;
   background: var(--tevah-parchment-pale);
   border-left: 7px solid var(--ui-rim);
@@ -1646,53 +978,6 @@ svg.glyph .glyph-dashed {
   letter-spacing: -0.01em;
 }
 
-.hud-season-chip {
-  gap: 10px;
-  min-height: 56px;
-  padding: 3px 22px 3px 4px;
-  background: var(--ui-plaster);
-  border: 3px solid var(--p-terra);
-  border-radius: 40px 34px 36px 42px / 36px 40px 34px 38px;
-  box-shadow: 0 4px 0 var(--p-terra), 0 7px 10px var(--ui-shadow);
-  transform: rotate(-1deg);
-}
-
-.hud-season-chip svg.medal {
-  flex: 0 0 auto;
-  width: 50px;
-  height: 50px;
-  margin: -2px 0;
-}
-
-.hud-season-chip svg.medal .medal-picture {
-  color: var(--tevah-paper);
-  stroke-width: 2;
-}
-
-.hud-season-chip svg.medal .glyph-fill {
-  fill-opacity: 0.45;
-}
-
-.chip-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.05;
-}
-
-.chip-text b {
-  font-family: var(--font-text);
-  font-size: 1.375rem;
-}
-
-.chip-text i {
-  font-size: 0.8125rem;
-  font-style: normal;
-  font-weight: 700;
-  font-variant: small-caps;
-  letter-spacing: 0.08em;
-  color: var(--p-terra);
-}
-
 .hud-unity {
   min-height: 52px;
   padding: 2px 18px;
@@ -1793,23 +1078,6 @@ svg.glyph .glyph-dashed {
     gap: 4px;
   }
 
-  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-season-chip {
-    padding-right: 10px;
-  }
-
-  .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-season-chip svg.medal {
-    width: 42px;
-    height: 42px;
-  }
-
-  .play-screen:is([data-layout='full'], [data-layout='compact']) .chip-text b {
-    font-size: 1.125rem;
-  }
-
-  .play-screen:is([data-layout='full'], [data-layout='compact']) .chip-text i {
-    display: none;
-  }
-
   .play-screen:is([data-layout='full'], [data-layout='compact']) .hud-unity {
     padding: 2px 9px;
   }
@@ -1852,40 +1120,10 @@ svg.glyph .glyph-dashed {
  * The cards of the tracker are shorter (the picture of the ark is smaller, lower still under 660 px), "this season" and the plan's lines are behind
  * their round button (the card that hangs from the strip, which stops above the end button), and the selection panel scrolls inside itself.
  */
-.play-screen[data-layout='compact'] .hud-tracker {
-  width: 340px;
-}
 
 .play-screen[data-layout='compact'] svg.ark-pic {
   width: 140px;
   margin: 0 auto 2px;
-}
-
-.play-screen[data-layout='compact'] .hud-card .frame-body {
-  padding: 5px 12px 7px;
-}
-
-.play-screen[data-layout='compact'] .hud-card .what {
-  font-size: 1rem;
-}
-
-.play-screen[data-layout='compact'] .hud-select {
-  min-height: 120px;
-}
-
-/* The card ends above the notices under it and the end button (124 px and its gaps), and scrolls inside itself. */
-.play-screen[data-layout='compact'] .popover-season {
-  max-height: max(160px, calc(100dvh - var(--strip-h, 62px) - var(--notices-h, 0px) - 165px));
-}
-
-/* While the card of "this season" is open, the member's panel steps aside (it comes back when the card closes): the two do not fit one above the other. */
-.play-screen[data-layout='compact'][data-season='true'] .hud-select {
-  display: none;
-}
-
-/* While the question about ending the season is asked, its panel takes the width of the row: the round button of "this season" waits (the question has its own way to the evening's choice). */
-.play-screen[data-layout='compact'] .hud-bottom:has(.hud-confirm) .hud-btn {
-  display: none;
 }
 
 /* Under 1180 px (the wide layouts) the portraits are 64 px, so that the right column (490 px) never reaches the last portrait's name tag. */
@@ -1896,94 +1134,20 @@ svg.glyph .glyph-dashed {
 }
 
 @media (max-height: 659px) {
-  .play-screen[data-layout='compact'] .hud-card .go {
-    margin-top: 2px;
-    padding: 5px 12px;
-  }
-
-  .play-screen[data-layout='compact'] .hud-card .frame-body {
-    padding: 4px 12px 6px;
-  }
 
   .play-screen[data-layout='compact'] svg.ark-pic {
     width: 110px;
     margin-bottom: 0;
   }
-
-  .play-screen[data-layout='compact'] .hud-tracker .hud-card:nth-child(2) {
-    margin-top: -10px;
-  }
 }
 
 /* Under 700 px wide the two cards of the tracker lie side by side and are short, so that the middle of the map stays free. */
-.play-screen[data-layout='narrow'] .hud-tracker {
-  flex-direction: row;
-  width: calc(100% - 16px);
-  gap: 8px;
-  align-items: flex-start;
-}
-
-.play-screen[data-layout='narrow'] .hud-tracker .hud-card:nth-child(n) {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 0;
-  margin: 0;
-}
-
-.play-screen[data-layout='narrow'] .hud-card .years,
-.play-screen[data-layout='narrow'] .learn-row svg.tool-pic {
-  display: none;
-}
-
-.play-screen[data-layout='narrow'] .hud-card .what {
-  font-size: 0.9375rem;
-}
-
-.play-screen[data-layout='narrow'] .hud-card .frame-body {
-  padding: 6px 8px 8px;
-}
 
 .play-screen[data-layout='narrow'] svg.ark-pic {
   width: 100%;
 }
 
 /* The tracker: two cards laid a little askew, overlapping; the ark fills with planks; the skill's tool and its pebbles. */
-.hud-tracker {
-  gap: 0;
-  width: 290px;
-  /* The cards are tilted a little: the room of their corners is the tracker's own, so nothing of them reaches past its box. */
-  padding: 4px 4px 6px 0;
-}
-
-.hud-tracker .hud-card:nth-child(1) {
-  transform: rotate(-1deg);
-}
-
-.hud-tracker .hud-card:nth-child(2) {
-  width: calc(100% - 10px);
-  margin-top: -8px;
-  margin-left: 10px;
-  transform: rotate(0.9deg);
-}
-
-.hud-card .frame-body {
-  padding: 8px 14px 10px;
-}
-
-.hud-card .what {
-  font-family: var(--font-text);
-  font-size: 1.125rem;
-}
-
-.hud-card .years {
-  color: var(--tevah-soil);
-}
-
-.hud-card .go {
-  background: var(--p-reed);
-  border-color: var(--tevah-forest-floor-deep);
-  border-radius: var(--ui-r-small);
-}
 
 svg.ark-pic {
   display: block;
@@ -1991,19 +1155,6 @@ svg.ark-pic {
   max-width: 100%;
   height: auto;
   margin: 2px auto 6px;
-}
-
-.learn-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.learn-words {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
 }
 
 svg.tool-pic {
@@ -2032,10 +1183,6 @@ svg.tool-pic {
 }
 
 /* The family: larger tiles laid like tokens, the chosen one lifted and larger, a name on a small tag where there is room. */
-.hud-family {
-  gap: 6px;
-  padding-bottom: 64px;
-}
 
 .tile {
   margin-left: 0;
@@ -2043,32 +1190,8 @@ svg.tool-pic {
   border-radius: 22px 26px 20px 24px / 24px 20px 26px 22px;
 }
 
-.hud-family .tile:nth-child(odd) {
-  transform: rotate(-2.2deg);
-}
-
-.hud-family .tile:nth-child(even) {
-  transform: rotate(1.6deg) translateY(2px);
-}
-
-.hud-family .tile:nth-child(3n) {
-  transform: rotate(-0.8deg) translateY(-2px);
-}
-
 .tile-face {
   border-radius: 15px 19px 14px 18px / 17px 14px 19px 15px;
-}
-
-.hud-family .tile:hover {
-  z-index: 2;
-  transform: rotate(0) translateY(-6px);
-}
-
-.hud-family .tile.is-selected {
-  z-index: 3;
-  border-color: var(--p-terra);
-  box-shadow: 0 4px 0 var(--ui-fired-deep), 0 12px 16px var(--ui-shadow);
-  transform: rotate(0) translateY(-14px) scale(1.18);
 }
 
 .tile .badge {
@@ -2130,41 +1253,6 @@ svg.tool-pic {
   border-color: var(--ui-fired-deep);
 }
 
-/* The selection: the chosen member larger, orders as soft pills with coloured pictures. */
-.sel-id .tile {
-  --tile: 68px;
-  transform: rotate(-2deg);
-}
-
-.sel-name h3 {
-  font-size: 1.5rem;
-}
-
-.order-row {
-  min-height: 56px;
-  padding: 4px 14px 4px 6px;
-  border-radius: 26px 30px 24px 28px / 28px 24px 30px 26px;
-}
-
-.order-row .ico {
-  width: 42px;
-  height: 42px;
-  color: var(--tevah-paper);
-  background: var(--k, var(--p-soil));
-  border-color: var(--tevah-paper);
-  box-shadow: 0 2px 3px var(--ui-shadow);
-}
-
-.order-row .ico svg.glyph {
-  width: 24px;
-  height: 24px;
-  stroke-width: 2;
-}
-
-.order-row[aria-pressed='true'] .ico {
-  color: var(--tevah-paper);
-}
-
 /* The colours of the orders and their badges (one family): the heavy work soil brown, shaping ochre, tar black, fields and stores
  * reed green, walking and speaking water blue, staying at home sand. Terracotta is not among them. */
 [data-task='fell'],
@@ -2198,83 +1286,8 @@ svg.tool-pic {
   --k: var(--p-stone);
 }
 
-.tile .badge[data-task='stay'],
-.order-row[data-task='stay'] .ico {
+.tile .badge[data-task='stay'] {
   color: var(--ui-text);
-}
-
-/* The end button and the cards at the right: the biggest piece, in fired clay. */
-.hud-right {
-  gap: 12px;
-}
-
-.hud-end .disc {
-  width: 124px;
-  height: 124px;
-  background: radial-gradient(circle at 38% 28%, var(--p-terra-hi) 0, var(--p-terra) 66%);
-  border-width: 6px;
-  box-shadow: inset 0 4px 0 color-mix(in srgb, var(--tevah-paper) 30%, transparent), 0 6px 0 var(--ui-fired-deep);
-}
-
-.hud-end .disc svg.glyph {
-  width: 60px;
-  height: 60px;
-  stroke-width: 2.4;
-}
-
-.hud-end .label {
-  min-height: 52px;
-  max-width: 210px;
-  margin-right: -34px;
-  padding: 10px 40px 10px 14px;
-  font-size: 1.0625rem;
-  border-width: 4px;
-  border-radius: 26px 0 0 28px / 28px 0 0 26px;
-  transform: rotate(-1.5deg);
-}
-
-.hud-end.is-ready .label {
-  background: var(--tevah-clay-pale);
-  border-color: var(--p-ochre);
-}
-
-.hud-season {
-  flex: 0 0 auto;
-  width: 250px;
-  transform: rotate(0.6deg);
-}
-
-.hud-bottom {
-  flex: 0 0 auto;
-}
-
-.hud-season .select {
-  padding-left: 8px;
-  font-size: 0.8125rem;
-}
-
-.hud-select {
-  min-height: 150px;
-}
-
-.play-screen[data-layout='phone'] .hud-select {
-  min-height: 96px;
-}
-
-.hud-plan {
-  transform: rotate(-0.4deg);
-}
-
-/*
- * While a place is chosen the panel needs the whole height of the right column: the notices step aside to its left, under the strip
- * (the map's middle stays free), and the column reaches up to the strip.
- */
-.play-screen:is([data-layout='full'], [data-layout='compact'])[data-selection='true'] .hud-notices {
-  right: calc(max(12px, env(safe-area-inset-right)) + 490px + 12px);
-}
-
-.play-screen:is([data-layout='full'], [data-layout='compact'])[data-selection='true'] .hud-right {
-  max-height: calc(100% - var(--strip-h, 62px) - var(--popover-h, 0px) - 20px);
 }
 
 /* Round buttons: one family of coloured discs, the picture in paper. */
@@ -2341,24 +1354,6 @@ svg.tool-pic {
 }
 
 /* Notices: a little askew, the icon ochre. */
-.hud-notice {
-  border-radius: 24px 30px 22px 28px / 28px 22px 30px 24px;
-  transform: rotate(1.2deg);
-}
-
-.hud-notice + .hud-notice {
-  transform: rotate(-1deg);
-}
-
-.hud-notice .ico {
-  color: var(--tevah-paper);
-  background: var(--p-ochre);
-  border-color: var(--tevah-paper);
-}
-
-.hud-notice.is-refusal .ico {
-  background: var(--p-soil);
-}
 
 svg.glyph .glyph-fill {
   fill-opacity: 0.38;
@@ -2368,7 +1363,6 @@ svg.glyph .glyph-fill {
 @media (prefers-reduced-motion: no-preference) {
   .btn,
   .hud-round,
-  .hud-end .disc,
   .hud-stock {
     transition: transform 0.18s ease-out, box-shadow 0.18s ease-out;
   }
@@ -2378,20 +1372,8 @@ svg.glyph .glyph-fill {
     transform: translateY(3px) scale(0.96);
   }
 
-  .hud-end:active .disc {
-    transform: translateY(4px) scale(0.96);
-  }
-
-  .hud-family .tile {
-    transition: transform 0.28s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.28s ease-out;
-  }
-
   svg.ark-pic .ark-clip {
     transition: y 0.9s ease-in-out, height 0.9s ease-in-out;
-  }
-
-  .hud-notice.is-new {
-    animation: notice-in 0.5s ease-out both;
   }
 
   @keyframes notice-in {
@@ -2409,15 +1391,6 @@ svg.glyph .glyph-fill {
 /* The layouts that have less room. */
 .play-screen:is([data-layout='mid'], [data-layout='narrow']) {
   --tile: 48px;
-}
-
-.play-screen[data-layout='mid'] .hud-family .tile,
-.play-screen[data-layout='narrow'] .hud-family .tile {
-  border-width: 4px;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-family {
-  padding-bottom: 8px;
 }
 
 .play-screen:is([data-layout='mid'], [data-layout='narrow']) .tile .badge {
@@ -2444,34 +1417,6 @@ svg.glyph .glyph-fill {
 .play-screen[data-layout='narrow'] .hud-stock svg.stock-icon {
   width: 28px;
   height: 28px;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-end .disc {
-  width: 96px;
-  height: 96px;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-end .disc svg.glyph {
-  width: 46px;
-  height: 46px;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-end .label {
-  margin-right: -28px;
-  padding-right: 38px;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-season-chip {
-  min-height: 48px;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-season-chip svg.medal {
-  width: 42px;
-  height: 42px;
-}
-
-.play-screen:is([data-layout='mid'], [data-layout='narrow']) .chip-text i {
-  display: none;
 }
 
 .play-screen:is([data-layout='mid'], [data-layout='narrow']) .hud-round {
@@ -2507,25 +1452,6 @@ svg.glyph .glyph-fill {
   font-size: 0.9375rem;
 }
 
-.play-screen[data-layout='phone'] .hud-season-chip {
-  gap: 6px;
-  min-height: 46px;
-  padding-right: 12px;
-}
-
-.play-screen[data-layout='phone'] .hud-season-chip svg.medal {
-  width: 38px;
-  height: 38px;
-}
-
-.play-screen[data-layout='phone'] .chip-text b {
-  font-size: 1rem;
-}
-
-.play-screen[data-layout='phone'] .chip-text i {
-  display: none;
-}
-
 .play-screen[data-layout='phone'] .hud-unity {
   min-height: 46px;
   padding: 2px 12px;
@@ -2557,26 +1483,6 @@ svg.glyph .glyph-fill {
   max-height: calc(100% - 62px);
 }
 
-.play-screen[data-layout='phone'] .hud-tracker {
-  width: 236px;
-  min-height: 0;
-  padding-bottom: 8px;
-  pointer-events: auto;
-}
-
-.play-screen[data-layout='phone'] .hud-card .frame-head {
-  min-height: 26px;
-  padding: 2px 8px 1px 12px;
-}
-
-.play-screen[data-layout='phone'] .hud-card .frame-body {
-  padding: 4px 10px 6px;
-}
-
-.play-screen[data-layout='phone'] .hud-card .what {
-  font-size: 0.9375rem;
-}
-
 .play-screen[data-layout='phone'] svg.ark-pic {
   width: 130px;
   margin: 0 0 2px;
@@ -2585,18 +1491,6 @@ svg.glyph .glyph-fill {
 .play-screen[data-layout='phone'] svg.tool-pic {
   width: 30px;
   height: 30px;
-}
-
-.play-screen[data-layout='phone'] .learn-row {
-  gap: 8px;
-}
-
-.play-screen[data-layout='phone'] .hud-tracker .hud-card:nth-child(2) {
-  margin-top: -6px;
-}
-
-.play-screen[data-layout='phone'] .hud-family {
-  padding-bottom: 0;
 }
 
 .play-screen[data-layout='phone'] .tile .badge {
@@ -2610,37 +1504,6 @@ svg.glyph .glyph-fill {
 .play-screen[data-layout='phone'] .tile .badge svg.glyph {
   width: 14px;
   height: 14px;
-}
-
-.play-screen[data-layout='phone'] .hud-family .tile.is-selected {
-  transform: rotate(0) translateY(-6px) scale(1.1);
-}
-
-.play-screen[data-layout='phone'] .order-row {
-  min-height: 46px;
-  padding: 2px 10px 2px 4px;
-}
-
-.play-screen[data-layout='phone'] .order-row .ico {
-  width: 34px;
-  height: 34px;
-}
-
-.play-screen[data-layout='phone'] .hud-end .disc {
-  width: 84px;
-  height: 84px;
-}
-
-.play-screen[data-layout='phone'] .hud-end .disc svg.glyph {
-  width: 38px;
-  height: 38px;
-}
-
-.play-screen[data-layout='phone'] .hud-end .label {
-  min-height: 44px;
-  margin-right: -22px;
-  padding: 6px 32px 6px 12px;
-  font-size: 0.875rem;
 }
 
 /*
@@ -2705,20 +1568,6 @@ svg.glyph .glyph-fill {
   font-size: 0.875rem;
 }
 
-.play-screen[data-layout='phone'] .hud-season-chip {
-  flex: 0 0 auto;
-  padding-right: 10px;
-}
-
-.play-screen[data-layout='phone'] .hud-season-chip svg.medal {
-  width: 34px;
-  height: 34px;
-}
-
-.play-screen[data-layout='phone'] .chip-text b {
-  font-size: 0.9375rem;
-}
-
 .play-screen[data-layout='phone'] .hud-unity {
   flex: 0 0 auto;
   padding: 2px 9px;
@@ -2738,22 +1587,12 @@ svg.glyph .glyph-fill {
   gap: 4px;
 }
 
-.hud-season-chip,
 .hud-unity,
 .hud-round {
   flex-shrink: 0;
 }
 
 /* ---- Names for the pictures of the strip ---- */
-button.hud-season-chip {
-  font: inherit;
-  color: var(--ui-text);
-  cursor: pointer;
-}
-
-button.hud-season-chip[aria-expanded='true'] {
-  background: var(--tevah-clay-pale);
-}
 
 .hud-btn {
   position: relative;
@@ -2773,14 +1612,6 @@ button.hud-season-chip[aria-expanded='true'] {
   white-space: nowrap;
   hyphens: none;
   color: var(--ui-text);
-}
-
-/* The button that opens "this season" stands over the map, not on the strip: its name sits on a small plaster tag, so that it reads over trees and fields. */
-.play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='mid'], [data-layout='narrow']) .hud-bottom .hud-btn .btn-name {
-  padding: 1px 6px 2px;
-  background: var(--ui-plaster);
-  border-radius: var(--ui-r-small);
-  box-shadow: 0 1px 3px var(--ui-shadow);
 }
 
 /* Where there is room (every layout but the landscape phone) the name stands under each round button, so a touch player sees it too. */
@@ -2819,27 +1650,6 @@ button.hud-season-chip[aria-expanded='true'] {
   border: 0;
   box-shadow: none;
   transform: none;
-}
-
-/* The tag of the season button holds in every state (focus after a click, hover, a finger resting on it): the reset above must not take it away. */
-.play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='mid'], [data-layout='narrow']) .hud-bottom .hud-btn:is(:focus-within, :hover, .is-named) .btn-name {
-  padding: 1px 6px 2px;
-  background: var(--ui-plaster);
-  border-radius: var(--ui-r-small);
-  box-shadow: 0 1px 3px var(--ui-shadow);
-}
-
-/* In the card of "this season" the parts keep their height and the card itself scrolls (the plan's lines are not squeezed into a small scrolling list of their own). */
-.popover-season > * {
-  flex: 0 0 auto;
-}
-
-.popover-season .hud-plan {
-  max-height: none;
-}
-
-.popover-season .hud-plan > .facts {
-  overflow: visible;
 }
 
 /* A card that scrolls inside itself says so: a soft fade at its lower edge while there is more below (no arrow, nothing that moves). */
@@ -2909,32 +1719,8 @@ button.hud-season-chip[aria-expanded='true'] {
 }
 
 /* In a window as narrow as Slide Over (the two cards stand side by side, about 150 px each) the card's title gives up its picture and some spacing, so that its word is whole. */
-@media (max-width: 400px) {
-  .play-screen[data-layout='narrow'] .hud-card .hud-h {
-    gap: 0;
-    font-size: 0.875rem;
-    letter-spacing: 0.02em;
-  }
-
-  .play-screen[data-layout='narrow'] .hud-card .hud-h svg.glyph {
-    display: none;
-  }
-
-  .play-screen[data-layout='narrow'] .hud-card .frame-head {
-    padding: 4px 6px 4px 8px;
-  }
-}
 
 /* Under 400 px the question before the end of the season has the whole width, under the round buttons: its long German words are whole. */
-@media (max-width: 400px) {
-  .play-screen[data-layout='narrow'] .hud-bottom {
-    flex-wrap: wrap;
-  }
-
-  .play-screen[data-layout='narrow'] .hud-bottom .hud-confirm {
-    flex: 1 1 100%;
-  }
-}
 
 /* A scripture reference is never split over two lines (src/ui/references.ts wraps each one when the text is drawn). */
 .ref {
@@ -3027,18 +1813,6 @@ button.hud-season-chip[aria-expanded='true'] {
 
 /* Beside the tracker: the two stand in a row of their own, the compass at the tracker's right edge, whatever width the layout gives the
    tracker (a compass hung out of the tracker's own box would make that box overflow). */
-.hud-tracker-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  max-width: 100%;
-  pointer-events: none;
-}
-
-.hud-tracker-row > .hud-compass {
-  flex: 0 0 auto;
-  margin: 6px 0 0;
-}
 
 .play-screen:is([data-layout='full'], [data-layout='compact'], [data-layout='phone']) .hud-compass.is-alone {
   position: static;

@@ -7,7 +7,7 @@ import type { KeptStore, RtController, RtControllerAction } from '../../../../sr
 import { SAVE_3 } from './helpers.ts';
 
 /*
- * The twin of `tests/unit/app/saves-invariant.test.ts` for the controller in ticks (review of step 28, S2):
+ * The twin of `tests/unit/app/saves-invariant.test.ts` (deleted in step 32d with the turn-based controller) for the controller in ticks (review of step 28, S2):
  * the same model, of the saves' invariant and not of cases. Two controllers (two tabs) share one store that
  * fails reads and writes at seeded moments and recovers, and whose operations hang at a few. Each issues a
  * seeded sequence of every action that writes, replaces or deletes (ticks run, a hidden page, a design set,

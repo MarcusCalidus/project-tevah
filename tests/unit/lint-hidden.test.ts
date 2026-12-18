@@ -17,7 +17,7 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
 
   it('lists the hidden properties of the two full states and the names the maintainer named', () => {
     expect([...HIDDEN_PROPERTIES].sort()).toEqual(['changeAt', 'lastWarnSeason', 'lastWarnTurn', 'nearSettlement', 'preparedUntil', 'restNeglect', 'safeAfter', 'worshipNeglect']);
-    for (const name of ['GameState', 'Campaign', 'resolveSeason', 'endSeason', 'newGame', 'newCampaign', 'fixtureState', 'fixtureCampaign']) expect(HOLDERS).toContain(name);
+    for (const name of ['GameState', 'Campaign', 'setDesign', 'serializeCampaign', 'newGame', 'fixtureText', 'fixtureState', 'fixtureCampaign']) expect(HOLDERS).toContain(name);
   });
 
   it.each(HOLDERS)('refuses to import %s in every layer that works from the view', async (name) => {
@@ -29,17 +29,17 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
   it.each([
     `import type { GameState } from ${SIM};\nexport type A = GameState;`,
     `import { type Campaign } from ${SIM};\nexport type A = Campaign;`,
-    `import { endSeason as end } from ${SIM};\nexport const a = end;`,
+    `import { setDesign as set } from ${SIM};\nexport const a = set;`,
     `import { GameState } from '../app/controller-interface.ts';\nexport type A = GameState;`,
     `export type { GameState } from ${SIM};`,
     `export { newGame } from ${SIM};`,
     `export * from ${SIM};`,
     `export * from '../sim';`,
-    `import * as sim from ${SIM};\nexport const a = sim.resolveSeason;`,
+    `import * as sim from ${SIM};\nexport const a = sim.setDesign;`,
     `import * as sim from ${SIM};\nexport type A = sim.GameState;`,
-    `import * as sim from ${SIM};\nexport const { newCampaign } = sim;`,
+    `import * as sim from ${SIM};\nexport const { newGame } = sim;`,
     `export type A = import(${SIM}).GameState;`,
-    `export const a = async () => { const { endSeason } = await import(${SIM}); return endSeason; };`,
+    `export const a = async () => { const { setDesign } = await import(${SIM}); return setDesign; };`,
   ])('refuses the whole state in other spellings: %s', async (code) => {
     expect((await hiddenIn('src/ui/probe.ts', code)).length).toBeGreaterThan(0);
   });
@@ -47,8 +47,8 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
   it('allows the view, the id lists, the map and the question functions', async () => {
     const code = [
       `import type { PlayerView, Source, MemberId } from ${SIM};`,
-      `import { playerView, getMap, MEMBERS, forecast, checkOrder, unityWord, hexIndex } from ${SIM};`,
-      'export const a = [playerView, getMap, MEMBERS, forecast, checkOrder, unityWord, hexIndex];',
+      `import { playerView, getMap, MEMBERS, isThreatened, owned, hexIndex } from ${SIM};`,
+      'export const a = [playerView, getMap, MEMBERS, isThreatened, owned, hexIndex];',
       'export type B = [PlayerView, Source, MemberId];',
     ].join('\n');
     for (const path of LAYERS) expect(await hiddenIn(path, code), path).toEqual([]);
@@ -107,7 +107,7 @@ describe('hidden values stay hidden (tevah/hidden)', () => {
   });
 
   it('applies to these five layers only: src/app and src/sim hold the state', async () => {
-    const code = `import { endSeason } from ${SIM};\nexport const a = (s: { unity: number }) => [endSeason, s.unity];`;
+    const code = `import { setDesign } from ${SIM};\nexport const a = (s: { unity: number }) => [setDesign, s.unity];`;
     expect(await hiddenIn('src/app/probe.ts', code.replace(SIM, "'../sim/index.ts'"))).toEqual([]);
     expect(await hiddenIn('src/content/probe.ts', 'export const a = (s: { unity: number }) => s.unity;')).toEqual([]);
     expect(await hiddenIn('tests/unit/probe.ts', code)).toEqual([]);

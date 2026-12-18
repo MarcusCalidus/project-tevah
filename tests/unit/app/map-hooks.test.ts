@@ -2,13 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseMapHooks } from '../../../src/app/map-hooks.ts';
 
 describe('the map page’s hooks', () => {
-  it('reads ?marks=demo, water and mist (the new marks at fixed places, for pictures and tests) and nothing else', () => {
-    expect(parseMapHooks('?fixture=early&marks=demo').marks).toBe('demo');
-    expect(parseMapHooks('?marks=water').marks).toBe('water');
-    expect(parseMapHooks('?marks=mist&yaw=90').marks).toBe('mist');
-    for (const q of ['', '?fixture=early', '?marks=', '?marks=1', '?marks=Demo', '?marks=demo2', '?marks=ring']) expect(parseMapHooks(q).marks, q).toBeUndefined();
-  });
-
   it('reads ?yaw=<degrees> as whole or fractional degrees wrapped into 0 to 360, and ignores anything else', () => {
     const yaw = (q: string): number | undefined => parseMapHooks(q).yaw;
     expect(yaw('?yaw=0')).toBe(0);
@@ -28,8 +21,8 @@ describe('the map page’s hooks', () => {
   });
 
   it('leaves the other hooks as they were, and reads no `turn` any more (step 26k): `?turn=1` is ignored like any unknown hook', () => {
-    expect(parseMapHooks('?still=1&zoom=0.3&hex=203&marks=demo')).toEqual({ still: true, quality: undefined, hex: 203, toward: undefined, zoom: 0.3, yaw: undefined, marks: 'demo', rtmap: false });
-    expect(parseMapHooks('?fixture=early')).toEqual({ still: false, quality: undefined, hex: undefined, toward: undefined, zoom: undefined, yaw: undefined, marks: undefined, rtmap: false });
+    expect(parseMapHooks('?still=1&zoom=0.3&hex=203')).toEqual({ still: true, quality: undefined, hex: 203, toward: undefined, zoom: 0.3, yaw: undefined, rtmap: false });
+    expect(parseMapHooks('?fixture=early')).toEqual({ still: false, quality: undefined, hex: undefined, toward: undefined, zoom: undefined, yaw: undefined, rtmap: false });
     for (const q of ['?turn=1', '?turn=0', '?fixture=late&turn=1&yaw=90']) expect(Object.keys(parseMapHooks(q)), q).not.toContain('turn');
     expect(parseMapHooks('?turn=1&still=1')).toEqual(parseMapHooks('?still=1'));
   });

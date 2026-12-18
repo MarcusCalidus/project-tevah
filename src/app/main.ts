@@ -10,8 +10,7 @@ import './style.css';
 
 /*
  * The page: the game in real time (`src/app/rt/page.ts`) for every visitor, on the player's save slot in IndexedDB (step 32c of the
- * refactor). The turn-based game's controller and shell (`src/app/controller/`, `src/ui/shell.ts`, `src/ui/preview.ts`,
- * `forced-failure.ts`) are no longer started from here; their code stays until step 32d. A `?rt=1` left in an address is ignored.
+ * refactor). The turn-based game's controller and shell were deleted in step 32d. A `?rt=1` left in an address is ignored.
  */
 
 const hooks = parseHooks(window.location.search);
