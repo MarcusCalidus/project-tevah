@@ -15,7 +15,7 @@ export interface MapHooks {
   readonly yaw: number | undefined;
   /**
    * `rtmap=1` (step 25b, a test hook): the map alone, fed by the game in real time on memory stores
-   * (src/app/rt-map-page.ts), with the same `window.__tevahRt` as `?rt=1`. Never reads or writes a save.
+   * (src/app/rt-map-page.ts), with the same `window.__tevahRt` as the game's page. Never reads or writes a save.
    */
   readonly rtmap: boolean;
 }

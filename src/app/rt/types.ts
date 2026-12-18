@@ -310,7 +310,7 @@ export interface RtController {
   dispose(): void;
 
   /**
-   * Tests (`?rt=1` only, through `window.__tevahRt`): runs up to `n` ticks at once, through the very path
+   * Tests (through `window.__tevahRt`): runs up to `n` ticks at once, through the very path
    * the clock takes (events, pauses, save moments), also while paused, and stops after a tick that pauses.
    */
   step(n: number): Promise<StepResult>;

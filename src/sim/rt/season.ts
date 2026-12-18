@@ -40,8 +40,8 @@ import { seasonIndexOf, seasonOfTick } from './time.ts';
 import type { RtEvent, RtState, TickResult } from './types.ts';
 
 /*
- * Rules section 14, "A season's end". The arithmetic is tier 1's and follows `resolve.ts` (steps 5
- * to 9 of `resolve`) line by line: the same values, the same draws with the same tags and indices,
+ * Rules section 14, "A season's end". The arithmetic is tier 1's and follows the season engine's `resolve.ts`,
+ * deleted in step 32d (steps 5 to 9 of `resolve`), line by line: the same values, the same draws with the same tags and indices,
  * the season's index as the draw's `turn`. What a season held is read from the state the ticks left:
  * the worship evening and rest as counted from the evenings held (rules section 7), whether a warning
  * met ridicule and whether a member worked near a settlement (yes or no for the season), whether a
@@ -55,7 +55,7 @@ function fail(id: FailureId, params: Params = {}): TickResult {
   return { ok: false, failure: { id, params } };
 }
 
-/** The six pairs of couples, named by the husbands (as in `resolve.ts`). */
+/** The six pairs of couples, named by the husbands. */
 const COUPLE_PAIRS: readonly (readonly [HusbandId, HusbandId])[] = HUSBANDS.flatMap((a, i) => HUSBANDS.slice(i + 1).map((b) => [a, b] as const));
 
 /**
