@@ -85,8 +85,7 @@ server.stdout.on('data', () => {
     [
       '',
       'The local playtest is served (Ctrl-C stops it):',
-      `  the game, turn by turn:   ${base}`,
-      `  the game in real time:    ${base}?rt=1`,
+      `  the game:   ${base}`,
       '',
       'The recordings arrive in the background after the title; until a piece has arrived and is unpacked, its synthesized score plays.',
       'Each recording beside its score: the audition page of the development server (choose index.json and the .aac files of',

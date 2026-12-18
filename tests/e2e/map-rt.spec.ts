@@ -12,7 +12,7 @@ test.describe.configure({ timeout: 120_000 });
  * `window.__tevahRt` (paused: `step` runs ticks one view at a time) and read where each figure is drawn and what it plays
  * through the map's `rtFigures()`; pixels are never read, and nothing waits for a fixed time (only for frames).
  *
- * Runs where rt-map.spec.ts runs: desktop, tablet and phone-landscape (playwright.config.ts).
+ * Runs where map.spec.ts runs: desktop, tablet and phone-landscape (playwright.config.ts).
  */
 
 interface RtFigure {

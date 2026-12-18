@@ -61,7 +61,7 @@ import type { MapShot } from './views.ts';
  *   --single           also write each picture of a sheet as a file of its own at full size, `<fixture>-<scene>-yaw135.png`, for looking
  *                      at enlarged.
  *   --query "<hooks>" may not carry a hook the round mode sets itself (lang, nosave, fixture, still, quality, hex, zoom, panel, yaw): it is refused with the key named.
- *                      Any other hook gets through (for example `rt=1`, which changes the screen); the README's "Asked for" line says so.
+ *                      Any other hook gets through (for example `content=unchecked`, which changes the title); the README's "Asked for" line says so.
  * The run prints each sheet's file and the seconds it took, and the total at the end.
  *
  * Where the round mode writes: never under docs/. Without TEVAH_CHECKPOINT_DIR it writes to tools/out/checkpoint-round/<date>-<step>/ (ignored by git)
@@ -70,7 +70,7 @@ import type { MapShot } from './views.ts';
  * writing to docs/checkpoints/ and keep an existing README.
  *
  * The title and its credits: `--title` (the step `title` implies it), with no fixture and no --query: the title with nothing stored,
- * with a stored game and with the content as not yet checked, and the credits at their top and scrolled, in every viewport and both
+ * with a stored game (played on the page's own slot by the script) and with the content as not yet checked, and the credits at their top and scrolled, in every viewport and both
  * languages (views.ts `titleShots`).
  */
 
@@ -262,7 +262,28 @@ async function waitForPicture(page: Page): Promise<void> {
   }
 }
 
-async function shoot(viewport: { name: string; width: number; height: number; touch: boolean }, shotQueries: readonly string[], languages: readonly string[] = LANGUAGES, names?: readonly string[], scrolls?: readonly (string | undefined)[]): Promise<void> {
+/**
+ * Leaves a stored game behind and shows the title over it, as a player's visit would: "New game" on the title, a few ticks through the
+ * page's test hook, the save written (`data-rt-saving="ok"`), the page loaded again. A context that holds a game from an earlier shot
+ * (the other language) shows "Continue" at once and plays nothing. Strings, as the rest of this script, because it is checked without
+ * the browser's types.
+ */
+async function storeGame(page: Page): Promise<void> {
+  const title = page.locator('.aside-screen[data-screen="title"]');
+  await title.waitFor({ state: 'visible' });
+  if ((await title.locator('[data-role="continue"]').count()) === 0) {
+    await title.locator('[data-role="new_game"]').click();
+    await page.locator('.rt-screen[data-rt-tick="0"]').waitFor({ state: 'attached', timeout: 120_000 });
+    await page.evaluate('window.__tevahRt.step(40).then(() => window.__tevahRt.flush())');
+    await page.locator('.rt-screen[data-rt-saving="ok"]').waitFor({ state: 'attached', timeout: 30_000 });
+    await page.reload();
+    await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+    await page.evaluate('document.fonts.ready');
+  }
+  await page.locator('.aside-screen[data-screen="title"] [data-role="continue"]').waitFor({ state: 'visible' });
+}
+
+async function shoot(viewport: { name: string; width: number; height: number; touch: boolean }, shotQueries: readonly string[], languages: readonly string[] = LANGUAGES, names?: readonly string[], scrolls?: readonly (string | undefined)[], befores?: readonly (MapShot['before'])[]): Promise<void> {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     hasTouch: viewport.touch,
@@ -276,10 +297,17 @@ async function shoot(viewport: { name: string; width: number; height: number; to
   for (const [qi, query] of shotQueries.entries()) {
     for (const lang of languages) {
       const page = await context.newPage();
-      const params = [`lang=${lang}`, 'nosave=1', query].filter(Boolean).join('&');
+      const before = befores?.[qi];
+      // A title over a stored game reads the page's own save slot, so this view alone does not ask for `nosave=1`.
+      const params = [`lang=${lang}`, ...(before === 'stored' ? ['seed=12', 'still=1', 'quality=low'] : ['nosave=1']), query].filter(Boolean).join('&');
       await page.goto(`${baseUrl}?${params}`);
       await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
       await page.evaluate('document.fonts.ready');
+      if (before === 'stored') await storeGame(page);
+      if (before === 'credits') {
+        await page.locator('.aside-screen[data-screen="title"] [data-role="credits"]').click();
+        await page.locator('.aside-title[data-credits]').waitFor({ state: 'visible' });
+      }
       if (/(^|&)fixture=/.test(query)) await waitForMap(page);
       await waitForPicture(page);
       const scroll = scrolls?.[qi];
@@ -409,6 +437,7 @@ try {
         LANGUAGES,
         views.map((s) => s.name),
         views.map((s) => s.scroll),
+        views.map((s) => s.before),
       );
     }
     await shoot(PHONE_UPRIGHT, ['']);

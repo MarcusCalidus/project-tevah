@@ -120,7 +120,7 @@ function sideLayout(width: number, height: number, margin: number): BackdropLayo
   cropX = clamp(Math.max(cropX, NEAR_END * dw - width), 0, slackX);
   const cropY = clamp(Math.min(KEEP_BOTTOM * dh - height, FREE_BOTTOM * dh - 2 * margin - minHeight), 0, slackY);
   // A phone smaller than the one of the gate (844 by 390) gets the narrowest plaque that still holds its lines, even where it then
-  // reaches past the free part of the picture; at the sizes of the gate it never does (tests/e2e/rt-title.spec.ts measures it).
+  // reaches past the free part of the picture; at the sizes of the gate it never does (tests/e2e/title.spec.ts measures it).
   const roomWidth = clamp(freeRight - cropX - 1.5 * margin, Math.min(MIN_ROOM, width - 2 * margin), 440);
   const roomHeight = Math.min(height - 2 * margin, Math.max(FREE_BOTTOM * dh - cropY - 2 * margin, Math.min(300, height - 2 * margin)));
   return {

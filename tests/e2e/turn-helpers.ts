@@ -4,7 +4,7 @@ import { centre, data, map } from './map-helpers.ts';
 import { LEAVING_TITLE } from './rt-helpers.ts';
 
 /**
- * What the tests of the view's turning share (map-turn.spec.ts on the turn-based page, rt-map-turn.spec.ts on the page of the game in real
+ * What the tests of the view's turning share (map-turn.spec.ts, on the page of the game in real
  * time, step 32b): the compass, the right-drag, the keys, the context menus and the page of the game in real time with its commission.
  */
 

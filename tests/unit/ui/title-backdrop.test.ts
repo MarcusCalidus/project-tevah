@@ -5,7 +5,7 @@ import type { BackdropLayout, Part } from '../../../src/ui/title/layout.ts';
 /*
  * How the title's picture and its plaque share a window (src/ui/title/layout.ts): the plaque stands only on the free part of the
  * picture, the ark's near end and its entrance stay in view, and the sheep and the home stay in view where the window allows. The browser
- * test (tests/e2e/rt-title.spec.ts) measures the same on the drawn page, with the plaque's real size.
+ * test (tests/e2e/title.spec.ts) measures the same on the drawn page, with the plaque's real size.
  */
 const contains = (outer: Part, inner: Part): boolean =>
   inner.left >= outer.left - 1e-9 && inner.right <= outer.right + 1e-9 && inner.top >= outer.top - 1e-9 && inner.bottom <= outer.bottom + 1e-9;

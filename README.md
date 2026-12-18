@@ -1,6 +1,6 @@
 # Noah's Ark: Cubit by Cubit
 
-Codename Project Tevah. A single-player, turn-based builder game for the browser, on a hex map. You direct Noah's household of eight through the decades between the commission and the Flood: they gather timber and tar, build the ark stage by stage as commanded, store food, and warn a violent world.
+Codename Project Tevah. A single-player builder game for the browser, on a 3D map, in real time with pause: time runs while the household works, and you can pause it at any moment to give orders. You direct Noah's household of eight through the decades between the commission and the Flood: they gather timber and tar, build the ark stage by stage as commanded, store food, and warn a violent world.
 
 **Status: unfinished prototype (tier 1, the construction phase). Its content has not yet been checked.**
 
@@ -33,7 +33,7 @@ The account leaves many details open: where the ark was built, with which tools,
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) first; its rules bind every change. How the code is laid out is in [docs/development.md](docs/development.md), and the game's rules are in [docs/tier1-rules.md](docs/tier1-rules.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first; its rules bind every change. How the code is laid out is in [docs/development.md](docs/development.md), and the game's rules are in [docs/rtwp-rules.md](docs/rtwp-rules.md) (they build on [docs/tier1-rules.md](docs/tier1-rules.md)).
 
 ## Credits
 

@@ -11,8 +11,8 @@ import type { DesignValues, GameState } from './types.ts';
 
 /*
  * What a stored campaign needs to load (step 32a): the format, the migrations, reading and writing. The
- * season half (a new campaign, ending a season, design changes, restarts and returns) is in
- * season-campaign.ts, so that loading an old save does not import the season's resolution.
+ * season half (a new campaign, ending a season, design changes, restarts and returns) was in
+ * season-campaign.ts until step 32d deleted it with the season engine.
  */
 
 /** Version of the saved-game format. Raised, with a migration, whenever the format changes. */

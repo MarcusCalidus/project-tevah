@@ -61,7 +61,11 @@ describe('the title step’s views', () => {
     expect(shots.map((s) => s.name)).toEqual(['title', 'title-saved', 'title-unchecked', 'credits', 'credits-scrolled']);
     expect(shots.every((s) => s.everyViewport)).toBe(true);
     expect(shots.find((s) => s.name === 'title-unchecked')?.query).toBe('content=unchecked');
-    for (const name of ['credits', 'credits-scrolled']) expect(shots.find((s) => s.name === name)?.query).toBe('fixture=start&screen=credits');
+    // Since step 32e no query carries `screen=` (no page reads it): the stored game and the credits are reached through the title's own interface.
+    for (const s of shots) expect(s.query, s.name).not.toMatch(/screen=/);
+    expect(shots.find((s) => s.name === 'title-saved')?.before).toBe('stored');
+    for (const name of ['credits', 'credits-scrolled']) expect(shots.find((s) => s.name === name)?.before).toBe('credits');
+    expect(shots.filter((s) => s.before !== undefined)).toHaveLength(3);
     expect(shots.find((s) => s.name === 'credits-scrolled')?.scroll).toBe('credits');
     expect(shots.filter((s) => s.scroll !== undefined)).toHaveLength(1);
   });
