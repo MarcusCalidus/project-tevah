@@ -27,8 +27,12 @@ export const test = base.extend<Options & { recorder: Recorder }>({
     { auto: true },
   ],
   cpuThrottle: [1, { option: true }],
-  page: async ({ page, cpuThrottle }, use) => {
+  page: async ({ page, cpuThrottle }, use, testInfo) => {
     if (cpuThrottle > 1) {
+      // A limit is not a check: on the slowed phone a page with a fixture takes about a minute to load on CI's software renderer
+      // (step 32c's CI: 1.2 to 1.3 minutes for one fixture's test), and a test that opens several ran past its two minutes there.
+      // Playwright's own measure for a slow test: three times the limit. Every expectation keeps its own limit.
+      testInfo.slow();
       const session = await page.context().newCDPSession(page);
       await session.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle });
     }
