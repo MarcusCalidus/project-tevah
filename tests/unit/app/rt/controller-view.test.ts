@@ -73,6 +73,40 @@ describe('what the interface reads (rules section 17)', () => {
     expect(c.clock().tick).toBe(c.view()?.tick);
   });
 
+  // Step 32d's review (item 4.8): controller.test.ts at cf51d0b8 held this for the turn-based controller.
+  it('listeners are called once per changing action, after it and never during it, and can unsubscribe', async () => {
+    const h = harness();
+    const c = await started(h);
+    await c.step(1);
+    const seen: string[] = [];
+    // Called after the action: the view it reads shows the whole action already (the role, and the design with its save).
+    const off = c.subscribe(() => {
+      const ham = c.view()?.members.find((m) => m.id === 'ham');
+      seen.push(`${ham?.role ?? 'none'} ${String(c.view()?.design.hull_length)}`);
+    });
+    const act = (a: Parameters<typeof c.dispatch>[0]) => {
+      const before = seen.length;
+      const done = c.dispatch(a);
+      // Never during it: nothing is called before the action's promise is handed back.
+      expect(seen).toHaveLength(before);
+      return done;
+    };
+    expect(await act({ type: 'set_role', member: 'ham', role: 'farmer' })).toEqual({ ok: true });
+    expect(seen).toEqual(['farmer null']);
+    // A design change is a save moment as well: still one call.
+    expect(await act({ type: 'set_design', section: 'hull', values: { hull_length: 300 } })).toEqual({ ok: true });
+    await c.flush();
+    expect(seen).toEqual(['farmer null', 'farmer 300']);
+    // A refused action changes nothing and calls nobody.
+    expect(await act({ type: 'set_role', member: 'ham', role: 'joiner' })).toEqual({ ok: false, reason: 'skill_missing' });
+    expect(seen).toHaveLength(2);
+    off();
+    expect(await act({ type: 'set_role', member: 'ham', role: 'hauler' })).toEqual({ ok: true });
+    await c.flush();
+    expect(seen).toHaveLength(2);
+    expect(c.view()?.members.find((m) => m.id === 'ham')?.role).toBe('hauler');
+  });
+
   it('a listener that throws stops neither the game nor the other listeners', async () => {
     const errors: unknown[] = [];
     const h = harness({ onListenerError: (error) => errors.push(error) });
