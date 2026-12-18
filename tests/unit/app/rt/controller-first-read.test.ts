@@ -87,6 +87,13 @@ describe('the first read of the real save slot runs out of time (step 32c)', () 
 
   it('Continue reads again and carries the stored game over; its first write in format 6 comes after the old text is kept', async () => {
     const h = slowStart(1);
+    // What stood in the slot, and how many writes had been made, at the moment each copy was made: the order, not only the outcome.
+    const atCopy: { stored: string | null; writes: number }[] = [];
+    const keep = h.kept.keep.bind(h.kept);
+    h.kept.keep = (text: string) => {
+      atCopy.push({ stored: h.campaign.peek(), writes: h.writes.length });
+      return keep(text);
+    };
     const c = await createRtController(h.deps);
     expect(await c.dispatch({ type: 'load_save' })).toEqual({ ok: true });
     expect(c.rtNotice()).toBe('carried_over');
@@ -94,6 +101,7 @@ describe('the first read of the real save slot runs out of time (step 32c)', () 
     h.visibility(true);
     await c.flush();
     expect(c.saving()).toBe('ok');
+    expect(atCopy).toEqual([{ stored: SAVE_3, writes: 0 }]);
     expect(h.kept.texts[0]).toBe(SAVE_3);
     expect(h.writes).toHaveLength(1);
     expect(h.campaign.peek()).not.toBe(SAVE_3);
