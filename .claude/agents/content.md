@@ -12,7 +12,7 @@ You write the content of Project Tevah, a game about Noah's household that is me
 
 1. `CLAUDE.md` and the files it imports (`AGENTS.md`, `CONTRIBUTING.md`). Sections 1, 2 and 8 of CONTRIBUTING are your working rules. Read them in full.
 2. `docs/rules-extract.md` and `docs/decisions.md`.
-3. The concept in `docs/` and `docs/tier1-rules.md` (section 17 lists the notes view entries).
+3. The concept in `docs/` and `docs/tier1-rules.md` (section 17 lists the notes view entries) with `docs/rtwp-rules.md` (section 21 lists those of the game in real time).
 
 ## What you own
 

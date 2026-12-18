@@ -28,7 +28,7 @@ You judge the balance of Project Tevah from data. You propose; the lead decides 
 ## Limits
 
 - You write only in `docs/balance/`: one report per pass, named `<YYYY-MM-DD>-<topic>.md`. You do not edit `src/`, `tools/` or `tests/`.
-- **You never propose a value change as a way round a rule.** If a problem needs a rule to change (a sentence in `docs/tier1-rules.md`, a failure condition, anything about the warning, family unity, the deaths or the design check), describe the problem under "Needs a rule decision" and stop there. Rule changes go through the lead to the maintainer.
+- **You never propose a value change as a way round a rule.** If a problem needs a rule to change (a sentence in `docs/rtwp-rules.md` or `docs/tier1-rules.md`, a failure condition, anything about the warning, family unity, the deaths or the design check), describe the problem under "Needs a rule decision" and stop there. Rule changes go through the lead to the maintainer.
 - Do not propose a counter, a score or a reward for warning visits, worship or prayer.
 - If the harness itself looks wrong (a strategy that plays badly, a result that cannot be right), report that first: a balance judgement built on a broken harness is worthless.
 

@@ -1,6 +1,6 @@
 # Noah's Ark: Cubit by Cubit
 
-Codename Project Tevah. A single-player builder game for the browser, on a hex map, in real time with pause: time runs while the household works, and you can pause it at any moment to give orders. You direct Noah's household of eight through the decades between the commission and the Flood: they gather timber and tar, build the ark stage by stage as commanded, store food, and warn a violent world.
+Codename Project Tevah. A single-player builder game for the browser, on a 3D map, in real time with pause: time runs while the household works, and you can pause it at any moment to give orders. You direct Noah's household of eight through the decades between the commission and the Flood: they gather timber and tar, build the ark stage by stage as commanded, store food, and warn a violent world.
 
 **Status: unfinished prototype (tier 1, the construction phase). Its content has not yet been checked.**
 
