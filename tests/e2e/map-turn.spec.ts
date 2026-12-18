@@ -1,6 +1,6 @@
 import { expect, languages, openGame, test, text } from './fixtures.ts';
 import { compassClash, compassUnderPanel } from './compass-helpers.ts';
-import { data, map, openRtMapShown, pageNotZoomedOrScrolled, signedYaw } from './map-helpers.ts';
+import { data, map, mapAtRest, openRtMapShown, pageNotZoomedOrScrolled, signedYaw } from './map-helpers.ts';
 import { closeEvents, stepUntil, tile } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 import type { Page } from '@playwright/test';
@@ -440,8 +440,7 @@ test('nothing turns the view by itself: panning, zooming, a panel and the game r
 test('turned, nothing is drawn while nothing moves, as facing north; after a turn the frames stop again; reduced motion plays no turn back to north', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openRtMapShown(page, testInfo, '&zoom=0.3&yaw=135');
-  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 60_000 });
-  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  await mapAtRest(page);
   await expectYaw(page, 135);
   const quiet = async (what: string): Promise<void> => {
     await page.waitForTimeout(300);

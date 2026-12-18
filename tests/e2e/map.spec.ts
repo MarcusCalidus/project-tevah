@@ -1,5 +1,5 @@
 import { expect, languages, test } from './fixtures.ts';
-import { centre, data, map, openRtFixtureShown, openRtMapShown, pageNotZoomedOrScrolled, touch } from './map-helpers.ts';
+import { centre, data, map, mapAtRest, openRtFixtureShown, openRtMapShown, pageNotZoomedOrScrolled, touch } from './map-helpers.ts';
 import { SUN_FROM } from '../../src/art/light.ts';
 import { hexAtPoint, hexCentre } from '../../src/render/coords.ts';
 import { getMap, rt } from '../../src/sim/index.ts';
@@ -97,9 +97,9 @@ test('the keys + and - zoom and the arrow keys pan, at once for reduced motion',
 test('nothing is drawn while nothing moves', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openRtMapShown(page, testInfo);
-  // Let the first pictures settle (the sharp ground is painted in after the first frame; the model set and the family load meanwhile).
-  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 60_000 });
-  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  // Let the first pictures settle (the sharp ground is painted in after the first frame; the model set and the family load meanwhile),
+  // and the frames they ask for be drawn (`mapAtRest`).
+  await mapAtRest(page);
   await page.waitForTimeout(300);
   const frames = Number(await data(page, 'frames'));
   await page.waitForTimeout(1200);
@@ -124,8 +124,7 @@ test('the mist’s edge stands still for reduced motion and in a still picture, 
 test('the report of what is in view draws nothing and asks for no frame', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openRtMapShown(page, testInfo);
-  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 60_000 });
-  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 60_000 });
+  await mapAtRest(page);
   await page.waitForTimeout(300);
   const frames = Number(await data(page, 'frames'));
   type Report = { land: Record<string, number>; nearness: number; work: Record<string, number>; smith: number; herd: number; market: number };
