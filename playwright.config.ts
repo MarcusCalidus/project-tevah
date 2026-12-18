@@ -29,7 +29,6 @@ const spec = (name: string): RegExp => new RegExp(`(^|[\\\\/])${name}\\.spec\\.t
 // every test that runs in a project asserts something there (no test ends early because it does not apply). Step 32c removed the turn
 // page's specs: each spec of the game in real time keeps the projects its turn-based twin had (tests/unit/e2e-projects.test.ts).
 const MAP_RT = spec('map-rt'); // the eight and the Nephilim fed by the game in real time with `?rtmap=1` (step 25b): where the map is shown
-const MAP_HEAVY = spec('map-heavy'); // the full paints and long observations, opened with a fixture (the page of the game in real time since step 32c): map-heavy only
 const RT_MAP_TURN = spec('rt-map-turn'); // the view turned (Q and E, the right button, two fingers, `?yaw=`), the compass, a tap at two yaws: where the map is shown
 const RT_FIXTURE_WALK = spec('rt-pseudo-walk'); // every fixture in the pseudo-language: every project but phone-landscape-slow
 const RT_CONTROLLER = spec('rt-controller'); // the controller of the game in real time (step 28): one project, `desktop`; it tests no layout
@@ -49,9 +48,9 @@ const RT_MAP_TOUCH = spec('rt-map-touch'); // two fingers: touch screens only
 const RT_MAP_PHONE = spec('rt-map-phone'); // the landscape phone's opening zoom
 const RT_MAP_HEAVY = spec('rt-map-heavy'); // the full paints and long observations: in the project map-heavy only
 const RT_MAP_SMOKE = spec('rt-map-smoke'); // the map on the slow phone only
-const NOT_GATE = [MAP_HEAVY, RT_MAP_HEAVY, RT_MAP_SMOKE];
+const NOT_GATE = [RT_MAP_HEAVY, RT_MAP_SMOKE];
 // The extra layout projects (no map suite) keep the layout, title, play screen, screens, sound, closing, fonts and fixture walk specs.
-const layoutOnly = { testIgnore: [RT_PLAY_WIDE, RT_CONTROLLER, RT_SAVES, RT_PLAY_COMPACT, RT_ROTATE, RT_MAP, RT_MAP_TURN, MAP_RT, RT_MAP_TOUCH, RT_MAP_PHONE, MAP_HEAVY, RT_MAP_HEAVY, RT_MAP_SMOKE] };
+const layoutOnly = { testIgnore: [RT_PLAY_WIDE, RT_CONTROLLER, RT_SAVES, RT_PLAY_COMPACT, RT_ROTATE, RT_MAP, RT_MAP_TURN, MAP_RT, RT_MAP_TOUCH, RT_MAP_PHONE, RT_MAP_HEAVY, RT_MAP_SMOKE] };
 
 const projects: Project[] = [
   { name: 'desktop', testIgnore: [RT_ROTATE, RT_MAP_TOUCH, RT_MAP_PHONE, ...NOT_GATE], use: { ...common, viewport: { width: 1440, height: 900 } }, metadata: { rotateScreen: false } },
@@ -93,7 +92,7 @@ const projects: Project[] = [
   {
     // Stand-in for a low-end phone: the landscape phone with the CPU slowed down 6 times (tests/e2e/fixtures.ts).
     name: 'phone-landscape-slow',
-    testIgnore: [RT_PLAY_WIDE, RT_CONTROLLER, RT_SAVES, RT_PLAY, RT_MAP_PLAY, RT_PLAY_COMPACT, RT_ROTATE, RT_CLOSING, RT_FONTS, RT_MAP, RT_MAP_TURN, MAP_RT, RT_MAP_TOUCH, RT_MAP_PHONE, MAP_HEAVY, RT_MAP_HEAVY, RT_FIXTURE_WALK],
+    testIgnore: [RT_PLAY_WIDE, RT_CONTROLLER, RT_SAVES, RT_PLAY, RT_MAP_PLAY, RT_PLAY_COMPACT, RT_ROTATE, RT_CLOSING, RT_FONTS, RT_MAP, RT_MAP_TURN, MAP_RT, RT_MAP_TOUCH, RT_MAP_PHONE, RT_MAP_HEAVY, RT_FIXTURE_WALK],
     use: {
       ...common,
       viewport: { width: 844, height: 390 },
@@ -107,7 +106,7 @@ const projects: Project[] = [
   {
     // The full paints at medium quality and the long observations: one at a time, in one project (serial in the spec).
     name: 'map-heavy',
-    testMatch: [MAP_HEAVY, RT_MAP_HEAVY],
+    testMatch: [RT_MAP_HEAVY],
     use: { ...common, viewport: { width: 1440, height: 900 } },
     metadata: { rotateScreen: false },
   },
