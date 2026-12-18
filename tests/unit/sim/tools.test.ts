@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as sim from '../../../src/sim/index.ts';
 import { NAMED_EVENT_REGIONS, REGION_DEFS, SETTLEMENT_PLACEMENTS } from '../../../src/sim/data/map.ts';
+import * as idLists from '../../../src/sim/ids.ts';
 import type { RegionId } from '../../../src/sim/ids.ts';
+import { TASK_OF } from '../../../src/sim/rt/labour.ts';
+import { WORK_DOINGS } from '../../../src/sim/rt/loops.ts';
+import { RT_STATE_KEYS } from '../../../src/sim/rt/validate.ts';
 import type { GameState } from '../../../src/sim/types.ts';
 import { toolFactor, toolWordOf } from '../../../src/sim/work.ts';
 import { exploreAll, map, patch, quietSeed } from './helpers.ts';
@@ -65,3 +69,30 @@ describe('section 22: the smith', () => {
 
 });
 
+/** An id about a weapon or about harming anyone (CONTRIBUTING section 2: the household never fights). */
+const WEAPON = /(^|_)(weapons?|swords?|spears?|blades?|bows?|arrows?|fight|attack|kill|combat|armou?r|arms)(_|$)/;
+
+describe('section 22: no weapon', () => {
+  it('no order, id or report entry is about a weapon or about harming anyone', () => {
+    const ids = [...sim.TASKS, ...sim.REPORT_IDS, ...sim.EVENT_IDS, ...sim.REFUSAL_REASONS, ...sim.TOOL_SETS, ...sim.TOOL_CONDITIONS, ...sim.RESOURCES];
+    for (const id of ids) expect(id).not.toMatch(WEAPON);
+  });
+
+  // Step 32d: the half that asked the season engine's ordersAt which orders a smith's hex offers went with it. The game in real time
+  // has its own id lists, which ids.ts holds beside the old ones, and a few of its own in src/sim/rt.
+  it('nor is any id of the game in real time: every id list of ids.ts, the doings of work, the tasks they are and the state\'s fields', () => {
+    const lists = Object.entries(idLists as Readonly<Record<string, unknown>>).filter((entry): entry is [string, readonly unknown[]] => Array.isArray(entry[1]));
+    const names = lists.map(([name]) => name);
+    for (const name of ['RT_EVENT_IDS', 'ROLES', 'MEMBER_DOINGS', 'IDLE_REASONS', 'ROLE_REFUSALS', 'ORDER_KINDS', 'ORDER_REFUSALS', 'ORDER_NOTES', 'RECALL_REFUSALS', 'ROUTINE_REFUSALS', 'OUTLOOK_RESOURCES']) {
+      expect(names, name).toContain(name);
+    }
+    const ids = [...lists.flatMap(([, list]) => list), ...WORK_DOINGS, ...Object.keys(TASK_OF), ...Object.values(TASK_OF), ...RT_STATE_KEYS];
+    expect(ids.length).toBeGreaterThan(300);
+    for (const id of ids) {
+      expect(typeof id).toBe('string');
+      expect(id).not.toMatch(WEAPON);
+    }
+    // The only errands: warning, a visit to the smith (who repairs the two sets of tools) and exploring.
+    expect(idLists.ORDER_KINDS).toEqual(['warn', 'visit_smith', 'explore']);
+  });
+});
