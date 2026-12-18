@@ -21,8 +21,8 @@ import { fieldsFor, shownAt, shownHex } from '../../../src/render/explored.ts';
 import { plainOf } from '../../../src/render/fields.ts';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { hexBuildKey } from '../../../src/render/objects.ts';
-import { FIXTURES, fixtureState, getMap, newCampaign, playerView, referenceSeason } from '../../../src/sim/index.ts';
-import type { Campaign, GameMap, PlayerView } from '../../../src/sim/index.ts';
+import { FIXTURES, fixtureCampaign, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import type { GameMap, GameState, PlayerView } from '../../../src/sim/index.ts';
 
 /** A map of its own: the plots keep their state per map. */
 const freshMap = (): GameMap => JSON.parse(JSON.stringify(getMap())) as GameMap;
@@ -92,16 +92,15 @@ class Built {
   }
 }
 
-/** Views a season or a few apart, for a seeded campaign played forward by the reference strategy. */
-function seeded(seed: number, every: number, upTo: number): PlayerView[] {
+/**
+ * Views of played campaigns, a few years apart (step 32d: the season engine that played seeded campaigns forward is gone): the year
+ * starts that a recorded fixture keeps, which are states of played campaigns, every `every` seasons from the start, up to `upTo`.
+ */
+function seeded(name: (typeof FIXTURES)[number], every: number, upTo: number): PlayerView[] {
+  const states = fixtureCampaign(name).restorePoints;
   const out: PlayerView[] = [];
-  let c: Campaign = newCampaign(seed);
-  for (let t = 0; t < upTo && !c.current.complete; t++) {
-    if (t % every === 0) out.push(playerView(c.current));
-    const r = referenceSeason(c);
-    if (!r.ok) break;
-    c = r.campaign;
-  }
+  // A restore point is the start of a year, four seasons apart.
+  for (let i = 0; i < states.length && i * 4 < upTo; i += Math.max(1, Math.round(every / 4))) out.push(playerView(states[i] as GameState));
   return out;
 }
 
@@ -114,7 +113,7 @@ const close = (a: readonly number[], b: readonly number[], what: string): void =
 
 const runs: { name: string; views: PlayerView[] }[] = [
   { name: 'the fixtures', views: FIXTURES.map((f) => playerView(fixtureState(f))) },
-  ...[11, 23, 47].map((seed) => ({ name: `seed ${seed}`, views: seeded(seed, 8, 64) })),
+  ...(['midgame', 'late', 'complete'] as const).map((name) => ({ name: `the years of ${name}`, views: seeded(name, 8, 64 * 2) })),
 ];
 
 describe('the map built step by step', () => {

@@ -5,7 +5,7 @@ import { amountFrom, stageAmount } from './design.ts';
 import { STAGES, TOOL_SETS } from './ids.ts';
 import type { LoadRefusal } from './ids.ts';
 import { invalidStateField } from './validate.ts';
-import { clone, deepFreeze, owned } from './world.ts';
+import { clone, deepFreeze } from './world.ts';
 import { reseat } from './reseat.ts';
 import type { DesignValues, GameState } from './types.ts';
 
@@ -28,12 +28,6 @@ export interface Campaign {
   readonly current: GameState;
   readonly seasonStart: GameState;
   readonly restorePoints: readonly GameState[];
-}
-
-/** A campaign that starts from a given state (for fixtures and tests). */
-export function campaignFromState(input: GameState): Campaign {
-  const state = owned(input);
-  return deepFreeze({ formatVersion: FORMAT_VERSION, current: state, seasonStart: state, restorePoints: [state] });
 }
 
 /**

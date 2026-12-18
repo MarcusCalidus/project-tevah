@@ -154,29 +154,22 @@ describe('save format 3 to 4 (decision 79): an old campaign is re-seated on toda
     expect(after.current.fields.find((f) => f.hex === gained[0])).toMatchObject({ sown: 20, tended: 20 });
   });
 
-  it('formats 1, 2 and 3 load and play on for 12 seasons with the reference strategy, every state valid', () => {
+  it('formats 1, 2 and 3 load, every state valid, and the loaded game is written and read again unchanged', () => {
     const saves = { 3: SAVE_3, 2: JSON.stringify(toFormat2(old())), 1: JSON.stringify(toFormat1(old())) };
     const loadedFrom3 = load(SAVE_3);
     for (const [version, text] of Object.entries(saves)) {
       expect(JSON.parse(text).formatVersion).toBe(Number(version));
-      let campaign = load(text);
+      const campaign = load(text);
       // Formats 1 and 2 lose the tools and who warned; what lies on the map is re-seated the same way.
       for (const k of ['members', 'timber', 'fields', 'explored', 'piles'] as const) {
         expect(campaign.restorePoints.map((s) => s[k])).toEqual(loadedFrom3.restorePoints.map((s) => s[k]));
         expect(campaign.current[k]).toEqual(loadedFrom3.current[k]);
       }
-      for (let k = 0; k < 12; k++) {
-        const result = sim.referenceSeason(campaign);
-        if (!result.ok) throw new Error(`format ${version}, season ${k}: ${JSON.stringify('failure' in result ? result.failure : result.refusal)}`);
-        campaign = result.campaign;
-        expect(invalidStateField(campaign.current), `format ${version}, season ${k}`).toBeNull();
-        expect(load(sim.serializeCampaign(campaign))).toEqual(campaign);
+      // Step 32d: the season engine that played the loaded game on for 12 seasons is gone; every state is checked as valid instead.
+      for (const [k, state] of [campaign.current, campaign.seasonStart, ...campaign.restorePoints].entries()) {
+        expect(invalidStateField(state), `format ${version}, state ${k}`).toBeNull();
       }
-      expect(campaign.current.turn).toBe(34);
-      expect(campaign.restorePoints).toHaveLength(9);
-      // Returning to a migrated year works too.
-      const back = sim.returnToYear(campaign, 2);
-      expect(back && invalidStateField(back.current)).toBeNull();
+      expect(load(sim.serializeCampaign(campaign))).toEqual(campaign);
     }
   });
 
@@ -227,7 +220,7 @@ describe('save format 3 to 4 (decision 79): an old campaign is re-seated on toda
   });
 
   it('a new campaign survives the migration unchanged (it is already on today’s map)', () => {
-    const campaign = sim.newCampaign(3);
+    const campaign = sim.fixtureCampaign('start');
     const text = JSON.stringify({ ...JSON.parse(sim.serializeCampaign(campaign)), formatVersion: 3 });
     expect(load(text)).toEqual(campaign);
   });

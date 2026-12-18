@@ -634,17 +634,6 @@ export const OUTLOOK_RESOURCES = Object.freeze([
 export type OutlookResource = (typeof OUTLOOK_RESOURCES)[number];
 
 /**
- * Section 20 (decision 104): what cut an order's yield below its work, under the plan as it stands.
- * `timber`: the hex holds less standing timber; `pile`: the pile holds less; `stock`: the stock it
- * works from (logs, raw tar, beams, pitch, larder food) holds less, other members' work in the same
- * season included; `stage`: the current stage needs less; `field`: the field takes no more (sowing
- * up to its limit, tending up to what is sown, harvesting up to its crop); `price`: the larder
- * cannot pay for every named set beyond this season's meal.
- */
-export const OUTLOOK_LIMITS = Object.freeze(['timber', 'pile', 'stock', 'stage', 'field', 'price'] as const);
-export type OutlookLimit = (typeof OUTLOOK_LIMITS)[number];
-
-/**
  * Named prepared states (fixtures). `stage_end` and `lamech` come with a plan of their own
  * (`fixturePlan`): ending their season with it finishes a stage, or brings Lamech's death.
  */

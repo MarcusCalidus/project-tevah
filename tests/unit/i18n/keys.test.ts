@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { english } from '../../../src/i18n/catalog.ts';
-import { describeEvent, describeFailure, describeReport, lineText, refusalKey } from '../../../src/i18n/keys.ts';
+import { describeEvent, describeReport, lineText } from '../../../src/i18n/keys.ts';
 import type { Line } from '../../../src/i18n/keys.ts';
 import * as sim from '../../../src/sim/index.ts';
-import type { Campaign, Failure, GameEvent, ReportEntry } from '../../../src/sim/index.ts';
+import type { GameEvent, ReportEntry } from '../../../src/sim/index.ts';
 import { designOptionCases, inLanguage, keyCases, paramCases } from './cases.ts';
 
 const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/\{([a-z0-9_]+)\}/g)].map((m) => m[1] as string))].sort();
@@ -31,7 +31,7 @@ describe('keys for the simulation ids (English)', () => {
     for (const { name, line } of cases) expectLine(name, line);
   });
 
-  it('gives every report entry, event, failure and forecast note a template whose placeholders match its parameters', () => {
+  it('gives every report entry, event and failure a template whose placeholders match its parameters', () => {
     const cases = inLanguage('en', paramCases);
     expect(cases.length).toBeGreaterThan(300);
     for (const { name, line } of cases) expectLine(name, line);
@@ -51,50 +51,24 @@ describe('keys for the simulation ids (English)', () => {
   });
 });
 
-/** Plays some seasons from each fixture, and collects what the simulation sends. */
-function collect(): { reports: ReportEntry[]; events: GameEvent[]; failures: Failure[]; refusals: Set<string> } {
+/**
+ * What the simulation sent in the campaigns that were played to make the fixtures (step 32d: the season engine that played them
+ * on is gone, so the recorded reports and events of every state of the fixtures are read instead).
+ */
+function collect(): { reports: ReportEntry[]; events: GameEvent[] } {
   const reports: ReportEntry[] = [];
   const events: GameEvent[] = [];
-  const failures: Failure[] = [];
-  const refusals = new Set<string>();
-  const map = sim.getMap();
-  const askAll = (campaign: Campaign, stride: number): void => {
-    for (const member of ['noah', 'shem_wife'] as const) {
-      for (let hex = 0; hex < map.hexes.length; hex += stride) {
-        for (const { check } of sim.ordersAt(campaign, member, hex)) if (!check.ok) refusals.add(check.reason);
-      }
-    }
-  };
   for (const name of sim.FIXTURES) {
-    let campaign = sim.fixtureCampaign(name);
-    events.push(...campaign.current.lastEvents);
-    reports.push(...campaign.current.lastReport);
-    askAll(campaign, 1);
-    for (let season = 0; season < 10 && !campaign.current.complete; season++) {
-      const result = sim.referenceSeason(campaign);
-      if (!result.ok) break;
-      campaign = result.campaign;
-      reports.push(...result.report);
-      events.push(...result.events);
-      askAll(campaign, 5);
+    const campaign = sim.fixtureCampaign(name);
+    for (const state of [campaign.current, campaign.seasonStart, ...campaign.restorePoints]) {
+      events.push(...state.lastEvents);
+      reports.push(...state.lastReport);
     }
   }
-  // A household that does nothing runs out of food: that gives a failure.
-  let idle = sim.newCampaign(1);
-  for (let season = 0; season < 40; season++) {
-    const result = sim.endSeason(idle, sim.emptyPlan());
-    if (!result.ok) {
-      if ('failure' in result) failures.push(result.failure);
-      break;
-    }
-    idle = result.campaign;
-    reports.push(...result.report);
-    events.push(...result.events);
-  }
-  return { reports, events, failures, refusals };
+  return { reports, events };
 }
 
-describe('a played campaign', () => {
+describe('the played campaigns of the fixtures', () => {
   const seen = collect();
 
   it('shows every report entry that occurs through a key with its text', () => {
@@ -118,25 +92,5 @@ describe('a played campaign', () => {
         expect(lineText(body)).not.toMatch(/\{\w+\}/);
       }
     });
-  });
-
-  it('shows every failure that occurs', () => {
-    expect(seen.failures.length).toBeGreaterThan(0);
-    inLanguage('en', () => {
-      for (const failure of seen.failures) {
-        for (const line of describeFailure(failure)) {
-          expectLine(`failure ${failure.id}`, line);
-          expect(lineText(line)).not.toMatch(/\{\w+\}/);
-        }
-      }
-    });
-  });
-
-  it('refuses orders only for reasons that have a line', () => {
-    expect(seen.refusals.size).toBeGreaterThan(2);
-    for (const reason of seen.refusals) {
-      expect((sim.REFUSAL_REASONS as readonly string[]).includes(reason)).toBe(true);
-      expectLine(`refusal ${reason}`, { key: refusalKey(reason as sim.RefusalReason) });
-    }
   });
 });

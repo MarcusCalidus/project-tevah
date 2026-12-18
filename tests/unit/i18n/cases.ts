@@ -76,8 +76,6 @@ export function keyCases(): Case[] {
   for (const id of controller.LOAD_NOTICES) out.push(plain(`load notice ${id}`, loadNoticeKey(id)));
   for (const id of controller.STATUS_KINDS) out.push(plain(`status ${id}`, statusKey(id)));
   for (const id of controller.SAVING_STATUSES) out.push(plain(`saving ${id}`, savingKey(id)));
-  // The forecast's flag `severalWarnUnprepared` (decision 64) becomes this note.
-  out.push(plain('forecast note several_warn_unprepared', keys.forecastNoteKey('several_warn_unprepared')));
   for (const kind of sim.WARN_RESPONSE_KINDS) {
     for (let variant = 0; variant < sim.VARIANT_COUNT; variant++) {
       // A response takes the member who warned.
@@ -179,32 +177,6 @@ export function paramCases(): Case[] {
   ];
   for (const failure of failures) {
     keys.describeFailure(failure).forEach((line, index) => out.push({ name: `failure ${failure.id} line ${index}`, line }));
-  }
-  const stages = [
-    null,
-    { stage: 'frame' as const, material: 'beams' as const, amount: null, built: 0, remaining: null, designMissing: ['hull' as const, 'door' as const] },
-    { stage: 'frame' as const, material: 'beams' as const, amount: 100, built: 20, remaining: 80, designMissing: [] },
-    { stage: 'coating' as const, material: 'pitch' as const, amount: 100, built: 20, remaining: 80, designMissing: [] },
-    { stage: 'door' as const, material: 'beams' as const, amount: 10, built: 10, remaining: 0, designMissing: [] },
-  ];
-  for (const stage of stages) {
-    for (const lastsToHarvest of [true, false]) {
-      for (const yearsLeft of [null, 12.5]) {
-        keys
-          .forecastNotes({
-            foodLastsToHarvest: lastsToHarvest,
-            foodSeasons: 3,
-            foodSeasonsWithCrop: 5,
-            expectedCrop: 10,
-            wornTools: sim.TOOL_SETS.map((set) => ({ set, condition: 'blunt' as const })),
-            // With and without the note for warning unprepared (decision 64).
-            severalWarnUnprepared: lastsToHarvest,
-            stage,
-            yearsLeft,
-          })
-          .forEach((line, index) => out.push({ name: `forecast note ${index}`, line }));
-      }
-    }
   }
   return out;
 }
