@@ -24,11 +24,13 @@ type SoundWindow = { __tevahSound?: RtSoundHooks };
 const music = (page: Page): Promise<readonly string[]> => page.evaluate(() => (window as SoundWindow).__tevahSound?.music() ?? []);
 
 /** Watches every request below `/audio/music/`: what was asked, and what answered with which status and length. */
-function watchMusic(page: Page): { asked: string[]; answered: { name: string; status: number; length: number }[] } {
-  const seen = { asked: [] as string[], answered: [] as { name: string; status: number; length: number }[] };
+function watchMusic(page: Page): { asked: string[]; origins: string[]; answered: { name: string; status: number; length: number }[] } {
+  const seen = { asked: [] as string[], origins: [] as string[], answered: [] as { name: string; status: number; length: number }[] };
   const name = (url: string): string => url.split('/audio/music/')[1] ?? '';
   page.on('request', (request) => {
-    if (request.url().includes('/audio/music/')) seen.asked.push(name(request.url()));
+    if (!request.url().includes('/audio/music/')) return;
+    seen.asked.push(name(request.url()));
+    seen.origins.push(new URL(request.url()).origin);
   });
   page.on('response', (response) => {
     if (response.url().includes('/audio/music/')) seen.answered.push({ name: name(response.url()), status: response.status(), length: Number(response.headers()['content-length'] ?? -1) });
@@ -59,6 +61,8 @@ test('the recordings arrive in the background from the start, each once and whol
   expect(seen.asked[0]).toBe('index.json');
   expect(seen.asked[1]).toBe(INDEX.pieces[TITLE]?.file);
   expect([...seen.asked].sort()).toEqual(['index.json', ...FILES].sort());
+  // From the game's own address, every one (CONTRIBUTING section 4: nothing is loaded from another server).
+  expect([...new Set(seen.origins)]).toEqual([new URL(page.url()).origin]);
   for (const answer of seen.answered) {
     expect(answer.status, answer.name).toBe(200);
     const piece = Object.values(INDEX.pieces).find((p) => p.file === answer.name);
