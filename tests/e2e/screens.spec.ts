@@ -1002,11 +1002,28 @@ test.describe('the credits', () => {
     const shown = await page.locator('.title-credits').innerText();
     const english = JSON.parse(readFileSync('src/lang/en/ui.json', 'utf8')) as Record<string, string>;
     const german = JSON.parse(readFileSync('src/lang/de/ui.json', 'utf8')) as Record<string, [string, string]>;
+    // The album's title is a name. The music's line gives it as the album has it, in German too (the credit is decision 253; that its
+    // title stays as it is in the German line is the lead's reading, U103), and it holds the game's English title. Only that title,
+    // between the quotation marks of that one line, is left out of what is judged below; the rest of the line, and the game's English
+    // title anywhere else on the screen, are judged as every other line is.
+    const album = "Noah's Ark: Cubit by Cubit — Symphonic Album";
+    const music = german['ui.credits.own_music']?.[0] ?? '';
+    expect(music.split(`„${album}“`)).toHaveLength(2);
+    expect(english['ui.credits.own_music']).toContain(`"${album}"`);
+    expect(shown.split(music)).toHaveLength(2);
+    const judged = shown.replace(music, music.replace(`„${album}“`, '„“'));
     // A line of ours whose German differs: its English must not stand on the German screen (the literal parts of a template too).
+    const excused: string[] = [];
     for (const [key, line] of Object.entries(english)) {
       if (german[key]?.[0] === line) continue;
-      for (const part of line.split(/\{[a-z_]+\}/)) if (part.trim().length >= 12) expect(shown, `${key}: "${part.trim()}"`).not.toContain(part.trim());
+      for (const part of line.split(/\{[a-z_]+\}/)) {
+        if (part.trim().length < 12) continue;
+        expect(judged, `${key}: "${part.trim()}"`).not.toContain(part.trim());
+        if (shown.includes(part.trim())) excused.push(key);
+      }
     }
+    // The one line the album's title excuses is the game's own title.
+    expect(excused).toEqual(['ui.game_title']);
     // What the manifest says of a file in our words (its title, what was done to it, a note) stays on docs/assets.md.
     const manifest = JSON.parse(readFileSync('assets/manifest.json', 'utf8')) as { files: Record<string, unknown>[] };
     for (const entry of manifest.files) {
