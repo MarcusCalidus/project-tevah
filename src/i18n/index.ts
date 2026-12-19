@@ -155,3 +155,16 @@ export type AsWritten = string & { readonly [writtenBrand]: true };
 export function asWritten(value: AsWritten): string {
   return current === 'xx' ? `${MARK_OPEN}${value}${MARK_CLOSE}` : value;
 }
+
+/**
+ * A shown text in the pieces a narrow line may break it between: each piece ends after the underscores it holds. It is for a work's
+ * title that is a file name ("zurna_0001_[turkish]_4_shots_mono.flac"), which is one long word and fits no narrow line whole. Put
+ * together again the pieces are the text, character for character. A text that is marked in the pseudo-language gives marked pieces;
+ * an unmarked one gives unmarked pieces, so a string that code wrote itself is still found.
+ */
+export function afterUnderscores(shown: string): string[] {
+  const marked = shown.length >= MARK_OPEN.length + MARK_CLOSE.length && shown.startsWith(MARK_OPEN) && shown.endsWith(MARK_CLOSE);
+  const inner = marked ? shown.slice(MARK_OPEN.length, shown.length - MARK_CLOSE.length) : shown;
+  const pieces = inner.match(/[^_]*_+|[^_]+$/g) ?? [inner];
+  return marked ? pieces.map((piece) => `${MARK_OPEN}${piece}${MARK_CLOSE}`) : pieces;
+}
