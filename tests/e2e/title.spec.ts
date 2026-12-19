@@ -141,7 +141,8 @@ test('the title of a fresh visit makes nothing of the map, nor do the notes, the
   await expectNoMap(page);
   // "New game": the play screen and its map, which is made now and draws under the commission.
   await title(page).locator('[data-role="new_game"]').click();
-  await leftTitle(page);
+  // The play screen is laid out under the title while it waits (step 33): its boxes are taken there, before the map has drawn, and again once the
+  // map has drawn and the title has gone.
   await expect(page.locator('.rt-overlay .dialog[data-kind="commission"]')).toBeVisible({ timeout: LEAVING_TITLE });
   await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1');
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
@@ -150,6 +151,7 @@ test('the title of a fresh visit makes nothing of the map, nor do the notes, the
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   expect(await webgl(page)).toBeGreaterThan(0);
   await expect(page.locator('.rt-play .map-view canvas')).toHaveCount(1);
+  await leftTitle(page);
   expect(await controlBoxes(page)).toEqual(before);
   expect(before.length).toBeGreaterThan(3);
 });
