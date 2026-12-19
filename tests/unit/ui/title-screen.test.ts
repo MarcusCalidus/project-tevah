@@ -235,6 +235,11 @@ describe('the credits', () => {
 });
 
 describe('the wait for the map (step 33)', () => {
+  /** Whether the node or one of its ancestors is inert (what takes it out of the accessibility tree). */
+  const inertAbove = (node: FakeElement | null): boolean => {
+    for (let at: FakeElement | null = node; at; at = at.parentNode) if (at.inert) return true;
+    return false;
+  };
   const press = (role: string): void => (root.querySelector(`[data-role="${role}"]`) as FakeElement).click();
   const flush = async (): Promise<void> => {
     for (let i = 0; i < 4; i++) await Promise.resolve();
@@ -291,9 +296,12 @@ describe('the wait for the map (step 33)', () => {
   it('can be pressed no more while it waits: the title is inert, nothing has the focus, and a second press sends nothing', async () => {
     const sent: unknown[] = [];
     const { handle } = mountWaiting({ dispatch: (action: unknown) => (sent.push(action), Promise.resolve({ ok: true })) });
-    expect(root.inert).toBe(false);
+    expect(inertAbove(root.querySelector('.title-stage'))).toBe(false);
     press('new_game');
-    expect(root.inert).toBe(true);
+    // The plaque and the switches are inert; the root is not (the live region stands in it).
+    expect(root.querySelector('.title-stage')?.inert).toBe(true);
+    expect(root.querySelector('.title-switches')?.inert).toBe(true);
+    expect(root.inert).toBe(false);
     expect(root.contains(fakeDocument.activeElement)).toBe(false);
     press('new_game');
     press('notes');
@@ -311,7 +319,19 @@ describe('the wait for the map (step 33)', () => {
     const region = root.querySelector('.visually-hidden[role="status"]') as FakeElement;
     expect(region.textContent).toBe('');
     expect(region.getAttribute('aria-live')).toBe('polite');
+    // Where the line is written the region is in no inert subtree (an inert one is out of the accessibility tree and says nothing).
+    const written: boolean[] = [];
+    let held = region.textContent;
+    Object.defineProperty(region, 'textContent', {
+      get: () => held,
+      set: (value: string) => {
+        held = value;
+        if (value !== '') written.push(inertAbove(region));
+      },
+    });
     press('new_game');
+    expect(written).toEqual([false]);
+    expect(inertAbove(region)).toBe(false);
     expect(region.textContent).toBe(t('ui.title.preparing_map'));
     expect(root.querySelector('[data-role="new_game"]')?.getAttribute('role')).toBeNull();
     expect(root.querySelectorAll('[role="status"]')).toHaveLength(1);
@@ -360,6 +380,24 @@ describe('the wait for the map (step 33)', () => {
       expect(played).toBe(1);
       dispose();
     }
+    // "Take the stored game" of the conflict panel: a game is played and another, readable one is stored; the action asks for the stored one.
+    {
+      const sent: unknown[] = [];
+      const { handle, marks } = mountWaiting({
+        current: (() => ({ year: 1, season: 'sowing' })) as unknown as () => null,
+        stored: () => saved,
+        dispatch: (action: unknown) => (sent.push(action), Promise.resolve({ ok: true })),
+      });
+      expect(root.querySelector('[data-role="take_stored"]')).not.toBeNull();
+      press('take_stored');
+      expect(sent).toEqual([{ type: 'load_save', replace: true }]);
+      expect(text('[data-role="take_stored"]')).toBe(t('ui.title.preparing_map'));
+      expect(handle.waiting()).toBe(true);
+      expect(marks).toEqual([true]);
+      await flush();
+      expect(played).toBe(1);
+      dispose();
+    }
   });
 
   it('is as before the press, with the refusal\'s message, when the action is refused', async () => {
@@ -370,7 +408,8 @@ describe('the wait for the map (step 33)', () => {
     expect(handle.waiting()).toBe(false);
     expect(played).toBe(0);
     expect(marks).toEqual([true, false]);
-    expect(root.inert).toBe(false);
+    expect(inertAbove(root.querySelector('.title-stage'))).toBe(false);
+    expect(inertAbove(root.querySelector('.title-switches'))).toBe(false);
     expect(text('[data-role="new_game"]')).toBe(t('ui.title.new_game'));
     expect(root.querySelector('.is-refusal')).not.toBeNull();
     expect(root.querySelector('.visually-hidden[role="status"]')?.textContent).toBe('');
@@ -388,7 +427,8 @@ describe('the wait for the map (step 33)', () => {
     handle.release();
     expect(handle.waiting()).toBe(false);
     expect(marks).toEqual([true, false]);
-    expect(root.inert).toBe(false);
+    expect(inertAbove(root.querySelector('.title-stage'))).toBe(false);
+    expect(inertAbove(root.querySelector('.title-switches'))).toBe(false);
     expect(text('[data-role="new_game"]')).toBe(t('ui.title.new_game'));
     expect(roles()).toEqual(['new_game', 'notes', 'credits']);
   });
@@ -400,7 +440,7 @@ describe('the wait for the map (step 33)', () => {
       await flush();
       expect(handle.waiting()).toBe(false);
       expect(marks).toEqual([]);
-      expect(root.inert).toBe(false);
+      expect(inertAbove(root.querySelector('.title-stage'))).toBe(false);
       expect(played).toBe(1);
       expect(text('[data-role="new_game"]')).not.toBe(t('ui.title.preparing_map'));
       dispose();

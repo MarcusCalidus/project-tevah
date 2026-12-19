@@ -181,7 +181,9 @@ for (const lang of languages) {
             plaque: box(plaque),
             button: box(pressed),
             wait: document.querySelector('.rt-screen')?.getAttribute('data-rt-wait') ?? null,
-            inert: root?.inert ?? null,
+            regionInert: root?.querySelector('.visually-hidden[role="status"]')?.closest('[inert]') ? true : false,
+            stageInert: root?.querySelector<HTMLElement>('.title-stage')?.inert ?? null,
+            switchesInert: root?.querySelector<HTMLElement>('.title-switches')?.inert ?? null,
             said: root?.querySelector('.visually-hidden[role="status"]')?.textContent ?? null,
             buttonRole: pressed?.getAttribute('role') ?? null,
           };
@@ -208,7 +210,10 @@ for (const lang of languages) {
     // The line is said once, politely, in a region of its own (not on the button); nothing on the title can be pressed or focused again.
     expect(at['said']).toBe(text(lang, 'ui.title.preparing_map'));
     expect(at['buttonRole']).toBeNull();
-    expect(at['inert']).toBe(true);
+    // (An inert subtree is out of the accessibility tree: the region stands outside the inert parts, or it would say nothing.)
+    expect(at['regionInert']).toBe(false);
+    expect(at['stageInert']).toBe(true);
+    expect(at['switchesInert']).toBe(true);
     await leftTitle(page);
     const elapsed = Date.now() - pressed;
     await expect(start).toHaveCount(0);

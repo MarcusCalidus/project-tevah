@@ -150,9 +150,13 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
     const line = t('ui.title.preparing_map');
     const pressed = root.querySelector<HTMLElement>(`[data-role="${role}"]`);
     if (pressed) pressed.textContent = line;
-    root.inert = true;
+    // The plaque and the switches are made inert, not the root: the live region below stands in the root, and an inert subtree is out of the
+    // accessibility tree, where a live region says nothing.
+    stage.inert = true;
+    switches.inert = true;
     const active = document.activeElement;
     if (active instanceof HTMLElement && root.contains(active)) active.blur();
+    // Written after the inert parts are set, into a region that is not inside any of them.
     waitLine.textContent = line;
     deps.onWait?.(true);
   }
@@ -161,7 +165,8 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
     if (waiting === null) return;
     const role = waiting;
     waiting = null;
-    root.inert = false;
+    stage.inert = false;
+    switches.inert = false;
     waitLine.textContent = '';
     deps.onWait?.(false);
     render();
