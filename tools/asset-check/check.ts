@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-import { checkCreditLinks, checkCreditRecords, checkCredits, checkCreditsModule, isCcBy } from '../assets/credits.ts';
+import { CREDITS_MODULE_PATH, checkCreditLinks, checkCreditRecords, checkCredits, checkCreditsModule, isCcBy } from '../assets/credits.ts';
 import { MASTER_FILE } from '../music/pieces.ts';
 
 /**
@@ -826,6 +826,15 @@ export function joinedRemoteAssets(text: string): { index: number; text: string 
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.css', '.html', '.json']);
 
+/**
+ * A work's own title in the credits screen's module (`CREDITS_MODULE_PATH`, generated from the manifest and held equal to it by
+ * `checkCreditsModule`): a name as its source titles it, shown as text and never fetched. A recording on Freesound is often titled by
+ * its file name ("ney.wav"), which beside the work's page reads to `joinedRemoteAssets` as an address built from parts. Only for that
+ * one heuristic, in that one file, the value of a `"work"` key is blanked; every other literal there (the pages, the licences) is
+ * judged as anywhere else, and every pattern of `SOURCE_PATTERNS` reads the file whole.
+ */
+const CREDIT_WORK_TITLE = /^(\s*)"work": "(?:\\.|[^"\\\n])*"/gm;
+export const withoutCreditTitles = (text: string): string => text.replace(CREDIT_WORK_TITLE, '$1"work": ""');
 
 /** Problems in the source: references to remote or embedded assets (in `src/`, `index.html` and the style sheets). */
 export function checkSource(root: string): string[] {
@@ -843,8 +852,9 @@ export function checkSource(root: string): string[] {
       }
     }
     if (CODE_EXTENSIONS.has(extname(file).toLowerCase())) {
-      for (const hit of joinedRemoteAssets(text)) {
-        const line = text.slice(0, hit.index).split('\n').length;
+      const code = posix(relative(root, file)) === CREDITS_MODULE_PATH ? withoutCreditTitles(text) : text;
+      for (const hit of joinedRemoteAssets(code)) {
+        const line = code.slice(0, hit.index).split('\n').length;
         problems.push(`${relative(root, file)}:${line}: remote asset address built from parts: ${hit.text}`);
       }
     }

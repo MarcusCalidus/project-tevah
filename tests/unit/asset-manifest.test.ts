@@ -307,6 +307,17 @@ describe('asset check: remote references', () => {
     expect(source({ [path]: content }).length).toBeGreaterThan(0);
   });
 
+  it('reads a work\'s title in the credits module as a name, and everything else there as anywhere else (step 34)', () => {
+    // A Freesound recording titled by its file name, beside its page: a name shown as text, never fetched.
+    const module = (work: string, page: string) => `export const CREDITS = {\n  "works": [\n    {\n      "kind": "sample",\n      "work": "${work}",\n      "by": "xserra",\n      "page": "${page}"\n    }\n  ]\n};\n`;
+    expect(source({ 'src/ui/credits/data.ts': module('ney.wav', 'https://freesound.org/s/115398/') })).toEqual([]);
+    // The same text in any other file is still an address built from parts.
+    expect(source({ 'src/ui/credits/other.ts': module('ney.wav', 'https://freesound.org/s/115398/') }).join('\n')).toContain('remote asset address built from parts');
+    // In the module, an address to an asset is found as before: as a page, and as a part beside another key.
+    expect(source({ 'src/ui/credits/data.ts': module('ney', 'https://cdn.example.com/ney.wav') }).length).toBeGreaterThan(0);
+    expect(source({ 'src/ui/credits/data.ts': module('ney.wav', 'https://freesound.org/s/115398/').replace('"by": "xserra"', '"by": "a.ogg"') }).join('\n')).toContain('remote asset address built from parts');
+  });
+
   it('accepts a relative address into the game\'s own assets', () => {
     expect(source({ 'src/render/a.ts': "new GLTFLoader().load('./models/tree.glb');\nconst f = './fonts/a.woff2';", 'src/ui/a.css': '@font-face { src: url(./fonts/a.woff2); }' })).toEqual([]);
   });
