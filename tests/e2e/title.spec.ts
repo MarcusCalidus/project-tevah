@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { PICTURE_PARTS, PICTURE_SIZE } from '../../src/ui/title/layout.ts';
 import { expect, expectFontsFromOwnOrigin, languages, markCount, noticeKey, openGame, test } from './fixtures.ts';
 import { expectLayout } from './hud-helpers.ts';
-import { LEAVING_TITLE, text } from './rt-helpers.ts';
+import { LEAVING_TITLE, leftTitle, text } from './rt-helpers.ts';
 import { layoutProblems } from './screens-harness.ts';
 
 // These tests open the play screen, which paints the 3D map behind the interface: on a slow runner that takes twice what it takes here.
@@ -61,6 +61,7 @@ test('a new game: the title of a fresh visit, then the commission over the map, 
   await expect(page.locator('.map-view')).toHaveCount(0);
   await expect(page.locator('.hud-compass')).toHaveCount(0);
   await page.getByRole('button', { name: text('en', 'ui.title.new_game') }).click();
+  await leftTitle(page);
   const commission = page.locator('.rt-overlay .dialog[data-kind="commission"]');
   await expect(commission).toBeVisible();
   await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-tick', '0');
@@ -140,6 +141,7 @@ test('the title of a fresh visit makes nothing of the map, nor do the notes, the
   await expectNoMap(page);
   // "New game": the play screen and its map, which is made now and draws under the commission.
   await title(page).locator('[data-role="new_game"]').click();
+  await leftTitle(page);
   await expect(page.locator('.rt-overlay .dialog[data-kind="commission"]')).toBeVisible({ timeout: LEAVING_TITLE });
   await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1');
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
@@ -152,6 +154,76 @@ test('the title of a fresh visit makes nothing of the map, nor do the notes, the
   expect(before.length).toBeGreaterThan(3);
 });
 
+/**
+ * Step 33: after "New game" the title stays in front, with its button saying that the map is being prepared, until the map shows whole
+ * (the three marks of the map's container) or the shell's limit has passed; then it is gone and the commission has the focus as ever. How long
+ * that lasts is not assumed: the page root carries `data-rt-wait` for as long as it does.
+ */
+const MAP_WAIT_LIMIT = 20_000;
+for (const lang of languages) {
+  test(`the title waits for the map and says so on the pressed button, then goes (${lang})`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await openGame(page, `lang=${lang}&quality=low&still=1`);
+    const start = title(page);
+    const button = start.locator('[data-role="new_game"]');
+    // What the title is at the press: read in the page in the step after the click's own handlers, since the page is busy for seconds once the
+    // map is made and a test's own reads would come late.
+    const snapshot = () =>
+      page.evaluate(() => {
+        const take = () => {
+          const root = document.querySelector<HTMLElement>('.aside-screen[data-screen="title"]');
+          const plaque = root?.querySelector<HTMLElement>('.title-plaque');
+          const pressed = root?.querySelector<HTMLElement>('[data-role="new_game"]');
+          const box = (node: HTMLElement | null | undefined) => (node ? JSON.stringify(node.getBoundingClientRect().toJSON()) : null);
+          return {
+            label: pressed?.textContent ?? null,
+            others: [...(root?.querySelectorAll<HTMLElement>('.title-plaque button:not([data-role="new_game"])') ?? [])].map((node) => node.textContent),
+            plaque: box(plaque),
+            button: box(pressed),
+            wait: document.querySelector('.rt-screen')?.getAttribute('data-rt-wait') ?? null,
+            inert: root?.inert ?? null,
+            said: root?.querySelector('.visually-hidden[role="status"]')?.textContent ?? null,
+            buttonRole: pressed?.getAttribute('role') ?? null,
+          };
+        };
+        const w = window as unknown as { __before: ReturnType<typeof take>; __at: ReturnType<typeof take> | null };
+        w.__before = take();
+        w.__at = null;
+        document.addEventListener('click', () => queueMicrotask(() => (w.__at = take())), { once: true });
+      });
+    await snapshot();
+    const pressed = Date.now();
+    await button.click();
+    const { before, at } = await page.evaluate(() => {
+      const w = window as unknown as { __before: unknown; __at: unknown };
+      return { before: w.__before as Record<string, unknown>, at: w.__at as Record<string, unknown> };
+    });
+    // The line, in the button that was pressed, with the host saying that it waits; nothing else on the plaque has changed or moved.
+    expect(at['label']).toBe(text(lang, 'ui.title.preparing_map'));
+    expect(at['wait']).toBe('1');
+    expect(before['wait']).toBeNull();
+    expect(at['plaque']).toBe(before['plaque']);
+    expect(at['button']).toBe(before['button']);
+    expect(at['others']).toEqual(before['others']);
+    // The line is said once, politely, in a region of its own (not on the button); nothing on the title can be pressed or focused again.
+    expect(at['said']).toBe(text(lang, 'ui.title.preparing_map'));
+    expect(at['buttonRole']).toBeNull();
+    expect(at['inert']).toBe(true);
+    await leftTitle(page);
+    const elapsed = Date.now() - pressed;
+    await expect(start).toHaveCount(0);
+    // Whole: the models are in, the ground's last paint is done and the one draw of everything has run; unless the limit has passed.
+    const marks = await page.locator('.rt-map').evaluate((node: HTMLElement) => [node.dataset['assets'], node.dataset['painted'], node.dataset['drawnAll']]);
+    if (elapsed < MAP_WAIT_LIMIT) expect(marks).toEqual(['1', '1', '1']);
+    // As leaving the title has always left it: the commission over the play screen, the focus on its button, paused at tick 0.
+    await expect(page.locator('.rt-overlay .dialog[data-kind="commission"]')).toBeVisible();
+    await expect(page.locator('.rt-overlay [data-focus="commission-next"]')).toBeFocused();
+    await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-paused-by', 'start');
+    await expect(page.locator('.rt-screen')).not.toHaveAttribute('data-rt-wait', /./);
+    await expect(page.locator('.rt-play')).not.toHaveJSProperty('inert', true);
+  });
+}
+
 test('over a stored game the title stands without the map, on the hidden play screen; "Continue" makes it, and it draws', async ({ page }) => {
   test.setTimeout(120_000);
   await countWebgl(page);
@@ -160,6 +232,7 @@ test('over a stored game the title stands without the map, on the hidden play sc
   await expect(page.locator('.rt-play .map-view')).toHaveCount(1);
   await expectNoMap(page);
   await title(page).locator('[data-role="continue"]').click();
+  await leftTitle(page);
   await expect(page.locator('.rt-play')).toBeVisible({ timeout: LEAVING_TITLE });
   await expect(page.locator('.rt-play .map-view')).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
   await expect(page.locator('.rt-play .map-view canvas')).toHaveCount(1);
@@ -172,6 +245,7 @@ test('"Continue" over a stored complete game opens the closing, and its framing 
   await storedTitle(page, fixtureRecord('complete'));
   await expectNoMap(page);
   await title(page).locator('[data-role="continue"]').click();
+  await leftTitle(page);
   await expect(page.locator('.aside-complete')).toBeVisible({ timeout: LEAVING_TITLE });
   // The ark is framed only on a map that exists and has drawn with the closing over it.
   await expect(page.locator('.rt-play')).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });

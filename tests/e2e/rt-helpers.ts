@@ -82,12 +82,23 @@ export async function expectSaved(root: Locator): Promise<void> {
  */
 export const LEAVING_TITLE = 60_000;
 
+/**
+ * Waits until the title has let go (step 33): after the press that leads into the game (`New game`, its question's Yes, `Continue`, "take the
+ * stored game") the title stands in front, with its button saying the map is being prepared, until the map shows whole (or the shell's
+ * limit of 20 s has passed). The shell's page root carries `data-rt-wait` from the press to that moment. Every test that goes on to act on
+ * the game after a press on the title waits here, with the limit it has for leaving the title. It never assumes how long the wait lasts.
+ */
+export async function leftTitle(page: Page): Promise<void> {
+  await expect(screen(page), 'the title has been taken away (the map shows whole, or the limit of the wait has passed)').not.toHaveAttribute('data-rt-wait', '1', { timeout: LEAVING_TITLE });
+}
+
 /** "New game" on the title of a visit with nothing stored: the game starts, paused at tick 0 with its commission. */
 export async function newGameFromTitle(page: Page): Promise<void> {
   const title = page.locator('.aside-screen[data-screen="title"]');
   await expect(title).toBeVisible();
   await expect(title.locator('[data-role="continue"]')).toHaveCount(0);
   await title.locator('[data-role="new_game"]').click();
+  await leftTitle(page);
   await expect(screen(page)).toHaveAttribute('data-rt-tick', '0', { timeout: LEAVING_TITLE });
   await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'start');
 }
