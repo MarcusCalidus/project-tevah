@@ -451,6 +451,6 @@ describe('the wait for the map (step 33)', () => {
     setLanguage('de');
     mountWaiting();
     press('new_game');
-    expect(text('[data-role="new_game"]')).toBe('Die Karte wird vorbereitet …');
+    expect(text('[data-role="new_game"]')).toBe('Karte wird vorbereitet\u00a0…');
   });
 });
