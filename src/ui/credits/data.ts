@@ -250,6 +250,66 @@ export const CREDITS = {
       "notice": null
     },
     {
+      "kind": "sample",
+      "work": "ney.wav",
+      "by": "xserra",
+      "page": "https://freesound.org/s/115398/",
+      "licences": [
+        {
+          "name": "CC-BY-4.0",
+          "page": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "attribution": true,
+      "changed": true,
+      "notice": null
+    },
+    {
+      "kind": "sample",
+      "work": "Rebab",
+      "by": "redafs",
+      "page": "https://freesound.org/s/348175/",
+      "licences": [
+        {
+          "name": "CC-BY-4.0",
+          "page": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "attribution": true,
+      "changed": true,
+      "notice": null
+    },
+    {
+      "kind": "sample",
+      "work": "Scale of Huzzam Makam",
+      "by": "ajaysm",
+      "page": "https://freesound.org/s/194637/",
+      "licences": [
+        {
+          "name": "CC-BY-4.0",
+          "page": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "attribution": true,
+      "changed": true,
+      "notice": null
+    },
+    {
+      "kind": "sample",
+      "work": "zurna_0001_[turkish]_4_shots_mono.flac",
+      "by": "cdrk",
+      "page": "https://freesound.org/s/18661/",
+      "licences": [
+        {
+          "name": "CC-BY-4.0",
+          "page": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "attribution": true,
+      "changed": true,
+      "notice": null
+    },
+    {
       "kind": "ambience",
       "work": "Forest #4",
       "by": "Joseph SARDIN",
