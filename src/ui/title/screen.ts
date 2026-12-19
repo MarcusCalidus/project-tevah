@@ -190,7 +190,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
   }
 
   function openCredits(): void {
-    if (credits) return;
+    if (credits || waiting !== null) return;
     stage.hidden = true;
     switches.hidden = true;
     root.dataset['credits'] = 'open';
@@ -320,7 +320,9 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
     }
     // The notes and the credits side by side where both fit, one under the other where they do not (the row wraps).
     const pair = el('div', 'aside-actions is-pair');
-    const notes = button('aside-button', 'ui.title.notes', () => deps.onNotes());
+    const notes = button('aside-button', 'ui.title.notes', () => {
+      if (waiting === null) deps.onNotes();
+    });
     notes.dataset['role'] = 'notes';
     const creditsButton = button('aside-button', 'ui.title.credits', openCredits);
     creditsButton.dataset['role'] = 'credits';
@@ -337,6 +339,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
     group.setAttribute('aria-label', t('ui.language_switch'));
     for (const language of ['en', 'de'] as const) {
       const b = button('aside-button', language === 'en' ? 'ui.language_name_en' : 'ui.language_name_de', () => {
+        if (waiting !== null) return;
         deps.onLanguage(language);
         render();
       });
@@ -346,6 +349,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
       group.append(b);
     }
     const soundButton = button('aside-button sound-switch', sound ? 'ui.title.sound_on' : 'ui.title.sound_off', () => {
+      if (waiting !== null) return;
       sound = !sound;
       deps.onSound(sound);
       render();

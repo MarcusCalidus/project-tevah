@@ -27,6 +27,10 @@ interface TitleDeps {
   onBack?(): void;
   onNotes(): void;
   credits?: boolean;
+  resume?: boolean;
+  waitsForMap?(): boolean;
+  onWait?(waiting: boolean): void;
+  subscribe?(listener: () => void): () => void;
 }
 interface TitleModule {
   mountTitle(host: unknown, deps: TitleDeps): { dispose(): void };
@@ -227,5 +231,186 @@ describe('the credits', () => {
     expect(text('.credits-head h1')).toBe(t('ui.credits.heading'));
     expect(text('.credits-notice p')).toBe(t('ui.credits.independent'));
     expect(text('[data-role="credits_back"]')).toBe('Zurück');
+  });
+});
+
+describe('the wait for the map (step 33)', () => {
+  const press = (role: string): void => (root.querySelector(`[data-role="${role}"]`) as FakeElement).click();
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+  };
+
+  /** Mounts a title and keeps its handle (the shell's view of it). */
+  function mountWaiting(over: Partial<TitleDeps> = {}) {
+    const marks: boolean[] = [];
+    const host = fakeDocument.createElement('div');
+    fakeDocument.body.append(host);
+    played = 0;
+    const handle = mountTitle(host, {
+      mode: 'start',
+      current: () => null,
+      stored: () => empty,
+      notice: () => null,
+      saving: () => 'ok',
+      sound: true,
+      onSound: () => undefined,
+      onLanguage: () => undefined,
+      dispatch: () => Promise.resolve({ ok: true }),
+      onPlay: () => (played += 1),
+      onNotes: () => undefined,
+      waitsForMap: () => true,
+      onWait: (on: boolean) => void marks.push(on),
+      ...over,
+    }) as { dispose(): void; waiting(): boolean; release(): void };
+    dispose = handle.dispose;
+    root = host.querySelector('.aside-title') as FakeElement;
+    return { handle, marks };
+  }
+
+  it('changes the label of "New game" to the line at once, before the action is sent, and keeps everything else as it was', async () => {
+    const sent: unknown[] = [];
+    const { handle, marks } = mountWaiting({ dispatch: (action: unknown) => (sent.push(action), Promise.resolve({ ok: true })) });
+    const plaque = root.querySelector('.title-plaque') as FakeElement;
+    const before = roles();
+    const heights = root.querySelectorAll('.title-plaque *').length;
+    press('new_game');
+    expect(sent).toHaveLength(1);
+    expect(text('[data-role="new_game"]')).toBe(t('ui.title.preparing_map'));
+    expect(text('[data-role="new_game"]')).toBe('Preparing the map…');
+    expect(handle.waiting()).toBe(true);
+    expect(marks).toEqual([true]);
+    expect(roles()).toEqual(before);
+    expect(root.querySelectorAll('.title-plaque *')).toHaveLength(heights);
+    await flush();
+    // The shell is told to go on; the plaque is still the one that was drawn.
+    expect(played).toBe(1);
+    expect(root.querySelector('.title-plaque')).toBe(plaque);
+    expect(text('[data-role="new_game"]')).toBe(t('ui.title.preparing_map'));
+  });
+
+  it('can be pressed no more while it waits: the title is inert, nothing has the focus, and a second press sends nothing', async () => {
+    const sent: unknown[] = [];
+    const { handle } = mountWaiting({ dispatch: (action: unknown) => (sent.push(action), Promise.resolve({ ok: true })) });
+    expect(root.inert).toBe(false);
+    press('new_game');
+    expect(root.inert).toBe(true);
+    expect(root.contains(fakeDocument.activeElement)).toBe(false);
+    press('new_game');
+    press('notes');
+    press('credits');
+    press('language_de');
+    press('sound');
+    await flush();
+    expect(sent).toHaveLength(1);
+    expect(root.dataset['credits']).toBeUndefined();
+    expect(handle.waiting()).toBe(true);
+  });
+
+  it('says the line once, politely, in a live region of its own, and not on the button', () => {
+    mountWaiting();
+    const region = root.querySelector('.visually-hidden[role="status"]') as FakeElement;
+    expect(region.textContent).toBe('');
+    expect(region.getAttribute('aria-live')).toBe('polite');
+    press('new_game');
+    expect(region.textContent).toBe(t('ui.title.preparing_map'));
+    expect(root.querySelector('[data-role="new_game"]')?.getAttribute('role')).toBeNull();
+    expect(root.querySelectorAll('[role="status"]')).toHaveLength(1);
+  });
+
+  it('draws nothing new while it waits, whatever the controller\'s state does (no "Continue" under the wait)', async () => {
+    let stored: Stored = empty;
+    let tell = (): void => undefined;
+    const { handle } = mountWaiting({
+      stored: () => stored,
+      subscribe: (listener: () => void) => {
+        tell = listener;
+        return () => undefined;
+      },
+    } as Partial<TitleDeps>);
+    press('new_game');
+    await flush();
+    stored = saved;
+    tell();
+    expect(handle.waiting()).toBe(true);
+    expect(roles()).toEqual(['new_game', 'notes', 'credits']);
+    expect(text('.title-stored')).toBe(t('ui.title.stored_none'));
+    expect(text('[data-role="new_game"]')).toBe(t('ui.title.preparing_map'));
+  });
+
+  it('leads to the game by "Continue" of a loaded game directly, by the "Yes" of the question and by "take the stored game"', async () => {
+    // Continue of a loaded game: no action is sent, and the shell is asked to go on at once.
+    {
+      const { handle, marks } = mountWaiting({ resume: true, current: () => ({ year: 1, season: 'sowing' }), stored: () => saved } as Partial<TitleDeps>);
+      press('continue');
+      expect(text('[data-role="continue"]')).toBe(t('ui.title.preparing_map'));
+      expect(played).toBe(1);
+      expect(handle.waiting()).toBe(true);
+      expect(marks).toEqual([true]);
+      dispose();
+    }
+    // The "Yes" of the new-game question over a stored game.
+    {
+      const { handle } = mountWaiting({ stored: () => saved });
+      press('new_game');
+      expect(handle.waiting()).toBe(false);
+      press('confirm_new');
+      expect(text('[data-role="confirm_new"]')).toBe(t('ui.title.preparing_map'));
+      expect(handle.waiting()).toBe(true);
+      await flush();
+      expect(played).toBe(1);
+      dispose();
+    }
+  });
+
+  it('is as before the press, with the refusal\'s message, when the action is refused', async () => {
+    const { handle, marks } = mountWaiting({ dispatch: () => Promise.resolve({ ok: false, refusal: 'save_unreachable' }) } as unknown as Partial<TitleDeps>);
+    press('new_game');
+    expect(handle.waiting()).toBe(true);
+    await flush();
+    expect(handle.waiting()).toBe(false);
+    expect(played).toBe(0);
+    expect(marks).toEqual([true, false]);
+    expect(root.inert).toBe(false);
+    expect(text('[data-role="new_game"]')).toBe(t('ui.title.new_game'));
+    expect(root.querySelector('.is-refusal')).not.toBeNull();
+    expect(root.querySelector('.visually-hidden[role="status"]')?.textContent).toBe('');
+    expect(fakeDocument.activeElement.dataset['role']).toBe('new_game');
+    // Pressed again, it waits again.
+    press('new_game');
+    expect(handle.waiting()).toBe(true);
+  });
+
+  it('is put back by `release` when the shell could not go on', async () => {
+    const { handle, marks } = mountWaiting();
+    press('new_game');
+    await flush();
+    expect(handle.waiting()).toBe(true);
+    handle.release();
+    expect(handle.waiting()).toBe(false);
+    expect(marks).toEqual([true, false]);
+    expect(root.inert).toBe(false);
+    expect(text('[data-role="new_game"]')).toBe(t('ui.title.new_game'));
+    expect(roles()).toEqual(['new_game', 'notes', 'credits']);
+  });
+
+  it('has no wait where the map is whole or there is none (nothing to wait for) and never in the menu over a game', async () => {
+    for (const over of [{ waitsForMap: () => false }, { waitsForMap: undefined }, { mode: 'menu' as const, onBack: () => undefined }]) {
+      const { handle, marks } = mountWaiting(over as Partial<TitleDeps>);
+      press('new_game');
+      await flush();
+      expect(handle.waiting()).toBe(false);
+      expect(marks).toEqual([]);
+      expect(root.inert).toBe(false);
+      expect(played).toBe(1);
+      expect(text('[data-role="new_game"]')).not.toBe(t('ui.title.preparing_map'));
+      dispose();
+    }
+  });
+
+  it('says the line in German, in one line of the title\'s own', () => {
+    setLanguage('de');
+    mountWaiting();
+    press('new_game');
+    expect(text('[data-role="new_game"]')).toBe('Die Karte wird vorbereitet …');
   });
 });
