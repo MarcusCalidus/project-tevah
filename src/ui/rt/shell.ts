@@ -181,6 +181,8 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   let starting = false;
   /** Whether the map exists and does not yet show whole; a page without a map, or a port that cannot say, has nothing to wait for. */
   const mapPending = (): boolean => deps.map?.whole !== undefined && !deps.map.whole();
+  /** Whether the title mounted as `other` has been pressed and waits (from the press, before `enter` sets `wait`). */
+  const titleWaits = (): boolean => other !== null && isWaitingTitle(other.mounted);
   /** `data-rt-wait` on the host: from the press that waits until the title is taken away (the tests wait for it to go). */
   const setWaitMark = (on: boolean): void => {
     if (on) host.dataset['rtWait'] = '1';
@@ -549,8 +551,11 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
     if (!deps.sound?.realTime) return;
     // While the title waits for the map it stands in front: to the sound the situation is the title's, and the play screen's texts count only
     // once it is taken away (no music over the commission's instruction panel, no narration under the title).
-    const title = controller.status().kind === 'no_campaign' || resume || wait !== null;
-    deps.sound.realTime(situationOf(controller, { title, shown, playTexts: !wait && play && !play.root.hidden ? play.texts() : [], sideText }));
+    // The title that has been pressed counts from the press, not from `enter` (the action's dispatch changes the status first, and the shell
+    // draws then): the sound must not hear a covering screen in between.
+    const holding = wait !== null || titleWaits();
+    const title = controller.status().kind === 'no_campaign' || resume || holding;
+    deps.sound.realTime(situationOf(controller, { title, shown, playTexts: !holding && play && !play.root.hidden ? play.texts() : [], sideText }));
   }
 
   function render(): void {
@@ -592,7 +597,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
     pendingFocus = null;
     holdOrder();
     // The screen is said when it can be reached: at the end of the title's wait (`finishWait`).
-    if (!wait) announce();
+    if (!wait && !titleWaits()) announce();
     report();
   }
   let rendered = false;

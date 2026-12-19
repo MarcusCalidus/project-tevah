@@ -363,6 +363,34 @@ describe('with a map that is not whole, the title stays in front of the play scr
   });
 });
 
+describe('the sound and the screen reader hear the title from the press, not from the end of the action (contract item 9)', () => {
+  // The first variant is the page as it opens (`titleFirst`); the second a shell that did not keep the title's "resume" (no game, no flag):
+  // there the action's dispatch changes the status, and the shell draws, before the wait has begun.
+  for (const titleFirst of [true, false]) {
+    it(`${titleFirst ? 'a fresh page' : 'a shell without the resume flag'}: every situation from the press to the end is the title's with no texts, the first after it is the play screen's, and the screen is said only at the end`, async () => {
+      const made = await newTitle({ titleFirst });
+      const region = one(made.host, '[data-live="shell"]');
+      const from = made.situations.length;
+      one(made.host, '[data-role="new_game"]').click();
+      await settle();
+      made.clock.paint();
+      expect(made.shell.shown()).toBe('play');
+      made.clock.advance(1_000);
+      await settle();
+      const during = made.situations.slice(from);
+      expect(during.length).toBeGreaterThan(0);
+      expect(during.map((s) => [s.screen, s.texts.length])).toEqual(during.map(() => ['title', 0]));
+      expect(region.textContent).toBe('');
+      made.flag.whole = true;
+      made.clock.advance(100);
+      await settle();
+      const after = made.situations.slice(from + during.length);
+      expect(after[0]?.screen).toBe('play');
+      expect(region.textContent).toBe(t('ui.rt.shell.play'));
+    });
+  }
+});
+
 describe('Continue on a finished game', () => {
   it('waits for the map too, with the closing over the play screen and the title over both, and the focus in the closing at the end', async () => {
     const h = harness({ testCampaignOverStoredText: carried('complete') });
