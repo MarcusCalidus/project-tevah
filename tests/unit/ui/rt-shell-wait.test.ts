@@ -21,6 +21,7 @@ interface Shell {
   play(): { root: FakeElement } | null;
   shown(): string;
   open(screen: string, section?: SectionId): void;
+  refresh(): void;
   dispose(): void;
 }
 interface Time {
@@ -143,6 +144,7 @@ function fakeMap(flag: { whole: boolean }): MapPort & Record<string, unknown> {
 }
 
 interface Mounted {
+  controller: RtController;
   shell: Shell;
   host: FakeElement;
   clock: ReturnType<typeof fakeTime>;
@@ -167,7 +169,7 @@ function mount(controller: RtController, over: { map?: boolean; whole?: boolean;
     sound: { enabled: () => sound, setEnabled: (on) => (sound = on), realTime: (s) => void situations.push(s) },
   });
   live.push(shell);
-  return { shell, host, clock, flag, situations };
+  return { controller, shell, host, clock, flag, situations };
 }
 
 const one = (root: FakeElement, selector: string): FakeElement => {
@@ -391,6 +393,163 @@ describe('the sound and the screen reader hear the title from the press, not fro
   }
 });
 
+/** The press of "New game" on a fresh page, stopped where the action is under way: the status already reads as a game, and nothing has answered yet. */
+async function pressDuringDispatch(made: Mounted): Promise<void> {
+  one(made.host, '[data-role="new_game"]').click();
+  for (let i = 0; i < 200 && made.shell.play() === null && controllerOf(made).status().kind === 'no_campaign'; i++) await Promise.resolve();
+  expect(controllerOf(made).status().kind).not.toBe('no_campaign');
+  expect(made.shell.shown()).toBe('menu');
+  expect(waitMark(made.host)).toBe('1');
+}
+const controllerOf = (made: Mounted): RtController => made.controller;
+
+describe('another screen is asked for, or the shell is disposed, while the action is under way', () => {
+  it('a hash change to the play screen leaves a play screen that stands, and no mark (the game is built as it was before the wait)', async () => {
+    const made = await newTitle();
+    await pressDuringDispatch(made);
+    typeHash('#play');
+    await settle();
+    expect(made.shell.shown()).toBe('play');
+    expect(made.shell.play()).not.toBeNull();
+    expect(waitMark(made.host)).toBeUndefined();
+    expect(titleNode(made.host)).toBeNull();
+    expect(made.clock.pending()).toBe(0);
+    expect(keyListeners()).toBe(0);
+    expect(made.shell.play()?.root.inert).toBeFalsy();
+    expect(made.shell.play()?.root.hidden).toBe(false);
+    expect(hash).toBe('#play');
+  });
+
+  it('a hash change to the notes leaves the notes, and no mark', async () => {
+    const made = await newTitle();
+    await pressDuringDispatch(made);
+    typeHash('#notes');
+    await settle();
+    expect(made.shell.shown()).toBe('notes');
+    expect(waitMark(made.host)).toBeUndefined();
+    expect(titleNode(made.host)).toBeNull();
+    expect(one(made.host, '.shell-side[data-screen="notes"]')).not.toBeNull();
+    expect(made.clock.pending()).toBe(0);
+    expect(keyListeners()).toBe(0);
+    expect(hash).toBe('#notes');
+  });
+
+  it('dispose leaves no mark, and what was on its way does nothing afterwards', async () => {
+    const made = await newTitle();
+    await pressDuringDispatch(made);
+    made.shell.dispose();
+    live.splice(live.indexOf(made.shell), 1);
+    expect(waitMark(made.host)).toBeUndefined();
+    await settle();
+    expect(waitMark(made.host)).toBeUndefined();
+    expect(made.host.children).toHaveLength(0);
+    expect(made.shell.play()).toBeNull();
+    expect(made.clock.pending()).toBe(0);
+    expect(keyListeners()).toBe(0);
+  });
+});
+
+describe('a change of language (refresh) while the title waits', () => {
+  it('while the label is being painted: the title goes back to itself, and nothing is left behind', async () => {
+    const made = await newTitle();
+    await pressNewGame(made);
+    expect(waitMark(made.host)).toBe('1');
+    setLanguage('de');
+    made.shell.refresh();
+    expect(waitMark(made.host)).toBeUndefined();
+    expect(made.clock.pending()).toBe(0);
+    expect(keyListeners()).toBe(0);
+    expect(made.host.querySelectorAll('[data-role="new_game"]').length).toBe(1);
+    expect(one(made.host, '[data-role="new_game"]').textContent).toBe(t('ui.title.new_game'));
+  });
+
+  it('after the wait has started: the title that stands apart stays as it is, and the wait ends as it would', async () => {
+    const made = await newTitle();
+    await pressNewGame(made);
+    made.clock.paint();
+    const title = titleNode(made.host);
+    expect(title).not.toBeNull();
+    setLanguage('de');
+    made.shell.refresh();
+    expect(titleNode(made.host)).toBe(title);
+    expect(one(made.host, '[data-role="new_game"]').textContent).toBe('Preparing the map…');
+    expect(waitMark(made.host)).toBe('1');
+    const nodes = slotNodes(made.host);
+    expect(nodes[nodes.length - 1]).toBe(title);
+    expect(made.shell.play()?.root.inert).toBe(true);
+    made.flag.whole = true;
+    made.clock.advance(100);
+    expect(titleNode(made.host)).toBeNull();
+    expect(waitMark(made.host)).toBeUndefined();
+    expect(made.shell.play()?.root.inert).toBe(false);
+    expect(made.shell.shown()).toBe('play');
+    expect(made.clock.pending()).toBe(0);
+    expect(keyListeners()).toBe(0);
+  });
+});
+
+/** Whether the node or one of its ancestors is inert. */
+const inertAbove = (node: FakeElement | null): boolean => {
+  for (let at: FakeElement | null = node; at; at = at.parentNode) if (at.inert) return true;
+  return false;
+};
+
+describe('the pause line of the play screen is read after the wait (contract item 8)', () => {
+  const lines = (made: Mounted): string[] => (one(made.host, '[data-live="rt"]').textContent ?? '').split('\n').filter((line) => line !== '');
+
+  it('a new game: the live region of the play screen holds the pause line once, when the title is gone, as it does where the map is whole at once', async () => {
+    const quick = await newTitle({ whole: true });
+    await pressNewGame(quick);
+    await settle();
+    const expected = lines(quick);
+    expect(expected).toContain(t('ui.rt.paused.start'));
+    expect(expected.filter((line) => line === t('ui.rt.paused.start'))).toHaveLength(1);
+
+    const made = await newTitle();
+    await pressNewGame(made);
+    made.clock.paint();
+    // Every write into the region, with whether it stood in an inert subtree then (an inert region is not read by a screen reader).
+    const region = one(made.host, '[data-live="rt"]');
+    const writes: { text: string; inert: boolean }[] = [];
+    let held = region.textContent;
+    Object.defineProperty(region, 'textContent', {
+      get: () => held,
+      set: (value: string) => {
+        held = value;
+        writes.push({ text: value, inert: inertAbove(region) });
+      },
+    });
+    await settle();
+    made.flag.whole = true;
+    made.clock.advance(100);
+    await settle();
+    expect(lines(made)).toEqual(expected);
+    // What the screen reader has read last was written where it could be read.
+    const last = writes.filter((write) => write.text !== '').slice(-1)[0];
+    expect(last).toEqual({ text: t('ui.rt.paused.start'), inert: false });
+  });
+
+  it('"Continue" over a loaded game says what it said before the wait existed (the hidden screen had used the line up)', async () => {
+    const h = harness({ testCampaignOverStoredText: carried('stage_end') });
+    const quick = mount(await started(h), { titleFirst: true, whole: true });
+    await settle();
+    one(quick.host, '[data-role="continue"]').click();
+    await settle();
+    const expected = lines(quick);
+
+    const h2 = harness({ testCampaignOverStoredText: carried('stage_end') });
+    const made = mount(await started(h2), { titleFirst: true });
+    await settle();
+    one(made.host, '[data-role="continue"]').click();
+    await settle();
+    made.clock.paint();
+    made.flag.whole = true;
+    made.clock.advance(100);
+    await settle();
+    expect(lines(made)).toEqual(expected);
+  });
+});
+
 describe('Continue on a finished game', () => {
   it('waits for the map too, with the closing over the play screen and the title over both, and the focus in the closing at the end', async () => {
     const h = harness({ testCampaignOverStoredText: carried('complete') });
@@ -446,9 +605,30 @@ describe('no wait where none is needed', () => {
     await settle();
     expect(titleNode(made.host)).not.toBeNull();
     one(made.host, '[data-role="new_game"]').click();
+    // A game is played: the question comes first, and its Yes goes on at once (the map is whole: it is the page's one map).
+    expect(one(made.host, '[data-role="confirm_new"]').textContent).toBe(t('ui.title.ask_confirm'));
+    one(made.host, '[data-role="confirm_new"]').click();
+    expect(one(made.host, '[data-role="confirm_new"]').textContent).toBe(t('ui.title.ask_confirm'));
     await settle();
     expect(waitMark(made.host)).toBeUndefined();
     expect(made.clock.pending()).toBe(0);
+    expect(keyListeners()).toBe(0);
+    expect(titleNode(made.host)).toBeNull();
+    expect(made.shell.shown()).toBe('play');
+  });
+
+  it('the menu over a game never waits even where the map is not whole: the wait is for the title of a fresh page', async () => {
+    const h = harness();
+    const made = mount(await started(h, 12), { titleFirst: false, whole: false });
+    await settle();
+    made.shell.open('menu');
+    await settle();
+    one(made.host, '[data-role="new_game"]').click();
+    one(made.host, '[data-role="confirm_new"]').click();
+    await settle();
+    expect(waitMark(made.host)).toBeUndefined();
+    expect(made.clock.pending()).toBe(0);
+    expect(made.shell.shown()).toBe('play');
   });
 });
 

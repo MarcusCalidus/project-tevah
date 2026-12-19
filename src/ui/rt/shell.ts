@@ -175,8 +175,12 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
     stopFrames: (() => void) | null;
     stopPoll: (() => void) | null;
     stopLimit: (() => void) | null;
+    /** The play screen was made under this wait (a new game): the line it queued as it was made went into a region out of reach. */
+    madeHere: boolean;
   }
   let wait: MapWait | null = null;
+  /** The shell was disposed: nothing that was still on its way (a dispatch that resolves, a title's press) does anything any more. */
+  let disposed = false;
   /** The wait itself is showing its screen (`show` ends a wait for every other request). */
   let starting = false;
   /** Whether the map exists and does not yet show whole; a page without a map, or a port that cannot say, has nothing to wait for. */
@@ -185,7 +189,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   const titleWaits = (): boolean => other !== null && isWaitingTitle(other.mounted);
   /** `data-rt-wait` on the host: from the press that waits until the title is taken away (the tests wait for it to go). */
   const setWaitMark = (on: boolean): void => {
-    if (on) host.dataset['rtWait'] = '1';
+    if (on && !disposed) host.dataset['rtWait'] = '1';
     else delete host.dataset['rtWait'];
   };
   /** While the title waits no key reaches the play screen or the closing under it (the screens listen on the document; this comes first). */
@@ -261,7 +265,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
   }
 
   /** Ends a wait by whatever way: its timers, its key block, its mark; the title goes if it stands apart, else it is released. */
-  function dropWait(w: MapWait): void {
+  function dropWait(w: MapWait, release = true): void {
     if (wait === w) wait = null;
     w.stopFrames?.();
     w.stopPoll?.();
@@ -271,7 +275,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
     setWaitMark(false);
     // Started: the title stands apart, and goes. Not yet: it is still `other`, and the screen that is asked for takes it (or it is put back).
     if (w.started) disposeHeld(w.held);
-    else w.held.title.release();
+    else if (release) w.held.title.release();
     if (play) play.root.inert = false;
     if (other) other.node.inert = false;
   }
@@ -287,13 +291,19 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
 
   /** The press that leads to the game: with the map not whole, the title's label is painted first, then the screen goes under it. */
   function enter(held: MapWait['held']): void {
+    if (disposed) return;
     const target = rtScreenFor(controller.status().kind, 'play', closingSeen);
-    if (!held.title.waiting() || !mapPending()) {
+    const stands = other?.node === held.node;
+    if (!stands || !held.title.waiting() || !mapPending()) {
+      // No wait: none is needed, or the title that calls is no longer the one on the screen (another screen was asked for while the action
+      // was under way): the screen changes as it did before the wait existed.
       setWaitMark(false);
-      if (!go(target)) held.title.release();
+      if (stands) {
+        if (!go(target)) held.title.release();
+      } else goWithoutTitle(target);
       return;
     }
-    const w: MapWait = { held, target, started: false, stopFrames: null, stopPoll: null, stopLimit: null };
+    const w: MapWait = { held, target, started: false, stopFrames: null, stopPoll: null, stopLimit: null, madeHere: false };
     wait = w;
     setWaitMark(true);
     window.addEventListener('keydown', blockKeys, true);
@@ -315,14 +325,26 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
     };
   }
 
+  /**
+   * The title that went on is gone (another screen was asked for while the action was under way): the game still has to show. The screen
+   * that was asked for stays unless it is the title's own or the one this leads to (the play screen was disposed under it by the new game
+   * and is built again).
+   */
+  function goWithoutTitle(target: RtScreenName): void {
+    if (shown === 'menu' || shown === target) go(target);
+  }
+
   function beginWait(w: MapWait): void {
     if (wait !== w) return;
     const saved = other;
     if (!saved || saved.node !== w.held.node) {
-      dropWait(w);
+      // The title is gone already (it took its mark with it): there is nothing to release.
+      dropWait(w, false);
+      goWithoutTitle(w.target);
       return;
     }
     other = null;
+    w.madeHere = play === null;
     starting = true;
     let shownNow: boolean;
     try {
@@ -355,6 +377,7 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
       // The panel that stood under the title takes the focus now that it can be reached, as when the play screen is first shown.
       play.setActive(false);
       play.setActive(true);
+      if (w.madeHere) play.sayPauses();
     } else if (shown === 'complete') {
       other?.node.querySelector<HTMLElement>('.step-back, [data-role="back"], button')?.focus({ preventScroll: true });
     }
@@ -364,6 +387,8 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
 
   function closeOther(): void {
     if (!other) return;
+    // A title that waits and is taken away by another screen takes the mark with it.
+    if (isWaitingTitle(other.mounted)) setWaitMark(false);
     other.extra?.dispose();
     if ('dispose' in other.mounted) other.mounted.dispose();
     else other.mounted.destroy();
@@ -679,8 +704,10 @@ export function mountRtShell(host: HTMLElement, deps: RtShellDeps): RtShell {
       window.removeEventListener('hashchange', onHash);
       document.removeEventListener('keydown', onKey);
       document.documentElement.classList.remove('design-page');
+      disposed = true;
       if (wait) dropWait(wait);
       closeOther();
+      setWaitMark(false);
       play?.dispose();
       host.replaceChildren();
     },
