@@ -26,7 +26,7 @@ const writeBundle = (build: ReturnType<typeof musicBuild>, root: string, outDir:
 };
 
 describe('the music of a build', () => {
-  it('is none without a music index in assets/: the published build, CI\'s and the gate\'s ask for nothing', () => {
+  it('is none without a music index in assets/: such a build asks for nothing', () => {
     const root = repo({ [`${LOCAL_MUSIC}/index.json`]: '{}', [`${LOCAL_MUSIC}/seasons.aac`]: 'x' });
     for (const asked of [undefined, '']) {
       const build = musicBuild(root, asked);
@@ -39,6 +39,11 @@ describe('the music of a build', () => {
 
   it('is there once a music index lies in assets/, where Vite copies it as every asset', () => {
     expect(musicBuild(repo({ [`assets/${MUSIC_ADDRESS}/index.json`]: '{}' }), undefined).present).toBe(true);
+  });
+
+  it('is there in this repository since step 34: the published build, CI\'s and the gate\'s have the recordings', () => {
+    expect(musicBuild(process.cwd(), undefined).present).toBe(true);
+    expect(existsSync(join(process.cwd(), 'assets', MUSIC_ADDRESS, 'index.json'))).toBe(true);
   });
 
   it('is the local recordings in the playtest\'s build only, the index and the recordings it may name and nothing else', () => {

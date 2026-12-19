@@ -1,11 +1,11 @@
 /**
- * The album's recordings in a build (step 33), for the Vite configuration. A build has music when there is a music
- * index at `assets/audio/music/index.json` (where the recordings will lie once they are in the repository: Vite copies
- * `assets/` to the build as it does every asset), or when it is asked for the local playtest (`TEVAH_MUSIC=local`, set
- * only by `npm run music:playtest` and by hand for `npm run dev`): then the files imported into `local/music/` are
- * served at the same address in `npm run dev` and copied into that one build. Every other build, the published one,
- * CI's and the gate's among them, has no music and makes no request for it: the game is told so by a constant
- * (`__TEVAH_MUSIC__`, read in `src/app/sound/music-build.ts`).
+ * The album's recordings in a build (steps 33 and 34), for the Vite configuration. A build has music when there is a
+ * music index at `assets/audio/music/index.json`, where the recordings lie since step 34 (Vite copies `assets/` to the
+ * build as it does every asset): so every build of this repository has them, the published one, CI's and the gate's
+ * among them. The local playtest (`TEVAH_MUSIC=local`, set only by `npm run music:playtest` and by hand for `npm run
+ * dev`) takes the files imported into `local/music/` (or `TEVAH_MUSIC_DIR`) instead: they are served at the same address
+ * in `npm run dev` and copied into that one build. A build without an index has no music and
+ * makes no request for it. The game is told which by a constant (`__TEVAH_MUSIC__`, read in `src/app/sound/music-build.ts`).
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
