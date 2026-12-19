@@ -7,7 +7,7 @@ import { expect, expectOnlyTranslatedText, languages, markCount, noticeKey, open
 import type { Lang } from './fixtures.ts';
 import { brokenWordsUnder, expectLayout } from './hud-helpers.ts';
 import { layoutProblems } from './screens-harness.ts';
-import { LEAVING_TITLE, closeEvents, dispatch, expectBelowStrip, expectSaved, expectScreenFits, expectTargets, newGameFromTitle, openFromStrip, openRt, panel, play, readCommission, screen, stepUntil, text, why } from './rt-helpers.ts';
+import { LEAVING_TITLE, closeEvents, dispatch, leftTitle, expectBelowStrip, expectSaved, expectScreenFits, expectTargets, newGameFromTitle, openFromStrip, openRt, panel, play, readCommission, screen, stepUntil, text, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 // The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
@@ -67,6 +67,7 @@ for (const lang of languages) {
 
       // Continue: the game as it was saved, paused.
       await title.locator('[data-role="continue"]').click();
+      await leftTitle(page);
       await expect(play(page)).toBeVisible({ timeout: LEAVING_TITLE });
       await expect(page.locator(SHELL)).toHaveAttribute('data-rt-paused-by', 'loaded');
       await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.loaded'));
@@ -609,6 +610,7 @@ test('the title over a stored game shows the prototype notice, the stored game a
   await title.locator('[data-role="new_game"]').click();
   await expect(title.locator('#title-ask-heading')).toBeVisible();
   await title.locator('[data-role="confirm_new"]').click();
+  await leftTitle(page);
   await expect(panel(page, 'commission')).toBeVisible({ timeout: LEAVING_TITLE });
 });
 

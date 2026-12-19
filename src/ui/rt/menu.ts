@@ -25,6 +25,8 @@ export interface MenuExtraDeps {
 
 export interface MenuExtra {
   readonly node: HTMLElement;
+  /** Holds the part as it is drawn (the title's wait for the map, step 33: nothing under it changes or appears); `false` draws it again at once. */
+  freeze(frozen: boolean): void;
   dispose(): void;
 }
 
@@ -46,6 +48,7 @@ export function buildMenuExtra(deps: MenuExtraDeps): MenuExtra {
   let asking: { readonly kind: 'stored'; readonly token: string } | { readonly kind: 'kept'; readonly token: string } | null = null;
   let message: string | null = null;
   let busy = false;
+  let frozen = false;
 
   async function send(action: RtControllerAction, focus: string): Promise<void> {
     if (busy) return;
@@ -87,6 +90,7 @@ export function buildMenuExtra(deps: MenuExtraDeps): MenuExtra {
   }
 
   function render(focus?: string): void {
+    if (frozen) return;
     const focused = focus ?? (node.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset['role'] : undefined);
     const model = menuModel(controller.stored(), controller.kept(), controller.view() !== null);
     const parts: HTMLElement[] = [];
@@ -152,6 +156,10 @@ export function buildMenuExtra(deps: MenuExtraDeps): MenuExtra {
   const stop = controller.subscribe(() => render());
   return {
     node,
+    freeze: (next) => {
+      frozen = next;
+      if (!next) render();
+    },
     dispose: () => {
       stop();
       node.remove();

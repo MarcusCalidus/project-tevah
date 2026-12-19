@@ -311,6 +311,9 @@ export async function startRt(app: HTMLElement, hooks: Hooks, storage: () => Opt
           return laterMapPort({
             yaw: startYaw,
             facingNorth: facesNorth(startYaw),
+            // Whole: the models are in, the ground's last paint is done and the one draw of everything has run (the marks of `src/render/index.ts`);
+            // the title stands in front of the play screen until then (step 33).
+            whole: () => container.dataset['assets'] === '1' && container.dataset['painted'] === '1' && container.dataset['drawnAll'] === '1',
             place: (stage) => {
               if (container.parentElement !== stage) stage.append(container);
             },

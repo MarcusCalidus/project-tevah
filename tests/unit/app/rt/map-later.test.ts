@@ -136,3 +136,41 @@ describe('the map made only when the play screen is first seen (step 32c)', () =
     expect(made()).toBe(1);
   });
 });
+
+describe('whether the map shows whole (step 33)', () => {
+  /** A port whose map's marks are a flag of the test's. */
+  function withMarks() {
+    const marks = { whole: false };
+    const steps: (() => void)[] = [];
+    const port = laterMapPort<unknown>({
+      make: () => recordingPort([]),
+      place: () => undefined,
+      yaw: 0,
+      facingNorth: true,
+      whole: () => marks.whole,
+      later: (fn) => void steps.push(fn),
+    });
+    return { port, marks, run: () => steps.splice(0).forEach((fn) => fn()) };
+  }
+
+  it('is false until the map is made, even where the marks would already say so, and then answers what the page reads of the marks', () => {
+    const { port, marks, run } = withMarks();
+    marks.whole = true;
+    expect(port.whole()).toBe(false);
+    port.visible(true);
+    expect(port.whole()).toBe(false);
+    run();
+    expect(port.made()).toBe(true);
+    expect(port.whole()).toBe(true);
+    marks.whole = false;
+    expect(port.whole()).toBe(false);
+  });
+
+  it('counts a map that was made as whole where the page gives no way to say otherwise', () => {
+    const { port, run } = setup();
+    expect(port.whole()).toBe(false);
+    port.visible(true);
+    run();
+    expect(port.whole()).toBe(true);
+  });
+});

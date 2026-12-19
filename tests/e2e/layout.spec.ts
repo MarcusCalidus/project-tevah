@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, expectOnlyTranslatedText, languages, openGame, pseudoUrl, test, text, withWideFont } from './fixtures.ts';
-import { LEAVING_TITLE, newGameFromTitle } from './rt-helpers.ts';
+import { LEAVING_TITLE, leftTitle, newGameFromTitle } from './rt-helpers.ts';
 
 // The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
 // that open the map (playwright.config.ts). A limit is not a check. On a slow runner of CI a test of 35 to 53 seconds ran past one minute
@@ -17,6 +17,7 @@ test.describe.configure({ timeout: 120_000 });
 async function startNewGame(page: Page, rotateScreen: boolean): Promise<void> {
   if (!rotateScreen) return newGameFromTitle(page);
   await page.locator('[data-role="new_game"]').evaluate((node: HTMLElement) => node.click());
+  await leftTitle(page);
   await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-tick', '0', { timeout: LEAVING_TITLE });
 }
 

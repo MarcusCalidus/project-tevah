@@ -26,6 +26,8 @@ export interface LaterMapDeps<C> {
   readonly yaw: number;
   /** Whether that yaw faces north. */
   readonly facingNorth: boolean;
+  /** Whether the map that was made shows whole (its marks, read by the page); a map that is made and has no way to say counts as whole. */
+  readonly whole?: () => boolean;
   /** Runs a function after the step that is running (the shell builds a screen and hides it in one step); `queueMicrotask` by default. */
   readonly later?: (fn: () => void) => void;
 }
@@ -35,6 +37,8 @@ export interface LaterMapPort<C> extends RtMapAdapterPort<C> {
   visible(shown: boolean): void;
   /** Whether the map has been made (for the tests). */
   made(): boolean;
+  /** Whether the map shows whole (step 33): false until it is made, then what the page says of its marks. */
+  whole(): boolean;
 }
 
 interface Listening<C> {
@@ -88,6 +92,7 @@ export function laterMapPort<C>(deps: LaterMapDeps<C>): LaterMapPort<C> {
 
   return {
     made: () => real !== null,
+    whole: () => real !== null && (deps.whole?.() ?? true),
     visible: (shown) => {
       visible = shown;
       if (!shown || real || asked) return;
