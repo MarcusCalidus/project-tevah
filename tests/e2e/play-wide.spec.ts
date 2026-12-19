@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { PREPARE_TOPICS, rt, WORSHIP_FORMATS } from '../../src/sim/index.ts';
-import { contentIdShowing, deployedUrl, expect, expectOnlyTranslatedText, languages, markCount, pseudoUrl, test, withWideFont } from './fixtures.ts';
+import { blockMusic, contentIdShowing, deployedUrl, expect, expectOnlyTranslatedText, languages, markCount, pseudoUrl, test, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { data, map } from './map-helpers.ts';
 import { brokenWordsUnder, CHIN, expectLayout, expectMiddleFree, scrollToEnd } from './hud-helpers.ts';
@@ -571,6 +571,7 @@ for (const lang of languages) {
     test.slow();
     for (const width of [1180, 1280, 1366, 1440]) {
       const context = await browser.newContext({ baseURL: deployedUrl, viewport: { width, height: 900 }, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light' });
+      await blockMusic(context);
       const page = await context.newPage();
       await openRtFixture(page, 'midgame', lang);
       await page.waitForFunction(() => document.fonts.status === 'loaded');
@@ -610,6 +611,7 @@ test('under reduced motion no element of the screen has an animation or a transi
     return out;`;
   const check = async (reduced: boolean): Promise<string[]> => {
     const context = await browser.newContext({ baseURL: deployedUrl, viewport: { width: 1440, height: 900 }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+    await blockMusic(context);
     const page = await context.newPage();
     await openRtFixture(page, 'midgame');
     await tile(page, 'noah').click();

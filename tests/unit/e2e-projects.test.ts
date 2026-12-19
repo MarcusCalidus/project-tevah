@@ -82,6 +82,11 @@ describe('which browser spec runs in which project', () => {
     expect(projectsOf('sound.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape', 'tablet-portrait', 'desktop-narrow', 'tablet-slide-over', 'phone-landscape-slow']);
   });
 
+  it('runs the album\'s recordings on the real files (step 34) in the gate\'s three sizes, and the whole round of the title\'s theme once, in the project of the long observations', () => {
+    expect(projectsOf('music.spec.ts')).toEqual(['desktop', 'tablet', 'phone-landscape']);
+    expect(projectsOf('music-loop.spec.ts')).toEqual(['map-heavy']);
+  });
+
   // Step 32c deleted the turn page's specs: each spec that step 32b wrote as a twin keeps the projects its turn-based twin had, as the
   // test that compared them on 2026-12-16 left them (the twins' lists, written out).
   it('runs each spec that was a twin of a turn-based spec where that twin ran', () => {
