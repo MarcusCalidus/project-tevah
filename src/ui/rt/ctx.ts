@@ -61,6 +61,12 @@ export interface RtMapPort {
    * 32c). A map that is made only when it is first seen (`laterMapPort` of the page) is made then; nothing of it exists before.
    */
   visible?(shown: boolean): void;
+  /**
+   * Whether the map shows whole (step 33): made, its models in, its ground's last paint done and its one draw of everything run. The title
+   * stands in front of the play screen until this holds (`shell.ts`). A map that is not made yet is not whole; a port without this has no
+   * map to wait for.
+   */
+  whole?(): boolean;
   /** The screen lets the port go: its picking ends and its marks go. */
   dispose(): void;
 }

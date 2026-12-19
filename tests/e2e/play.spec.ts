@@ -3,7 +3,7 @@ import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectMiddleFree, expectStockNames } from './hud-helpers.ts';
-import { LEAVING_TITLE, SEASON, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectSaved, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { LEAVING_TITLE, SEASON, leftTitle, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectSaved, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 // The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
@@ -474,6 +474,7 @@ for (const lang of languages) {
       // under it: Continue leads back, and the panel that holds the game shows again.
       await expect(dialog).toBeHidden();
       await page.locator('.aside-screen[data-screen="title"] [data-role="continue"]').click();
+      await leftTitle(page);
       await expect(dialog).toBeVisible({ timeout: LEAVING_TITLE });
       await expect(dialog.locator('.sheet-title')).toHaveText(title ?? '');
       await closePanel(page, 'event');

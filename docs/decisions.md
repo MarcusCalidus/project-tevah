@@ -921,6 +921,16 @@ Step 32b of the refactor brought the closing to the game in real time. The publi
 
 Written into `CONTRIBUTING.md` section 4 (the game in real time: the camera).
 
+## 2026-12-19: the title waits until the map shows whole
+
+With the refactor's final report before him the maintainer asked: "Will there be some kind of wait screen until the map is fully loaded and rendered". There was none: after "New game" or "Continue" the title stood frozen while the map was made, and the play screen then showed a map that was still filling in. The lead said so and offered a wait state: the pressed button on the title changes to a line such as "Preparing the map…" (German to match), held until the map has drawn its first whole picture; one new text in both languages, no rule and no saved game changed.
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 249 | **"Build that"** | After the press on the title that leads to the game, the title stays and says on the pressed button that the map is being prepared, until the map shows whole. Built in step 33 of the refactor |
+
+**The lead's readings, not decided** (U102 in `docs/progress.md`): what "whole" means (the models in, the ground's last paint done, the one draw of everything run), a limit of 20 seconds after which the title goes anyway, the title itself as the wait screen with nothing moving in it, the wording of the line in both languages, and that the title's music plays on until it goes. No rule was written into `CONTRIBUTING.md`: he approved a thing to build and stated no rule.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
