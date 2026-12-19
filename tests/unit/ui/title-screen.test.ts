@@ -340,7 +340,7 @@ describe('the wait for the map (step 33)', () => {
   it('leads to the game by "Continue" of a loaded game directly, by the "Yes" of the question and by "take the stored game"', async () => {
     // Continue of a loaded game: no action is sent, and the shell is asked to go on at once.
     {
-      const { handle, marks } = mountWaiting({ resume: true, current: () => ({ year: 1, season: 'sowing' }), stored: () => saved } as Partial<TitleDeps>);
+      const { handle, marks } = mountWaiting({ resume: true, current: (() => ({ year: 1, season: 'sowing' })) as unknown as () => null, stored: () => saved });
       press('continue');
       expect(text('[data-role="continue"]')).toBe(t('ui.title.preparing_map'));
       expect(played).toBe(1);

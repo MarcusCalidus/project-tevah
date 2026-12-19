@@ -41,12 +41,14 @@ interface ShellModule {
 interface CtxModule {
   noMap(): Record<string, unknown>;
 }
+const SHELL = '../../../src/ui/rt/shell.ts';
+const CTX = '../../../src/ui/rt/ctx.ts';
 let shellModule: ShellModule;
 let ctxModule: CtxModule;
 beforeAll(async () => {
   installFakeDom();
-  shellModule = (await import(/* @vite-ignore */ '../../../src/ui/rt/shell.ts')) as ShellModule;
-  ctxModule = (await import(/* @vite-ignore */ '../../../src/ui/rt/ctx.ts')) as CtxModule;
+  shellModule = (await import(/* @vite-ignore */ SHELL)) as ShellModule;
+  ctxModule = (await import(/* @vite-ignore */ CTX)) as CtxModule;
 });
 
 let hash = '';
