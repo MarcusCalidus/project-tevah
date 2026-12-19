@@ -184,6 +184,7 @@
   "ui.title.stored_game_unplaced": ["Auf diesem Gerät ist ein Spielstand gespeichert.", "6642d326"],
   "ui.title.new_game": ["Neues Spiel", "1a815011"],
   "ui.title.continue": ["Weiter", "ab43d664"],
+  "ui.title.preparing_map": ["Die Karte wird vorbereitet …", "4325d02c"],
   "ui.title.notes": ["Anmerkungen", "0ff01b6a"],
   "ui.title.sound_on": ["Ton: an", "80693ef7"],
   "ui.title.sound_off": ["Ton: aus", "c69a0fbb"],

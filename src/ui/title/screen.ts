@@ -53,6 +53,14 @@ export interface TitleDeps {
   dispatch(action: TitleAction): Promise<ActionOutcome>;
   /** A game was started or loaded: go to the play screen. */
   onPlay(): void;
+  /**
+   * `start` mode only (step 33): whether going on to the game will have to wait for the map to show whole. Asked at the press that leads to
+   * the game: if so, that button's label becomes "Preparing the map…" at once and the title can be pressed no more until the shell
+   * ends the wait (its node goes) or `release()` puts the title back. Left out: the title never waits.
+   */
+  waitsForMap?(): boolean;
+  /** Told when the title begins to wait (true) and when it is put back (false), so that the shell can mark its page. */
+  onWait?(waiting: boolean): void;
   /** In `menu` mode: back to the game. */
   onBack?(): void;
   /** In `menu` mode: open the return to an earlier year. */
@@ -85,12 +93,25 @@ function storedText(line: StoredLine): string {
   }
 }
 
-export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
+/** What `mountTitle` hands the shell: the screen, and the wait of step 33. */
+export interface TitleMounted extends Mounted {
+  /** Whether a press has changed a label to "Preparing the map…" and the title stands waiting (nothing on it can be pressed). */
+  waiting(): boolean;
+  /** Puts the title back as it was before the press (the shell could not go on): its controls work again, and it draws itself again. */
+  release(): void;
+}
+
+/** The buttons whose press leads to the game: the label of the one pressed is the one that turns into the wait's line. */
+type GoingRole = 'continue' | 'new_game' | 'confirm_new' | 'take_stored';
+
+export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
   let asking: NewGameStep | null = null;
   let message: string | null = null;
   let sound = deps.sound;
   let busy = false;
   let credits: Credits | null = null;
+  /** Step 33: the button that was pressed to go to the game while the map is not whole; set at the press, cleared on a refusal or a release. */
+  let waiting: GoingRole | null = null;
 
   const inputs = (): TitleInputs => ({ current: deps.current(), stored: deps.stored(), notice: deps.notice(), saving: deps.saving() });
 
@@ -112,12 +133,45 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
   if (!backdrop) root.dataset['layout'] = 'menu';
   const switches = el('div', 'title-switches');
   const stage = el('div', 'title-stage');
+  // Said once, politely, when the wait begins (it stands here, not on the button, so that redrawing the plaque never says it again).
+  const waitLine = el('div', 'visually-hidden');
+  waitLine.setAttribute('role', 'status');
+  waitLine.setAttribute('aria-live', 'polite');
   if (backdrop) root.append(backdrop.node);
-  root.append(stage, switches);
+  root.append(stage, switches, waitLine);
 
-  async function send(action: TitleAction, then: 'play' | 'stay'): Promise<void> {
-    if (busy) return;
+  /**
+   * The press that leads to the game, while the map is not whole (step 33): the pressed button says so at once, before anything is sent, and
+   * nothing on the title can be pressed or focused until the shell takes the title away. Nothing else changes: no redraw, no new node.
+   */
+  function beginWait(role: GoingRole): void {
+    if (deps.mode !== 'start' || deps.waitsForMap?.() !== true) return;
+    waiting = role;
+    const line = t('ui.title.preparing_map');
+    const pressed = root.querySelector<HTMLElement>(`[data-role="${role}"]`);
+    if (pressed) pressed.textContent = line;
+    root.inert = true;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && root.contains(active)) active.blur();
+    waitLine.textContent = line;
+    deps.onWait?.(true);
+  }
+
+  function release(): void {
+    if (waiting === null) return;
+    const role = waiting;
+    waiting = null;
+    root.inert = false;
+    waitLine.textContent = '';
+    deps.onWait?.(false);
+    render();
+    root.querySelector<HTMLElement>(`[data-role="${role}"]`)?.focus({ preventScroll: true });
+  }
+
+  async function send(action: TitleAction, then: 'play' | 'stay', role: GoingRole): Promise<void> {
+    if (busy || waiting !== null) return;
     busy = true;
+    if (then === 'play') beginWait(role);
     const result = await deps.dispatch(action);
     busy = false;
     asking = null;
@@ -130,7 +184,9 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
     } else {
       message = refusalText(result.refusal);
     }
-    render();
+    // A refused action: the title is as before the press, with the refusal's message.
+    if (waiting !== null) release();
+    else render();
   }
 
   function openCredits(): void {
@@ -176,7 +232,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
       }
     }
     const actions = el('div', 'aside-actions');
-    const confirm = button('aside-button is-main', 'ui.title.ask_confirm', () => void send(step.action, 'play'));
+    const confirm = button('aside-button is-main', 'ui.title.ask_confirm', () => void send(step.action, 'play', 'confirm_new'));
     confirm.dataset['role'] = 'confirm_new';
     const cancel = button('aside-button', 'ui.title.ask_cancel', cancelAsk);
     cancel.dataset['role'] = 'cancel_new';
@@ -204,12 +260,12 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
     else line.textContent = storedText(stored);
     list.append(line);
     const actions = el('div', 'aside-actions');
-    const keep = button('aside-button is-main', 'ui.title.conflict_keep', () => void send(keepThisAction(conflict), 'stay'));
+    const keep = button('aside-button is-main', 'ui.title.conflict_keep', () => void send(keepThisAction(conflict), 'stay', 'continue'));
     keep.dataset['role'] = 'keep_this';
     actions.append(keep);
     const take = takeStoredAction(conflict);
     if (take) {
-      const takeButton = button('aside-button', 'ui.title.conflict_take', () => void send(take, 'play'));
+      const takeButton = button('aside-button', 'ui.title.conflict_take', () => void send(take, 'play', 'take_stored'));
       takeButton.dataset['role'] = 'take_stored';
       actions.append(takeButton);
     }
@@ -235,13 +291,20 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
     const next = continueAction(inputs());
     const resume = deps.mode === 'start' && deps.resume === true;
     if ((next || resume) && deps.mode === 'start') {
-      const cont = button('aside-button is-main', 'ui.title.continue', () => (resume || !next ? deps.onPlay() : void send(next, 'play')));
+      const cont = button('aside-button is-main', 'ui.title.continue', () => {
+        if (waiting !== null) return;
+        if (resume || !next) {
+          beginWait('continue');
+          deps.onPlay();
+        } else void send(next, 'play', 'continue');
+      });
       cont.dataset['role'] = 'continue';
       actions.append(cont);
     }
     const newGame = button(deps.mode === 'start' && !next && !resume ? 'aside-button is-main' : 'aside-button', 'ui.title.new_game', () => {
+      if (waiting !== null) return;
       const step = newGameStep(inputs());
-      if (step.step === 'go') void send(step.action, 'play');
+      if (step.step === 'go') void send(step.action, 'play', 'new_game');
       else {
         asking = step;
         render();
@@ -294,6 +357,8 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
   }
 
   function render(): void {
+    // Waiting for the map (step 33): the title draws nothing new, whatever the controller's state does.
+    if (waiting !== null) return;
     const model = titleModel(inputs());
     const active = document.activeElement as HTMLElement | null;
     const focusedRole = active && root.contains(active) ? active.dataset['role'] : undefined;
@@ -340,6 +405,8 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): Mounted {
   // Focus the first thing to press, so that the keyboard starts in the right place.
   else root.querySelector<HTMLElement>('.title-choices button')?.focus({ preventScroll: true });
   return {
+    waiting: () => waiting !== null,
+    release,
     dispose(): void {
       stop?.();
       credits?.dispose();
