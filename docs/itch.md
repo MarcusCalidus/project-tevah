@@ -18,12 +18,11 @@ On the game's project page, add a file, choose the ZIP and tick the box that say
 
 - Embed the game in the page with a size that fits a landscape window; a width of about 1280 and a height of about 720 is a start, and the game adapts to the frame. The page has a "click to launch in fullscreen" choice and can show a fullscreen button; both are fine for this game.
 - Turn "Mobile friendly" on: the game has its own layout for a phone held sideways and asks an upright phone to be turned. If the project page offers a setting for the orientation, choose landscape.
-- Music starts at the player's first tap, click or key press, which the frame allows.
+- Music starts at the player's first tap, click or key press. That should work inside the frame as it does on the site, but sound and fullscreen were not tried when the package was proved in a frame: try both after the first upload.
+- A saved game belongs to the address it was made at. A game saved on the project's own site is not there on itch.io, and the other way round.
 
-## Rules that stay
+## What the project's own rules say
 
-These come from `CONTRIBUTING.md` section 1 and bind the page as much as the game:
+`CONTRIBUTING.md` section 1 asks that the game stays free of charge and free of advertising, and that the game and its pages are not marketed with the name, logo or authority of jw.org or of Jehovah's Witnesses. The lead's advice from that, for the page on itch.io: set no price and add no advertising, and put the README's sentence on the page, that this is an independent, non-commercial project which Jehovah's Witnesses and jw.org do not produce, endorse or review.
 
-- The game stays free of charge and free of advertising. Do not set a price or a donation prompt that works as one, and do not add ads.
-- The page is not marketed with the name, logo or authority of jw.org or of Jehovah's Witnesses. Put the README's sentence on it: this is an independent, non-commercial project that Jehovah's Witnesses and jw.org do not produce, endorse or review.
-- The game's license ([LICENSE](../LICENSE)) lets people play it; whoever hosts a copy elsewhere needs the maintainer's word. This is the maintainer's own upload.
+[LICENSE](../LICENSE) lets people play the game at its official address, which the README gives, and lets nobody but the maintainer publish or host a copy without his written permission. A page on itch.io is the maintainer's own upload. Whether the README should name it as a second official address is his to decide before the first upload.
