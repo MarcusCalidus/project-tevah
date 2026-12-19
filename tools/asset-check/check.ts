@@ -3,14 +3,16 @@ import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, s
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { checkCreditLinks, checkCreditRecords, checkCredits, checkCreditsModule, isCcBy } from '../assets/credits.ts';
+import { MASTER_FILE } from '../music/pieces.ts';
 
 /**
  * The asset policy (CONTRIBUTING section 4, decisions 36 to 38, docs/development.md "Assets").
  *
  * Models, textures, fonts and recorded sound may ship, but only from `assets/`, and each one is on record in `assets/manifest.json`.
- * Sound is of three kinds only (CONTRIBUTING section 4, decisions 72, 98, 110): `sample` (a recorded note or stroke of an instrument
- * or a choir), `ambience` (an ambient recording) and `narration` (a pre-made speech clip). Any other audio file, and any asset
- * outside `assets/`, never ship. `docs/checkpoints/**` holds screenshots for the maintainer:
+ * Sound is of four kinds only (CONTRIBUTING section 4, decisions 72, 98, 110, 229 to 231): `sample` (a recorded note or stroke of an
+ * instrument or a choir), `ambience` (an ambient recording), `narration` (a pre-made speech clip) and `music` (the maintainer's own
+ * recording of one of the game's pieces, from his album, made into the game's file by `tools/music/import.ts`). Any other audio file,
+ * and any asset outside `assets/`, never ship. `docs/checkpoints/**` holds screenshots for the maintainer:
  * images are allowed there, and must not reach the build.
  */
 
@@ -22,11 +24,12 @@ export const MANIFEST_PATH = 'assets/manifest.json';
  * `assets/audio/` is a few kilobytes of text that must travel with its files and needs no entry).
  *
  * - `ASSET_BUDGET_BYTES`: 32 MiB (decision 133) for every counted file under `assets/` that is not under `assets/audio/`: models, textures, fonts.
- * - `AUDIO_BUDGET_BYTES`: 40 MiB (decision 121) for every counted file under `assets/audio/`. A file there that is no sound file is refused.
+ * - `AUDIO_BUDGET_BYTES`: 64 MiB (decision 121, raised for the album's recordings by decision 228) for every counted file under
+ *   `assets/audio/`, the music index included. A file there that is no sound file is refused, the music index alone excepted.
  */
 const LIMITS = JSON.parse(readFileSync(join(import.meta.dirname, 'limits.json'), 'utf8')) as { assetBytes: number; audioBytes: number };
 export const ASSET_BUDGET_BYTES: number = LIMITS.assetBytes; // 32 MiB; the same file is read by tools/blender/build.py
-export const AUDIO_BUDGET_BYTES: number = LIMITS.audioBytes; // 40 MiB
+export const AUDIO_BUDGET_BYTES: number = LIMITS.audioBytes; // 64 MiB
 export const AUDIO_DIR = `${ASSETS_DIR}/audio/`;
 
 export const TEXTURE_EXTENSIONS: readonly string[] = [
@@ -42,16 +45,24 @@ export const AUDIO_EXTENSIONS: readonly string[] = ['mp3', 'ogg', 'oga', 'opus',
 /** Manifests that name icons and so pull in image files. Never allowed. */
 const ICON_MANIFESTS: readonly string[] = ['webmanifest'];
 
-export type AudioKind = 'sample' | 'ambience' | 'narration';
+export type AudioKind = 'sample' | 'ambience' | 'narration' | 'music';
 export type AssetKind = 'model' | 'texture' | 'font' | AudioKind;
-export const AUDIO_KINDS: readonly AudioKind[] = ['sample', 'ambience', 'narration'];
+export const AUDIO_KINDS: readonly AudioKind[] = ['sample', 'ambience', 'narration', 'music'];
 export const KINDS: readonly AssetKind[] = ['model', 'texture', 'font', ...AUDIO_KINDS];
 /** Where each audio kind lives: one folder per instrument, ambience or language below it. */
 export const AUDIO_DIRS: Readonly<Record<AudioKind, string>> = {
   sample: 'assets/audio/samples/',
   ambience: 'assets/audio/ambience/',
   narration: 'assets/audio/narration/',
+  music: 'assets/audio/music/',
 };
+/**
+ * The music index (`tools/music/music-index.ts`): the one file under `assets/audio/` that is no sound file, allowed at this path and
+ * nowhere else. It names every recording of the music, with its checksum; the check holds it against the manifest.
+ */
+export const MUSIC_INDEX_PATH = 'assets/audio/music/index.json';
+/** The script that makes every music file from its master (decisions 229 to 231): the `source` of every `music` entry. */
+export const MUSIC_SCRIPT = 'tools/music/import.ts';
 /** The licences of a recorded sample and of an ambient recording (decisions 98, 110). No decision lifts this. */
 export const RECORDING_LICENCES: readonly string[] = ['CC0-1.0', 'CC-BY-4.0'];
 /** A model of one of these is allowed under CC BY (any version), credited (decision 100). */
@@ -259,9 +270,10 @@ const REQUIRED = ['path', 'kind', 'title', 'source', 'author', 'licence', 'date'
  * forbidden for `own`). `conversion`: how an original was converted, free text (for example the `cwebp` command).
  * `changed` (true or false): whether the file differs from the source's original; required for a CC BY file, which must be credited
  * with author, title, link to the source, link to the licence and this. `subject` ("animal" or "person"): what a model shows; a CC BY
- * model is allowed only for those two (decision 100).
+ * model is allowed only for those two (decision 100). `master` (kind `music` only, and required there): the file name of the
+ * maintainer's master the recording was made from, as `tools/music/pieces.ts` names masters (`01-title-theme.wav`), never a path.
  */
-const OPTIONAL = ['decision', 'note', 'licencePage', 'conversion', 'builtOn', 'changed', 'subject'] as const;
+const OPTIONAL = ['decision', 'note', 'licencePage', 'conversion', 'builtOn', 'changed', 'subject', 'master'] as const;
 /** The fields of each item of `builtOn`: a third-party source a file is built on. */
 export const BUILT_ON_FIELDS = ['name', 'author', 'page', 'licence', 'licencePage'] as const;
 /** Third-party data the build reads, kept outside `assets/`: every file here is on record under `buildInputs`. */
@@ -418,10 +430,13 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
     // The forms that exist: with or without the trailing slash, with or without /legalcode. Nothing after the version.
     if (page !== '' && !new RegExp(`^https://creativecommons\\.org/licenses/by/${version.replace('.', '\\.')}(?:/legalcode)?/?$`).test(page)) fail(`a CC BY file's "licencePage" must be the licence's page, https://creativecommons.org/licenses/by/${version}/ (or without the slash, or with /legalcode)`);
   }
+  if (entry.master !== undefined && kind !== 'music') fail('field "master" belongs to a music file only');
   if (isAudioKind(kind)) {
     const dir = AUDIO_DIRS[kind];
     if (typeof entry.path === 'string' && entry.path.trim() !== '' && !entry.path.startsWith(dir)) fail(`a ${kind} file lives under ${dir} (CONTRIBUTING section 4)`);
-    if (kind === 'narration') {
+    if (kind === 'music') {
+      problems.push(...checkMusicEntry(entry, root).map((text) => `${MANIFEST_PATH}: ${name}: ${text}`));
+    } else if (kind === 'narration') {
       // A narration clip is made by our own script from a cleared text with a text-to-speech model (decision 72): the model is on record as the source it is built on.
       if (licence !== 'own') fail('a narration clip is made by this project\'s own script: licence "own", with the model it was made with under "builtOn" (decision 72)');
       else {
@@ -463,6 +478,79 @@ function checkEntry(entry: unknown, index: number, root: string, decisions: Map<
       }
     }
   }
+  return problems;
+}
+
+/**
+ * Problems with a `music` entry (decisions 229 to 231): the maintainer's own recording of a piece of the game, so licence "own"
+ * (the project's LICENSE; no third-party file may carry it as a music file), made by `MUSIC_SCRIPT` from the master that `master`
+ * names by its file name alone. The sources it is built on, if any, are recordings of instruments that a sound library used,
+ * each under CC0 or CC BY 4.0, as for an instrument sample (decision 110).
+ */
+function checkMusicEntry(entry: Record<string, unknown>, root: string): string[] {
+  const problems: string[] = [];
+  const licence = typeof entry.licence === 'string' ? entry.licence.trim() : '';
+  if (licence !== 'own') problems.push(`a music file is the maintainer's own recording of the game's own score: licence "own", the project's LICENSE (got "${licence}"); a third-party recording of music never ships (CONTRIBUTING section 4)`);
+  const source = typeof entry.source === 'string' ? entry.source.trim() : '';
+  if (source !== MUSIC_SCRIPT || !existsSync(join(root, MUSIC_SCRIPT))) problems.push(`a music file's "source" is the script that made it, ${MUSIC_SCRIPT} (got "${source}")`);
+  const master = entry.master;
+  if (master === undefined) problems.push('a music file needs "master": the file name of the master it was made from (such as 01-title-theme.wav), without a path');
+  else if (typeof master !== 'string' || master.includes('/') || master.includes('\\') || !MASTER_FILE.test(master)) problems.push(`"master" must be a master's file name alone, NN-slug.wav (tools/music/pieces.ts), with no path (got ${JSON.stringify(master)})`);
+  if (Array.isArray(entry.builtOn)) {
+    entry.builtOn.forEach((item, i) => {
+      const used = isObject(item) && typeof item.licence === 'string' ? item.licence.trim() : '';
+      if (!RECORDING_LICENCES.includes(used)) problems.push(`builtOn[${i}]: licence "${used}" is not allowed for a recording in the music: ${RECORDING_LICENCES.join(' or ')} (decision 110)`);
+      const page = isObject(item) && typeof item.licencePage === 'string' ? item.licencePage.trim() : '';
+      const version = /^CC-BY-(\d\.\d)$/.exec(used)?.[1];
+      if (version !== undefined && !new RegExp(`^https://creativecommons\\.org/licenses/by/${version.replace('.', '\\.')}(?:/legalcode)?/?$`).test(page)) problems.push(`builtOn[${i}]: a CC BY recording's "licencePage" must be the licence's page, https://creativecommons.org/licenses/by/${version}/`);
+    });
+  }
+  return problems;
+}
+
+/**
+ * Problems with the music index (`MUSIC_INDEX_PATH`) against the manifest: JSON of format 2 whose pieces each name a file beside it,
+ * every such file a `music` entry with the checksum the index gives, and every `music` entry named by the index (its whole recording
+ * or its loop cut). Music files with no index, or an index with no music, fail too.
+ */
+export function checkMusicIndex(root: string, listed: ReadonlyMap<string, Record<string, unknown>>): string[] {
+  const problems: string[] = [];
+  const dir = AUDIO_DIRS.music;
+  const music = [...listed.values()].filter((entry) => entry.kind === 'music' && typeof entry.path === 'string').map((entry) => entry.path as string);
+  const full = join(root, MUSIC_INDEX_PATH);
+  if (!existsSync(full)) {
+    if (music.length > 0) problems.push(`${MUSIC_INDEX_PATH}: missing, and ${MANIFEST_PATH} lists ${music.length} music file(s); the game finds its recordings only through it`);
+    return problems;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(full, 'utf8'));
+  } catch (error) {
+    return [`${MUSIC_INDEX_PATH}: not valid JSON: ${(error as Error).message}`];
+  }
+  if (!isObject(parsed) || parsed.format !== 2 || !isObject(parsed.pieces)) return [`${MUSIC_INDEX_PATH}: not a music index of format 2 (tools/music/music-index.ts)`];
+  const named = new Set<string>();
+  for (const [id, piece] of Object.entries(parsed.pieces)) {
+    if (!isObject(piece)) {
+      problems.push(`${MUSIC_INDEX_PATH}: ${id} is not an object`);
+      continue;
+    }
+    const files: { file: unknown; sha: unknown }[] = [{ file: piece.file, sha: piece.sha256 }];
+    if (isObject(piece.loop)) files.push({ file: piece.loop.file, sha: piece.loop.sha256 });
+    for (const { file, sha } of files) {
+      if (typeof file !== 'string' || !/^[a-z0-9_]+(?:\.loop)?\.aac$/.test(file)) {
+        problems.push(`${MUSIC_INDEX_PATH}: ${id} names ${JSON.stringify(file)}, not a plain file name beside the index`);
+        continue;
+      }
+      const path = `${dir}${file}`;
+      named.add(path);
+      const entry = listed.get(path);
+      if (!entry) problems.push(`${MUSIC_INDEX_PATH}: ${id} names ${path}, which ${MANIFEST_PATH} does not list`);
+      else if (entry.kind !== 'music') problems.push(`${MUSIC_INDEX_PATH}: ${id} names ${path}, which ${MANIFEST_PATH} lists as "${String(entry.kind)}", not as music`);
+      else if (entry.sha256 !== sha) problems.push(`${MUSIC_INDEX_PATH}: ${id}: the checksum of ${file} differs from ${MANIFEST_PATH}`);
+    }
+  }
+  for (const path of music) if (!named.has(path)) problems.push(`${path}: a music file that ${MUSIC_INDEX_PATH} does not name; the game would never play it`);
   return problems;
 }
 
@@ -517,9 +605,12 @@ export function checkManifest(root: string): string[] {
     }
   });
 
+  problems.push(...checkMusicIndex(root, listed));
   for (const file of files) {
+    // The music index: judged against the manifest above, and allowed at this one place only.
+    if (file === MUSIC_INDEX_PATH) continue;
     if (file.startsWith(AUDIO_DIR) && !isAudio(file) && !isAudioByContent(join(root, file))) {
-      problems.push(`${file}: ${AUDIO_DIR} holds sound files only (instrument samples, ambient recordings, narration clips); a model, texture or font goes elsewhere under ${ASSETS_DIR}/ and counts against its own limit (CONTRIBUTING section 4).`);
+      problems.push(`${file}: ${AUDIO_DIR} holds sound files only (instrument samples, ambient recordings, narration clips, music), and the one music index ${MUSIC_INDEX_PATH}; a model, texture or font goes elsewhere under ${ASSETS_DIR}/ and counts against its own limit (CONTRIBUTING section 4).`);
     }
     if (isLicenceFile(file)) {
       problems.push(`${file}: named like a licence text but ${licenceTextProblem(join(root, file))}; a licence text is a small text (at most ${LICENCE_TEXT_MAX_BYTES} bytes, valid UTF-8, no NUL byte, not beginning as audio, an image, a model, a font or an archive), and anything else needs an entry (CONTRIBUTING section 4).`);
@@ -578,7 +669,7 @@ export function checkManifest(root: string): string[] {
     problems.push(`${ASSETS_DIR}/ outside ${AUDIO_DIR} (models, textures, fonts) is ${mib(sizes.other)}, over the budget of ${mib(ASSET_BUDGET_BYTES)} (ASSET_BUDGET_BYTES in tools/asset-check/check.ts; decision 133, CONTRIBUTING section 4).`);
   }
   if (sizes.audio > AUDIO_BUDGET_BYTES) {
-    problems.push(`${AUDIO_DIR} (sound) is ${mib(sizes.audio)}, over the budget of ${mib(AUDIO_BUDGET_BYTES)} (AUDIO_BUDGET_BYTES in tools/asset-check/check.ts; decision 121, CONTRIBUTING section 4).`);
+    problems.push(`${AUDIO_DIR} (sound) is ${mib(sizes.audio)}, over the budget of ${mib(AUDIO_BUDGET_BYTES)} (AUDIO_BUDGET_BYTES in tools/asset-check/check.ts; decision 121, raised by decision 228; CONTRIBUTING section 4).`);
   }
   return problems;
 }
@@ -734,6 +825,7 @@ export function joinedRemoteAssets(text: string): { index: number; text: string 
 }
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.css', '.html', '.json']);
+
 
 /** Problems in the source: references to remote or embedded assets (in `src/`, `index.html` and the style sheets). */
 export function checkSource(root: string): string[] {

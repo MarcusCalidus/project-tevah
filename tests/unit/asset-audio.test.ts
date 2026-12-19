@@ -84,7 +84,8 @@ describe('what stays refused for audio', () => {
 
   it('fails on a kind the rule does not know, and on a kind that does not fit the file', () => {
     expect(one(SAMPLE, 'effect', {})).toContain('kind "effect" is not one of');
-    expect(one(SAMPLE, 'music', {})).toContain('kind "music" is not one of');
+    // Music is a kind since step 34 (decisions 229 to 231), and it does not fit an instrument sample's place.
+    expect(one(SAMPLE, 'music', {})).toContain('a music file lives under assets/audio/music/');
     expect(one(SAMPLE, 'model', {})).toContain('listed as "model"');
     expect(one(SAMPLE, 'font', { licence: 'OFL-1.1' })).toContain('listed as "font"');
     expect(one('assets/models/a.glb', 'sample', {})).toContain('extension says "model"');
@@ -263,9 +264,9 @@ describe('the two size limits (decisions 133 and 121)', () => {
   }
   const text = (root: string): string => checkManifest(root).join('\n');
 
-  it('has 32 MiB for models, textures and fonts and 40 MiB for audio', () => {
+  it('has 32 MiB for models, textures and fonts and 64 MiB for audio (decision 121, raised by decision 228)', () => {
     expect(ASSET_BUDGET_BYTES).toBe(32 * MIB);
-    expect(AUDIO_BUDGET_BYTES).toBe(40 * MIB);
+    expect(AUDIO_BUDGET_BYTES).toBe(64 * MIB);
   });
 
   it('passes exactly at each limit and fails one byte over it, each on its own', () => {
@@ -277,13 +278,13 @@ describe('the two size limits (decisions 133 and 121)', () => {
     expect(over).toContain('decision 133');
     expect(over).not.toContain('AUDIO_BUDGET_BYTES');
     const overAudio = text(sized({ 'assets/audio/samples/v/a.ogg': { size: AUDIO_BUDGET_BYTES + 1, kind: 'sample' } }));
-    expect(overAudio).toContain('over the budget of 40.00 MiB');
+    expect(overAudio).toContain('over the budget of 64.00 MiB');
     expect(overAudio).toContain('AUDIO_BUDGET_BYTES');
     expect(overAudio).toContain('decision 121');
     expect(overAudio).not.toContain('ASSET_BUDGET_BYTES');
   });
 
-  it('does not count audio against the 32 MiB, nor models against the 40 MiB', () => {
+  it('does not count audio against the 32 MiB, nor models against the 64 MiB', () => {
     const both = sized({ 'assets/models/a.glb': { size: ASSET_BUDGET_BYTES, kind: 'model' }, 'assets/audio/samples/v/a.ogg': { size: AUDIO_BUDGET_BYTES, kind: 'sample' } });
     expect(text(both)).toBe('');
     expect(assetSizes(both)).toEqual({ audio: AUDIO_BUDGET_BYTES, other: ASSET_BUDGET_BYTES });
