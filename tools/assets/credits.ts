@@ -12,6 +12,8 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const CREDITS_PATH = 'docs/assets.md';
+/** The script that makes the music's files (tools/asset-check/check.ts `MUSIC_SCRIPT`, which a unit test holds equal). */
+export const MUSIC_SCRIPT_PATH = 'tools/music/import.ts';
 
 interface Entry {
   path: string;
@@ -26,6 +28,8 @@ interface Entry {
   note?: string;
   changed?: boolean;
   builtOn?: { name: string; author: string; page: string; licence: string; licencePage: string }[];
+  /** A music file only: the file name of the master it was made from. */
+  master?: string;
 }
 
 interface BuildInput {
@@ -39,8 +43,8 @@ interface BuildInput {
   note: string;
 }
 
-const KIND_ORDER = ['model', 'texture', 'font', 'sample', 'ambience', 'narration'];
-const PLURALS: Record<string, string> = { model: 'models', texture: 'textures', font: 'fonts', sample: 'instrument samples', ambience: 'ambient recordings', narration: 'narration clips' };
+const KIND_ORDER = ['model', 'texture', 'font', 'sample', 'ambience', 'narration', 'music'];
+const PLURALS: Record<string, string> = { model: 'models', texture: 'textures', font: 'fonts', sample: 'instrument samples', ambience: 'ambient recordings', narration: 'narration clips', music: 'music' };
 const plural = (kind: string): string => PLURALS[kind] ?? `${kind}s`;
 
 /** A licence that asks for credit: Creative Commons Attribution, with no other condition (`CC-BY-4.0`, `CC-BY-3.0`). */
@@ -82,10 +86,11 @@ export function manifestLinks(root: string): string[] {
   const { files, buildInputs } = readManifest(root);
   const links: string[] = [];
   for (const e of files) {
+    // A file of our own is built on third-party works too (the music's instrument recordings): those are linked as well.
+    for (const b of e.builtOn ?? []) links.push(b.page, b.licencePage);
     if (e.licence === 'own') continue;
     links.push(e.source);
     if (e.licencePage) links.push(e.licencePage);
-    for (const b of e.builtOn ?? []) links.push(b.page, b.licencePage);
   }
   for (const b of buildInputs) links.push(b.source, b.licencePage);
   return unique(links.filter((l) => typeof l === 'string' && l !== ''));
@@ -144,7 +149,7 @@ export function renderCredits(root: string): string {
   out.push('# Assets and their sources');
   out.push('');
   out.push(
-    'This page lists the models, textures, fonts and recorded sound (instrument samples, ambient recordings, narration clips) that ship with the game. It is generated from `assets/manifest.json` by `npm run assets:doc` and must not be edited by hand: `npm run assets` fails when the page and the manifest differ. Everything that is not listed under "From others" was made by this project\'s own scripts.',
+    'This page lists the models, textures, fonts and recorded sound (instrument samples, ambient recordings, narration clips, music) that ship with the game. It is generated from `assets/manifest.json` by `npm run assets:doc` and must not be edited by hand: `npm run assets` fails when the page and the manifest differ. Everything that is not listed under "From others" was made by this project\'s own scripts.',
   );
   out.push('');
   out.push('## From others');
@@ -167,13 +172,43 @@ export function renderCredits(root: string): string {
     }
   }
   const credited = others.filter((e) => isCcBy(e.licence));
+  /** Works under CC BY that a file of our own is built on (the music's instrument recordings), by their page: the files that use them. */
+  const ownCredited = new Map<string, { work: NonNullable<Entry['builtOn']>[number]; files: string[] }>();
+  for (const e of own) {
+    for (const b of e.builtOn ?? []) {
+      if (!isCcBy(b.licence)) continue;
+      const known = ownCredited.get(b.page) ?? { work: b, files: [] };
+      known.files.push(e.path.slice(e.path.lastIndexOf('/') + 1));
+      ownCredited.set(b.page, known);
+    }
+  }
+  const music = own.filter((e) => e.kind === 'music');
+  if (music.length > 0) {
+    out.push('');
+    out.push('## Music');
+    out.push('');
+    out.push(
+      `Music: ${cell(unique(music.map((e) => /from the album (".+")$/.exec(e.title)?.[1] ?? '').filter((t) => t !== '')).join('; '))} by ${cell(unique(music.map((e) => e.author)).join('; '))}. The music is the maintainer's own: he recorded the game's scores for this album, and [\`${MUSIC_SCRIPT_PATH}\`](../${MUSIC_SCRIPT_PATH}) made each master into the game's file. It is under the project's own [LICENSE](../LICENSE), not under a free licence. Some pieces contain instrument recordings by others; those under Creative Commons Attribution are credited under "Credits" below.`,
+    );
+    out.push('');
+    out.push('| What it is | Author | Made from the master | Contains recordings by others | Note | Made | File |');
+    out.push('| --- | --- | --- | --- | --- | --- | --- |');
+    for (const e of [...music].sort((a, b) => byText(a.master ?? '', b.master ?? '') || byText(a.path, b.path))) {
+      const built = (e.builtOn ?? []).map((b) => `${cell(b.name)} by ${cell(b.author)}`).join('; ');
+      out.push(`| ${cell(e.title)} | ${cell(e.author)} | \`${cell(e.master ?? '')}\` | ${built === '' ? 'none that asks for credit' : built} | ${cell(e.note ?? '')} | ${e.date} | \`${e.path}\` |`);
+    }
+  }
   out.push('');
   out.push('## Credits');
   out.push('');
-  if (credited.length === 0) {
+  if (credited.length === 0 && ownCredited.size === 0) {
     out.push('No file under a licence that asks for credit (Creative Commons Attribution) is used.');
   } else {
-    out.push('These files are used under Creative Commons Attribution licences, which ask that the author, the title, a link to the source, a link to the licence and whether the file was changed are given. The table above carries the same links for every file.');
+    out.push(
+      ownCredited.size === 0
+        ? 'These files are used under Creative Commons Attribution licences, which ask that the author, the title, a link to the source, a link to the licence and whether the file was changed are given. The table above carries the same links for every file.'
+        : 'These works are used under Creative Commons Attribution licences, which ask that the author, the title, a link to the source, a link to the licence and whether the work was changed are given: files from others (the table "From others" carries the same links), and the instrument recordings in the music (the table "Music" names the pieces they are in).',
+    );
     out.push('');
     out.push('| Title | Author | Source | Licence | Changed |');
     out.push('| --- | --- | --- | --- | --- |');
@@ -184,6 +219,9 @@ export function renderCredits(root: string): string {
       const changes = unique(group.filter((e) => e.changed === true).map((e) => cell(e.conversion ?? e.note ?? '')));
       const changed = changes.length === 0 ? 'no' : `yes: ${changes.join('; ')}`;
       out.push(`| ${cell(unique(group.map((e) => shortTitle(e.title))).join('; '))} | ${cell(unique(group.map((e) => e.author)).join('; '))} | [${cell(source.replace(/^https:\/\//, ''))}](${source}) | ${licences.join(', ')} | ${changed} |`);
+    }
+    for (const [page, { work, files }] of [...ownCredited].sort((a, b) => byText(a[1].work.name, b[1].work.name) || byText(a[0], b[0]))) {
+      out.push(`| ${cell(work.name)} | ${cell(work.author)} | [${cell(page.replace(/^https:\/\//, ''))}](${page}) | [${cell(work.licence)}](${work.licencePage}) | yes, modified: an instrument recording played in the music, in ${unique(files).sort(byText).map((f) => `\`${f}\``).join(', ')} |`);
     }
   }
   const inputs = readManifest(root).buildInputs;
@@ -328,7 +366,8 @@ function creditedPages(entries: Entry[]): Map<string, { kinds: string[]; licence
     }
     for (const b of e.builtOn ?? []) {
       const known = at(b.page);
-      known.kinds.push(e.kind);
+      // What a piece of music is built on are recordings of instruments: on the credits screen they stand with the instrument samples.
+      known.kinds.push(e.kind === 'music' ? 'sample' : e.kind);
       licence(known, b.licence, b.licencePage, b.page);
       // A work a file is built on is changed in that file.
       known.changed = true;

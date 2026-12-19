@@ -1,6 +1,6 @@
 # Assets and their sources
 
-This page lists the models, textures, fonts and recorded sound (instrument samples, ambient recordings, narration clips) that ship with the game. It is generated from `assets/manifest.json` by `npm run assets:doc` and must not be edited by hand: `npm run assets` fails when the page and the manifest differ. Everything that is not listed under "From others" was made by this project's own scripts.
+This page lists the models, textures, fonts and recorded sound (instrument samples, ambient recordings, narration clips, music) that ship with the game. It is generated from `assets/manifest.json` by `npm run assets:doc` and must not be edited by hand: `npm run assets` fails when the page and the manifest differ. Everything that is not listed under "From others" was made by this project's own scripts.
 
 ## From others
 
@@ -27,9 +27,41 @@ This page lists the models, textures, fonts and recorded sound (instrument sampl
 | Trodden, compacted earth | texture | Christopher Melani (All), Poly Haven | [polyhaven.com/a/park_dirt](https://polyhaven.com/a/park_dirt) | [CC0-1.0](https://polyhaven.com/license) | 2026-12-05 | cwebp (settings for each file in assets/manifest.json) | `assets/textures/earth_trodden/earth_trodden_color.webp`<br>`assets/textures/earth_trodden/earth_trodden_normal.webp`<br>`assets/textures/earth_trodden/earth_trodden_rough.webp` |
 | Wind in leaves | ambience | bruno.auzet; cut, levelled and packed: Project Tevah | [freesound.org/people/bruno.auzet/sounds/718411/](https://freesound.org/people/bruno.auzet/sounds/718411/) | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2026-12-06 | cut to 26 s to 56 s of the original, +15.1 dB, 128 kbit/s stereo; all through ffmpeg; levelled to -23 LUFS as it plays on two sides and never above -1 dBFS; no fades (the engine crosses the end into the beginning); AAC-LC in an MP4 container by Apple's encoder (aac_at), 48 kHz, no metadata | `assets/audio/ambience/leaves/leaves-soft-wind.m4a` |
 
+## Music
+
+Music: "Noah's Ark: Cubit by Cubit — Symphonic Album" by Marco Warm. The music is the maintainer's own: he recorded the game's scores for this album, and [`tools/music/import.ts`](../tools/music/import.ts) made each master into the game's file. It is under the project's own [LICENSE](../LICENSE), not under a free licence. Some pieces contain instrument recordings by others; those under Creative Commons Attribution are credited under "Credits" below.
+
+| What it is | Author | Made from the master | Contains recordings by others | Note | Made | File |
+| --- | --- | --- | --- | --- | --- | --- |
+| Title theme, the piece music.title_theme, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `01-title-theme.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/title_theme.aac` |
+| Intro, the piece music.intro, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `02-intro.wav` | Scale of Huzzam Makam by ajaysm; ney.wav by xserra; Rebab by redafs | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). Its ney and rababah come from an instrument library that holds Freesound recordings, cut, cleaned, tuned and looped by the library's maker; those under CC BY 4.0 are listed under "builtOn" and credited, all of them modified; the others need no credit. | 2026-12-19 | `assets/audio/music/intro.aac` |
+| Opening, the piece music.opening, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `03-opening.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/opening.aac` |
+| Clearing, the piece music.clearing, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `04-clearing.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/clearing.aac` |
+| Seasons, the piece music.seasons, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `05-seasons.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/seasons.aac` |
+| Frame, the piece music.frame, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `06-frame.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/frame.aac` |
+| Market, the piece music.market, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `07-market.wav` | zurna_0001_[turkish]_4_shots_mono.flac by cdrk | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). Its mizmar come from an instrument library that holds Freesound recordings, cut, cleaned, tuned and looped by the library's maker; those under CC BY 4.0 are listed under "builtOn" and credited, all of them modified; the others need no credit. | 2026-12-19 | `assets/audio/music/market.aac` |
+| Warning, the piece music.warning, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `08-warning.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/warning.aac` |
+| Worship evening, the piece music.worship_evening, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `09-worship-evening.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/worship_evening.aac` |
+| Decks, the piece music.decks, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `10-decks.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/decks.aac` |
+| Danger, the piece music.danger, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `11-danger.wav` | Scale of Huzzam Makam by ajaysm; ney.wav by xserra | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). Its ney come from an instrument library that holds Freesound recordings, cut, cleaned, tuned and looped by the library's maker; those under CC BY 4.0 are listed under "builtOn" and credited, all of them modified; the others need no credit. | 2026-12-19 | `assets/audio/music/danger.aac` |
+| Compartments, the piece music.compartments, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `12-compartments.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/compartments.aac` |
+| Mourning, the piece music.mourning, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `13-mourning.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/mourning.aac` |
+| Coating, the piece music.coating, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `14-coating.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/coating.aac` |
+| Not yet, the piece music.not_yet, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `15-not-yet.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/not_yet.aac` |
+| Window, the piece music.window, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `16-window.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/window.aac` |
+| Stores, the piece music.stores, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `17-stores.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/stores.aac` |
+| Finished ark, the piece music.finished_ark, from the album "Noah's Ark: Cubit by Cubit — Symphonic Album" | Marco Warm | `18-finished-ark.wav` | none that asks for credit | The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). | 2026-12-19 | `assets/audio/music/finished_ark.aac` |
+
 ## Credits
 
-No file under a licence that asks for credit (Creative Commons Attribution) is used.
+These works are used under Creative Commons Attribution licences, which ask that the author, the title, a link to the source, a link to the licence and whether the work was changed are given: files from others (the table "From others" carries the same links), and the instrument recordings in the music (the table "Music" names the pieces they are in).
+
+| Title | Author | Source | Licence | Changed |
+| --- | --- | --- | --- | --- |
+| Rebab | redafs | [freesound.org/s/348175/](https://freesound.org/s/348175/) | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) | yes, modified: an instrument recording played in the music, in `intro.aac` |
+| Scale of Huzzam Makam | ajaysm | [freesound.org/s/194637/](https://freesound.org/s/194637/) | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) | yes, modified: an instrument recording played in the music, in `danger.aac`, `intro.aac` |
+| ney.wav | xserra | [freesound.org/s/115398/](https://freesound.org/s/115398/) | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) | yes, modified: an instrument recording played in the music, in `danger.aac`, `intro.aac` |
+| zurna_0001_[turkish]_4_shots_mono.flac | cdrk | [freesound.org/s/18661/](https://freesound.org/s/18661/) | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) | yes, modified: an instrument recording played in the music, in `market.aac` |
 
 ## Build inputs
 
@@ -62,6 +94,7 @@ Third-party data that the build scripts read. It does not ship with the game; th
 | [`tools/blender/portraits.py`](../tools/blender/portraits.py) | 8 | texture | `assets/textures/portraits/` |
 | [`tools/blender/textures.py`](../tools/blender/textures.py) | 6 | texture | `assets/textures/needle_cards/`, `assets/textures/plant_cards/` |
 | [`tools/blender/title_scene.py`](../tools/blender/title_scene.py) | 1 | texture | `assets/textures/title/` |
+| [`tools/music/import.ts`](../tools/music/import.ts) | 18 | music | `assets/audio/music/` |
 
 ## Totals
 
@@ -71,4 +104,5 @@ Third-party data that the build scripts read. It does not ship with the game; th
 | textures | 31 | 10.28 MB | 21 | 725.7 KB |
 | fonts | 2 | 553.1 KB | 0 | 0 B |
 | ambient recordings | 5 | 2.76 MB | 0 | 0 B |
-| all | 85 | 17.28 MB | 140 | 9.21 MB |
+| music | 0 | 0 B | 18 | 57.44 MB |
+| all | 85 | 17.28 MB | 158 | 66.64 MB |

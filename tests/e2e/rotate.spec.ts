@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, languages, openGame, test } from './fixtures.ts';
-import { LEAVING_TITLE, SEASON, SEED, screen, stepUntil, text } from './rt-helpers.ts';
+import { LEAVING_TITLE, SEASON, SEED, leftTitle, screen, stepUntil, text } from './rt-helpers.ts';
 
 // The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
 // that open the map (playwright.config.ts). A limit is not a check. On a slow runner of CI a test of 35 to 53 seconds ran past one minute
@@ -96,6 +96,7 @@ test("on an upright phone the rotate screen hides the failure's panel", async ({
   await openRt(page, 'lang=en&nosave=1&seed=12&still=1');
   // The page opens on the title (step 32c): "New game" through its button (hidden too).
   await press(page, '.aside-title [data-role="new_game"]');
+  await leftTitle(page);
   await expect(screen(page)).toHaveAttribute('data-rt-tick', '0', { timeout: LEAVING_TITLE });
   // The commission is read through its button (hidden too), then the food runs out.
   for (let i = 0; i < 12 && (await page.locator('.rt-overlay .dialog[data-kind="commission"]').count()) > 0; i++) await press(page, '[data-focus="commission-next"]');

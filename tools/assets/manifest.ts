@@ -40,10 +40,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { isLicenceFile } from '../asset-check/check.ts';
+import { isLicenceFile, MUSIC_INDEX_PATH } from '../asset-check/check.ts';
 import { CREDITS_PATH, renderCredits } from './credits.ts';
 
-export type AssetKind = 'model' | 'texture' | 'font' | 'sample' | 'ambience' | 'narration';
+export type AssetKind = 'model' | 'texture' | 'font' | 'sample' | 'ambience' | 'narration' | 'music';
 
 export interface AssetEntry {
   path: string;
@@ -59,6 +59,8 @@ export interface AssetEntry {
   subject?: string;
   decision?: number | string;
   builtOn?: BuiltOn[];
+  /** A music file only: the file name of the master it was made from. */
+  master?: string;
   sha256: string;
 }
 
@@ -92,7 +94,7 @@ export interface Manifest {
 /** The folder of third-party data that the build reads (it never ships). */
 export const BUILD_INPUT_DIR = 'tools/blender/base';
 
-const KINDS: readonly string[] = ['model', 'texture', 'font', 'sample', 'ambience', 'narration'];
+const KINDS: readonly string[] = ['model', 'texture', 'font', 'sample', 'ambience', 'narration', 'music'];
 const REQUIRED = ['path', 'kind', 'title', 'source', 'author', 'licence', 'date'] as const;
 
 function walk(dir: string): string[] {
@@ -118,7 +120,8 @@ export function updateManifest(root: string, manifest: Manifest, today: string, 
   const byPath = new Map(manifest.files.map((entry) => [entry.path, entry]));
   const files = walk(join(root, 'assets'))
     .map((file) => relative(root, file).split(sep).join('/'))
-    .filter((path) => path !== 'assets/manifest.json' && !isLicenceFile(path));
+    // The music index is no asset of its own: the asset check holds it against the music files' entries.
+    .filter((path) => path !== 'assets/manifest.json' && path !== MUSIC_INDEX_PATH && !isLicenceFile(path));
   for (const path of files) {
     const entry = byPath.get(path);
     if (!entry) {

@@ -68,6 +68,12 @@ export interface RtScreen {
   frameArk(panel: HTMLElement | null): void;
   /** The content ids of the texts its panel shows now, for the sound (`sound.ts`). */
   texts(): readonly string[];
+  /**
+   * Says the pauses that stand again to the screen reader (step 33): forgets the pauses said so far and says those that hold now. The shell
+   * calls it when a play screen made while the title waited for the map can be reached, since the line it queued as it was made went into
+   * a region that was out of reach.
+   */
+  sayPauses(): void;
   dispose(): void;
 }
 
@@ -847,6 +853,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     },
     frameArk,
     texts: () => shownTexts,
+    sayPauses: () => {
+      spokenPauses = new Set();
+      announceClock();
+    },
     dispose: () => {
       stay.dispose();
       for (const stop of stops) stop();

@@ -921,6 +921,43 @@ Step 32b of the refactor brought the closing to the game in real time. The publi
 
 Written into `CONTRIBUTING.md` section 4 (the game in real time: the camera).
 
+## 2026-12-19: the title waits until the map shows whole
+
+With the refactor's final report before him the maintainer asked: "Will there be some kind of wait screen until the map is fully loaded and rendered". There was none: after "New game" or "Continue" the title stood frozen while the map was made, and the play screen then showed a map that was still filling in. The lead said so and offered a wait state: the pressed button on the title changes to a line such as "Preparing the map…" (German to match), held until the map has drawn its first whole picture; one new text in both languages, no rule and no saved game changed.
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 249 | **"Build that"** | After the press on the title that leads to the game, the title stays and says on the pressed button that the map is being prepared, until the map shows whole. Built in step 33 of the refactor |
+
+**The lead's readings, not decided** (U102 in `docs/progress.md`): what "whole" means (the models in, the ground's last paint done, the one draw of everything run), a limit of 20 seconds after which the title goes anyway, the title itself as the wait screen with nothing moving in it, the wording of the line in both languages, and that the title's music plays on until it goes. No rule was written into `CONTRIBUTING.md`: he approved a thing to build and stated no rule.
+
+## 2026-12-19: the album's final release is the game's music and goes into the repository
+
+On 2026-12-14 the maintainer had said that the recordings are added to the repository once he is happy with them (decision 231), and `CONTRIBUTING.md` section 4 kept them out until his word. On 2026-12-19 he wrote, first hand (the two folders of his own that the message names are left out here, as everything of his studio is):
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 250 | **"Music is now available at […] this is final release and can now be used in the game, check if looping is working correctly"** | The album's final release is the game's music on desktop and tablet. The lead imported its 18 masters with `tools/music/import.ts` and measured how each piece loops |
+
+What the check of the loops found: the join is clean and on time (no click, no overlap; the second round starts 2.5 seconds after the last bar, also in the built game), but every master ends with an ending and a nearly silent tail, so a looped piece is under −45 dBFS for about 2 to 3.5 seconds before it starts again. The lead put that and three further questions to him the same day:
+
+| # | Question | Chosen | Other options |
+| --- | --- | --- | --- |
+| 251 | Each looped piece (title theme, building music, worship evening, warning, market, danger) plays to its album ending, is then nearly silent for about 2 to 3.5 seconds, and starts again from the top. How should the loops be? | **"Keep the breath (Recommended)"**: as built: the ending, a short silence, then the top again, every 2.2 to 2.7 minutes. He hears it in the playtest and may tune it later | "Shorter breath": the next round about 1 second after the last bar. "Seamless loop cuts": he renders a loop version beside each of the six looped masters; the import and the player already take them |
+| 252 | On 2026-12-14 he had said "give me a local playtest. once I am happy we will add the music to the repo." Adding it puts the 18 tracks (58 MB, AAC at 160 kbit/s) into the public repository's history for good. Is today's word the go-ahead to push them? | **"Yes, push when checks pass (Recommended)"**: the step is built, reviewed and gated, then pushed and merged into `refactor/rtwp`. Nothing into `main` | "Not yet, I listen first": built and checked locally only |
+| 253 | How should the music be credited in `docs/assets.md` and on the game's credits screen? (The four credits that CC BY requires are added in any case.) | **"Album title and your name (Recommended)"**: the album's title and "Marco Warm". The label is not named | "As on the album, with label". "No name": only that the music is the maintainer's own recording of the game's scores |
+
+Written into `CONTRIBUTING.md` section 4 (music) and `AGENTS.md`: the recordings are in the repository, the audio limit's number, and that a later import of changed masters needs his word again.
+
+**The lead's readings, not decided** (U103 in `docs/progress.md`):
+
+- **The audio limit is 64 MiB.** He said on 2026-12-14 "raise the audio limit as far as needed -" (decision 228), and `CONTRIBUTING.md` asks that the number is set, recorded and told to him when the recordings are added. The 18 recordings with their index take 57.50 MiB, and all audio together 60.26 MiB; 64 MiB is the next round number above that and leaves 3.7 MiB.
+- **Decision 252 covers this release.** Every import adds about 58 MB to the public history for good (decision 231's reason), so a later import of changed masters, or of loop cuts, needs his word again.
+- **"After he has played the game with them locally"** (the rule of 2026-12-14) is taken as met by his own word that this is the final release and can be used in the game; whether he played it is his to know, and the question that became decision 252 put his sentence of 2026-12-14 before him.
+- **"After the terms of every instrument library in them have been read"**: they were read on 2026-12-14 (U74). The lead compared the final release's projects with that reading on 2026-12-19: they name the same instrument players and effects as then, and the four recordings under CC BY 4.0 sit in the same three pieces (`music.intro`, `music.market`, `music.danger`). The details of his studio's licences stay out of this repository, as he was told then.
+- **The credit's wording** follows his choice: Music: "Noah's Ark: Cubit by Cubit — Symphonic Album" by Marco Warm, German: Musik: „Noah's Ark: Cubit by Cubit — Symphonic Album“ von Marco Warm.
+- **Decision 236 is still owed**: no real tablet has been measured, so devices that report under 4 GB keep the synthesized music.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".
