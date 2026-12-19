@@ -140,6 +140,15 @@ describe('the credits from data of the tests\' own', () => {
     expect(texts(root, '.credits-section[data-kind="library"] .credits-what')).toEqual(['liba', 'libb']);
     expect(texts(root, '.credits-section[data-kind="library"] pre')).toEqual(['MIT License\n\nCopyright A', 'ISC License\n\nCopyright B']);
   });
+
+  it('let a title that is a file name break after its underscores and nowhere else; the title stays as written (step 34)', () => {
+    const root = render(own({ works: [work({ work: 'zurna_0001_[turkish]_4_shots_mono.flac' }), work({ work: 'Scale of Huzzam Makam' })], libraries: [] }));
+    const [long, plain] = root.querySelectorAll('.credits-what') as [FakeElement, FakeElement];
+    expect(long.textContent).toBe('zurna_0001_[turkish]_4_shots_mono.flac');
+    // Text, a break place, text, and so on: every break place stands right after a piece that ends in an underscore.
+    expect(long.childNodes.map((n) => (n.nodeType === 3 ? n.textContent : (n as FakeElement).tagName))).toEqual(['zurna_', 'WBR', '0001_', 'WBR', '[turkish]_', 'WBR', '4_', 'WBR', 'shots_', 'WBR', 'mono.flac']);
+    expect(plain.childNodes.map((n) => (n.nodeType === 3 ? n.textContent : (n as FakeElement).tagName))).toEqual(['Scale of Huzzam Makam']);
+  });
 });
 
 describe('the credits in the pseudo-language', () => {

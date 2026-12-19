@@ -3,6 +3,7 @@ import type { t as tFunction } from '../../src/i18n/index.ts';
 import { fingerprint } from '../../src/i18n/fingerprint.ts';
 import { CLOSE as MARK_CLOSE, NUM_CLOSE, NUM_OPEN, OPEN as MARK_OPEN } from '../e2e/text-rules.ts';
 import {
+  afterUnderscores,
   formatNumber,
   getLanguage,
   parseLanguage,
@@ -32,6 +33,25 @@ describe('t()', () => {
 
   it('has German text for every English key', () => {
     expect(Object.keys(german).sort()).toEqual(Object.keys(english).sort());
+  });
+});
+
+describe('afterUnderscores()', () => {
+  it('gives a text in pieces that each end after their underscores, and that are the text when put together', () => {
+    expect(afterUnderscores('zurna_0001_[turkish]_4_shots_mono.flac')).toEqual(['zurna_', '0001_', '[turkish]_', '4_', 'shots_', 'mono.flac']);
+    expect(afterUnderscores('Scale of Huzzam Makam')).toEqual(['Scale of Huzzam Makam']);
+    expect(afterUnderscores('a__b_')).toEqual(['a__', 'b_']);
+    expect(afterUnderscores('_a')).toEqual(['_', 'a']);
+    expect(afterUnderscores('')).toEqual(['']);
+    for (const text of ['zurna_0001_[turkish]_4_shots_mono.flac', 'ney.wav', '_', 'a _ b', '']) expect(afterUnderscores(text).join('')).toBe(text);
+  });
+
+  it('gives marked pieces of a marked text, and unmarked pieces of an unmarked one', () => {
+    expect(afterUnderscores(`${MARK_OPEN}ney_one.wav${MARK_CLOSE}`)).toEqual([`${MARK_OPEN}ney_${MARK_CLOSE}`, `${MARK_OPEN}one.wav${MARK_CLOSE}`]);
+    expect(afterUnderscores(`${MARK_OPEN}ney.wav${MARK_CLOSE}`)).toEqual([`${MARK_OPEN}ney.wav${MARK_CLOSE}`]);
+    // A string that code wrote itself has no marks and gets none: the pseudo-language still shows it up.
+    expect(afterUnderscores('our_own')).toEqual(['our_', 'own']);
+    expect(afterUnderscores(`${MARK_OPEN}half_marked`)).toEqual([`${MARK_OPEN}half_`, 'marked']);
   });
 });
 

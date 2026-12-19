@@ -11,7 +11,7 @@
  * Every heading and label is a key; every name, title, licence, version and legal text is data, shown as written (`asWritten`).
  * Every link opens outside the game (`externalLink`); the game itself asks nothing of those addresses.
  */
-import { asWritten } from '../../i18n/index.ts';
+import { afterUnderscores, asWritten } from '../../i18n/index.ts';
 import type { TextKey } from '../../i18n/index.ts';
 import { el, externalLink } from '../panels/base.ts';
 import { ASSET_LIST_PAGE, PROJECT_PAGE } from '../title/links.ts';
@@ -58,7 +58,11 @@ function workRow(work: CreditWork): HTMLElement {
   const row = el('li', 'credits-row');
   row.dataset['kind'] = work.kind;
   const what = el('p', 'credits-what');
-  what.textContent = asWritten(work.work);
+  // A title that is a file name is one long word: on a narrow screen it may break after an underscore it holds, and nowhere else.
+  afterUnderscores(asWritten(work.work)).forEach((piece, i) => {
+    if (i > 0) what.append(document.createElement('wbr'));
+    what.append(piece);
+  });
   const links = el('p', 'credits-links');
   links.append(externalLink('aside-link', work.page, 'ui.credits.source_link'));
   for (const licence of work.licences) {

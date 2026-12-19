@@ -880,6 +880,20 @@ for (const lang of languages) {
       ).flat();
     expect(await broken()).toEqual([]);
     expect(await withWideFont(page, broken), 'with a wide font').toEqual([]);
+    // A work's title that is a file name ("zurna_0001_[turkish]_4_shots_mono.flac") is one word that no narrow line holds, in the wide
+    // font least of all. It may break after an underscore it holds (step 34, the lead's reading: U103), and the screen gives it those
+    // break places and no other: every one stands in a work's title, right after text that ends in an underscore. The pieces between
+    // them are judged above as words, each whole on its line.
+    const breakPlaces = await page.locator('.title-credits wbr').evaluateAll((nodes) =>
+      nodes.map((node) => ({ inTitle: node.parentElement?.matches('.credits-row:not(.is-own):not([data-kind="library"]) > .credits-what:first-child') === true, before: node.previousSibling?.nodeType === Node.TEXT_NODE ? (node.previousSibling.textContent ?? '') : '' })),
+    );
+    for (const place of breakPlaces) {
+      expect(place.inTitle, "a break place stands in a work's title").toBe(true);
+      expect(place.before.replace(/⟧$/, ''), 'a break place follows an underscore').toMatch(/_$/);
+    }
+    const titles = await page.locator('.title-credits .credits-row:not(.is-own):not([data-kind="library"]) > .credits-what:first-child').evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ''));
+    expect(breakPlaces.length).toBe(titles.reduce((count, title) => count + (title.match(/_+(?=[^_])/g)?.length ?? 0), 0));
+    expect(breakPlaces.length, 'the music brings one such title').toBeGreaterThan(0);
   });
 }
 
