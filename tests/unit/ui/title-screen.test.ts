@@ -106,10 +106,10 @@ describe('the title on its picture', () => {
         expect(root.querySelectorAll('.title-plaque .prototype-notice')).toHaveLength(1);
         if (stored === empty) {
           expect(text('.title-stored')).toBe(t('ui.title.stored_none'));
-          expect(roles()).toEqual(['new_game', 'notes', 'credits']);
+          expect(roles()).toEqual(['new_game', 'how_to_play', 'notes', 'credits']);
         } else {
           expect(text('.title-stored')).toBe(t('ui.title.stored_game', { year: 2, season: t('season.sowing') }));
-          expect(roles()).toEqual(['continue', 'new_game', 'notes', 'credits']);
+          expect(roles()).toEqual(['continue', 'new_game', 'how_to_play', 'notes', 'credits']);
         }
         dispose();
       }
@@ -154,14 +154,55 @@ describe('the title on its picture', () => {
     expect(picture.querySelector('img')).toBeNull();
     expect(picture.querySelector('svg')).not.toBeNull();
     // The plaque and its choices are all still there.
-    expect(roles()).toEqual(['new_game', 'notes', 'credits']);
+    expect(roles()).toEqual(['new_game', 'how_to_play', 'notes', 'credits']);
   });
 
   it('the menu over a game has the same plaque on the calm ground, and no picture', () => {
     mount({ mode: 'menu', onBack: () => undefined });
     expect(root.querySelector('.title-backdrop')).toBeNull();
     expect(root.dataset['layout']).toBe('menu');
-    expect(roles()).toEqual(['back', 'new_game', 'notes', 'credits']);
+    expect(roles()).toEqual(['back', 'new_game', 'how_to_play', 'notes', 'credits']);
+  });
+});
+
+describe('"How to play"', () => {
+  it('opens from the title and closes back to it, with the focus on the button that opened it', () => {
+    mount();
+    (root.querySelector('[data-role="how_to_play"]') as FakeElement).click();
+    expect(root.dataset['howto']).toBe('open');
+    expect(root.querySelector('.title-stage')?.hidden).toBe(true);
+    expect(root.querySelector('.title-howto')?.getAttribute('aria-labelledby')).toBe('howto-title');
+    expect(text('.howto-head h1')).toBe(t('ui.howto.heading'));
+    expect(fakeDocument.activeElement.dataset['role']).toBe('howto_back');
+    // The link to the full guide is the project's own page, in the language of the screen, and opens outside the game.
+    const link = root.querySelector('.howto-guide') as FakeElement;
+    expect(link.href).toBe('https://github.com/MarcusCalidus/project-tevah/blob/main/docs/how-to-play.md');
+    expect(link.target).toBe('_blank');
+    (root.querySelector('[data-role="howto_back"]') as FakeElement).click();
+    expect(root.querySelector('.title-howto')).toBeNull();
+    expect(root.dataset['howto']).toBeUndefined();
+    expect(root.querySelector('.title-stage')?.hidden).toBe(false);
+    expect(fakeDocument.activeElement.dataset['role']).toBe('how_to_play');
+  });
+
+  it('links the German guide in German', () => {
+    setLanguage('de');
+    mount();
+    (root.querySelector('[data-role="how_to_play"]') as FakeElement).click();
+    expect((root.querySelector('.howto-guide') as FakeElement).href).toBe('https://github.com/MarcusCalidus/project-tevah/blob/main/docs/how-to-play.de.md');
+    expect(text('.howto-head h1')).toBe(t('ui.howto.heading'));
+  });
+
+  it('close with Escape in the menu, which then does nothing else; a second Escape is the menu\'s own', () => {
+    let back = 0;
+    mount({ mode: 'menu', onBack: () => (back += 1) });
+    (root.querySelector('[data-role="how_to_play"]') as FakeElement).click();
+    fakeDocument.activeElement.dispatchEvent(new FakeEvent('keydown', { key: 'Escape' }));
+    expect(root.querySelector('.title-howto')).toBeNull();
+    expect(back).toBe(0);
+    expect(fakeDocument.activeElement.dataset['role']).toBe('how_to_play');
+    fakeDocument.activeElement.dispatchEvent(new FakeEvent('keydown', { key: 'Escape' }));
+    expect(back).toBe(1);
   });
 });
 
@@ -199,7 +240,7 @@ describe('the credits', () => {
     mount({ credits: true });
     expect(root.querySelector('.title-credits')).not.toBeNull();
     (root.querySelector('[data-role="credits_back"]') as FakeElement).click();
-    expect(roles()).toEqual(['new_game', 'notes', 'credits']);
+    expect(roles()).toEqual(['new_game', 'how_to_play', 'notes', 'credits']);
   });
 
   it('say first that the project is independent, in the README\'s own sentence', () => {
@@ -352,7 +393,7 @@ describe('the wait for the map (step 33)', () => {
     stored = saved;
     tell();
     expect(handle.waiting()).toBe(true);
-    expect(roles()).toEqual(['new_game', 'notes', 'credits']);
+    expect(roles()).toEqual(['new_game', 'how_to_play', 'notes', 'credits']);
     expect(text('.title-stored')).toBe(t('ui.title.stored_none'));
     expect(text('[data-role="new_game"]')).toBe(t('ui.title.preparing_map'));
   });
@@ -430,7 +471,7 @@ describe('the wait for the map (step 33)', () => {
     expect(inertAbove(root.querySelector('.title-stage'))).toBe(false);
     expect(inertAbove(root.querySelector('.title-switches'))).toBe(false);
     expect(text('[data-role="new_game"]')).toBe(t('ui.title.new_game'));
-    expect(roles()).toEqual(['new_game', 'notes', 'credits']);
+    expect(roles()).toEqual(['new_game', 'how_to_play', 'notes', 'credits']);
   });
 
   it('has no wait where the map is whole or there is none (nothing to wait for) and never in the menu over a game', async () => {

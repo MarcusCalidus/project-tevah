@@ -51,6 +51,7 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
       { key: 'ArrowUp', scope: 'map' },
       { key: 'ArrowDown', scope: 'map' },
     ],
+    shown: { en: ['arrow keys'], de: ['Pfeiltasten'] },
   },
   {
     id: 'key_zoom',
@@ -103,7 +104,7 @@ export const CONTROL_ROWS: readonly ControlRow[] = [
       { key: 'Enter', scope: 'pick' },
       { key: 'Escape', scope: 'pick' },
     ],
-    shown: { en: ['Enter', 'Escape'], de: ['Enter', 'Escape'] },
+    shown: { en: ['arrow keys', 'Enter', 'Escape'], de: ['Pfeiltasten', 'Enter', 'Escape'] },
   },
   // The touch screen.
   { id: 'touch_move', device: 'touch', label: 'ui.howto.row_move', text: 'ui.howto.touch_move' },
