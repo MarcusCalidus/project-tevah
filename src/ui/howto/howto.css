@@ -1,0 +1,225 @@
+/*
+ * "How to play" (src/ui/howto/screen.ts), opened in the title's place, framed as the credits are: a reed header with "Back" and the
+ * heading, and one sheet of plaster that scrolls inside itself. Rows are one column, each its own box with only horizontal gaps, so no
+ * four corners meet. Colours are the palette's variables and the interface's tokens; no colour literal, no icon, no logo.
+ */
+.aside-title .title-howto {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+.aside-title .howto-head,
+.aside-title .howto-scroll {
+  box-sizing: border-box;
+  width: min(52rem, 100%);
+  margin: 0 auto;
+}
+
+.aside-title .howto-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  background: var(--ui-reed);
+  border: 5px solid var(--ui-rim);
+  border-radius: var(--ui-r);
+  box-shadow: inset 0 0 0 2px var(--ui-lip), 0 4px 0 var(--ui-rim-deep), 0 12px 24px var(--ui-shadow);
+}
+
+.aside-title .howto-head h1 {
+  min-width: 0;
+  font-family: var(--font-text);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.aside-title .howto-back {
+  flex: 0 0 auto;
+}
+
+.aside-title .howto-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 26px 26px;
+  background: var(--ui-plaster-calm);
+  border: 6px solid var(--ui-rim);
+  border-radius: var(--ui-r);
+  box-shadow: inset 0 0 0 3px var(--ui-lip), 0 5px 0 var(--ui-rim-deep), 0 16px 32px var(--ui-shadow);
+}
+
+.aside-title .howto-scroll:focus-visible {
+  outline: 3px solid var(--tevah-ink);
+  outline-offset: -3px;
+}
+
+.aside-title .howto-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  font-family: var(--font-text);
+  line-height: 1.5;
+}
+
+/* The answer to "how do I turn the camera?": a parchment panel with a bar on its left edge, the first thing on the sheet. */
+.aside-title .howto-camera {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px;
+  background: var(--tevah-parchment-pale);
+  border: 2px solid color-mix(in srgb, var(--ui-rim) 40%, transparent);
+  border-left: 7px solid var(--p-terra);
+  border-radius: 10px 8px 8px 10px;
+}
+
+.aside-title .howto-answer {
+  font-size: 1.12em;
+  font-weight: 700;
+}
+
+.aside-title .howto-section,
+.aside-title .howto-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aside-title .howto-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-text);
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  color: var(--p-terra);
+}
+
+.aside-title .howto-section > .howto-heading::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ui-rim) 42%, transparent);
+}
+
+.aside-title .howto-subheading {
+  font-family: var(--font-text);
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.aside-title .howto-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.aside-title .howto-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 14px;
+  background: var(--ui-plaster);
+  border: 2px solid color-mix(in srgb, var(--ui-rim) 45%, transparent);
+  border-radius: var(--ui-r-small);
+}
+
+.aside-title .howto-label {
+  font-weight: 700;
+}
+
+.aside-title .howto-text {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.aside-title .howto-name {
+  font-weight: 800;
+}
+
+/* Where the sheet is wide enough, a row's label stands beside its words. */
+@media (min-width: 640px) {
+  .aside-title .howto-row {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    column-gap: 14px;
+    align-items: baseline;
+  }
+}
+
+.aside-title .howto-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 8px;
+  border-top: 2px solid color-mix(in srgb, var(--ui-rim) 35%, transparent);
+}
+
+.aside-title .howto-guide {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+}
+
+@media (max-height: 500px) {
+  .aside-title .title-howto {
+    gap: 6px;
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .aside-title .howto-head {
+    padding: 4px 10px;
+    border-width: 4px;
+  }
+
+  .aside-title .howto-head h1 {
+    font-size: 1.2rem;
+  }
+
+  .aside-title .howto-scroll {
+    padding: 12px 14px 16px;
+    border-width: 4px;
+  }
+
+  .aside-title .howto-sheet {
+    gap: 14px;
+  }
+
+  .aside-title .howto-camera {
+    padding: 8px 12px;
+  }
+}
+
+/* A narrow window: the sheet's margins give their room to the lines. */
+@media (max-width: 480px) {
+  .aside-title .howto-scroll {
+    padding: 14px 12px 18px;
+    border-width: 4px;
+  }
+
+  .aside-title .howto-sheet {
+    gap: 16px;
+  }
+
+  .aside-title .howto-camera {
+    padding: 10px 12px;
+  }
+
+  .aside-title .howto-row {
+    padding: 8px 10px;
+  }
+}
