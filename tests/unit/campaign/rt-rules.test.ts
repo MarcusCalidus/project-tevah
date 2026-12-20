@@ -4,7 +4,6 @@ import { SKILL_DEFS } from '../../../src/sim/data/skills.ts';
 import * as food from '../../../src/sim/data/food.ts';
 import * as rtData from '../../../src/sim/data/rt.ts';
 import * as skills from '../../../src/sim/data/skills.ts';
-import * as strategy from '../../../src/sim/data/strategy.ts';
 import * as tools from '../../../src/sim/data/tools.ts';
 import * as warning from '../../../src/sim/data/warning.ts';
 import * as work from '../../../src/sim/data/work.ts';
@@ -48,7 +47,7 @@ const SOURCE: Readonly<Record<keyof typeof RULES, number>> = {
   STORES_TARGET: food.STORES_TARGET,
   SMITH_PRICE: tools.SMITH_PRICE,
   WARN_REMINDER_SEASONS: warning.WARN_REMINDER_SEASONS,
-  REFERENCE_FOOD_MARGIN: strategy.REFERENCE_FOOD_MARGIN,
+  REFERENCE_FOOD_MARGIN: rtData.REFERENCE_FOOD_MARGIN,
 };
 
 describe('the careful player of the engine in ticks reasons with the rules as they are', () => {

@@ -1,684 +1,566 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { contentIdShowing, deployedUrl, expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
-import { brokenWordsUnder, dialog, endSeason, expectLayout, expectMiddleFree, expectSeasonCardKeyboard, expectStockNames, map, openFixture, openPlanLines, openSeason, orderByMember, readAndClose, scrollToEnd, selection, tapMapCentre, text, tile, tileOrder } from './hud-helpers.ts';
+import type { Page } from '@playwright/test';
+import { getMap, rt } from '../../src/sim/index.ts';
+import { expect, languages, test, withWideFont } from './fixtures.ts';
+import type { Lang } from './fixtures.ts';
+import { expectLayout, expectMiddleFree, expectStockNames } from './hud-helpers.ts';
+import { LEAVING_TITLE, SEASON, leftTitle, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectSaved, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import type { Window } from './rt-helpers.ts';
 
-// The play screen paints the 3D map behind it: a software renderer, on CI or on a loaded machine, is slow. A time limit is not a check.
+// The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
+// that open the map (playwright.config.ts). A limit is not a check. On a slow runner of CI a test of 35 to 53 seconds ran past one minute
+// (step 32b, CI's third run on pull request 133).
 test.describe.configure({ timeout: 120_000 });
 
 /**
- * The play screen: from the stand-in title to a finished season, orders both ways round (a hex first, a member first),
- * the worship evening, the forecast, the report, the design screen and back, a failure, the finished ark, and the layout at the
- * three sizes of the gate. Runs in the three sizes of the gate only (playwright.config.ts); the upright phone is in
- * rotate-screens.spec.ts and the upright tablet and the narrow windows are in play-narrow.spec.ts.
+ * The play screen of the game in real time (step 29a), without the map: the strip, the family, a member's panel, the
+ * notices, the time bar and the panels that stand while the game is paused for them, in English and German, in every layout the gate
+ * measures (desktop, tablet, the phone held sideways, an upright tablet and two narrow windows; the compact wide window has
+ * play-compact.spec.ts). The game is driven by `window.__tevahRt.step`; no test waits for real time to pass: each waits on an
+ * attribute or a text. Seed 12 is the game every test plays.
  */
 
-test('a new game: the title, the commission, and the map', async ({ page }) => {
-  await openGame(page, 'lang=en&quality=low');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('ui.game_title'));
-  await page.getByRole('button', { name: text('ui.title.new_game') }).click();
-  await expect(dialog(page, 'commission')).toBeVisible();
-  await expect(dialog(page, 'commission')).toContainText(text('event.commission.intro'));
-  await expect(dialog(page, 'commission').locator('.check-mark')).toHaveCount(markCount(['event.commission']));
-  await expect(dialog(page, 'commission').locator('.text-link')).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/6$/);
-  await expectLayout(page, 'commission');
-  await readAndClose(page);
-  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
-  await expect(page).toHaveURL(/#play$/);
-});
-
-
-test('with the content unchecked every start text carries its own mark', async ({ page }) => {
-  await openGame(page, 'lang=en&quality=low&fixture=start&content=unchecked');
-  const panel = dialog(page, 'commission');
-  await expect(panel).toBeVisible();
-  for (let step = 0; step < 6; step++) {
-    await expect(panel.locator('.check-mark')).toHaveCount(markCount(undefined, true));
-    await expect(panel.locator('.check-mark')).toHaveText(text('ui.not_checked_mark'));
-    const last = (await panel.locator('.btn-primary').innerText()) === text('ui.reportview.begin');
-    await panel.locator('.btn-primary').click();
-    if (last) break;
-  }
-});
-
-test('with the content unchecked the worship evening and the report carry the mark', async ({ page }) => {
-  await openGame(page, 'lang=en&quality=low&fixture=early&content=unchecked');
-  await expect(page.locator('.play-screen')).toBeVisible();
-  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
-  // The `early` fixture has no start texts (the working tests open it the same way), so there is nothing to read first.
-  await openSeason(page);
-  await expect(page.locator('#worship-format').locator('xpath=..').locator('.check-mark')).toHaveCount(markCount(undefined, true));
-  await page.locator('#worship-format').selectOption({ index: 1 });
-  await endSeason(page);
-  const report = dialog(page, 'report');
-  await expect(report).toBeVisible();
-  await expect(report.locator('.text-panel .check-mark').last()).toHaveCount(markCount(undefined, true));
-});
-
-test('orders by hex first and by member first, the worship evening, the forecast, the end of the season and the report', async ({ page }) => {
-  await openFixture(page, 'early');
-
-  // Hex first: tap a hex, choose the member by the tile, pick an order.
-  await tapMapCentre(page);
-  await tile(page, 'shem').click();
-  await expect(selection(page).locator('.sel-name h3')).toHaveText(text('member.shem'));
-  const possible = selection(page).locator('.order-row[data-possible="true"]').first();
-  await expect(possible).toBeVisible();
-  await possible.click();
-  await expect(selection(page).locator('.order-row[aria-pressed="true"]')).toHaveCount(1);
-  await expect.poll(() => tileOrder(page, 'shem')).not.toContain(text('ui.plan.no_order'));
-  await selection(page).locator('.hud-close').click();
-  await expect(selection(page)).toBeHidden();
-
-  // Member first: the tile, a suggested place, an order there.
-  await orderByMember(page, 'ham');
-  await expect.poll(() => tileOrder(page, 'ham')).not.toContain(text('ui.plan.no_order'));
-  await expect(page.locator('.hud-select')).toHaveCount(0);
-
-  // The worship evening and rest.
-  await openSeason(page);
-  await page.locator('#worship-format').selectOption({ index: 4 });
-  await expect(page.locator('#worship-topic')).toBeVisible();
-  await page.locator('#worship-format').selectOption({ index: 0 });
-  await expect(page.locator('#worship-topic')).toHaveCount(0);
-  // Rest days are kept from the start of a plan (decision 89); the switch turns them off and on again.
-  const rest = page.locator('[data-focus="rest"]');
-  await expect(rest).toHaveAttribute('aria-checked', 'true');
-  await rest.click();
-  await expect(rest).toHaveAttribute('aria-checked', 'false');
-  await rest.click();
-  await expect(rest).toHaveAttribute('aria-checked', 'true');
-  await expect((await openPlanLines(page)).locator('li.fact').first()).toBeVisible();
-  await expectLayout(page, 'plan with orders');
-
-  // End the season: members without an order are named first.
-  const before = await page.locator('.hud-season-chip').getAttribute('aria-label');
-  await page.locator('.hud-end').click();
-  await expect(page.locator('.hud-confirm .foot-text').first()).toBeVisible();
-  await page.locator('.hud-confirm .btn-primary').click();
-  await expect(dialog(page, 'report')).toBeVisible();
-  await expect(dialog(page, 'report').locator('.report-lines li').first()).toBeVisible();
-  await expectLayout(page, 'report');
-  await readAndClose(page);
-  expect(await page.locator('.hud-season-chip').getAttribute('aria-label')).not.toBe(before);
-  // The report can be opened again from its notice.
-  await page.locator('[data-focus="notice-report"]').click();
-  await expect(dialog(page, 'report')).toBeVisible();
-  await readAndClose(page);
-});
-
-test('eight seasons on with "same as last season"', async ({ page }) => {
-  test.slow();
-  await openFixture(page, 'early');
-  await tapMapCentre(page);
-  await selection(page).locator('.order-row[data-possible="true"]').first().click();
-  await selection(page).locator('.hud-close').click();
-  for (let season = 0; season < 8; season++) {
-    if ((await page.locator('.play-screen').getAttribute('data-status')) !== 'playing') break;
-    await openSeason(page);
-    await page.locator('[data-focus="same-as-last"]').click({ force: true });
-    await endSeason(page);
-    // The report, or the failure screen.
-    await expect.poll(async () => (await page.locator('.overlay').isVisible()) || (await page.locator('.aside-failure').isVisible())).toBe(true);
-    if (await page.locator('.aside-failure').isVisible()) break;
-    await readAndClose(page);
-  }
-  await expect(page.locator('.play-screen')).toHaveAttribute('data-status', /playing|failed|complete/);
-});
-
-test('the design screen: open it, leave it, and the plan is still there', async ({ page }) => {
-  await openFixture(page, 'early');
-  await tapMapCentre(page);
-  await selection(page).locator('.order-row[data-possible="true"]').first().click();
-  await selection(page).locator('.hud-close').click();
-  await page.locator('[data-focus="design"]').click();
-  await expect(page.locator('.design-screen')).toBeVisible();
-  await expect(page.locator('.play-screen')).toBeHidden();
-  await expect(page).toHaveURL(/#design$/);
-  await page.locator('.step-back').click();
-  await expect(page.locator('.play-screen')).toBeVisible();
-  await expect(page.locator('.design-screen')).toHaveCount(0);
-  await expect.poll(() => tileOrder(page, 'noah')).not.toContain(text('ui.plan.no_order'));
-  await expect(map(page)).toHaveAttribute('data-map-ready', '1');
-  const size = await map(page).boundingBox();
-  expect(size?.width).toBe(page.viewportSize()?.width);
-});
-
-test('the design is offered when it is needed: by the tracker card, which names the parts still to set', async ({ page }) => {
-  await openFixture(page, 'start');
-  await readAndClose(page);
-  const card = page.locator('.hud-building');
-  await expect(card).toContainText(text('design.section.hull'));
-  await expect(card).toContainText(text('ui.plan.open_design'));
-  await card.click();
-  await expect(page.locator('.design-screen')).toBeVisible();
-});
-
-test('a failure offers only to start the season again or to go back', async ({ page }) => {
-  test.slow();
-  await openFixture(page, 'start');
-  await readAndClose(page);
-  for (let season = 0; season < 16; season++) {
-    if ((await page.locator('.play-screen').getAttribute('data-status')) === 'failed') break;
-    await endSeason(page);
-    if ((await page.locator('.play-screen').getAttribute('data-status')) === 'failed') break;
-    await readAndClose(page);
-  }
-  await expect(page.locator('.play-screen')).toHaveAttribute('data-status', 'failed');
-  const failure = page.locator('.aside-failure');
-  await expect(failure).toBeVisible();
-  await expect(failure).toContainText(text('failure.headline'));
-  // Nothing of the plan stands over the map any more.
-  await expect(page.locator('.hud-select')).toHaveCount(0);
-  await expect(page.locator('.hud-end')).toHaveCount(0);
-  // Only what the controller allows: start the season again, or go back to an earlier year.
-  const roles = await failure.locator('button').evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset['role']));
-  expect(roles.length).toBeGreaterThan(0);
-  for (const role of roles) expect(['restart', 'return']).toContain(role);
-  await expectLayout(page, 'failure');
-  await failure.locator('[data-role="restart"]').click();
-  await expect(page.locator('.play-screen')).toHaveAttribute('data-status', 'playing');
-  await expect(page.locator('.play-screen')).toBeVisible();
-});
-
-test('the finished ark shows its two closing texts in order, then the menu', async ({ page }) => {
-  await openGame(page, 'lang=en&fixture=complete&quality=low');
-  await expect(page.locator('.aside-complete')).toBeVisible();
-  await expect(page.locator('#complete-title')).toHaveText(text('event.complete.title'));
-  await expectLayout(page, 'complete');
-  await page.locator('[data-role="next"]').click();
-  await expect(page.locator('#complete-title')).toHaveText(text('instruction.did_so.title'));
-  await expect(page.locator('.aside-complete')).toContainText(text('instruction.did_so.body'));
-  await page.locator('[data-role="title"]').click();
-  await expect(page.locator('.aside-title')).toBeVisible();
-  await expect(page.locator('[data-role="restore"]')).toBeVisible();
-  await page.locator('[data-role="back"]').click();
-  await expect(page.locator('.play-screen')).toBeVisible();
-  await expect(page.locator('.aside-screen')).toHaveCount(0);
-});
-
-
-test('the menu over a running game, and the way to an earlier year with its question', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  await page.locator('[data-focus="menu"]').click();
-  await expect(page.locator('.aside-title')).toBeVisible();
-  await expect(page.locator('[data-role="new_game"]')).toBeVisible();
-  await page.locator('[data-role="restore"]').click();
-  await expect(page.locator('.aside-restore')).toBeVisible();
-  await page.locator('.year-button').first().click();
-  await expect(page.locator('.restore-warning')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.aside-title')).toBeVisible();
-  await page.locator('[data-role="back"]').click();
-  await expect(page.locator('.play-screen')).toBeVisible();
-});
-
-for (const fixture of ['start', 'midgame', 'late']) {
-  for (const lang of ['en', 'de'] as const) {
-    test(`nothing overflows, every target is 44 px and the middle of the map is free, from the ${fixture} fixture in ${lang}`, async ({ page }) => {
-      await openFixture(page, fixture, lang);
-      if (await page.locator('.overlay').isVisible()) {
-        await expectLayout(page, 'first panel');
-        await readAndClose(page);
-      }
-      await expectLayout(page, 'map and strip');
-      await expectMiddleFree(page, 'map and strip');
-      await tapMapCentre(page);
-      await expectLayout(page, 'selection panel with a hex');
-      await selection(page).locator('.hud-close').click();
-      await tile(page, 'noah').click();
-      await expectLayout(page, 'a member chosen');
-      await selection(page).locator('.hud-close').click();
-      await openSeason(page);
-      await page.locator('#worship-format').selectOption({ index: 4 });
-      await expectLayout(page, 'this season with a topic');
-      await page.locator('[data-focus="unity"]').click();
-      await expectLayout(page, 'unity');
-      await page.locator('[data-focus="unity"]').click();
-      await page.locator('.hud-end').click();
-      await expectLayout(page, 'the question before the end');
+for (const lang of languages) {
+  test.describe(`in ${lang}`, () => {
+    test('at tick 0 the commission is read while the game stays paused, and the family, the strip and the time bar stand', async ({ page }) => {
+      await openRt(page, lang);
+      await expect(panel(page, 'commission')).toBeVisible();
+      await expect(panel(page, 'commission').locator('.sheet-title')).toHaveText(text(lang, 'ui.reportview.before'));
+      await expect(page.locator('.rt-member')).toHaveCount(8);
+      await expect(tile(page, 'noah').locator('.rt-name')).toHaveText(text(lang, 'member.noah'));
+      await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.start'));
+      await expect(page.locator('.rt-pause')).toContainText(text(lang, 'ui.rt.time.resume'));
+      // Unity is a word, never a number.
+      await expect(page.locator('.hud-unity b')).not.toHaveText(/\d/);
+      await expectLayout(page, `${lang}: the commission`);
+      await expectTargets(page, `${lang}: the commission`);
+      await readCommission(page, lang);
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      await expect(screen(page)).toHaveAttribute('data-rt-tick', '0');
+      await expectLayout(page, `${lang}: paused at the start`);
     });
-  }
+
+    test('pause, resume and the speeds work by pointer and by keyboard, and a speed never starts time', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      // The first tick tells that the hull's design is needed, which pauses with its panel.
+      await stepUntil(page, 1, 1);
+      await closePanel(page, 'event');
+      await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.event').replace('{title}', text(lang, 'ui.rt.event.design_needed')));
+      // A speed is chosen while paused: the game stays paused.
+      await page.locator('.rt-speed[data-speed="2"]').click();
+      await expect(screen(page)).toHaveAttribute('data-rt-speed', '2');
+      await expect(page.locator('.rt-speed[data-speed="2"]')).toHaveAttribute('aria-pressed', 'true');
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      await page.locator('.rt-pause').click();
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '1');
+      await expect(why(page)).toBeHidden();
+      await expect(page.locator('.rt-pause')).toContainText(text(lang, 'ui.rt.time.pause'));
+      await page.locator('.rt-pause').click();
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'player');
+      await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.player'));
+      // The keyboard: with the focus on no control, Space starts and stops, and 1, 2 and 3 choose a speed.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('3');
+      await expect(screen(page)).toHaveAttribute('data-rt-speed', '4');
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      await page.keyboard.press('Space');
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '1');
+      await page.keyboard.press('Space');
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      await page.keyboard.press('1');
+      await expect(screen(page)).toHaveAttribute('data-rt-speed', '1');
+      // A member's panel opens from the keyboard, and Escape closes it and gives the focus back to the tile.
+      await tile(page, 'shem').focus();
+      await page.keyboard.press('Enter');
+      await expect(side(page)).toBeVisible();
+      await expect(side(page).locator('.rt-side-head .hud-h')).toHaveText(text(lang, 'member.shem'));
+      // The panel's heading takes the focus to be read, but it is not a control: it shows no outline. The next Tab reaches the panel's
+      // first control, which shows its own.
+      const heading = side(page).locator('[data-focus="side-title"]');
+      await expect(heading).toBeFocused();
+      expect(await heading.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('none');
+      await page.keyboard.press('Tab');
+      const close = side(page).locator('[data-focus="side-close"]');
+      await expect(close).toBeFocused();
+      expect(await close.evaluate((node) => getComputedStyle(node).outlineStyle)).not.toBe('none');
+      await page.keyboard.press('Escape');
+      await expect(side(page)).toBeHidden();
+      await expect(tile(page, 'shem')).toBeFocused();
+      // The tile is no longer the chosen one once its panel has closed (play.spec.ts: aria-pressed false again).
+      await expect(tile(page, 'shem')).toHaveAttribute('aria-pressed', 'false');
+      // Space on a button is the button's: it opens the panel again and does not start time.
+      await page.keyboard.press('Space');
+      await expect(side(page)).toBeVisible();
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+    });
+
+    test('a member gets a role and a zone from the list, an order is given, and one is refused with its reason in words', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      await stepUntil(page, 1, 1);
+      await closePanel(page, 'event');
+      await tile(page, 'japheth').click();
+      await expect(side(page).locator('.rt-side-head .hud-h')).toHaveText(text(lang, 'member.japheth'));
+      // A role the family has not learned yet says why, in words, and cannot be chosen.
+      const joiner = side(page).locator('[data-focus="role:joiner"]');
+      await expect(joiner).toHaveAttribute('aria-disabled', 'true');
+      await expect(joiner.locator('.rt-choice-note')).toHaveText(text(lang, 'ui.refusal.skill_missing'));
+      await expectLayout(page, `${lang}: a member's panel`);
+      await expectTargets(page, `${lang}: a member's panel`);
+      // A feller needs a place: the list of woods opens, and the first is chosen.
+      await side(page).locator('[data-focus="role:feller"]').click();
+      await expect(side(page).locator('[data-focus="list-title"]')).toHaveText(text(lang, 'ui.rt.member.list_feller'));
+      await expectLayout(page, `${lang}: the list of places`);
+      await side(page).locator('.rt-places .rt-choice').first().click();
+      await expect(tile(page, 'japheth')).toHaveAttribute('data-role', 'feller');
+      await expect(tile(page, 'japheth').locator('.rt-role')).toHaveText(text(lang, 'ui.rt.role.feller'));
+      await expect(side(page).locator('.rt-works-at')).toBeVisible();
+      // An order: Ham explores the first place of the list.
+      await tile(page, 'ham').click();
+      await side(page).locator('[data-focus="order:explore"]').click();
+      await side(page).locator('.rt-places .rt-choice:not([aria-disabled="true"])').first().click();
+      await expect(side(page).locator('.rt-now-order')).toContainText(text(lang, 'ui.order.explore'));
+      // Unexplored land is named only as unexplored land and its direction from home, under a heading that says what the list offers.
+      await tile(page, 'shem').click();
+      await side(page).locator('[data-focus="order:explore"]').click();
+      await expect(side(page).locator('[data-focus="list-title"]')).toHaveText(text(lang, 'ui.rt.member.list_explore'));
+      const prefix = text(lang, 'ui.rt.place.edge_dir').split('{')[0] ?? '';
+      const labels = await side(page).locator('.rt-places .rt-choice .rt-choice-word').allTextContents();
+      expect(labels.length).toBeGreaterThan(0);
+      for (const label of labels) expect(label.startsWith(prefix), label).toBe(true);
+      await expect(side(page).locator('[data-focus="list-title"]')).toBeVisible();
+    });
+
+    test('an alert names a member in danger, and the notice calls them home', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife'] as const) await dispatch(page, { type: 'set_role', member, role: 'farmer' });
+      const lower = rt.centreOf(254);
+      await dispatch(page, { type: 'order', member: 'ham', order: { kind: 'explore', x: lower.x, y: lower.y } });
+      await stepUntil(page, 200, 200);
+      // A wood along the lower river, once explored (getMap: hex 350 lies there).
+      expect(getMap().hexes[350]?.region).toBe('lower_river');
+      expect(await dispatch(page, { type: 'set_role', member: 'shem', role: 'feller', zone: rt.centreOf(350) })).toEqual({ ok: true });
+      const tick = await stepToAlert(page);
+      await closeEvents(page);
+      const region = await page.evaluate(() => (window as Window).__tevahRt?.view()?.alerts.find((a) => a.members.length > 0)?.region);
+      expect(region, `an alert by tick ${tick}`).toBe('lower_river');
+      const notice = page.locator('.rt-notice[data-notice="alert:lower_river"]');
+      await expect(notice).toBeVisible();
+      await expect(notice.locator('.rt-named-member')).toHaveText([text(lang, 'member.shem')]);
+      await expect(tile(page, 'shem')).toHaveAttribute('data-marks', /alert/);
+      await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.alert').replace('{region_in}', text(lang, 'region.lower_river.in')));
+      await expectLayout(page, `${lang}: an alert`);
+      await expectTargets(page, `${lang}: an alert`);
+      // The member's name opens their panel, which offers the call home too; Escape closes it again.
+      await notice.locator('.rt-named-member').click();
+      await expect(side(page).locator('.rt-side-head .hud-h')).toHaveText(text(lang, 'member.shem'));
+      await expect(side(page).locator('.rt-recall')).toBeVisible();
+      // With the card open, the alert that names Shem is still seen: at the edge, or in the card where the card hides the notices.
+      await expect(page.locator('.rt-named-member:visible')).toHaveText([text(lang, 'member.shem')]);
+      await expectLayout(page, `${lang}: an alert with a member's card open`);
+      await page.keyboard.press('Escape');
+      await expect(side(page)).toBeHidden();
+      // The notice's button calls everyone it names home.
+      await notice.locator('.btn-primary').click();
+      await expect(tile(page, 'shem')).toHaveAttribute('data-marks', /recalled/);
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.view()?.members.find((m) => m.id === 'shem')?.recalled)).toBe(true);
+      await tile(page, 'shem').click();
+      await expect(side(page).locator('.rt-recall')).toBeHidden();
+      await expect(side(page).locator('.rt-now-marks')).toContainText(text(lang, 'ui.rt.mark.recalled'));
+    });
+
+    test('a place in land under threat asks first, and once the land is unsafe the place is refused in words and cannot be chosen', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife'] as const) await dispatch(page, { type: 'set_role', member, role: 'farmer' });
+      const lower = rt.centreOf(254);
+      await dispatch(page, { type: 'order', member: 'ham', order: { kind: 'explore', x: lower.x, y: lower.y } });
+      await stepUntil(page, 200, 200);
+      expect(await dispatch(page, { type: 'set_role', member: 'shem', role: 'feller', zone: rt.centreOf(350) })).toEqual({ ok: true });
+      await stepToAlert(page);
+      await closeEvents(page);
+      const orderOf = (member: string) => page.evaluate((id) => (window as Window).__tevahRt?.view()?.members.find((m) => m.id === id)?.order?.kind ?? null, member);
+      // Seed 12: the unexplored land south-east of home lies along the lower river, which the alert names.
+      const southEast = side(page).locator('[data-focus="place:edge:se"]');
+      await tile(page, 'japheth').click();
+      await side(page).locator('[data-focus="order:explore"]').click();
+      await southEast.click();
+      const question = panel(page, 'question');
+      await expect(question).toBeVisible();
+      await expect(question.locator('.rt-question-line')).toHaveText([
+        text(lang, 'ui.rt.confirm.region_under_threat').replace('{region_in}', text(lang, 'region.lower_river.in')),
+        text(lang, 'ui.rt.confirm.only_with_yes'),
+        text(lang, 'ui.rt.confirm.send_there').replace('{member}', text(lang, 'member.japheth')),
+      ]);
+      await expect(question.locator('.rt-paused-note')).toBeVisible();
+      await expectLayout(page, `${lang}: the question`);
+      await expectTargets(page, `${lang}: the question`);
+      // The pause key works under the question and answers nothing: time runs, the question stands; and stops again.
+      await page.keyboard.press(' ');
+      await expect(question.locator('.rt-paused-note')).toBeHidden();
+      await expect(question).toBeVisible();
+      await question.locator('[data-focus="panel-time"]').click();
+      await expect(question.locator('.rt-paused-note')).toBeVisible();
+      // No gives nothing.
+      await question.locator('[data-focus="question-no"]').click();
+      await expect(question).toBeHidden();
+      expect(await orderOf('japheth')).toBeNull();
+      // Yes gives the order.
+      await southEast.click();
+      await question.locator('[data-focus="question-yes"]').click();
+      await expect(question).toBeHidden();
+      expect(await orderOf('japheth')).toBe('explore');
+      // Everyone the alert names comes home, and the lower river turns unsafe.
+      await dispatch(page, { type: 'recall', region: 'lower_river' });
+      await stepUntilStatus(page, 'lower_river', 'unsafe', 3 * SEASON);
+      await closeEvents(page);
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.view()?.regions.find((r) => r.id === 'lower_river')?.status)).toBe('unsafe');
+      // The same place is refused now: marked, its reason in words under it, and neither a click nor a key gives the order.
+      await tile(page, 'noah_wife').click();
+      await side(page).locator('[data-focus="order:explore"]').click();
+      await expect(southEast).toHaveAttribute('aria-disabled', 'true');
+      await expect(southEast.locator('.rt-choice-note')).toBeVisible();
+      await expect(southEast.locator('.rt-choice-note')).toHaveText(text(lang, 'ui.refusal.region_unsafe'));
+      await expectLayout(page, `${lang}: a refused place in a list`);
+      await southEast.click({ force: true });
+      await southEast.focus();
+      await page.keyboard.press('Enter');
+      await expect(question).toBeHidden();
+      expect(await orderOf('noah_wife')).toBeNull();
+      await expect(southEast).toBeVisible();
+    });
+
+    test('the family, the card and the notices begin below the strip, here and in the mid layout at every window size it takes', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      await stepUntil(page, 1, 1);
+      await closePanel(page, 'event');
+      await expectBelowStrip(page, `${lang}: the screen as it opens`);
+      await tile(page, 'shem').click();
+      await expectBelowStrip(page, `${lang}: a member's card open`);
+      // The mid layout: an upright tablet and a window 700 to 1099 px wide (the strip wraps to two rows there).
+      const size = page.viewportSize();
+      for (const [width, height] of [[820, 1180], [700, 900], [1000, 800], [1099, 700]] as const) {
+        await page.setViewportSize({ width, height });
+        await expect(play(page)).toHaveAttribute('data-layout', 'mid');
+        await expectBelowStrip(page, `${lang}: ${width} by ${height}, a member's card open`);
+        await expectLayout(page, `${lang}: ${width} by ${height}`);
+      }
+      if (size) await page.setViewportSize(size);
+    });
+
+    test("under a notice's text the pause key pauses and resumes, and the text says when the game stands", async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      // Seed 12: by the end of the first year the yearly reminder stands among the notices, with its text to open.
+      await stepUntil(page, 4 * SEASON, 4 * SEASON);
+      await closeEvents(page);
+      const reminder = page.locator('.rt-notices .rt-notice[data-notice*=":warn_reminder:"]');
+      await expect(reminder).toHaveCount(1);
+      await reminder.locator('button').first().click();
+      const reading = panel(page, 'reading');
+      await expect(reading).toBeVisible();
+      await expect(reading.locator('.rt-paused-note')).toBeVisible();
+      await expect(reading.locator('[data-focus="panel-time"]')).toHaveText(text(lang, 'ui.rt.time.resume'));
+      await page.keyboard.press(' ');
+      await expect(reading.locator('.rt-paused-note')).toBeHidden();
+      await expect(reading.locator('[data-focus="panel-time"]')).toHaveText(text(lang, 'ui.rt.time.pause'));
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.clock().running)).toBe(true);
+      await page.keyboard.press(' ');
+      await expect(reading.locator('.rt-paused-note')).toBeVisible();
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.clock().running)).toBe(false);
+      // Space answered nothing: the text still stands.
+      await expect(reading).toBeVisible();
+      await expectLayout(page, `${lang}: a notice's text`);
+      await expectTargets(page, `${lang}: a notice's text`);
+    });
+
+    test('an alert that names five shows the five names and fits', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      for (const member of ['noah', 'noah_wife', 'shem_wife'] as const) await dispatch(page, { type: 'set_role', member, role: 'farmer' });
+      const lower = rt.centreOf(254);
+      await dispatch(page, { type: 'order', member: 'ham', order: { kind: 'explore', x: lower.x, y: lower.y } });
+      await stepUntil(page, 200, 200);
+      await closeEvents(page);
+      const five = ['shem', 'ham', 'ham_wife', 'japheth', 'japheth_wife'] as const;
+      for (const member of five) expect(await dispatch(page, { type: 'set_role', member, role: 'feller', zone: rt.centreOf(350) })).toEqual({ ok: true });
+      await stepToAlert(page);
+      await closeEvents(page);
+      const names = page.locator('.rt-notice[data-notice="alert:lower_river"] .rt-named-member');
+      await expect(names).toHaveText(five.map((member) => text(lang, `member.${member}`)));
+      await expectLayout(page, `${lang}: an alert with five names`);
+      await expectTargets(page, `${lang}: an alert with five names`);
+    });
+
+    test('the tight lines fit: a tile on an errand or waiting for logs, the longest reasons, a panel with the longest name, and its call home', async ({ page }) => {
+      await checkTightLines(page, lang);
+      await expect(side(page).locator('.rt-recall')).toBeVisible();
+    });
+
+    test('the longest reason fits where the game shows it: a farmer waiting while field work is out of reach, his tile and his panel (decision 235)', async ({ page }) => {
+      await checkFieldsOutOfReach(page, lang);
+      await expect(side(page).locator('.rt-now-why')).toHaveText(text(lang, 'ui.rt.why.fields_out_of_reach'));
+    });
+
+    test('the food forecast and what a season of a role brings are said, and fit: the notice and the card, a member\'s lines, the rows of both lists', async ({ page }) => {
+      await checkOutlookLines(page, lang);
+      // The notice still stands (nothing but the player's dismissal puts it away while the food does not last).
+      await expect(page.locator('.rt-notice[data-notice="food_short"]')).toBeVisible();
+    });
+
+    test("a joiner's lines name the stage they give, whole and inside the panel, also with a wide font", async ({ page }) => {
+      await checkJoinerStageLine(page, lang);
+      await expect(side(page).locator('.rt-brings-now')).toBeVisible();
+    });
+
+    // Decision 204's four places are two tests (step 22l): each opens its own game, and on a big upright tablet under CI's software drawing
+    // the two together ran up to the 60 s limit.
+    test('what a stay at home would keep the family from is said before the choice, in the first place, the evening\'s switches, and fits (decision 204)', async ({ page }) => {
+      await checkStayEvening(page, lang);
+      // In the fallow season the evening's line is gone, and the overview stands.
+      await expect(side(page).locator('.rt-worship .rt-stay-line')).toBeHidden();
+    });
+
+    test('what a stay at home would keep the family from is said before the choice, in the other three places, comfort in the overview, in a member\'s panel and in the panel of Lamech\'s death, and fits (decision 204)', async ({ page }) => {
+      await checkStayComfort(page, lang);
+      await expect(panel(page, 'event').locator('.sheet-foot .rt-stay-line')).toBeVisible();
+    });
+
+    test('what switching the rest days on would keep the family from is said directly above the switch while it is off, and goes when it is switched on (decision 234)', async ({ page }) => {
+      // Fails on 3276759a: no line stands above the rest switch.
+      await checkRestLine(page, lang);
+      await expect(side(page).locator('.rt-rest [data-focus="rest"]')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('both lines of decision 204 at once, the evening\'s and the rest switch\'s, each read with its own controls, fit in the overview (decision 234)', async ({ page }) => {
+      const lines = await checkBothStayLines(page, lang);
+      test.info().annotations.push({ type: 'lines', description: JSON.stringify(lines) });
+      expect(Math.min(lines.evening, lines.rest)).toBeGreaterThanOrEqual(1);
+    });
+
+    test('with the switch set, the season ends in a few lines, and closing them does not start time', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      await dispatch(page, { type: 'set_option', option: 'pause_at_season_end', on: true });
+      const tick = await stepUntil(page, 'season_end', SEASON + 100);
+      expect(tick).toBe(SEASON);
+      await closeEvents(page);
+      const dialog = panel(page, 'season');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('.sheet-title')).toHaveText(text(lang, 'ui.rt.season.title').replace('{year}', '1').replace('{season}', text(lang, 'season.sowing')));
+      // Each kind once, and nothing counted: no line holds a digit.
+      const lines = await dialog.locator('.rt-season-lines li').allTextContents();
+      expect(lines.length).toBeGreaterThan(0);
+      expect(new Set(lines).size).toBe(lines.length);
+      for (const line of lines) expect(line).not.toMatch(/\d/);
+      await expect(dialog.locator('.rt-paused-note')).toHaveText(text(lang, 'ui.rt.panel.paused_note'));
+      await expectLayout(page, `${lang}: the season's panel`);
+      await closePanel(page, 'season');
+      await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.season_end'));
+    });
+
+    test('a failure holds the game with its message and its ways on: staying where the game went back to leaves it paused for the player', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      // Nobody works the fields: the food runs out.
+      await stepUntil(page, 'failure', 8 * SEASON);
+      const dialog = panel(page, 'failure');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('.sheet-title')).toHaveText(text(lang, 'failure.headline'));
+      const ways = dialog.locator('.sheet-foot .btn');
+      const offers = await page.evaluate(() => (window as Window).__tevahRt?.controller.failure()?.offers.length);
+      // The first way stays where the game went back to; then the earlier points the controller offers. None is drawn as the main one.
+      await expect(ways).toHaveCount(1 + (offers ?? -1));
+      await expect(ways.first()).toHaveText(text(lang, 'ui.rt.failure.stay'));
+      await expect(dialog.locator('.btn-primary')).toHaveCount(0);
+      await expect(ways.first()).toBeFocused();
+      await expectLayout(page, `${lang}: a failure`);
+      await expectTargets(page, `${lang}: a failure`);
+      // Escape is not a way on.
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeVisible();
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      const tick = await page.evaluate(() => (window as Window).__tevahRt?.tick());
+      await ways.first().click();
+      await expect(dialog).toHaveCount(0);
+      // Still paused, where it went back to, until the player resumes.
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      await expect(screen(page)).toHaveAttribute('data-rt-tick', String(tick));
+      await expect(page.locator('[data-live="rt"]')).toContainText(text(lang, 'ui.rt.failure.now_at').split('{')[0] ?? '');
+      // (The first tick's panel, never closed in this test, stands again where the game went back to.)
+      await closeEvents(page);
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      await page.locator('.rt-pause').click();
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '1');
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.controller.failure())).toBeNull();
+    });
+
+    test("a held Enter presses a pause's panel button once, and its repeats never start time on the button the focus returns to", async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      await stepUntil(page, 1, 1);
+      await closeEvents(page);
+      // The focus on the pause button, as a player leaves it; then the food runs out.
+      await page.locator('[data-focus="time-toggle"]').focus();
+      await stepUntil(page, 'failure', 8 * SEASON);
+      const dialog = panel(page, 'failure');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('.sheet-foot .btn').first()).toBeFocused();
+      // Held down: the first keydown presses the panel's first way (staying), the focus goes back to the pause button, and the
+      // repeats press nothing there.
+      await page.keyboard.down('Enter');
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator('[data-focus="time-toggle"]')).toBeFocused();
+      for (let i = 0; i < 3; i++) await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.clock().running)).toBe(false);
+      // A new press is a press: the pause button resumes.
+      await page.keyboard.press('Enter');
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '1');
+    });
+
+    test('a failure offers an earlier year, and taking it leaves the game paused by the player there', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      await stepUntil(page, 'failure', 8 * SEASON);
+      const dialog = panel(page, 'failure');
+      await expect(dialog).toBeVisible();
+      const first = await page.evaluate(() => (window as Window).__tevahRt?.controller.failure()?.offers[0]);
+      expect(first, 'seed 12 offers an earlier point on its failure of food').toBeDefined();
+      const label = first?.kind === 'year' ? text(lang, 'ui.rt.failure.back_year').replace('{year}', String(first.year)) : text(lang, 'ui.rt.failure.back_season');
+      const offered = dialog.locator('.sheet-foot .btn').nth(1);
+      await expect(offered).toHaveText(label);
+      await offered.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+      await expect(screen(page)).toHaveAttribute('data-rt-paused-by', 'player');
+      await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.player'));
+      expect(await page.evaluate(() => (window as Window).__tevahRt?.controller.failure())).toBeNull();
+    });
+
+    test('a reload brings the game back where it was saved, with the screen on it', async ({ page }) => {
+      await openRt(page, lang, '');
+      await readCommission(page, lang);
+      const tick = await stepUntil(page, SEASON, SEASON + 100);
+      expect(tick).toBe(SEASON);
+      await closeEvents(page);
+      await page.evaluate(() => (window as Window).__tevahRt?.flush());
+      await expectSaved(screen(page));
+      await page.reload();
+      await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+      await expect(screen(page)).toHaveAttribute('data-rt-tick', String(SEASON));
+      await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.loaded'));
+      await expect(page.locator('.rt-ring')).toHaveAttribute('data-season', 'growing');
+      await expect(page.locator('.rt-calendar-words b')).toHaveText(text(lang, 'ui.hud.year').replace('{year}', '1'));
+      await expect(page.locator('.rt-member')).toHaveCount(8);
+    });
+
+    test('a reload at a pause with a panel of its own shows that panel again: the design section to set', async ({ page }) => {
+      await openRt(page, lang, '');
+      await readCommission(page, lang);
+      expect(await stepUntil(page, 1, 1)).toBe(1);
+      const dialog = panel(page, 'event');
+      await expect(dialog).toBeVisible();
+      const title = await dialog.locator('.sheet-title').textContent();
+      await page.evaluate(() => (window as Window).__tevahRt?.flush());
+      await page.reload();
+      await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+      await expect(screen(page)).toHaveAttribute('data-rt-tick', '1');
+      // Under the shell (step 29c) a game loaded from the record opens on the title, and the play screen with its panel is hidden
+      // under it: Continue leads back, and the panel that holds the game shows again.
+      await expect(dialog).toBeHidden();
+      await page.locator('.aside-screen[data-screen="title"] [data-role="continue"]').click();
+      await leftTitle(page);
+      await expect(dialog).toBeVisible({ timeout: LEAVING_TITLE });
+      await expect(dialog.locator('.sheet-title')).toHaveText(title ?? '');
+      await closePanel(page, 'event');
+      await expect(why(page)).toHaveText(text(lang, 'ui.rt.paused.loaded'));
+      await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
+    });
+  });
 }
 
-test('the keyboard: Escape closes the top panel, and the buttons show their focus', async ({ page }) => {
-  await openFixture(page, 'early');
-  await tapMapCentre(page);
-  await page.keyboard.press('Escape');
-  await expect(selection(page)).toBeHidden();
-  await page.locator('[data-focus="unity"]').focus();
-  await expect(page.locator(':focus-visible')).toHaveCount(1);
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.popover')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.popover')).toBeHidden();
-  await expect(page.locator('[data-focus="unity"]')).toBeFocused();
-});
-
-test('every control of the screen is reached by the keyboard, in the order of the screen: strip, tracker, family, then the right column', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  const seen: string[] = [];
-  await map(page).focus();
-  for (let step = 0; step < 60; step++) {
-    await page.keyboard.press('Tab');
-    const focus = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus'] ?? '');
-    if (focus && !seen.includes(focus)) seen.push(focus);
-  }
-  // On a wide window "this season" stands open; where it is folded into a card, the round button that opens it is a tab stop instead.
-  const full = (await page.locator('.play-screen').getAttribute('data-layout')) === 'full';
-  const season = full ? ['same-as-last', 'worship-format', 'rest'] : ['season'];
-  const order = ['stock:logs', 'unity', 'design', 'skills', 'notes', 'menu', 'building', 'learning', 'tile:noah', 'tile:japheth_wife', ...season, 'end-season'];
-  for (const needed of order) expect(seen, `Tab reaches ${needed}`).toContain(needed);
-  // And in that order: each stop comes after the one before it.
-  expect(seen.filter((stop) => order.includes(stop)), 'the order of the stops').toEqual(order);
-});
-
-test('a reload in the middle of a plan keeps the plan', async ({ page }) => {
-  test.slow();
-  await page.goto('/?lang=en&quality=low');
-  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
-  await page.getByRole('button', { name: text('ui.title.new_game') }).click();
-  await readAndClose(page);
-  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
-  await openSeason(page);
-  await page.locator('#worship-format').selectOption({ index: 3 });
-  await page.locator('[data-focus="rest"]').click();
-  await page.waitForTimeout(1500);
-  await page.reload();
-  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
-  // The game opens on the title, which offers to continue; at the first season the commission is shown again.
-  await expect(page.locator('.aside-title')).toBeVisible();
-  await expect(page.locator('.prototype-notice')).toBeVisible();
-  await page.locator('[data-role="continue"]').click();
-  // The game is back, and the plan with it.
-  await expect(page.locator('.play-screen')).toBeVisible();
-  await readAndClose(page);
-  await openSeason(page);
-  await expect(page.locator('#worship-format')).toHaveValue('3');
-  // Rest was turned off before the reload, and stays off.
-  await expect(page.locator('[data-focus="rest"]')).toHaveAttribute('aria-checked', 'false');
-});
-
-test('the start is a sequence of texts: the intro, then the four instruction panels, each with its mark and link', async ({ page }) => {
-  await openFixture(page, 'start');
-  const titles: string[] = [];
-  for (let step = 0; step < 6; step++) {
-    const panel = dialog(page, 'commission');
-    const title = await panel.locator('.text-title').innerText();
-    titles.push(title);
-    await expect(panel.locator('.text-link')).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/\d+$/);
-    // The mark stands exactly when the item this text shows (found by its title) is unchecked.
-    const shown = contentIdShowing('en', title, ['event', 'instruction']);
-    await expect(panel.locator('.check-mark'), `the mark on the text of ${shown}`).toHaveCount(markCount([shown]));
-    await expectLayout(page, `start text ${step}`);
-    const last = (await panel.locator('.btn-primary').innerText()) === text('ui.reportview.begin');
-    await panel.locator('.btn-primary').click();
-    if (last) break;
-  }
-  expect(titles).toEqual([
-    text('event.commission.title'),
-    text('instruction.reason.title'),
-    text('instruction.household.title'),
-    text('instruction.animals.title'),
-    text('instruction.food.title'),
-  ]);
-  await expect(page.locator('.overlay')).toBeHidden();
-});
-
-
-test('the keyboard reaches any hex: arrows move the selection, the place is announced, Enter opens it, and the focus comes back', async ({ page }) => {
-  await openFixture(page, 'early');
-  await map(page).focus();
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('[aria-live="polite"]')).not.toHaveText('');
-  const first = await page.locator('[aria-live="polite"]').innerText();
-  const selected = await map(page).getAttribute('data-selected');
-  expect(Number(selected)).toBeGreaterThanOrEqual(0);
-  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
-  expect(await map(page).getAttribute('data-selected')).not.toBe(selected);
-  expect(first.length).toBeGreaterThan(0);
-  await page.keyboard.press('Enter');
-  await expect(selection(page)).toBeVisible();
-  // Focus inside the panel, then Escape: it goes back to the map, and the arrows work again at once.
-  await selection(page).locator('.order-row').first().focus();
-  await page.keyboard.press('Escape');
-  await expect(selection(page)).toBeHidden();
-  await expect(map(page)).toBeFocused();
-  await page.keyboard.press('ArrowLeft');
-  expect(await map(page).getAttribute('data-selected')).not.toBe('');
-});
-
-test('a tile opens the selection panel, and the focus goes back to the tile when the panel closes', async ({ page }) => {
-  await openFixture(page, 'early');
-  await tile(page, 'ham').focus();
-  await page.keyboard.press('Enter');
-  await expect(selection(page)).toBeVisible();
-  await expect(selection(page).locator('.sel-name h3')).toHaveText(text('member.ham'));
-  await expect(tile(page, 'ham')).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Escape');
-  await expect(selection(page)).toBeHidden();
-  await expect(tile(page, 'ham')).toBeFocused();
-  await expect(tile(page, 'ham')).toHaveAttribute('aria-pressed', 'false');
-});
-
-test('the focus goes to the map when the start texts close, by button and by Escape', async ({ page }) => {
-  await openFixture(page, 'start');
-  await page.locator('.dialog .btn-primary').focus();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.overlay')).toBeHidden();
-  await expect(map(page)).toBeFocused();
-  await page.goto(page.url());
-  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
-  await readAndClose(page);
-  await expect(map(page)).toBeFocused();
-});
-
-test('after a failed design the screen offers to look at the design, read only, and comes back to the failure', async ({ page }) => {
-  await openGame(page, 'lang=en&fixture=design&failure=design_mismatch&quality=low');
-  const failure = page.locator('.aside-failure');
-  await expect(failure).toBeVisible();
-  const roles = await failure.locator('button').evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset['role']));
-  expect(roles.sort()).toEqual(['design', 'restart', 'return']);
-  await failure.locator('[data-role="design"]').click();
-  await expect(page.locator('.design-screen')).toBeVisible();
-  await expect(page.locator('.step[aria-current="step"]')).toHaveAttribute('data-section', 'decks');
-  await expect(page.locator('.locked-note', { hasText: text('ui.controller_refusal.season_failed') })).toHaveCount(1);
-  // The part that still has to be set is named too.
-  await expect(page.locator('.locked-note', { hasText: text('ui.design.missing_one').replace(': {part}.', '') })).toHaveCount(1);
-  for (const option of await page.locator('.option').all()) await expect(option).toHaveAttribute('aria-disabled', 'true');
-  // Read only: pressing a choice changes nothing.
-  const sketch = await page.locator('.plan-art').innerHTML();
-  await page.locator('.option').first().click({ force: true });
-  expect(await page.locator('.plan-art').innerHTML()).toBe(sketch);
-  await expect(page.locator('.option[aria-pressed="true"]')).toHaveCount(0);
-  await page.locator('.step-back').click();
-  await expect(failure).toBeVisible();
-});
-
-
-test('the unity control shows a word and no digit, and no text of the play screen counts warnings, worship evenings or prayers, through ten seasons', async ({ page }) => {
-  test.slow();
-  await openFixture(page, 'early');
-  const counted = /\d\s*(?:x|×|times)?\s*(?:warn|worship|prayer|evening|visit)|(?:warn|worship|prayer|evening|visit)\w*\s*[:(]?\s*\d/i;
-  const expectNoCounting = async (where: string): Promise<void> => {
-    expect(await page.locator('.hud-unity').innerText(), where).not.toMatch(/\d/);
-    const seen = await page.locator('.play-screen').innerText();
-    expect(seen, where).not.toMatch(counted);
-  };
-  await expectNoCounting('start');
-  for (let season = 0; season < 10; season++) {
-    if ((await page.locator('.play-screen').getAttribute('data-status')) !== 'playing') break;
-    await openSeason(page);
-    await page.locator('#worship-format').selectOption({ index: 1 + (season % 4) });
-    await expectNoCounting(`plan ${season}`);
-    await endSeason(page);
-    await expect.poll(async () => (await page.locator('.overlay').isVisible()) || (await page.locator('.aside-failure').isVisible())).toBe(true);
-    if (await page.locator('.aside-failure').isVisible()) break;
-    await expectNoCounting(`report ${season}`);
-    await readAndClose(page);
-  }
-});
-
-test('a new plan keeps rest days and says that no evening is planned; the line about rest comes when rest is turned off', async ({ page }) => {
-  await openFixture(page, 'early');
-  const lines = await openPlanLines(page);
-  const risks = lines.locator('.fact-risk');
-  const rest = page.locator('[data-focus="rest"]');
-  // A new plan starts with rest on (decision 89) and no evening: one line.
-  await expect(rest).toHaveAttribute('aria-checked', 'true');
-  await expect(risks).toHaveCount(1);
-  await expect(risks.first()).toHaveText(text('ui.forecast.no_worship'));
-  // Words only: no number, no count.
-  for (const line of await risks.allInnerTexts()) expect(line).not.toMatch(/\d/);
-  await expectLayout(page, 'the plan with one line');
-  // They stand first among the plan's lines.
-  expect(await lines.locator('li').first().getAttribute('class')).toContain('fact-risk');
-  // An evening planned: the line goes.
-  await page.locator('#worship-format').selectOption({ index: 3 });
-  await expect(risks).toHaveCount(0);
-  // Rest turned off: the second line comes, and goes again when it is turned on.
-  await rest.click();
-  await expect(risks).toHaveCount(1);
-  await expect(risks.first()).toHaveText(text('ui.forecast.no_rest'));
-  await expectLayout(page, 'the plan with the line about rest');
-  await page.locator('#worship-format').selectOption({ index: 0 });
-  await expect(risks).toHaveCount(2);
-  await expectLayout(page, 'the plan with both lines');
-  await rest.click();
-  await expect(risks).toHaveCount(1);
-  await expect(risks.first()).toHaveText(text('ui.forecast.no_worship'));
-});
-
-test('the round end button says what is still to do, counts only members without an order, and is ready when nothing is left', async ({ page }) => {
-  test.slow();
-  await openFixture(page, 'start');
-  await readAndClose(page);
-  const end = page.locator('.hud-end');
-  const idle = (n: number): string => text('ui.hud.end_idle').replace('{count}', String(n));
-  // Eight members without an order: the label says so, with that one number and nothing else.
-  await expect(end).toHaveAttribute('data-state', 'idle');
-  await expect(end.locator('.label')).toHaveText(idle(8));
-  // A press asks first, naming what is open; "Keep planning" leaves everything as it was, and nothing was ended.
-  const turn = await page.locator('.play-screen').getAttribute('data-turn');
-  await end.click();
-  await expect(page.locator('.hud-confirm')).toBeVisible();
-  await expect(page.locator('.hud-confirm')).toContainText(text('ui.plan.confirm_idle').replace('{count}', '8'));
-  await expect(page.locator('.hud-confirm [data-focus="confirm-design"]')).toBeVisible();
-  await page.locator('[data-focus="keep-planning"]').click();
-  await expect(page.locator('.hud-confirm')).toHaveCount(0);
-  await expect(page.locator('.play-screen')).toHaveAttribute('data-turn', turn ?? '');
-  await orderByMember(page, 'noah');
-  await expect(end.locator('.label')).toHaveText(idle(7));
-  for (const member of ['noah_wife', 'shem', 'shem_wife', 'ham', 'ham_wife', 'japheth', 'japheth_wife']) await orderByMember(page, member);
-  // Everyone has an order: the first frame waits for its design, so that is what is left.
-  await expect(end).toHaveAttribute('data-state', 'design');
-  await expect(end.locator('.label')).toHaveText(text('ui.hud.end_design'));
-  expect(await end.locator('.label').innerText()).not.toMatch(/\d/);
-  await expectLayout(page, 'the end button asking for the design');
-  // The label is a state, not a command: a press asks, names the parts of the design, and offers the way to it beside ending anyway.
-  await end.click();
-  const confirm = page.locator('.hud-confirm');
-  await expect(confirm).toBeVisible();
-  await expect(confirm.locator('.foot-text').first()).toContainText(text('design.section.hull'));
-  await expectLayout(page, 'the question about the design');
-  await page.locator('[data-focus="confirm-design"]').click();
-  await expect(page.locator('.design-screen')).toBeVisible();
-  await page.locator('.design-screen').getByRole('button', { name: text('ui.play.back_to_map') }).first().click();
-  await expect(page.locator('.play-screen')).toBeVisible();
-  // The question is still there on the way back; "End the season" ends it.
-  await expect(page.locator('.hud-confirm')).toBeVisible();
-  await page.locator('[data-focus="end-season"]').click();
-  await expect(dialog(page, 'report')).toBeVisible();
-});
-
-test('the end button asks for the evening, then reads "End season" once an evening is planned', async ({ page }) => {
-  test.slow();
-  await openFixture(page, 'midgame');
-  const end = page.locator('.hud-end');
-  for (const member of ['noah', 'noah_wife', 'shem', 'shem_wife', 'ham', 'ham_wife', 'japheth', 'japheth_wife']) await orderByMember(page, member);
-  await expect(end).toHaveAttribute('data-state', 'worship');
-  await expect(end.locator('.label')).toHaveText(text('ui.hud.end_worship'));
-  // A press asks first: no evening is planned; the way to the evening's choice stands beside ending anyway.
-  await end.click();
-  await expect(page.locator('.hud-confirm')).toContainText(text('ui.forecast.no_worship'));
-  await expect(page.locator('[data-focus="end-season"]')).toBeVisible();
-  await page.locator('[data-focus="confirm-evening"]').click();
-  await expect(page.locator('.hud-confirm')).toHaveCount(0);
-  await expect(page.locator('#worship-format')).toBeFocused();
-  await expect(end).toHaveAttribute('data-state', 'worship');
-  await openSeason(page);
-  await page.locator('#worship-format').selectOption({ index: 3 });
-  await expect(end).toHaveAttribute('data-state', 'ready');
-  await expect(end.locator('.label')).toHaveText(text('ui.plan.end_season'));
-  // Nothing is asked when the season ends with every member given an order and in no danger: the report comes at once.
-  await end.click();
-  await expect(page.locator('.hud-confirm')).toHaveCount(0);
-});
-
-test('without an evening, ending the season anyway ends it', async ({ page }) => {
-  test.slow();
-  await openFixture(page, 'midgame');
-  for (const member of ['noah', 'noah_wife', 'shem', 'shem_wife', 'ham', 'ham_wife', 'japheth', 'japheth_wife']) await orderByMember(page, member);
-  const turn = Number(await page.locator('.play-screen').getAttribute('data-turn'));
-  await page.locator('.hud-end').click();
-  await expect(page.locator('.hud-confirm')).toBeVisible();
-  await page.locator('[data-focus="end-season"]').click();
-  await expect(dialog(page, 'report')).toBeVisible();
-  expect(Number(await page.locator('.play-screen').getAttribute('data-turn'))).toBeGreaterThan(turn);
-});
-
-test('a tile is a soft-cornered square with a small order picture at its corner: not round, with no ring or halo round the head', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  const found = await page.evaluate(() => {
-    const out: string[] = [];
-    const tiles = [...document.querySelectorAll<HTMLElement>('.hud-family .tile')];
-    if (tiles.length !== 8) out.push(`${tiles.length} tiles`);
-    for (const node of tiles) {
-      const r = node.getBoundingClientRect();
-      const style = getComputedStyle(node);
-      const radius = parseFloat(style.borderTopLeftRadius);
-      if (style.borderTopLeftRadius.includes('%')) out.push('a tile has a percentage radius');
-      if (radius >= r.width / 2 - 1) out.push(`a tile is round (${radius} of ${r.width})`);
-      if (radius <= 0) out.push('a tile has square corners');
-      if (Math.abs(r.width - r.height) > 1) out.push('a tile is not square');
-      if (style.outlineStyle !== 'none' && style.outlineWidth !== '0px' && document.activeElement !== node) out.push('a tile has an outline');
-      // Nothing round inside the portrait, and nothing behind the head but the flat tile.
-      for (const inner of node.querySelectorAll<SVGElement | HTMLElement>('.tile-face *')) {
-        const tag = inner.tagName.toLowerCase();
-        if (tag === 'circle') out.push('a circle in a portrait');
-        if (tag === 'ellipse' && inner.getAttribute('class')?.includes('halo')) out.push('a halo');
-      }
-      const face = node.querySelector('.tile-face');
-      if (!face || getComputedStyle(face).borderRadius.includes('50%')) out.push('the portrait face is round');
-      // The order's picture sits at the corner, away from the head (the middle half of the tile).
-      const badge = node.querySelector<HTMLElement>('.badge');
-      if (!badge) out.push('no badge');
-      else {
-        const b = badge.getBoundingClientRect();
-        const cx = (b.left + b.width / 2 - r.left) / r.width;
-        const cy = (b.top + b.height / 2 - r.top) / r.height;
-        if (cx < 0.7 || cy < 0.7) out.push(`the badge is near the head (${cx.toFixed(2)}, ${cy.toFixed(2)})`);
-      }
-      for (const pseudo of ['::before', '::after'] as const) {
-        const content = getComputedStyle(node, pseudo).content;
-        const shape = getComputedStyle(node, pseudo).borderRadius;
-        if (content !== 'none' && content !== 'normal' && shape.includes('50%')) out.push('a round mark on a tile');
-      }
-    }
-    return out;
+test.describe('decision 204\'s answers off the main thread (step 22k)', () => {
+  test('the built game works them out in its worker: while a long answer is worked out, frames go on on the main thread', async ({ page }) => {
+    // Twelve asks of the rest switch's answer where rest is neglected and the rest alone would wait for Shem's errand (one of the longest
+    // answers), each on a state of its own, the CPU slowed six times (the slow phone).
+    const measured = await measureStayAsks(page, preparedRestErrand(1820), 12, 6);
+    test.info().annotations.push({ type: 'measured', description: JSON.stringify({ ...measured, answers: measured.answers.map(Math.round) }) });
+    await expect(screen(page)).toHaveAttribute('data-rt-stay', 'worker');
+    expect(measured.answers).toHaveLength(12);
+    // While the answers were worked out the page painted at 30 frames a second or more: on the main thread (before step 22k, or the
+    // fallback) an answer is one long task with no frame in it. Measured against the answers' own time, so that a faster machine, whose
+    // answers come sooner, is held to as much as a slower one (the worker is not slowed by the CPU throttling).
+    const answering = measured.answers.reduce((sum, ms) => sum + ms, 0);
+    const frames = measured.framesDuring.reduce((sum, n) => sum + n, 0);
+    expect(frames, `frames painted during ${String(Math.round(answering))} ms of answers`).toBeGreaterThanOrEqual(Math.floor(answering / 34));
   });
-  expect(found).toEqual([]);
 });
 
-test('every tile carries a sign on its badge: the dashed square for no order, the order\'s own picture for an order', async ({ page }) => {
-  await openFixture(page, 'early');
-  const signs = (): Promise<string[]> => page.locator('.hud-family .tile .badge').evaluateAll((nodes) => nodes.map((n) => (n.querySelector('svg.glyph') ? n.querySelector('svg.glyph')?.innerHTML ?? '' : '')));
-  const before = await signs();
-  expect(before).toHaveLength(8);
-  for (const sign of before) expect(sign.length, 'a badge without a sign').toBeGreaterThan(10);
-  // Without an order every badge shows the same sign, and it is the dashed one.
-  expect(new Set(before).size).toBe(1);
-  expect(before[0]).toContain('glyph-dashed');
-  await orderByMember(page, 'ham');
-  const after = await signs();
-  for (const sign of after) expect(sign.length, 'a badge without a sign').toBeGreaterThan(10);
-  expect(after[4]).not.toBe(before[4]);
-  expect(after[4]).not.toContain('glyph-dashed');
-  expect(after.filter((sign) => sign.includes('glyph-dashed'))).toHaveLength(7);
-});
+// ---- Step 32b: what the turn page's play-narrow.spec.ts asked of the play screen in every layout and still means in real time (and what
+// play.spec.ts asked that play-narrow.spec.ts asked too), asked of the page of the game in real time as strictly. What play.spec.ts alone asked, in the
+// gate's three sizes, is in play-wide.spec.ts. A fixture opens the game paused, as it was carried over.
 
-test('every tile shows its rendered portrait from the game\'s own files, the drawn bust stays only as the fallback, and nothing round lies behind a head', async ({ page }) => {
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
-  await openFixture(page, 'midgame');
-  const own = new URL(page.url()).origin;
-  const pictures = page.locator('.hud-family .tile .portrait-picture');
-  await expect(pictures).toHaveCount(8);
-  for (const img of await pictures.all()) {
-    await expect.poll(() => img.evaluate((node) => (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth)).toBe(256);
-  }
-  expect(requests.filter((url) => /portraits\//.test(url)).every((url) => new URL(url).origin === own)).toBe(true);
-  expect(requests.filter((url) => /portraits\//.test(url)).length).toBeGreaterThan(0);
-  // The picture has taken the bust's place; the face of a tile is a soft square, and the picture fills it.
-  const found = await page.evaluate(() => {
-    const out: string[] = [];
-    for (const tile of document.querySelectorAll<HTMLElement>('.hud-family .tile')) {
-      const face = tile.querySelector<HTMLElement>('.tile-face');
-      const img = tile.querySelector<HTMLImageElement>('.portrait-picture');
-      const bust = tile.querySelector<SVGElement>('svg.portrait-bust');
-      if (!face || !img) { out.push('no picture'); continue; }
-      if (bust && getComputedStyle(bust).display !== 'none') out.push('the bust shows beside the picture');
-      const f = face.getBoundingClientRect();
-      const i = img.getBoundingClientRect();
-      if (Math.abs(f.width - i.width) > 1 || Math.abs(f.height - i.height) > 1) out.push('the picture does not fill the face');
-      if (getComputedStyle(face).borderRadius.includes('50%')) out.push('a round face');
-      // The order badge lies at the corner, away from the head (the head stands in the upper middle of the picture).
-      const b = tile.querySelector<HTMLElement>('.badge')?.getBoundingClientRect();
-      if (b) {
-        const cx = (b.left + b.width / 2 - f.left) / f.width;
-        const cy = (b.top + b.height / 2 - f.top) / f.height;
-        if (cx < 0.7 || cy < 0.7) out.push('the badge is near the head');
-      }
+/** Opens a fixture on the page of the game in real time, paused as it comes, with the screen ready. */
+async function openRtFixture(page: Page, fixture: string, lang: Lang | 'xx' = 'en', extra = ''): Promise<void> {
+  await page.goto(`/?still=1&quality=low&nosave=1&lang=${lang}&fixture=${fixture}${extra}`);
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
+  await expect(play(page)).toHaveAttribute('data-ready', '1');
+}
+
+/** The layout the screen has chosen. */
+const layoutOf = (page: Page): Promise<string | null> => play(page).getAttribute('data-layout');
+
+test.describe('from fixtures', () => {
+  for (const fixture of ['start', 'early', 'midgame', 'late']) {
+    for (const lang of languages) {
+      test(`nothing overflows, every target is 44 px and the middle of the map is free, from the ${fixture} fixture in ${lang}`, async ({ page }) => {
+        await openRtFixture(page, fixture, lang);
+        if ((await panel(page, 'commission').count()) > 0) {
+          await expectLayout(page, 'first panel');
+          await readCommission(page, lang);
+        }
+        await expectLayout(page, 'map and strip');
+        await expectTargets(page, 'map and strip');
+        await expectMiddleFree(page, 'map and strip');
+        await tile(page, 'noah').click();
+        await expect(side(page)).toBeVisible();
+        await expectLayout(page, 'a member chosen');
+        await expectTargets(page, 'a member chosen');
+        await side(page).locator('[data-focus="role:feller"]').click();
+        await expect(side(page).locator('[data-focus="list-title"]')).toBeVisible();
+        await expectLayout(page, 'the list of places');
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await expect(side(page)).toBeHidden();
+        await page.locator('.rt-roster [data-focus="drawer"]').click();
+        await expect(side(page).locator('.rt-worship')).toBeVisible();
+        await expectLayout(page, 'the overview');
+        await expectTargets(page, 'the overview');
+        await page.keyboard.press('Escape');
+        await page.locator('[data-focus="unity"]').click();
+        await expect(page.locator('.popover')).toBeVisible();
+        await expectLayout(page, 'unity');
+        await page.locator('[data-focus="unity"]').click();
+        await expect(page.locator('.popover')).toBeHidden();
+        await expectMiddleFree(page, 'with the card closed');
+      });
     }
-    return out;
-  });
-  expect(found).toEqual([]);
+  }
 });
 
-test('the tracker has two cards: what is being built with its progress and years in words, and what is being learned', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  const building = page.locator('.hud-building');
-  const learning = page.locator('.hud-learning');
-  await expect(building).toBeVisible();
-  await expect(learning).toBeVisible();
-  await expect(building).toContainText(text('ui.hud.building'));
-  await expect(learning).toContainText(text('ui.hud.learning'));
-  // The figures the card shows are the progress bar's: "{built} of {amount} in place".
-  const figures = (await building.locator('.figs').innerText()).match(/(\d[\d.,]*)\D+(\d[\d.,]*)/);
-  expect(figures).not.toBeNull();
-  const built = Number((figures?.[1] ?? '0').replace(/[.,]/g, ''));
-  const amount = Number((figures?.[2] ?? '1').replace(/[.,]/g, ''));
-  const now = Number(await building.locator('[role="progressbar"]').getAttribute('aria-valuenow'));
-  expect(Math.abs(now - Math.round((built / amount) * 100))).toBeLessThanOrEqual(1);
-  // The forecast's years, in words (a sentence, not a bar).
-  await expect(building.locator('.years')).toHaveText(/\S/);
-  // A tap opens the design screen or the skills.
-  await learning.click();
-  await expect(page.locator('.aside-skills')).toBeVisible();
-  await page.locator('.aside-skills [data-role="back"]').click();
-  await building.click();
-  await expect(page.locator('.design-screen')).toBeVisible();
-});
-
-test('the report of the last season can be opened again from its notice at the edge, which is not there before a season has ended', async ({ page }) => {
-  await openFixture(page, 'start');
-  await readAndClose(page);
-  await expect(page.locator('.hud-notice')).toHaveCount(0);
-  await endSeason(page);
-  await readAndClose(page);
-  const notice = page.locator('[data-focus="notice-report"]');
-  await expect(notice).toBeVisible();
-  // It slides in over half a second; the layout is judged once it has arrived.
-  await expect.poll(() => notice.evaluate((node) => getComputedStyle(node).opacity)).toBe('1');
-  await page.waitForTimeout(150);
-  await expectLayout(page, 'a notice');
-  await notice.click();
-  await expect(dialog(page, 'report')).toBeVisible();
-  await readAndClose(page);
-  await expect(notice).toBeVisible();
-});
-
-for (const lang of ['en', 'de'] as const) {
-  test(`the numbers of the strip and the unity word never break across lines, also with a wide font, in ${lang}`, async ({ page }) => {
-    await openFixture(page, 'late', lang);
-    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+for (const lang of languages) {
+  test(`the numbers of the strip, the year and the unity word never break across lines, also with a wide font, in ${lang}`, async ({ page }) => {
+    await openRtFixture(page, 'late', lang);
     const lines = (): Promise<string[]> =>
       page.evaluate(() => {
         const out: string[] = [];
-        for (const node of document.querySelectorAll<HTMLElement>('.hud-top .hud-num, .hud-unity b, .chip-text b, .chip-text i, .hud-building .figs')) {
+        for (const node of document.querySelectorAll<HTMLElement>('.hud-top .hud-num, .hud-unity b, .rt-calendar-words b, .rt-calendar-words i')) {
           if (node.getBoundingClientRect().width === 0) continue;
           const range = document.createRange();
           range.selectNodeContents(node);
@@ -689,902 +571,163 @@ for (const lang of ['en', 'de'] as const) {
       });
     expect(await lines()).toEqual([]);
     expect(await withWideFont(page, lines)).toEqual([]);
-    // There are numbers and a word to look at: six stocks and the unity word.
+    // There are numbers and words to look at: six stocks, the unity word and the year.
     expect(await page.locator('.hud-top .hud-stock .hud-num').count()).toBe(6);
     await expect(page.locator('.hud-unity b')).not.toHaveText('');
+    await expect(page.locator('.rt-calendar-words b')).not.toHaveText('');
   });
+
 }
 
-for (const lang of ['en', 'de'] as const) {
-  test(`the year in the strip is never cut or covered, with a year of one, two or three digits, with a notice open beside the strip, also with a wide font, in ${lang}`, async ({ page }) => {
-    // The `late` fixture has the report notice at the edge; the year's text is changed in the page to try one, two and three digits.
-    await openFixture(page, 'late', lang);
-    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
-    await expect(page.locator('.hud-notice').first()).toBeVisible();
-    const probe = (year: string): Promise<string[]> =>
-      page.evaluate((text) => {
-        const out: string[] = [];
-        const chip = document.querySelector<HTMLElement>('.hud-season-chip');
-        const word = chip?.querySelector<HTMLElement>('.chip-text b');
-        if (!chip || !word) return ['no year chip'];
-        word.textContent = text;
-        const c = chip.getBoundingClientRect();
-        const range = document.createRange();
-        range.selectNodeContents(word);
-        const rows = new Set([...range.getClientRects()].map((r) => Math.round(r.top / 4))).size;
-        const w = range.getBoundingClientRect();
-        if (rows > 1) out.push(`"${text}" is on ${rows} lines`);
-        if (w.right > c.right + 0.5 || w.left < c.left - 0.5) out.push(`"${text}" reaches outside its chip`);
-        if (chip.scrollWidth > chip.clientWidth + 1) out.push(`the chip is cut: ${chip.scrollWidth} > ${chip.clientWidth}`);
-        // Nothing lies over the year: the piece at its middle belongs to the chip.
-        const at = document.elementFromPoint(w.left + w.width / 2, w.top + w.height / 2);
-        if (!at || !chip.contains(at)) out.push(`"${text}" is covered by ${at?.className ?? 'nothing'}`);
-        // The notices hang under the strip, never over it.
-        const strip = document.querySelector('.hud-top')?.getBoundingClientRect();
-        for (const notice of document.querySelectorAll('.hud-notice')) {
-          const n = notice.getBoundingClientRect();
-          if (strip && n.width > 0 && n.top < strip.bottom - 0.5 && n.bottom > strip.top + 0.5 && n.left < strip.right && n.right > strip.left) out.push(`a notice lies over the strip (${Math.round(n.top)} < ${Math.round(strip.bottom)})`);
-        }
-        return out;
-      }, year);
-    for (const year of ['Y 1', 'Y 36', 'Y 123']) {
-      const text = year.replace('Y', lang === 'de' ? 'Jahr' : 'Year');
-      expect(await probe(text), text).toEqual([]);
-      expect(await withWideFont(page, () => probe(text)), `${text}, wide font`).toEqual([]);
-    }
-  });
-}
-
-/** The key of a unity word as the screen shows it, found from its text (the interface lines are in ui.json). */
-function unityKeysOf(word: string): { word: string; hint: string } {
-  const file = JSON.parse(readFileSync(resolve('src', 'lang', 'en', 'ui.json'), 'utf8')) as Record<string, string>;
-  const key = Object.keys(file).find((k) => /^ui\.unity\.(close|steady|strained|tense|divided|breaking)$/.test(k) && file[k] === word);
-  if (!key) throw new Error(`no unity key for ${word}`);
-  return { word: key, hint: key.replace('ui.unity.', 'ui.unity_hint.') };
-}
-
-for (const fixture of ['start', 'early', 'midgame', 'late'] as const) {
-  test(`the advice that goes with the unity word is at hand, by mouse or touch and by keyboard, and in the plan's list when unity is not at its best, from the ${fixture} fixture`, async ({ page }) => {
-    await openFixture(page, fixture);
-    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
-    const unity = page.locator('[data-focus="unity"]');
-    const word = (await unity.locator('b').innerText()).trim();
-    const keys = unityKeysOf(word);
-    const hint = text(keys.hint);
-    // By mouse or finger.
-    if (test.info().project.use.hasTouch) await unity.tap();
-    else await unity.click();
-    await expect(page.locator('.popover .popover-word')).toHaveText(word);
-    await expect(page.locator('.popover')).toContainText(hint);
-    await unity.press('Escape');
-    await expect(page.locator('.popover')).toBeHidden();
-    // By keyboard.
-    await unity.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('.popover')).toContainText(hint);
-    await page.keyboard.press('Escape');
-    await expect(unity).toBeFocused();
-    // In the plan's list: the hint, as a line, only when unity is not "close"; a word and its advice, no number.
-    const lines = await openPlanLines(page);
-    if (keys.word === 'ui.unity.close') await expect(lines.locator('.fact-unity')).toHaveCount(0);
-    else await expect(lines.locator('.fact-unity')).toHaveText(hint);
-    expect(await lines.innerText()).not.toMatch(/(?:unity|family)\D{0,20}\d/i);
-  });
-}
-
-test('every stock, the season and the unity word open a card with their name on a tap, a click and Enter, and close on Escape with the focus back on them', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  const names: Record<string, string> = { logs: 'resource.logs', beams: 'resource.beams', raw_tar: 'resource.raw_tar', pitch: 'resource.pitch', larder: 'resource.larder', stores: 'resource.stores' };
-  const touch = test.info().project.use.hasTouch === true;
-  for (const [id, key] of Object.entries(names)) {
-    const stock = page.locator(`[data-focus="stock:${id}"]`);
-    // The name is the button's accessible name too.
-    await expect(stock).toHaveAccessibleName(new RegExp(text(key)));
-    if (touch) await stock.tap();
-    else await stock.click();
-    await expect(page.locator('.popover-stock .popover-title')).toHaveText(text(key));
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.popover')).toBeHidden();
-    await stock.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('.popover-stock .popover-title')).toHaveText(text(key));
-    await page.keyboard.press('Escape');
-    await expect(stock).toBeFocused();
-  }
-  const chip = page.locator('[data-focus="turn"]');
-  const full = (await chip.getAttribute('aria-label')) ?? '';
-  expect(full).not.toBe('');
-  if (touch) await chip.tap();
-  else await chip.click();
-  await expect(page.locator('.popover .popover-word')).toHaveText(full);
-  await page.keyboard.press('Escape');
-  await expect(chip).toBeFocused();
-  await expectMiddleFree(page, 'with the cards closed');
-});
-
-for (const lang of ['en', 'de'] as const) {
-test(`the round buttons have their names: visible under each wherever there is room with clear room round them, on focus on the landscape phone, and always as their accessible names; names never wrap, in ${lang}`, async ({ page }) => {
-  await openFixture(page, 'midgame', lang);
-  const layout = await page.locator('.play-screen').getAttribute('data-layout');
-  const buttons = page.locator('.hud-buttons .hud-btn');
-  expect(await buttons.count()).toBeGreaterThanOrEqual(4);
-  for (const box of await buttons.all()) {
-    const button = box.locator('button');
-    const name = ((await button.getAttribute('aria-label')) ?? '').trim();
-    expect(name).not.toBe('');
-    await expect(button).toHaveAccessibleName(name);
-    await expect(box.locator('.btn-name')).toHaveText(name);
-    if (layout !== 'phone') {
-      const label = box.locator('.btn-name');
-      await expect(label).toBeVisible();
-      const rows = await label.evaluate((node) => { const r = document.createRange(); r.selectNodeContents(node); return new Set([...r.getClientRects()].map((x) => Math.round(x.top / 4))).size; });
-      expect(rows, `"${name}" wraps`).toBe(1);
-    } else {
-      await expect(box.locator('.btn-name')).toBeHidden();
-      await button.focus();
-      await expect(box.locator('.btn-name')).toBeVisible();
-      const inside = await box.locator('.btn-name').evaluate((node) => { const r = node.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight; });
-      expect(inside, `"${name}" tag is inside the window`).toBe(true);
-    }
-  }
-  // Names show only where each has clear room on both sides: 10 px to the next name and to the window's edge (else that layout shows none).
-  if (layout !== 'phone') {
-    const edges = await page.locator('.hud-buttons .hud-btn .btn-name').evaluateAll((nodes) => nodes.map((n) => { const r = n.getBoundingClientRect(); return { left: r.left, right: r.right }; }));
-    expect(edges.length).toBeGreaterThan(3);
-    for (let i = 1; i < edges.length; i++) expect(edges[i]!.left - edges[i - 1]!.right, `the gap between name ${i - 1} and ${i}`).toBeGreaterThanOrEqual(10);
-    expect((page.viewportSize()?.width ?? 0) - edges[edges.length - 1]!.right, 'the last name and the window\'s edge').toBeGreaterThanOrEqual(10);
-  }
-  await expectLayout(page, 'the strip with names');
-  await expectMiddleFree(page, 'the strip with names');
-});
-}
-
-test('"Earlier years" has a picture of its own, and the turning arrow is the end of the season only', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  const width = page.viewportSize()?.width ?? 0;
-  const end = await page.locator('.hud-end .disc svg').evaluate((node) => node.innerHTML);
-  expect(end.length).toBeGreaterThan(40);
-  const everyOther = await page.locator('.hud-buttons .hud-round svg, .hud-notice svg').evaluateAll((nodes) => nodes.map((node) => node.innerHTML));
-  for (const picture of everyOther) expect(picture, 'another button has the end button\'s picture').not.toBe(end);
-  if (width >= 1100) {
-    const years = await page.locator('.hud-buttons [data-focus="years"] svg').evaluate((node) => node.innerHTML);
-    expect(years).not.toBe(end);
-    expect(years.length).toBeGreaterThan(40);
-    // Two pages and an arrow back: no clock hands, nothing drawn as a cross.
-    expect(years).not.toMatch(/<circle/);
-  }
-});
-
-test('the skill view has one name: the button, the view\'s heading and the refusal that points to it say the same word', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  const name = text('ui.bar.skills');
-  const button = page.locator('.hud-buttons [data-focus="skills"], [data-focus="more-skills"]');
-  if (await page.locator('[data-focus="more"]').count()) await page.locator('[data-focus="more"]').click();
-  await expect(button.first()).toHaveAccessibleName(name);
-  await button.first().click();
-  await expect(page.locator('.aside-skills h1')).toHaveText(name);
-  expect(text('ui.refusal.skill_missing')).toContain(name);
-});
-
-test('when a skill could be learned and none is in focus the plan says so; a skill in focus stays in focus into the next season (decision 123); rest switched off is warned', async ({ page }) => {
-  test.slow();
-  await openFixture(page, 'midgame');
-  const lines = await openPlanLines(page);
-  // No focus: the line is there, and goes when a skill is chosen.
-  await expect(lines.locator('.fact-focus')).toHaveText(text('ui.forecast.no_focus'));
-  await page.locator('#focus-skill').selectOption({ index: 1 });
-  await expect(lines.locator('.fact-focus')).toHaveCount(0);
-  const chosen = await page.locator('#focus-skill').inputValue();
-  expect(chosen).not.toBe('0');
-  // Rest switched off: the forecast warns, and the line stays a risk line.
-  await page.locator('[data-focus="rest"]').click();
-  await expect(lines.locator('.fact-risk', { hasText: text('ui.forecast.no_rest') })).toHaveCount(1);
-  await page.locator('[data-focus="rest"]').click();
-  // A season later the focus is still the same skill (the plan keeps it until it is learned or changed), and the line stays away.
-  await orderByMember(page, 'noah');
-  await endSeason(page);
-  await readAndClose(page);
-  await openSeason(page);
-  await expect(page.locator('#focus-skill')).toHaveValue(chosen);
-  await expect(page.locator('.hud-plan .fact-focus')).toHaveCount(0);
-  // Changed to none, the line says so again.
-  await page.locator('#focus-skill').selectOption({ index: 0 });
-  await expect(page.locator('.hud-plan .fact-focus')).toHaveText(text('ui.forecast.no_focus'));
-});
-
-test.describe('the folds of each layout', () => {
-  test('the layout is named on the screen, and what it folds away can still be reached', async ({ page }) => {
-    await openFixture(page, 'midgame');
-    const layout = await page.locator('.play-screen').getAttribute('data-layout');
-    const { width } = page.viewportSize() ?? { width: 0 };
-    expect(layout).toBe(width >= 1100 && (page.viewportSize()?.height ?? 0) > 500 ? 'full' : 'phone');
-    if (layout === 'full') {
-      // Everything stands open: the plan's lines and "this season" have a place of their own.
-      await expect(page.locator('.hud-plan')).toBeVisible();
-      await expect(page.locator('.hud-season')).toBeVisible();
-      await expect(page.locator('[data-focus="season"]')).toHaveCount(0);
-      // The turn's name under the year where the strip has room for it (1280 px or more).
-      if ((page.viewportSize()?.width ?? 0) >= 1280) await expect(page.locator('.chip-text i')).toBeVisible();
-      else await expect(page.locator('.chip-text i')).toBeHidden();
-      await expect(page.locator('.chip-text b')).toBeVisible();
-      for (const focus of ['design', 'skills', 'notes', 'menu']) await expect(page.locator(`.hud-buttons [data-focus="${focus}"]`)).toBeVisible();
-    } else {
-      // The landscape phone: the plan's lines and "this season" are one card behind a round button; the year's turn is its glyph.
-      await expect(page.locator('.hud-plan')).toHaveCount(0);
-      await expect(page.locator('.hud-season')).toHaveCount(0);
-      await expect(page.locator('.chip-text i')).toBeHidden();
-      await expect(page.locator('.chip-text b')).toBeVisible();
-      await expect(page.locator('[data-focus="years"]')).toHaveCount(0);
-      await page.locator('[data-focus="season"]').click();
-      await expect(page.locator('.popover-season .hud-plan')).toBeVisible();
-      await expect(page.locator('.popover-season #worship-format')).toBeVisible();
-      await expectLayout(page, 'the folded card');
-      await page.keyboard.press('Escape');
-      await expect(page.locator('.popover-season')).toBeHidden();
-      await expect(page.locator('[data-focus="season"]')).toBeFocused();
-    }
-  });
-});
-
-for (const lang of ['en', 'de'] as const) {
-  test(`the six stocks show their names on the wide layout and not on the phone, whole, in their pebbles and clear of each other, also with a wide font, in ${lang}`, async ({ page }) => {
-    await openFixture(page, 'midgame', lang);
-    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
+for (const lang of languages) {
+  test(`the six stocks show their names on the wide layouts and not on the phone or in a narrow window, whole, in their pebbles and clear of each other, also with a wide font, in ${lang}`, async ({ page }) => {
+    await openRtFixture(page, 'midgame', lang);
     await expectStockNames(page, lang);
   });
 }
 
-for (const lang of ['en', 'de'] as const) {
-  test(`the strip is one row at 1180, 1280, 1366 and 1440 px, with its glyphs and the whole line of the year, in ${lang}`, async ({ browser }) => {
-    for (const width of [1180, 1280, 1366, 1440]) {
-      const context = await browser.newContext({ baseURL: deployedUrl, viewport: { width, height: 900 }, locale: 'en-US', timezoneId: 'UTC', colorScheme: 'light' });
-      const page = await context.newPage();
-      await openGame(page, `lang=${lang}&fixture=midgame&quality=low&panel=none`);
-      await expect(page.locator('.hud-top')).toBeVisible();
-      await page.waitForFunction(() => document.fonts.status === 'loaded');
-      const measure = (): Promise<{ rows: number; over: number; height: number; layout: string | undefined }> =>
-        page.evaluate(() => {
-          const top = document.querySelector('.hud-top') as HTMLElement;
-          const parts = [...top.querySelectorAll<HTMLElement>('.hud-stocks, .hud-time')].map((n) => n.getBoundingClientRect());
-          const rows = new Set(parts.map((r) => Math.round((r.top + r.height / 2) / 24))).size;
-          return { rows, over: top.scrollWidth - top.clientWidth, height: top.getBoundingClientRect().height, layout: document.querySelector<HTMLElement>('.play-screen')?.dataset['layout'] };
-        });
-      for (const run of [measure, () => withWideFont(page, measure)]) {
-        const found = await run();
-        const where = `${width} px, ${lang}`;
-        expect(found.layout, `${where}: layout`).toBe('full');
-        expect(found.over, `${where}: strip wider than its box`).toBeLessThanOrEqual(0);
-        expect(found.rows, `${where}: rows of the strip`).toBe(1);
-        // One row is about 85 px with the medallion; a second row would make it 140 or more.
-        expect(found.height, `${where}: height of the strip`).toBeLessThanOrEqual(96);
-      }
-      await context.close();
-    }
-  });
-}
-
-test("the play screen loads its two typefaces from the game's own address and no request leaves it", async ({ page }) => {
-  await expectFontsFromOwnOrigin(page, 'lang=en&fixture=midgame&quality=low', ['Source Sans 3'], async () => {
-    await expect(page.locator('.play-screen')).toBeVisible();
-    await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 20_000 });
-  });
-});
-
-test('a join order that waits for the design says which parts to set, in the tracker, the plan and the order, and offers the design', async ({ page }) => {
-  await openFixture(page, 'start');
-  await readAndClose(page);
-  const both = text('ui.design.missing_two').replace('{first}', text('design.section.hull')).replace('{second}', text('design.section.door'));
-  // The tracker and the plan's lines name both parts.
-  await expect(page.locator('.hud-building')).toContainText(text('design.section.hull'));
-  await expect(page.locator('.hud-building')).toContainText(text('design.section.door'));
-  const lines = await openPlanLines(page);
-  await expect(lines.locator('.fact-design')).toContainText(text('design.section.hull'));
-  await expect(lines.locator('.fact-design')).toContainText(text('design.section.door'));
-  if ((await page.locator('.popover-season').count()) > 0) await page.keyboard.press('Escape');
-  // The order that is refused names them and offers the design screen.
-  await tile(page, 'noah').click();
-  await selection(page).locator('.place-row').first().click();
-  const join = selection(page).locator('.order-row[data-task="join"]');
-  await expect(join).toHaveAttribute('data-possible', 'false');
-  await expect(join).toContainText(text('ui.refusal.design_not_set'));
-  await expect(join).toContainText(both);
-  await selection(page).locator('[data-focus="design:join"]').click();
-  await expect(page.locator('.design-screen')).toBeVisible();
-  await expect(page.locator('.step[data-state="needed"]')).toHaveCount(2);
-});
-
-test('the ark that fills with planks shows only a dashed footprint while the hull is not set, and the same footprint whatever the player chose', async ({ page }) => {
-  await openFixture(page, 'start');
-  await readAndClose(page);
-  const footprint = page.locator('.hud-building .ark-pic');
-  await expect(footprint).toHaveClass(/is-footprint/);
-  // Nothing of a design: no planks, no courses, no clip, one dashed outline.
-  expect(await footprint.locator('rect').count()).toBe(1);
-  expect(await footprint.locator('clipPath, path, g').count()).toBe(0);
-  await expect(page.locator('.hud-building [role="progressbar"]')).toHaveCount(0);
-  const first = await footprint.evaluate((node) => node.outerHTML);
-  // The fixture whose stage waits for its design draws the very same footprint.
-  await openFixture(page, 'design');
-  const second = await page.locator('.hud-building .ark-pic').evaluate((node) => node.outerHTML);
-  expect(second).toBe(first);
-});
-
-test('the ark fills in proportion to what is built over what is needed, and has no keel, no pointed bow, no sail', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  const ark = page.locator('.hud-building .ark-pic');
-  await expect(ark).toHaveAttribute('role', 'progressbar');
-  const figures = (await page.locator('.hud-building .figs').innerText()).match(/(\d[\d.,]*)\D+(\d[\d.,]*)/);
-  expect(figures).not.toBeNull();
-  const built = Number((figures?.[1] ?? '0').replace(/[.,]/g, ''));
-  const amount = Number((figures?.[2] ?? '1').replace(/[.,]/g, ''));
-  const expected = built / amount;
-  expect(Math.abs(Number(await ark.getAttribute('data-fill')) - expected)).toBeLessThan(0.01);
-  expect(Math.abs(Number(await ark.getAttribute('aria-valuenow')) - Math.round(expected * 100))).toBeLessThanOrEqual(1);
-  // The planks reach as high as the fraction says (the drawing is 22 units high), once it has filled.
-  await expect.poll(async () => Number.parseFloat(await ark.locator('.ark-clip').evaluate((node) => getComputedStyle(node).height))).toBeGreaterThan(expected * 22 - 0.6);
-  expect(Number.parseFloat(await ark.locator('.ark-clip').evaluate((node) => getComputedStyle(node).height))).toBeLessThan(expected * 22 + 0.6);
-  // The outline is a box with a flat bottom and a roof of slight slope: its path has no curve and no point below.
-  const outline = await ark.locator('path').first().getAttribute('d');
-  expect(outline).not.toMatch(/[CcQqAaSs]/);
-  expect(outline).toMatch(/H6 Z$/);
-});
-
-test('under reduced motion no element of the screen has an animation or a transition with a duration, and without it the pieces move', async ({ browser }) => {
-  const durations = (): string => `
-    const out = [];
-    for (const node of document.querySelectorAll('.hud, .hud *, .overlay *')) {
-      const style = getComputedStyle(node);
-      const longest = (list) => Math.max(0, ...list.split(',').map((part) => { const value = parseFloat(part); return part.includes('ms') ? value / 1000 : value; }));
-      const transition = longest(style.transitionDuration);
-      const animation = style.animationName === 'none' ? 0 : longest(style.animationDuration);
-      if (transition > 0 || animation > 0) out.push(node.className + ' ' + transition + ' ' + animation);
-    }
-    return out;`;
-  const check = async (reduced: boolean): Promise<string[]> => {
-    const context = await browser.newContext({ baseURL: deployedUrl, viewport: { width: 1440, height: 900 }, reducedMotion: reduced ? 'reduce' : 'no-preference' });
-    const page = await context.newPage();
-    await openGame(page, 'lang=en&fixture=midgame&quality=low');
-    await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 30_000 });
-    await tile(page, 'noah').click();
-    const found = (await page.evaluate(`(() => { ${durations()} })()`)) as string[];
-    await context.close();
-    return found;
-  };
-  expect(await check(true)).toEqual([]);
-  expect((await check(false)).length).toBeGreaterThan(0);
-});
-
-test('every tilt is at most 2.5 degrees, at rest and with a member chosen', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  const tilts = (): Promise<string[]> =>
-    page.evaluate(() => {
-      const out: string[] = [];
-      for (const node of document.querySelectorAll('.hud, .hud *')) {
-        // The drawings inside a picture are the picture's own business; a piece laid on the screen is what is tilted.
-        if ((node as SVGElement).ownerSVGElement) continue;
-        const transform = getComputedStyle(node).transform;
-        if (transform === 'none') continue;
-        const m = new DOMMatrix(transform);
-        const angle = Math.abs((Math.atan2(m.b, m.a) * 180) / Math.PI);
-        if (angle > 2.5) out.push(`${node.className} ${angle.toFixed(1)} degrees`);
-      }
-      return out;
-    });
-  expect(await tilts()).toEqual([]);
-  await tile(page, 'ham').click();
-  await expect(tile(page, 'ham')).toHaveAttribute('aria-pressed', 'true');
-  await page.waitForTimeout(600);
-  expect(await tilts()).toEqual([]);
-});
-
-for (const lang of ['en', 'de'] as const) {
-  test(`the name tags are inside the window, under no other piece and under no neighbour's tag, and the end button's label stays clear of its disc, in ${lang}`, async ({ page }) => {
-    await openFixture(page, 'midgame', lang);
-    const layout = await page.locator('.play-screen').getAttribute('data-layout');
-    const found = await page.evaluate(() => {
-      const out: string[] = [];
-      const rect = (node: Element): DOMRect => node.getBoundingClientRect();
-      const tags = [...document.querySelectorAll<HTMLElement>('.hud-family .tag')].filter((node) => rect(node).width > 0);
-      const tiles = [...document.querySelectorAll<HTMLElement>('.hud-family .tile')];
-      const others = [...document.querySelectorAll<HTMLElement>('.hud-right > *, .hud-right .frame, .hud-notices > *')].filter((node) => rect(node).width > 0);
-      const apart = (a: DOMRect, b: DOMRect): boolean => a.right <= b.left + 0.5 || a.left >= b.right - 0.5 || a.bottom <= b.top + 0.5 || a.top >= b.bottom - 0.5;
-      tags.forEach((tag, i) => {
-        const r = rect(tag);
-        if (r.left < 0 || r.top < 0 || r.right > window.innerWidth || r.bottom > window.innerHeight) out.push(`tag ${i} is outside the window`);
-        tags.forEach((other, j) => { if (j > i && !apart(r, rect(other))) out.push(`tags ${i} and ${j} overlap`); });
-        tiles.forEach((box, j) => { if (j !== i && !apart(r, rect(box))) out.push(`tag ${i} lies on tile ${j}`); });
-        others.forEach((box) => { if (!apart(r, rect(box))) out.push(`tag ${i} lies under ${box.className}`); });
-      });
-      const end = document.querySelector('.hud-end');
-      const label = end?.querySelector('.label');
-      const disc = end?.querySelector('.disc');
-      if (label && disc) {
-        const range = document.createRange();
-        range.selectNodeContents(label);
-        const text = range.getBoundingClientRect();
-        if (text.right > rect(disc).left + 0.5) out.push(`the label's text reaches under the disc: ${text.right} > ${rect(disc).left}`);
-      }
-      return out.concat(tags.length === 0 ? ['no tag is shown'] : []);
-    });
-    // Tags are shown where there is room (the wide layout) and are not in the others.
-    if (layout === 'full') expect(found).toEqual([]);
-    else expect(found).toEqual(['no tag is shown']);
-    await expect(page.locator('.hud-family .tag')).toHaveCount(8);
-  });
-}
-
-test('the coloured round buttons and the order badges keep their picture at least three times as light or dark as their disc, and no text stands on ochre', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  await tile(page, 'noah').click();
-  await selection(page).locator('.place-row').first().click();
-  const found = await page.evaluate(() => {
-    const out: string[] = [];
-    const channel = (value: number): number => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-    const luminance = (colour: string): number => { const [r = 0, g = 0, b = 0] = colour.match(/[\d.]+/g)?.map(Number) ?? []; return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b); };
-    const ratio = (a: string, b: string): number => { const x = luminance(a); const y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-    let seen = 0;
-    for (const node of document.querySelectorAll<HTMLElement>('.hud-round, .tile .badge:not(.is-empty), .order-row .ico')) {
-      if (node.getBoundingClientRect().width === 0) continue;
-      seen++;
-      const style = getComputedStyle(node);
-      const r = ratio(style.color, style.backgroundColor);
-      if (r < 3) out.push(`${node.className} ${node.getAttribute('data-k') ?? ''}: ${r.toFixed(2)}`);
-    }
-    // Text stands on flat plaster or on the fired clay of a button, never on ochre (the two ochres of the palette are what the buttons and the pebbles use).
-    const resolved = (variable: string): string => {
-      const probe = document.createElement('span');
-      probe.style.color = `var(${variable})`;
-      document.body.append(probe);
-      const colour = getComputedStyle(probe).color;
-      probe.remove();
-      return colour;
-    };
-    const ochres = [resolved('--p-ochre'), resolved('--p-ochre-hi')];
-    const backgroundOf = (node: Element): string => {
-      for (let n: Element | null = node; n; n = n.parentElement) {
-        const colour = getComputedStyle(n).backgroundColor;
-        if (colour !== 'rgba(0, 0, 0, 0)' && colour !== 'transparent') return colour;
-      }
-      return 'none';
-    };
-    let texts = 0;
-    for (const node of document.querySelectorAll<HTMLElement>('.hud *')) {
-      if (node.getBoundingClientRect().width === 0 || ![...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() !== '')) continue;
-      texts++;
-      if (ochres.includes(backgroundOf(node))) out.push(`text on ochre: ${node.className} "${node.textContent?.slice(0, 20)}"`);
-    }
-    if (texts < 10) out.push(`only ${texts} texts were looked at`);
-    return out.concat(seen < 5 ? [`only ${seen} pieces were measured`] : []);
-  });
-  expect(found).toEqual([]);
-});
-
-test('with a member chosen, enough orders are in view: three rows on a wide window, two on the landscape phone', async ({ page }) => {
-  await openFixture(page, 'early');
-  await tapMapCentre(page);
-  const inView = await selection(page).locator('.order-row').evaluateAll((rows) => {
-    const panel = rows[0]?.closest('[data-scroll]')?.getBoundingClientRect();
-    return rows.filter((row) => { const r = row.getBoundingClientRect(); return panel !== undefined && r.top >= panel.top - 0.5 && r.bottom <= panel.bottom + 0.5; }).length;
-  });
-  const layout = await page.locator('.play-screen').getAttribute('data-layout');
-  expect(inView).toBeGreaterThanOrEqual(layout === 'phone' ? 2 : 3);
-});
-
-test('a possible order says what it gives and takes this season, from the simulation, in words and numbers; a refused order says why and gives nothing', async ({ page }) => {
-  await openFixture(page, 'early');
-  await tile(page, 'noah').click();
-  await selection(page).locator('.place-row').first().click();
-  const possible = selection(page).locator('.order-row[data-possible="true"]');
-  await expect(possible.first()).toBeVisible();
-  // Some order gives something: its amounts carry a number and a word, and "Gives" is a title, not a count.
-  const gives = selection(page).locator('.order-row[data-possible="true"] .outlook.gives .outlook-amount');
-  await expect.poll(() => gives.count()).toBeGreaterThan(0);
-  for (const text of await gives.allInnerTexts()) expect(text).toMatch(/\d.*\S/);
-  await expect(selection(page).locator('.order-row[data-possible="true"] .outlook-title').first()).toHaveText(text('ui.outlook.gives_title'));
-  // What the worship, prayers or warnings come to is never in an outlook.
-  expect(await selection(page).innerText()).not.toMatch(/(?:worship|prayer|warn)\w*\s*[:(]?\s*\d/i);
-  // A refused order has a reason and no outlook.
-  const refused = selection(page).locator('.order-row[data-possible="false"]');
-  expect(await refused.count()).toBeGreaterThan(0);
-  await expect(refused.first().locator('.order-refusal')).toBeVisible();
-  await expect(refused.first().locator('.outlook')).toHaveCount(0);
-  await expectLayout(page, 'orders with their outlook');
-});
-
-test.describe('in the pseudo-language', () => {
-  test.use({ baseURL: pseudoUrl });
-
-  test('every visible text of the play screen is a translated string', async ({ page }) => {
-    test.slow();
-    await openFixture(page, 'start', 'xx');
-    await expectOnlyTranslatedText(page, 'commission');
-    await readAndClose(page);
-    await expectOnlyTranslatedText(page, 'map and strip');
-    await tapMapCentre(page);
-    await expectOnlyTranslatedText(page, 'selection panel');
-    await selection(page).locator('.order-row[data-possible="false"]').first().click({ force: true });
-    await selection(page).locator('.hud-close').click();
-    await tile(page, 'noah').click();
-    await expectOnlyTranslatedText(page, 'a member chosen');
-    await selection(page).locator('.hud-close').click();
-    await openSeason(page);
-    await page.locator('#worship-format').selectOption({ index: 4 });
-    await expectOnlyTranslatedText(page, 'this season with a topic');
-    await page.locator('[data-focus="unity"]').click();
-    await expectOnlyTranslatedText(page, 'unity');
-    await page.locator('[data-focus="unity"]').click();
-    await page.locator('.hud-end').click();
-    await expectOnlyTranslatedText(page, 'confirm');
-    await page.locator('.hud-confirm .btn-primary').click();
-    await expectOnlyTranslatedText(page, 'report');
-    await expectLayout(page, 'report in the pseudo-language');
-    await readAndClose(page);
-    await expectOnlyTranslatedText(page, 'the notices');
-  });
-
-  test('the finished ark and a failure show only translated text', async ({ page }) => {
-    await openGame(page, 'lang=xx&fixture=complete&quality=low');
-    await expectOnlyTranslatedText(page, 'complete');
-  });
-});
-
-test('a refusal shows its notice and reaches the live region of its own, and the region empties when the notice goes', async ({ page }) => {
-  // The test hook refuse=save_conflict makes the controller refuse every action (the screen offers only what is allowed).
-  await openGame(page, 'lang=en&fixture=midgame&refuse=save_conflict&quality=low');
-  await expect(page.locator('.play-screen')).toBeVisible();
-  if (await page.locator('.overlay').isVisible()) await readAndClose(page);
-  const live = page.locator('[data-live="notices"]');
-  // A status role is announced politely; the hex announcement keeps its own region, so closing.spec's one `aria-live` stays one.
-  await expect(live).toHaveAttribute('role', 'status');
-  await expect(live).toHaveText('');
-  await expect(page.locator('[aria-live="polite"]')).toHaveCount(1);
-  // A notice that is not a refusal (the report) does not speak.
-  await expect(page.locator('[data-focus="notice-report"]')).toBeVisible();
-  await expect(live).toHaveText('');
-  // A change of the plan is refused: the notice shows, and its words are what the region holds.
-  await openSeason(page);
-  await page.locator('[data-focus="rest"]').click();
-  const notice = page.locator('[data-focus="notice-refusal"]');
-  await expect(notice).toBeVisible();
-  const line = (await notice.locator('.t').innerText()).trim();
-  expect(line.length).toBeGreaterThan(0);
-  await expect(live).toHaveText(`${text('ui.hud.notice_refused')}. ${line}`);
-  // Tapping the notice takes it away, and the region empties with it.
-  await notice.click();
-  await expect(notice).toHaveCount(0);
-  await expect(live).toHaveText('');
-});
-
-for (const lang of ['en', 'de'] as const) {
-  for (const fixture of ['midgame', 'late'] as const) {
-    test(`the building card shows the current stage's name whole, not cut and not out of its box, from the ${fixture} fixture, also with a wide font, in ${lang}`, async ({ page }) => {
-      await openFixture(page, fixture, lang);
-      if (await page.locator('.overlay').isVisible()) await readAndClose(page);
-      const stage = page.locator('.hud-building .what');
-      await expect(stage).toBeVisible();
-      const name = (await stage.innerText()).trim();
-      expect(name.length, 'the card names a stage').toBeGreaterThan(0);
-      const measure = (): Promise<string[]> =>
-        page.evaluate(() => {
-          const out: string[] = [];
-          const node = document.querySelector<HTMLElement>('.hud-building .what');
-          const card = document.querySelector<HTMLElement>('.hud-building');
-          if (!node || !card) return ['no stage line'];
-          const r = node.getBoundingClientRect();
-          const c = card.getBoundingClientRect();
-          if (node.scrollWidth > node.clientWidth + 1) out.push(`the stage line is cut sideways: ${node.scrollWidth} > ${node.clientWidth}`);
-          // Nothing of the text lies outside the card (the card does not clip it, so the text's own boxes are what is measured).
-          const text = document.createRange();
-          text.selectNodeContents(node);
-          for (const box of text.getClientRects()) {
-            if (box.bottom > c.bottom + 0.5 || box.right > c.right + 0.5 || box.left < c.left - 0.5 || box.top < c.top - 0.5) out.push('a line of the stage name lies outside the building card');
-          }
-          if (r.right > c.right + 0.5 || r.left < c.left - 0.5 || r.bottom > c.bottom + 0.5 || r.top < c.top - 0.5) out.push('the stage line is out of its card');
-          if (getComputedStyle(node).textOverflow === 'ellipsis' && node.scrollWidth > node.clientWidth) out.push('the stage line ends in an ellipsis');
-          // It is not wrapped in the middle of a word: every line break falls at a space.
-          const range = document.createRange();
-          range.selectNodeContents(node);
-          const rows = new Set([...range.getClientRects()].map((q) => Math.round(q.top / 4))).size;
-          const words = (node.textContent ?? '').trim().split(/\s+/).length;
-          if (rows > words) out.push(`the stage line is on ${rows} lines for ${words} words`);
-          return out;
-        });
-      expect(await measure()).toEqual([]);
-      expect(await withWideFont(page, measure)).toEqual([]);
-      const stages = ['frame', 'deck_1', 'deck_2', 'deck_3', 'deck_4', 'compartments', 'coating', 'window', 'door'].map((id) => text(`stage.${id}`, lang));
-      expect(stages, 'the card names a stage of the ark in this language').toContain(name);
-    });
+test('the earlier years are reached through the "more" card where the strip has no room for them, and then there is no earlier-years button in the strip', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  const more = page.locator('.hud-buttons [data-focus="more"]');
+  const years = page.locator('.hud-buttons [data-focus="years"]');
+  if (await more.isVisible()) {
+    await expect(years).toBeHidden();
+    await more.click();
+    await page.locator('[data-focus="more-years"]').click();
+  } else if ((await layoutOf(page)) === 'phone') {
+    // The landscape phone has neither: the earlier years are in the menu (rt-helpers.ts `openFromStrip`).
+    await expect(years).toBeHidden();
+    await page.locator('.hud-buttons [data-focus="menu"]').click();
+    await page.locator('.aside-screen[data-screen="title"] [data-role="restore"]').click();
+  } else {
+    await expect(years).toBeVisible();
+    await years.click();
   }
-}
-
-for (const lang of ['en', 'de'] as const) {
-  test(`the order's badge stands at the tile's corner, clear of every face, in ${lang}`, async ({ page }) => {
-    await openFixture(page, 'midgame', lang);
-    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
-    // Some members have an order and some none: both kinds of badge are measured.
-    const measure = (): Promise<string[]> =>
-      page.evaluate(() => {
-        const out: string[] = [];
-        const tiles = [...document.querySelectorAll<HTMLElement>('.hud-family .tile')];
-        if (tiles.length !== 8) out.push(`${tiles.length} tiles`);
-        for (const tile of tiles) {
-          const badge = tile.querySelector<HTMLElement>('.badge');
-          const portrait = tile.querySelector<HTMLElement>('.portrait');
-          if (!badge || !portrait) {
-            out.push(`${tile.dataset['member']} has no badge or no portrait`);
-            continue;
-          }
-          const [x0, y0, x1, y1] = (portrait.dataset['face'] ?? '').split(',').map(Number) as [number, number, number, number];
-          // Real numbers, a box with an inside, and a portrait that has a size: otherwise nothing below could ever report an overlap.
-          const p = portrait.getBoundingClientRect();
-          if (![x0, y0, x1, y1, p.width, p.height].every(Number.isFinite) || x1 <= x0 || y1 <= y0 || p.width < 20 || p.height < 20) {
-            out.push(`${tile.dataset['member']}: the face box "${portrait.dataset['face']}" or the portrait (${p.width} x ${p.height}) is not usable`);
-            continue;
-          }
-          const face = { left: p.left + p.width * x0, right: p.left + p.width * x1, top: p.top + p.height * y0, bottom: p.top + p.height * y1 };
-          const b = badge.getBoundingClientRect();
-          // The tile is tilted a little: a margin of two pixels for its turn.
-          const over = Math.min(b.right, face.right) - Math.max(b.left, face.left) > 2 && Math.min(b.bottom, face.bottom) - Math.max(b.top, face.top) > 2;
-          if (over) out.push(`the badge of ${tile.dataset['member']} covers the face (badge ${Math.round(b.left)},${Math.round(b.top)} to ${Math.round(b.right)},${Math.round(b.bottom)}; face ${Math.round(face.left)},${Math.round(face.top)} to ${Math.round(face.right)},${Math.round(face.bottom)})`);
-        }
-        return out;
-      });
-    expect(await measure()).toEqual([]);
-    // The same with a person chosen (the tile lifts and grows).
-    await tile(page, 'noah').click();
-    await expect(selection(page)).toBeVisible();
-    await page.waitForTimeout(500);
-    expect(await measure()).toEqual([]);
-    // The test can fail: with every badge moved up into the face, it reports each of the eight.
-    await page.evaluate(() => {
-      for (const badge of document.querySelectorAll<HTMLElement>('.hud-family .badge')) {
-        badge.style.bottom = 'auto';
-        badge.style.top = '25%';
-        badge.style.right = '10%';
-      }
-    });
-    const moved = await measure();
-    expect(moved.filter((line) => line.includes('covers the face')).length, moved.join('; ')).toBe(8);
-  });
-}
-
-for (const lang of ['en', 'de'] as const) {
-  test(`every round button has its name: under it where there is room, not under it on the landscape phone, in ${lang}`, async ({ page }) => {
-    await openFixture(page, 'midgame', lang);
-    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
-    const layout = await page.locator('.play-screen').getAttribute('data-layout');
-    const buttons = page.locator('.hud-btn');
-    expect(await buttons.count(), 'round buttons with names').toBeGreaterThan(2);
-    // Every one has a name that is the button's own accessible name.
-    for (const box of await buttons.all()) {
-      const name = (await box.locator('.btn-name').textContent())?.trim() ?? '';
-      expect(name.length).toBeGreaterThan(0);
-      expect(await box.locator('button').getAttribute('aria-label')).toBe(name);
-    }
-    if (layout !== 'phone') {
-      for (const box of await buttons.all()) await expect(box.locator('.btn-name')).toBeVisible();
-      await expectLayout(page, `names under the round buttons, ${layout}`);
-      await expectMiddleFree(page, 'names under the round buttons');
-    } else {
-      // The name is not under the button here; a finger that rests on the button shows it (the real touch is tested in map-touch.spec.ts).
-      for (const box of await buttons.all()) await expect(box.locator('.btn-name')).toBeHidden();
-    }
-  });
-}
-
-test('the round button of the season card has a picture of its own, not the year medallion, and a name', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  if (await page.locator('.overlay').isVisible()) await readAndClose(page);
-  const layout = await page.locator('.play-screen').getAttribute('data-layout');
-  if (layout === 'full') {
-    // The card stands open; there is no button for it.
-    await expect(page.locator('.hud-season')).toBeVisible();
-    await expect(page.locator('[data-focus="season"]')).toHaveCount(0);
-    return;
-  }
-  const picture = await page.locator('[data-focus="season"] svg').evaluate((node) => node.innerHTML);
-  const medal = await page.locator('.hud-season-chip svg').evaluateAll((nodes) => nodes.map((node) => node.innerHTML));
-  expect(medal.length).toBeGreaterThan(0);
-  for (const other of medal) expect(other).not.toContain(picture);
-  const others = await page.locator('.hud-buttons .hud-round svg').evaluateAll((nodes) => nodes.map((node) => node.innerHTML));
-  for (const other of others) expect(other).not.toBe(picture);
-  await expect(page.locator('.hud-btn[data-k="season"] .btn-name')).toHaveText(text('ui.hud.this_season'));
+  await expect(page.locator('.aside-restore')).toBeVisible();
 });
 
-/**
- * The chin (or the end of the beard) of each portrait, as a fraction of the picture's height, read off the picture by eye, pinned to
- * the picture's checksum: a portrait that is rendered again no longer matches, and the test fails until its chin is measured again.
- */
-const CHIN: Readonly<Record<string, { readonly y: number; readonly sha256: string }>> = {
-  noah: { y: 0.74, sha256: '93673bf32f75bf3155c3c1e26133ac927bce5e10ab62e02dfc47867c9ccef796' },
-  noah_wife: { y: 0.55, sha256: '321c8946395a9cb310aad423a077cc3123e7964f852f6dab993d9cbbc6cf79a3' },
-  shem: { y: 0.74, sha256: '5b6bf32856b9378f068c5d0282002eee823170c72da132ca9e1fc05615698279' },
-  shem_wife: { y: 0.56, sha256: '176d6278a53e1fed140433219b89bd8de11c388e8ad78f4358700f968b10feba' },
-  ham: { y: 0.67, sha256: '1498f52121e35fcbe1010f97333d13236c3d865ba0a03b5814b973b35398eba7' },
-  ham_wife: { y: 0.55, sha256: '1dfe06a9784ffd14666cf9cfe75e6b28fb8fc40c2077c4ed45f75641610d1e45' },
-  japheth: { y: 0.74, sha256: 'd40aa030ae1a98e1b1dd6bb95fcab3ddfc9c1962bdcd47f6bcb228a376741ad9' },
-  japheth_wife: { y: 0.57, sha256: 'b10f7b46f6d2d70e82ca5b1b2e3287831bd003627050909bc8e742ffa883e88b' },
+// What is left of play.spec.ts '"Earlier years" has a picture of its own, and the turning arrow is the end of the season only' (step 32c's
+// review): real time has no end button to keep apart, and the strip's round buttons each have a picture that no other has.
+test('every round button of the strip has a drawn picture of its own, "Earlier years" too where the strip has room for it', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  const shown = await page.locator('.hud-buttons .hud-round:visible').evaluateAll((nodes) => nodes.map((node) => ({ focus: (node as HTMLElement).dataset['focus'] ?? '', picture: node.querySelector('svg')?.innerHTML ?? '' })));
+  expect(shown.length, 'round buttons in the strip').toBeGreaterThan(0);
+  for (const { focus, picture } of shown) expect(picture.length, `the picture of "${focus}"`).toBeGreaterThan(40);
+  expect(new Set(shown.map((button) => button.picture)).size, 'two round buttons share a picture').toBe(shown.length);
+  if ((await layoutOf(page)) === 'full') expect(shown.map((button) => button.focus), 'the wide strip shows "Earlier years"').toContain('years');
+});
+
+// ---- Step 32b, phase 6: what play-narrow.spec.ts asked of the folds of the narrow layouts and still means in real time.
+
+/** The layout each project of this spec stands in (playwright.config.ts): the names the screen gives itself. */
+const LAYOUT_OF_PROJECT: Readonly<Record<string, string>> = {
+  desktop: 'full',
+  tablet: 'full',
+  'phone-landscape': 'phone',
+  'tablet-portrait': 'mid',
+  'desktop-narrow': 'narrow',
+  'tablet-slide-over': 'narrow',
 };
 
-test('every portrait\'s head lies inside the face box that the badge is kept clear of, and the box is not much larger than the heads', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  const face = await page.locator('.hud-family .portrait').first().getAttribute('data-face');
-  const [bx0, by0, bx1, by1] = (face ?? '').split(',').map(Number) as [number, number, number, number];
-  expect([bx0, by0, bx1, by1].every(Number.isFinite)).toBe(true);
-  // The eight pictures are measured: the part that is not the flat green ground, from the crown down to 0.6 of the height.
-  const heads = await page.evaluate(async () => {
-    const found: Record<string, { x0: number; x1: number; y0: number }> = {};
-    for (const member of ['noah', 'noah_wife', 'shem', 'shem_wife', 'ham', 'ham_wife', 'japheth', 'japheth_wife']) {
-      const image = new Image();
-      image.src = `./textures/portraits/portrait_${member}.webp`;
-      await image.decode();
-      const w = image.naturalWidth;
-      const h = image.naturalHeight;
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const context = canvas.getContext('2d')!;
-      context.drawImage(image, 0, 0);
-      const data = context.getImageData(0, 0, w, h).data;
-      const ground = [data[0]!, data[1]!, data[2]!];
-      let x0 = w;
-      let x1 = 0;
-      let y0 = h;
-      for (let y = 0; y < Math.floor(h * 0.6); y++) {
-        let count = 0;
-        let left = w;
-        let right = 0;
-        for (let x = 0; x < w; x++) {
-          const i = (y * w + x) * 4;
-          if (Math.abs(data[i]! - ground[0]!) + Math.abs(data[i + 1]! - ground[1]!) + Math.abs(data[i + 2]! - ground[2]!) > 45) {
-            count++;
-            left = Math.min(left, x);
-            right = Math.max(right, x);
-          }
-        }
-        if (count >= 3) {
-          y0 = Math.min(y0, y);
-          x0 = Math.min(x0, left);
-          x1 = Math.max(x1, right + 1);
-        }
-      }
-      found[member] = { x0: x0 / w, x1: x1 / w, y0: y0 / h };
-    }
-    return found;
-  });
-  const members = Object.keys(heads);
-  expect(members.length).toBe(8);
-  for (const member of members) {
-    const head = heads[member]!;
-    expect(head.x1, `${member}: a head was found`).toBeGreaterThan(head.x0);
-    expect(head.x0, `${member}: head's left edge inside the box`).toBeGreaterThanOrEqual(bx0 - 0.01);
-    expect(head.x1, `${member}: head's right edge inside the box`).toBeLessThanOrEqual(bx1 + 0.01);
-    expect(head.y0, `${member}: head's top inside the box`).toBeGreaterThanOrEqual(by0 - 0.01);
-    // The bottom, which is the edge the order's badge sits under: the chin or the end of the beard, read off the eight pictures by eye
-    // (the lowest point of the face as a fraction of the picture's height; the neck and the collar lie below it).
-    expect(CHIN[member], `${member}: a chin is listed`).toBeDefined();
-    expect(createHash('sha256').update(readFileSync(resolve('assets', 'textures', 'portraits', `portrait_${member}.webp`))).digest('hex'), `${member}: the picture is the one whose chin was measured`).toBe(CHIN[member]!.sha256);
-    expect(CHIN[member]!.y, `${member}: chin inside the box`).toBeLessThanOrEqual(by1 + 0.01);
+test('the layout is named by its window, and in the mid and narrow layouts the "more" card holds what the strip folds away, measured open, closed by Escape with the focus back on its button', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  const layout = await layoutOf(page);
+  const width = page.viewportSize()?.width ?? 0;
+  expect(layout).toBe(LAYOUT_OF_PROJECT[test.info().project.name]);
+  if (layout === 'mid' || layout === 'narrow') expect(layout).toBe(width >= 700 ? 'mid' : 'narrow');
+  const more = page.locator('.hud-buttons [data-focus="more"]');
+  if (layout !== 'mid' && layout !== 'narrow') {
+    await expect(more).toHaveCount(0);
+    return;
   }
-  expect(by1 - Math.max(...Object.values(CHIN).map((c) => c.y)), 'the box does not reach far under the lowest chin').toBeLessThan(0.06);
-  // The box is the heads' union, widened a little: not a box that a badge could never stand clear of.
-  expect(Math.min(...members.map((m) => heads[m]!.x0)) - bx0).toBeLessThan(0.06);
-  expect(bx1 - Math.max(...members.map((m) => heads[m]!.x1))).toBeLessThan(0.06);
-  expect(Math.min(...members.map((m) => heads[m]!.y0)) - by0).toBeLessThan(0.06);
+  if (layout === 'mid') {
+    await expect(page.locator('.hud-buttons [data-focus="skills"]')).toBeVisible();
+    await expect(page.locator('.hud-buttons [data-focus="notes"]')).toBeVisible();
+    await more.click();
+    await expect(page.locator('[data-focus="more-skills"]')).toHaveCount(0);
+    await expect(page.locator('[data-focus="more-menu"]')).toBeVisible();
+  } else {
+    await expect(page.locator('.hud-buttons [data-focus="skills"]')).toHaveCount(0);
+    await expect(page.locator('.hud-buttons [data-focus="notes"]')).toHaveCount(0);
+    await more.click();
+    for (const entry of ['more-skills', 'more-notes', 'more-menu']) await expect(page.locator(`[data-focus="${entry}"]`)).toBeVisible();
+  }
+  await expectLayout(page, 'the more card');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.popover')).toBeHidden();
+  await expect(more).toBeFocused();
 });
 
-for (const lang of ['en', 'de'] as const) {
-  test(`a scripture reference in the start texts and in the report is never split over two lines, with a wide font too, in ${lang}`, async ({ page }) => {
-    await openGame(page, `lang=${lang}&fixture=start&quality=low`);
-    await expect(page.locator('.play-screen')).toBeVisible();
-    let seen = 0;
-    const lines = (): Promise<{ refs: number; split: string[] }> =>
-      page.evaluate(() => {
-        const split: string[] = [];
-        const refs = [...document.querySelectorAll<HTMLElement>('.dialog .ref')];
-        for (const ref of refs) {
-          const tops = new Set([...ref.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top / 3)));
-          if (tops.size > 1) split.push(ref.textContent ?? '');
-        }
-        return { refs: refs.length, split };
-      });
-    // The intro and every instruction panel, one after the other.
-    for (let step = 0; step < 12 && (await page.locator('.overlay').isVisible()); step++) {
-      for (const run of [lines, () => withWideFont(page, lines)]) {
-        const found = await run();
-        seen += found.refs;
-        expect(found.split, `start text ${step}: references split over two lines`).toEqual([]);
-      }
-      await page.locator('.dialog .btn-primary').click();
-      await page.waitForTimeout(30);
+for (const lang of languages) {
+  test(`the menu, the notes, the skills and the design open from the strip, hide the play screen and close again by their own Back button, in ${lang}`, async ({ page }) => {
+    await openRtFixture(page, 'midgame', lang);
+    for (const [entry, screenSelector, back] of [
+      ['menu', '.aside-title', '[data-role="back"]'],
+      ['notes', '.aside-notes', '[data-role="back"]'],
+      ['skills', '.aside-skills', '[data-role="back"]'],
+    ] as const) {
+      await openFromStrip(page, entry);
+      await expect(page.locator(screenSelector)).toBeVisible();
+      await expect(play(page)).toBeHidden();
+      await page.locator(`${screenSelector} ${back}`).click();
+      await expect(play(page)).toBeVisible();
+      await expect(page.locator(screenSelector)).toHaveCount(0);
     }
-    expect(seen, 'the start texts show references').toBeGreaterThan(0);
+    await openFromStrip(page, 'design');
+    await expect(page.locator('.design-screen')).toBeVisible();
+    await expect(play(page)).toBeHidden();
+    await page.locator('.step-back').click();
+    await expect(play(page)).toBeVisible();
+    await expect(page.locator('.rt-play .rt-stage .map-view')).toHaveAttribute('data-map-ready', '1');
   });
 }
 
-for (const lang of ['en', 'de'] as const) {
-  test(`a short stock names itself in the row's weight and sets the next step apart, with a small arrow, in ${lang}`, async ({ page }) => {
-    await openFixture(page, 'start', lang);
-    await readAndClose(page);
-    await tile(page, 'noah').click();
-    await selection(page).locator('.place-row').first().click();
-    // Nothing is felled yet at the start: hewing has no logs to take, which is the stock that is short.
-    const row = selection(page).locator('.order-row[data-task="hew"]');
-    await expect(row).toHaveAttribute('data-possible', 'true');
-    const limit = row.locator('.outlook-limit');
-    const next = row.locator('.outlook-next');
-    await expect(limit).toHaveText(text('ui.outlook.limit.stock_named', lang).replace('{stock}', text('ui.outlook.stock.logs', lang)));
-    await expect(next).toHaveText(text('ui.outlook.stock_help.logs', lang));
-    await expect(next.locator('svg')).toHaveCount(1);
-    const weights = await row.evaluate((node) => ({
-      limit: Number(getComputedStyle(node.querySelector('.outlook-limit')!).fontWeight),
-      next: Number(getComputedStyle(node.querySelector('.outlook-next')!).fontWeight),
-      name: Number(getComputedStyle(node.querySelector('.order-name')!).fontWeight),
-    }));
-    expect(weights.limit, 'the shortfall is in the normal weight').toBeLessThanOrEqual(500);
-    expect(weights.next, 'the next step is bold').toBeGreaterThanOrEqual(600);
-    // Both lines are whole inside their row, at every layout.
-    await expectLayout(page, 'the row with a short stock');
-  });
-}
-
-test('the chosen member stays at the top of the selection panel while its orders scroll under it, and the close button stays reachable', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  await tile(page, 'noah').click();
-  await selection(page).locator('.place-row').first().click();
-  await expect(selection(page).locator('.order-row').first()).toBeVisible();
-  const body = selection(page).locator('[data-scroll="select"]');
-  const scrolled = await scrollToEnd(body);
-  const found = await page.evaluate(() => {
-    const scroller = document.querySelector<HTMLElement>('.hud-select [data-scroll="select"]')!.getBoundingClientRect();
-    const who = document.querySelector<HTMLElement>('.hud-select .sel-id')!.getBoundingClientRect();
-    const close = document.querySelector<HTMLElement>('.hud-select .hud-close')!.getBoundingClientRect();
-    const panel = document.querySelector<HTMLElement>('.hud-select')!.getBoundingClientRect();
-    return { whoTop: who.top - scroller.top, whoBottom: who.bottom - scroller.top, scrollerHeight: scroller.height, closeReachable: document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2)?.closest('.hud-close') !== null && close.left >= 0 && close.right <= window.innerWidth && close.top >= 0 && close.bottom <= window.innerHeight && panel.height > 0, closeSize: Math.min(close.width, close.height) };
-  });
-  // At the end of the list the header still stands at the top of the scrolling part.
-  expect(found.whoTop, `the header is at the top (the list ${scrolled.scrollable ? 'scrolls' : 'does not scroll'} here)`).toBeLessThanOrEqual(8);
-  expect(found.whoTop).toBeGreaterThanOrEqual(-1);
-  expect(found.whoBottom).toBeGreaterThan(30);
-  expect(found.closeReachable, 'the close button is in the window and nothing lies over it').toBe(true);
-  expect(found.closeSize).toBeGreaterThanOrEqual(43.5);
-  // A row that the keyboard focuses is brought into view below the header, never under it (first from the end, then from the top).
-  const rows = selection(page).locator('.order-row');
-  const count = await rows.count();
-  expect(count).toBeGreaterThan(2);
-  for (const index of [0, count - 1, 1]) {
-    await scrollToEnd(body);
-    await rows.nth(index).focus();
-    const under = await page.evaluate((i) => {
-      const header = document.querySelector<HTMLElement>('.hud-select .sel-id')!.getBoundingClientRect();
-      const scroller = document.querySelector<HTMLElement>('.hud-select [data-scroll="select"]')!.getBoundingClientRect();
-      const row = document.querySelectorAll<HTMLElement>('.hud-select .order-row')[i]!.getBoundingClientRect();
-      return { belowHeader: row.top >= header.bottom - 1 || row.bottom <= header.top + 1, inside: row.bottom <= scroller.bottom + 1 };
-    }, index);
-    expect(under.belowHeader, `order ${index} is not under the header`).toBe(true);
-    expect(under.inside, `order ${index} is inside the panel`).toBe(true);
-  }
-  await selection(page).locator('.hud-close').click();
-  await expect(selection(page)).toBeHidden();
+// Step 32b, phase 6: play.spec.ts "the focus goes to the map when the start texts close, by button and by Escape". The map is no focus stop in
+// real time; the code sends the focus to the pause button of the time bar (src/ui/rt/screen.ts, `closePanel`: `focusOn('time-toggle')` when
+// nothing opened the panel), so that it is on a control of the play screen and not lost on the body. The Escape half does not exist: Escape
+// closes nothing at the commission (src/ui/rt/panels.ts: "where Escape closes nothing (a failure, the commission)"), which is asserted here.
+test('the focus goes to the time bar\'s pause button when the start texts close by the panel\'s own button; Escape closes nothing at the commission', async ({ page }) => {
+  const focused = (): Promise<string | undefined> => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus']);
+  await openRt(page, 'en');
+  await expect(panel(page, 'commission')).toBeVisible();
+  await panel(page, 'commission').locator('[data-focus="commission-next"]').focus();
+  await page.keyboard.press('Escape');
+  await expect(panel(page, 'commission')).toBeVisible();
+  await readCommission(page, 'en');
+  await expect.poll(focused).toBe('time-toggle');
 });
 
-for (const lang of ['en', 'de'] as const) {
-  test(`no word of the report's short lines is broken, with a wide font too, in ${lang}`, async ({ page }) => {
-    await openFixture(page, 'late', lang);
-    if (await page.locator('.overlay').isVisible()) await readAndClose(page);
-    await page.locator('[data-focus="notice-report"]').click();
-    await expect(dialog(page, 'report')).toBeVisible();
-    await expect(dialog(page, 'report').locator('.report-lines li').first()).toBeVisible();
-    expect(await brokenWordsUnder(page, '.dialog')).toEqual([]);
-    expect(await withWideFont(page, () => brokenWordsUnder(page, '.dialog')), 'with a wide font').toEqual([]);
+// Step 32d's review: the deletion of the turn-based screen took the play screen's focus ring (src/ui/play/play.css) for every control but
+// the map. A round button of the strip, a stock, the unity word and a `.btn` (the time bar's pause button among them) are reached by Tab
+// from the page, and each shows the game's own outline, not the browser's: 3 px, solid, in the palette's dusk.
+test('the keyboard reaches a round button, a stock, the unity word and a button, and each shows the game\'s focus ring', async ({ page }) => {
+  await openRtFixture(page, 'midgame');
+  const dusk = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--tevah-dusk)';
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
   });
-}
-
-test('where "this season" is folded into a card (the landscape phone) the card is walked by keyboard; where it stands open (the wide layouts) it is there', async ({ page }) => {
-  await openFixture(page, 'midgame');
-  if (await page.locator('.overlay').isVisible()) await readAndClose(page);
-  const layout = await page.locator('.play-screen').getAttribute('data-layout');
-  // On the wide layout "this season" stands open: there is no card to walk.
-  if (layout === 'full') await expect(page.locator('.hud-season')).toBeVisible();
-  else await expectSeasonCardKeyboard(page, `${layout}`);
+  expect(dusk, 'the palette names its dusk').toMatch(/^rgb/);
+  const kinds = ['hud-round', 'hud-stock', 'hud-unity', 'btn'] as const;
+  const found = new Map<string, { focus: string; style: string; width: string; colour: string }>();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  for (let i = 0; i < 80 && found.size < kinds.length; i++) {
+    await page.keyboard.press('Tab');
+    const now = await page.evaluate(() => {
+      const node = document.activeElement as HTMLElement | null;
+      if (!node || node === document.body || !node.matches(':focus-visible')) return null;
+      const style = getComputedStyle(node);
+      return { classes: [...node.classList], focus: node.dataset['focus'] ?? node.className, style: style.outlineStyle, width: style.outlineWidth, colour: style.outlineColor };
+    });
+    if (!now) continue;
+    for (const kind of kinds) if (!found.has(kind) && now.classes.includes(kind)) found.set(kind, now);
+  }
+  for (const kind of kinds) {
+    const reached = found.get(kind);
+    expect(reached, `Tab reaches a .${kind}`).toBeDefined();
+    expect({ style: reached?.style, width: reached?.width, colour: reached?.colour }, `the focus ring of .${kind} (${reached?.focus})`).toEqual({ style: 'solid', width: '3px', colour: dusk });
+  }
 });

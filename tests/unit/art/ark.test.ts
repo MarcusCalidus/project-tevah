@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { arkPlan, BAY_M, DOOR_VARIANT, FAR_FLOOR_AT, SEAM_VARIANT, siteWork, stepNode } from '../../../src/art/ark.ts';
+import { arkPlan, BAY_M, DOOR_VARIANT, FAR_FLOOR_AT, HALF_HI, HALF_LO, SEAM_VARIANT, siteWork, stepNode } from '../../../src/art/ark.ts';
 import type { ArkPiece, ArkPlan } from '../../../src/art/ark.ts';
 import { buildingGround } from '../../../src/art/site.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView, StageId, StageInfo } from '../../../src/sim/index.ts';
+import stageEndsBefore from './ark-stage-ends.json';
+import { deckSpans } from './ark-floors.ts';
+import { DESIGNS as VIEW_DESIGNS, stageAt, stageEndHashes } from './ark-views.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const base = playerView(fixtureState('complete'));
@@ -355,7 +359,8 @@ describe('the far ark shows what the near ark shows', () => {
     p.node.startsWith(`deck${n}_`) ||
     p.node.startsWith('tar_out') ||
     (p.node === 'roof_1' && has(far, 'far_gap')) ||
-    ((p.node === 'roof_2' || p.node === 'roof_3') && has(far, 'far_roof')) ||
+    // The roof's coat holds the roof whole (step 26n): once it stands, it shows the roof too.
+    ((p.node === 'roof_2' || p.node === 'roof_3') && (has(far, 'far_roof') || has(far, 'far_roof_tar'))) ||
     (p.node === 'roof_tar' && has(far, 'far_roof_tar'));
   const inEveryBay = (plan: ArkPlan, node: string): boolean => new Set(nodes(plan.pieces, node).map((p) => p.bay)).size === plan.shape.bays;
 
@@ -398,7 +403,10 @@ describe('the far ark shows what the near ark shows', () => {
               ['far_roof_tar', ['roof_tar']],
             ] as const) {
               const f = plan.far.find((p) => p.node === farNode);
-              expect(f !== undefined).toBe(window_gap !== null && nearNodes.every((nn) => inEveryBay(plan, nn)));
+              // The roof's own stand-in only until its coat stands, which holds it whole (step 26n: the two
+              // had fought at the farthest zoom in a pale streak along the ridge).
+              const covered = farNode === 'far_roof' && inEveryBay(plan, 'roof_tar');
+              expect(f !== undefined).toBe(window_gap !== null && nearNodes.every((nn) => inEveryBay(plan, nn)) && !covered);
               if (f) {
                 expect(f.y).toBeCloseTo(nodes(plan.pieces, nearNodes[0])[0]?.y ?? NaN, 9);
                 expect(f.y).toBeCloseTo(plan.shape.wallTop + (window_gap ?? NaN) * C, 9);
@@ -489,5 +497,57 @@ describe('the gear and the people at the work', () => {
     const partial = siteWork(map, viewOf({ deck_count: 2, window_gap: 3, coating_sides: 'inside' }, {}));
     expect(partial).toEqual(none);
     expect(siteWork(map, viewOf({ hull_length: 250, hull_height: 40 }, {}))).toEqual(none);
+  });
+});
+
+describe('a deck is laid bay by bay from the west (step 26d)', () => {
+  it('places at the start and the end of every stage of every design what 57f792a0 placed (the plan, hashed)', () => {
+    // ark-stage-ends.json: the hashes of `arkPlan` at those points (ark-views.ts `stageEndHashes`),
+    // recorded on the code of 57f792a0 with `node tests/unit/art/record-ark-stage-ends.ts`. Only which
+    // nodes stand in the middle of a deck changed.
+    const now = stageEndHashes();
+    expect(Object.keys(now).length).toBe(60);
+    expect(now).toEqual(stageEndsBefore);
+  });
+
+  it('behind the front every bay whole, ahead every bay bare, the front bay with the floor toward the laid bays; the work in the front bay; the drawn share true to the number', () => {
+    let worst = 0;
+    for (const design of VIEW_DESIGNS) {
+      const n = (design.hull_length as number) / 25;
+      for (let k = 1; k <= (design.deck_count as number); k++) {
+        const stage = `deck_${k}` as StageId;
+        for (let done = 0; done < 2 * n; done++) {
+          const plan = arkPlan(map, stageAt(design, stage, (done + 0.5) / (2 * n)));
+          if (!plan) throw new Error('no plan');
+          const at = `${n} bays, deck ${k}, ${done} units`;
+          const front = Math.floor(done / 2);
+          for (let b = 0; b < n; b++) {
+            const here = plan.pieces.filter((p) => p.bay === b && p.node.startsWith(`deck${k}_`)).map((p) => p.node);
+            // At the front: in a bay as it is, the first step and the west half of the second; in a
+            // mirrored bay (its first step east of its middle), the half of the second toward the laid bays alone.
+            const atFront = b > plan.shape.doorBay ? [`deck${k}_2${HALF_HI}`] : [`deck${k}_1`, `deck${k}_2${HALF_LO}`];
+            const want = b < front ? [`deck${k}_1`, `deck${k}_2`] : b === front && done % 2 === 1 ? atFront : [];
+            // Under the deck above (none yet) nothing is hidden: the pieces are exactly these.
+            expect(here.sort(), `${at}, bay ${b}`).toEqual(want.sort());
+            expect(plan.pieces.some((p) => p.bay === b && p.mirror !== b > plan.shape.doorBay), `${at}, bay ${b} mirrored`).toBe(false);
+          }
+          expect(plan.work, at).toMatchObject({ stage, bay: front, step: done % 2, x: plan.shape.bayX[front] });
+          // Far out the same bays show the same nodes (low detail): a deck half laid does not jump with the zoom.
+          const deckOf = (l: readonly ArkPiece[]): string[] => l.filter((p) => p.node.startsWith(`deck${k}_`)).map((p) => `${p.node}@${p.bay}`).sort();
+          expect(deckOf(plan.far), at).toEqual(deckOf(plan.pieces));
+          // The picture of progress shows no more and no less than is built: the laid floor, read from
+          // the kit, runs from the west end to within a tenth of a bay of (units done ÷ 2) bays, near and far.
+          for (const [set, list, low] of [['near', plan.pieces, false], ['far', plan.far, true]] as const) {
+            const spans = deckSpans(list, k, low);
+            const drawn = done === 0 ? 0 : (spans[spans.length - 1]?.[1] ?? 0) / BAY_M;
+            if (done > 0) expect(spans.length, `${at}, ${set}: one stretch of floor`).toBe(1);
+            const off = Math.abs(drawn - done / 2);
+            worst = Math.max(worst, off);
+            expect(off, `${at}, ${set}: drawn ${drawn.toFixed(3)} bays for ${done / 2}`).toBeLessThanOrEqual(0.1);
+          }
+        }
+      }
+    }
+    expect(worst).toBeGreaterThan(0.05);
   });
 });

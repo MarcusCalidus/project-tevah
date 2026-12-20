@@ -4,17 +4,28 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { consoleText, jsonText, markdownText, playBatch } from '../../../tools/campaign/batch.ts';
+import type { Batch } from '../../../tools/campaign/batch.ts';
 import { playRun } from '../../../tools/campaign/run.ts';
-import { formatChecks, quickChecks } from '../../../tools/campaign/quick.ts';
 import { summarize } from '../../../tools/campaign/report.ts';
 import type { RunRecord } from '../../../tools/campaign/types.ts';
-import { strategyByName } from '../../../tools/campaign/strategies.ts';
+import { TICK_DRIVER } from '../../../tools/campaign/tick-driver.ts';
+
+/*
+ * Step 32d: the season driver and its strategies are gone. The report tests that played them (per-band table, per-strategy summary, the
+ * same bytes every time) play the tick driver instead (step 32d's review, item 4.8), with the same options and numbers: the careful player
+ * is the strategy named `reference`, and `no_worship` is its careless counterpart. A batch of two seeds to the finished ark takes about 32
+ * seconds on a quiet machine (measured, 2026-12-18), one to 60 seasons about 11; the timeouts leave room for a loaded one.
+ */
 
 const small = { seeds: 2, firstSeed: 4, strategies: ['reference', 'no_worship'], turnLimit: 60 };
 
+/** The batch of `small` played to the finished ark, once for the tests that read it. */
+let whole: Batch | null = null;
+const wholeBatch = (): Batch => (whole ??= playBatch({ ...small, turnLimit: 400 }));
+
 describe('campaign report', () => {
-  it('has a per-band table whose shares add up', () => {
-    const batch = playBatch({ ...small, turnLimit: 60 });
+  it('has a per-band table whose shares add up', { timeout: 180_000 }, () => {
+    const batch = wholeBatch();
     const bands = batch.summaries[0]?.bands ?? [];
     expect(bands.length).toBeGreaterThan(2);
     for (const b of bands) {
@@ -26,8 +37,8 @@ describe('campaign report', () => {
     expect(consoleText(batch)).not.toContain('unityShare');
   });
 
-  it('summarizes runs per strategy', () => {
-    const batch = playBatch({ ...small, turnLimit: 400 });
+  it('summarizes runs per strategy', { timeout: 180_000 }, () => {
+    const batch = wholeBatch();
     expect(batch.summaries.map((s) => s.strategy)).toEqual(['reference', 'no_worship']);
     const reference = batch.summaries[0];
     expect(reference).toMatchObject({ runs: 2, completed: 2, stuck: 0, turnLimit: 0 });
@@ -38,13 +49,7 @@ describe('campaign report', () => {
     expect(consoleText(batch)).toContain('smith visits');
   });
 
-  it('the finishing years count completed runs only', () => {
-    const base = playRun(strategyByName('reference')!, 1, 5).record;
-    const runs: RunRecord[] = [base, { ...base, completed: true, stopReason: 'complete', finishYear: 30 }, { ...base, completed: true, stopReason: 'complete', finishYear: 40 }];
-    expect(summarize('x', runs)).toMatchObject({ runs: 3, completed: 2, turnLimit: 1, yearMin: 30, yearMedian: 35, yearMax: 40 });
-  });
-
-  it('writes the same bytes every time', () => {
+  it('writes the same bytes every time', { timeout: 180_000 }, () => {
     const a = playBatch(small);
     const b = playBatch(small);
     expect(jsonText(small, a)).toBe(jsonText(small, b));
@@ -54,13 +59,19 @@ describe('campaign report', () => {
     expect(consoleText(a)).toContain('first third');
   });
 
+  it('the finishing years count completed runs only', () => {
+    const base = playRun(TICK_DRIVER.byName('reference')!, 1, 5).record;
+    const runs: RunRecord[] = [base, { ...base, completed: true, stopReason: 'complete', finishYear: 30 }, { ...base, completed: true, stopReason: 'complete', finishYear: 40 }];
+    expect(summarize('x', runs)).toMatchObject({ runs: 3, completed: 2, turnLimit: 1, yearMin: 30, yearMedian: 35, yearMax: 40 });
+  });
+
   it('the command writes identical files twice', () => {
     const dir = mkdtempSync(join(tmpdir(), 'tevah-campaign-'));
     try {
       const run = (suffix: string) => {
         execFileSync(
           process.execPath,
-          ['tools/campaign/index.ts', '--seeds', '2', '--turn-limit', '30', '--strategy', 'reference', '--strategy', 'no_rest', '--json', join(dir, `${suffix}.json`), '--markdown', join(dir, `${suffix}.md`)],
+          ['tools/campaign/index.ts', '--seeds', '1', '--turn-limit', '12', '--strategy', 'reference', '--json', join(dir, `${suffix}.json`), '--markdown', join(dir, `${suffix}.md`)],
           { stdio: 'pipe' },
         );
       };
@@ -85,43 +96,6 @@ describe('campaign report', () => {
 });
 
 describe('quick checks', () => {
-  it('all pass on the real simulation', () => {
-    const checks = quickChecks();
-    expect(checks).toHaveLength(8);
-    expect(checks.filter((c) => !c.ok)).toEqual([]);
-    expect(formatChecks(checks).split('\n')).toHaveLength(8);
-  });
-
-  it('fail when the reference fails or runs too long', () => {
-    expect(quickChecks({ maxYear: 10 }).find((c) => c.name.startsWith('reference'))?.ok).toBe(false);
-  });
-
-  it('fail when a run is stuck or reaches the limit', () => {
-    const checks = quickChecks({ turnLimit: 20 });
-    expect(checks.find((c) => c.name.startsWith('no run'))?.ok).toBe(false);
-    expect(checks.find((c) => c.name.startsWith('reference'))?.ok).toBe(false);
-  });
-
-  it('fail when the same seed gives different campaigns', () => {
-    let calls = 0;
-    const play: typeof playRun = (s, seed, limit) => {
-      const r = playRun(s, seed, limit);
-      return ++calls > 12 ? { ...r, serialized: `${r.serialized} ` } : r;
-    };
-    const check = quickChecks({ play }).find((c) => c.name.includes('byte-identical'));
-    expect(check?.ok).toBe(false);
-  });
-
-  it('fail when careless_design has no mismatch or ignore_threat no danger', () => {
-    const play: typeof playRun = (s, seed, limit) => {
-      const r = playRun(s, seed, limit);
-      return { ...r, record: { ...r.record, failureCounts: { ...r.record.failureCounts, design_mismatch: 0, member_in_danger: 0 } } };
-    };
-    const checks = quickChecks({ play });
-    expect(checks.find((c) => c.name.startsWith('careless'))?.ok).toBe(false);
-    expect(checks.find((c) => c.name.startsWith('ignore'))?.ok).toBe(false);
-  });
-
   // The gate's own command, both engines. Since decision 192 a season of the engine in ticks is 600 ticks, so its quick
   // checks play twice as many ticks as when this was written: about 85 seconds on a loaded machine (2026-12-08), past
   // vitest's default of 60. The time follows LONG_PLAY_MS of tests/unit/sim/rt/helpers.ts; every check stays.

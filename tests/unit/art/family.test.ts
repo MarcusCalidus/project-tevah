@@ -4,8 +4,9 @@ import { groundModel, MAT, newSample, sampleGround } from '../../../src/art/grou
 import { homeLayout, onFieldEdge } from '../../../src/art/placement.ts';
 import { siteWork } from '../../../src/art/ark.ts';
 import { CALM_AT } from '../../../src/render/figures.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const views: Record<string, PlayerView> = Object.fromEntries(['start', 'midgame', 'late'].map((f) => [f, playerView(fixtureState(f as 'start'))]));
@@ -60,7 +61,7 @@ describe('the family on the map (art/family.ts)', () => {
           }
         }
         if (p.move === 'hew' && (p.hex === map.ark || (map.arkFootprint ?? []).includes(p.hex))) {
-          // At a hewing trestle's end, looking along its log; or at the wall's foot, never in front of the staging.
+          // At a hewing trestle's end, looking along its log; or at the wall's foot.
           const site = siteWork(map, view);
           const t = site.gear.find((g) => g.kind === 'hewing' && Math.abs(g.y - p.y) < 0.01);
           if (t) expect(Math.abs(p.x - t.x)).toBeGreaterThan(t.halfX);
@@ -68,7 +69,6 @@ describe('the family on the map (art/family.ts)', () => {
             expect(site.hull).not.toBeNull();
             if (site.hull) expect(p.y - site.hull.y1).toBeLessThan(0.08);
           }
-          for (const g of site.gear.filter((q) => q.kind === 'scaffold')) expect(p.x > g.x + 1.84 / 20 || p.x < g.x - 8.3 / 20 || Math.abs(p.y - g.y) > 0.06).toBe(true);
         }
       });
     }

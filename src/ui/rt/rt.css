@@ -23,11 +23,44 @@
   --tile: 52px;
 }
 
-/* The ground until the map stands behind the interface (step 29b). */
+/* The ground under the map, and the map itself (step 29b): it fills the screen under the interface. */
 .rt-stage {
   position: absolute;
   inset: 0;
   background: var(--tevah-meadow);
+}
+
+/* While a place is being chosen on the map the pointer says that a tap chooses: the same over every kind of land, shown or not. */
+.rt-stage .map-view.is-picking {
+  cursor: pointer;
+}
+
+/* How to choose on the map, while it is being chosen (src/ui/rt/member.ts). */
+.rt-pick-hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+/* Where the open list leaves too little of the map free to choose on (src/ui/rt/map-free.ts), the list is the only way. */
+.rt-play[data-map-free='0'] .rt-side .rt-pick,
+.rt-play[data-map-free='0'] .rt-side .rt-pick-hint {
+  display: none;
+}
+
+/* The compass (decision 162): at the top of the map, beside the notices on their left, where no card stands as the screen opens. It
+   lies under every other part of the interface (a negative layer inside the interface's own, still over the map): a card that opens
+   over its place covers it for that time, and it never covers a word or a button. Under the closing's panels the map is a picture
+   behind them and does not turn: the compass goes with the rest of the interface. */
+.rt-hud > .hud-compass {
+  position: absolute;
+  top: calc(var(--rt-strip) + 10px);
+  right: calc(var(--rt-edge-right) + var(--rt-notice-w) + 12px);
+  z-index: -1;
+  margin: 0;
+}
+
+.rt-play[data-closing='true'] .rt-hud > .hud-compass {
+  display: none;
 }
 
 .rt-head {
@@ -46,8 +79,10 @@
   min-height: 0;
 }
 
+/* The way to the overview keeps the room its words take (a translation a little longer than the English too); the heading beside it wraps. */
 .rt-drawer-toggle {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
   min-height: 44px;
@@ -116,19 +151,28 @@
   --tile: 44px;
 }
 
+/*
+ * A tile's marks stand at the face's lower right corner and, where there are more, upwards along its right edge (step 32b): each stands
+ * just right of the face (FACE_BOX in portraits.ts, whose right edge is at 77 % of the picture), whatever the tile's size, so that no
+ * mark covers a face. They reach into the gap between the face and the words, never to the words: a mark's size (`--rt-mark`, its whole
+ * box) is at most 23 % of the tile plus the gap and 2.6 px, which each layout keeps.
+ */
 .rt-badges {
+  --rt-mark: 24px;
   position: absolute;
-  right: -7px;
+  right: calc(0.23 * var(--tile) - var(--rt-mark) - 0.4px);
   bottom: -7px;
   display: flex;
+  flex-direction: column-reverse;
   gap: 2px;
 }
 
 .rt-mark {
   display: grid;
+  box-sizing: border-box;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: var(--rt-mark);
+  height: var(--rt-mark);
   color: var(--ui-text);
   background: var(--ui-clay);
   border: 2px solid var(--ui-rim);
@@ -342,6 +386,75 @@
   font-weight: 700;
 }
 
+/*
+ * What a season of a role brings (step 29d): the work, what it gives, what it takes. Plain text in lines, the same in every row and under
+ * what the member does now: no border, fill, colour or weight that sets one row above another. Each amount, each task and each label is a
+ * line of its own, in one column: a group is its label in a narrow first column and its lines under one another in the second (the work's
+ * label, which is long, stands over its lines). No separator is made here, in code or in style: nothing is a bullet, a rule or a comma.
+ */
+.rt-brings {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.rt-brings[hidden] {
+  display: none;
+}
+
+.rt-brings-now {
+  font-size: 0.8125rem;
+}
+
+.rt-brings-group {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: baseline;
+  width: 100%;
+}
+
+.rt-brings-label {
+  grid-column: 1;
+  grid-row: 1;
+  font-weight: 700;
+}
+
+.rt-brings-item {
+  grid-column: 2;
+}
+
+.rt-brings-tasks .rt-brings-label {
+  grid-column: 1 / -1;
+}
+
+.rt-brings-group[hidden],
+.rt-brings-item[hidden],
+.rt-brings-none[hidden] {
+  display: none;
+}
+
+.rt-now-brings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rt-brings-title {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.rt-brings-note {
+  font-size: 0.75rem;
+}
+
 /* The sets of tools for the smith: one column, as every list of choices. */
 .rt-sets {
   display: flex;
@@ -387,11 +500,45 @@
   margin: 0 0 6px;
 }
 
-.rt-warning {
+/* Its padding must outweigh the play screen's reset of every paragraph (play.css: `.play-screen :is(h1, h2, h3, p, ul)`), which took it away. */
+.play-screen .rt-warning {
   padding: 4px 8px;
   background: var(--tevah-parchment-pale);
   border-left: 6px solid var(--tevah-household-shade);
   border-radius: 8px 4px 4px 8px;
+}
+
+/*
+ * Decision 204: what a stay at home would keep the family from, under the choice. The same quiet kind of line as what a role brings: plain
+ * text, no border, fill, mark, colour or weight of its own, nothing that reads as a warning. It is hidden (and takes no room) until the
+ * answer is there, stands before the choice (under the evening's switches, directly above the button that comforts and the rest switch),
+ * comes in with its text and so with its final height, and fades in by its opacity only (below, where the device allows movement), so
+ * that it moves nothing a second time. While the player is on its button, a change keeps its box (stay.ts): it does not overflow it, being empty.
+ */
+.rt-stay-line {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+
+.rt-stay-line[hidden] {
+  display: none;
+}
+
+.sheet-foot .rt-stay-line {
+  padding: 0 2px;
+}
+
+/*
+ * Comfort's line and its button read as one block, set off from what stands above (the rest switch in the overview, the errands in a
+ * member's panel): the group's gap and a little more above the line, and almost none between the line and its button. The rest switch's
+ * line (decision 234) and the switch read as one block in the same way, set off from the heading of the rest days.
+ */
+.rt-together .rt-stay-line,
+.rt-rest .rt-stay-line {
+  margin: 6px 0 -4px;
 }
 
 .rt-worship,
@@ -422,7 +569,19 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  pointer-events: auto;
+  /* The gaps between the notices are the map's (step 29b): a tap there reaches the map; a notice takes its own, and scrolls the list. */
+  pointer-events: none;
+}
+
+/*
+ * A column cut at its lower edge says that it scrolls: its last few pixels fade out while there is more below (`data-more`, more.ts), a
+ * soft edge that reads as "more below" and leaves what stands above it, a button cut by the edge too, at its full colour, so that nothing
+ * looks disabled. The mask takes only the alpha of its colour; the palette's text colour stands in as an opaque one. No arrow, nothing that
+ * moves.
+ */
+.rt-notice-list[data-more='true'],
+.rt-roster-list[data-more='true'] {
+  mask-image: linear-gradient(to bottom, var(--ui-text) calc(100% - 12px), transparent);
 }
 
 .rt-notice {
@@ -673,12 +832,32 @@
   .rt-screen:not([data-still='1']) .rt-member {
     transition: background-color 0.4s ease-out;
   }
+
+  /* The line of decision 204 comes up over 0.45 s when its answer is there (it runs each time the line is shown): no flash. */
+  .rt-screen:not([data-still='1']) .rt-stay-line {
+    animation: rt-stay-in 0.45s ease-out both;
+  }
+
+  @keyframes rt-stay-in {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
 }
 
 /* ---- Compact: a wide window that is low ---- */
 .rt-play[data-layout='compact'] {
   --tile: 44px;
   --rt-roster-w: 270px;
+}
+
+.rt-play[data-layout='compact'] .rt-badges,
+.rt-play[data-layout='mid'] .rt-badges {
+  --rt-mark: 22px;
 }
 
 .rt-play[data-layout='compact'] .rt-member {
@@ -741,11 +920,32 @@
   margin: 0 var(--rt-edge-right) 0 var(--rt-edge);
 }
 
+/* The compass stands in the column at the right, just above the family's row, on the map that the column leaves free. */
+.rt-play[data-layout='narrow'] .rt-hud > .hud-compass {
+  position: static;
+  order: 1;
+  flex: 0 0 auto;
+  align-self: flex-end;
+  margin: auto var(--rt-edge-right) 0 0;
+}
+
+.rt-play[data-layout='narrow'] .rt-hud:has(> .hud-compass) .rt-roster {
+  margin-top: 0;
+}
+
 .rt-play[data-layout='narrow'] .rt-side,
 .rt-play[data-layout='narrow'] .rt-notices {
   order: 1;
   flex: 0 1 auto;
   min-height: 0;
+}
+
+/*
+ * The notices end above the middle of the map, as the turn page kept it free (step 32b): a tap in the middle reaches the map. Their list
+ * scrolls inside the column (`--rt-strip` is the strip's bottom, fitUnderStrip; where the strip is lower than its default, they end higher).
+ */
+.rt-play[data-layout='narrow'] .rt-notices {
+  max-height: calc(50% - var(--rt-strip) - 28px);
 }
 
 .rt-play[data-layout='narrow'] .rt-roster {
@@ -763,6 +963,16 @@
   flex-direction: row;
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+/* The marks a little smaller beside the smaller face, so that they stay in the gap before the words. */
+.rt-play[data-layout='narrow'] .rt-badges {
+  --rt-mark: 20px;
+}
+
+.rt-play[data-layout='narrow'] .rt-mark svg.glyph {
+  width: 13px;
+  height: 13px;
 }
 
 /* Wide enough for the longest word of a tile's line beside the face, also in a wide font: „Archenbaustelle.“ and „abgeschnitten,“. */
@@ -821,9 +1031,8 @@
   padding: 2px 6px 2px 2px;
 }
 
-.rt-play[data-layout='phone'] .rt-mark {
-  width: 18px;
-  height: 18px;
+.rt-play[data-layout='phone'] .rt-badges {
+  --rt-mark: 18px;
 }
 
 .rt-play[data-layout='phone'] .rt-mark svg.glyph {
@@ -852,6 +1061,19 @@
   max-width: 460px;
   max-height: calc(100% - var(--rt-strip) - var(--rt-bar) - 24px - var(--rt-bottom));
   z-index: 2;
+}
+
+/*
+ * With a card open on the landscape phone (a member, a list, the overview) the notices give way to it, and the card would lie over the
+ * compass's place beside them (step 32b). The compass then stands at the right edge under the strip, where the notices stood, and the card
+ * ends a compass's width and a gap before it (on a phone wider than about 760 px the card's own greatest width ends it sooner anyway).
+ */
+.rt-play[data-layout='phone']:not([data-side='']) .rt-side {
+  right: calc(var(--rt-edge-right) + 60px);
+}
+
+.rt-play[data-layout='phone']:not([data-side='']) .rt-hud > .hud-compass {
+  right: var(--rt-edge-right);
 }
 
 .rt-play[data-layout='phone'] .rt-side-body {

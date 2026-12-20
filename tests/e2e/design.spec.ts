@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { contentIdShowing, expect, expectOnlyTranslatedText, markCount, openGame, pseudoUrl, test, withWideFont } from './fixtures.ts';
 
+// The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
+// that open the map (playwright.config.ts). A limit is not a check. On a slow runner of CI a test of 35 to 53 seconds ran past one minute
+// (step 32b, CI's third run on pull request 133).
+test.describe.configure({ timeout: 120_000 });
+
 /** The English line of a key: interface lines are in ui.json, the commission's in content.json. */
 function text(_lang: 'en', key: string): string {
   const file = key.startsWith('ui.') ? 'ui' : 'content';
@@ -13,19 +18,23 @@ function text(_lang: 'en', key: string): string {
 }
 
 /**
- * The build-design screen (`?fixture=<name>&screen=design`), at the three sizes of the gate, in English and in the
- * pseudo-language. German follows once the translator has written it.
+ * The build-design screen of the game in real time (`?fixture=<name>#design`), at every size the design spec of the
+ * turn page ran at (it went in step 32c), in English, German and the pseudo-language. Each test asserts what that spec asserted (step 32b).
  */
 const FIXTURES_SHOWN = ['start', 'design', 'midgame', 'late'] as const;
 const SECTIONS = ['hull', 'decks', 'compartments', 'coating', 'window', 'door'] as const;
 
-const open = (page: Page, fixture: string, lang = 'en') => openGame(page, `lang=${lang}&fixture=${fixture}&screen=design`);
+/** The design is reached by its address, as the strip's button reaches it (`#design`, src/ui/rt/shell-logic.ts). */
+const open = async (page: Page, fixture: string, lang = 'en', extra = ''): Promise<void> => {
+  await openGame(page, `still=1&lang=${lang}&fixture=${fixture}${extra}#design`);
+  await expect(page.locator('.design-screen .step').first()).toBeVisible();
+};
 
 const step = (page: Page, section: string) => page.locator(`.step[data-section="${section}"]`);
 const option = (page: Page, parameter: string, value: string | number) => page.locator(`.option[data-parameter="${parameter}"][data-value="${value}"]`);
 
 test('with the content unchecked the commission of every section carries the mark', async ({ page }) => {
-  await openGame(page, 'lang=en&fixture=design&screen=design&content=unchecked');
+  await open(page, 'design', 'en', '&content=unchecked');
   await expect(page.locator('.commission h2')).toBeVisible();
   await expect(page.locator('.commission .check-mark')).toHaveCount(markCount(undefined, true));
   for (const section of SECTIONS) {
@@ -166,6 +175,8 @@ for (const fixture of FIXTURES_SHOWN) for (const lang of ['en', 'de']) {
           if (r.right > window.innerWidth + 0.5 || r.left < -0.5 || (!narrow && (r.bottom > window.innerHeight + 0.5 || r.top < -0.5))) out.push(`${node.className} is outside the window`);
         }
         for (const node of document.querySelectorAll<HTMLElement>('button, a')) {
+          // The play screen stays mounted, hidden, under a covering screen (src/ui/rt/shell.ts): a control that is not drawn is no target.
+          if (node.getClientRects().length === 0) continue;
           const r = node.getBoundingClientRect();
           if (r.width < 44 || r.height < 44) out.push(`${node.className} is ${Math.round(r.width)} x ${Math.round(r.height)}`);
         }

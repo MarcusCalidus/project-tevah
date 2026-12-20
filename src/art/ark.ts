@@ -16,9 +16,13 @@
  * before the player has chosen it.
  */
 
+import type { GroundView } from './ground-view.ts';
 import type { GameMap, PlayerView, StageId, StageInfo } from '../sim/index.ts';
 import { buildingGround, groundModel, MAT, newSample, onBuildingGround, sampleGround } from './ground.ts';
+import type { BuildingGround, GroundModel, Sample } from './ground.ts';
 import { coverKey, hiddenByTrees } from './sight.ts';
+import { pieceVersion, pieceWeight } from './plots.ts';
+import { worldCentre } from './hex.ts';
 import { hashInts } from './hash.ts';
 
 // ----- The kit's numbers (ark_build.py), metres -----
@@ -68,6 +72,36 @@ export const DOOR_VARIANT = '_door';
  */
 const SEAM_NODES: ReadonlySet<string> = new Set(['frame_2', 'frame_3', 'frame_4', 'tar_out_1', 'tar_out_2', 'tar_out_3']);
 export const SEAM_VARIANT = '_seam';
+
+/**
+ * A deck's second step (`deck<k>_2`) laid in two halves (step 26d). The kit lays a floor in two parts
+ * (models_ark.py, REGION_1): the first from beam U[0] to beam U[3], with those four beams, and the
+ * second from U[3] on to the next bay's U[0], with U[4] and U[5]. So the second part's node holds two
+ * pieces of floor: a strip 0.93 m wide at the bay's own west end (x < 0 in the node's frame, planks
+ * that run on from the bay before and rest on this bay's U[0]) and the rest of the bay east of U[3]
+ * (x > 0). No triangle of it crosses x = 0. `HALF_LO` is the piece at negative x of the node's own
+ * frame, `HALF_HI` the piece at positive x (a mirrored bay turns them round on the ground). The
+ * renderer cuts the node in two by the middle of each triangle (`halfAt`).
+ */
+export const HALF_LO = '_lo';
+export const HALF_HI = '_hi';
+const HALVED = /^deck[1-4]_2$/;
+
+/** Whether the kit's node is laid in two halves (a deck's second step). */
+export function halved(node: string): boolean {
+  return HALVED.test(node);
+}
+
+/** The half of a halved node a triangle belongs to, by the x of its middle in the node's own frame. */
+export function halfAt(x: number): typeof HALF_LO | typeof HALF_HI {
+  return x < 0 ? HALF_LO : HALF_HI;
+}
+
+/** A node as placed: the kit's node and the half of it shown, or null when it is shown whole. */
+export function nodeHalf(node: string): { node: string; half: typeof HALF_LO | typeof HALF_HI | null } {
+  for (const h of [HALF_LO, HALF_HI] as const) if (node.endsWith(h) && halved(node.slice(0, -h.length))) return { node: node.slice(0, -h.length), half: h };
+  return { node, half: null };
+}
 
 /** The build step a node stands for (its `_door` or `_seam` variant stands for the same step). */
 export function stepNode(node: string): string {
@@ -256,8 +290,11 @@ interface StageSteps {
   readonly steps: readonly (readonly string[])[];
   /** The bays a step stands in (all, or the one with the entrance). */
   readonly bays: readonly number[];
-  /** Order of the units: step by step over all bays, or (the roof) first step everywhere and then bay by bay. */
-  readonly order: 'steps' | 'roof';
+  /**
+   * Order of the units: step by step over all bays; (the roof) first step everywhere and then bay by
+   * bay; or (the decks) bay by bay from the west, every step of a bay before the next bay.
+   */
+  readonly order: 'steps' | 'roof' | 'bays';
 }
 
 function stepsOf(stage: StageId, view: ArkView, shape: ArkShape): StageSteps | null {
@@ -272,7 +309,10 @@ function stepsOf(stage: StageId, view: ArkView, shape: ArkShape): StageSteps | n
     case 'deck_4': {
       const k = Number(stage.slice(5));
       if (shape.decks === null || k > shape.decks) return null;
-      return { steps: [[`deck${k}_1`], [`deck${k}_2`]], bays: all, order: 'steps' };
+      // Bay by bay from the west (decks are laid as the frame, the roof and the coat go): behind the
+      // front every bay is whole, ahead of it every bay is bare, and the one edge is at the front
+      // (`shownNodes`). Step by step over all bays drew an edge in every bay, a ladder (step 26d).
+      return { steps: [[`deck${k}_1`], [`deck${k}_2`]], bays: all, order: 'bays' };
     }
     case 'compartments':
       if (shape.decks === null) return null;
@@ -311,6 +351,7 @@ function unitsDone(info: StageInfo, units: number): number {
 function unitOf(s: StageSteps, step: number, i: number): number {
   const n = s.bays.length;
   if (s.order === 'roof') return step === 0 ? i : n + i * (s.steps.length - 1) + (step - 1);
+  if (s.order === 'bays') return i * s.steps.length + step;
   return step * n + i;
 }
 
@@ -323,6 +364,7 @@ function atUnit(s: StageSteps, u: number): { step: number; i: number } {
     const per = s.steps.length - 1;
     return { step: 1 + (k % per), i: Math.floor(k / per) };
   }
+  if (s.order === 'bays') return { step: u % s.steps.length, i: Math.floor(u / s.steps.length) };
   return { step: Math.floor(u / n), i: u % n };
 }
 
@@ -381,10 +423,27 @@ function shownNodes(view: ArkView, shape: ArkShape): { stage: StageId; node: str
     const done = unitsDone(info, units);
     s.steps.forEach((nodes, step) => {
       s.bays.forEach((bay, i) => {
-        if (unitOf(s, step, i) >= done) return;
+        // A deck's bay at the front (its first unit done, its second not) shows the floor from the
+        // laid bays (west) on, so that it runs on unbroken and the one edge is at the front, and so
+        // that it shows about half the bay, as half its units are done. In a bay as it is: the first
+        // step (5.56 m, ending on a beam with its end face) and the half of the second toward the laid
+        // bays (`HALF_LO`, 0.93 m): 6.49 m, 0.08 bay ahead of the number. In a mirrored bay the first
+        // step lies east of the bay's middle, so the bay shows only the half of the second toward the
+        // laid bays (`HALF_HI`, 4.63 m, on its two beams): 0.08 bay behind. Its edge is the second
+        // step's open edge, as at every bay border while a deck is laid (round 2 of step 26d).
+        let half = '';
+        const front = s.order === 'bays' && unitOf(s, 0, i) < done && unitOf(s, s.steps.length - 1, i) >= done;
+        if (front && mirrored(shape, bay)) {
+          if (step !== s.steps.length - 1) return;
+          half = HALF_HI;
+        } else if (unitOf(s, step, i) >= done) {
+          if (!front) return;
+          half = HALF_LO;
+        }
         for (const node of nodes) {
           if (!entrance && node !== 'frame_1') continue;
-          out.push({ stage: info.stage, node: fileNodeOf(node, bay, shape, view), bay });
+          if (half && !halved(node)) continue;
+          out.push({ stage: info.stage, node: fileNodeOf(node, bay, shape, view) + half, bay });
         }
       });
     });
@@ -469,7 +528,10 @@ function farOf(view: ArkView, shape: ArkShape, pieces: readonly ArkPiece[]): Ark
     const f = nodeFrame('roof_1', shape, 0);
     out.push(far('far_gap', 'window', f.y, f.sy));
   }
-  if (roof) out.push(far('far_roof', 'window', shape.height, 1));
+  // The roof's coat is the roof a little larger every way (ark_build.py): it holds the roof whole, so
+  // once it stands the roof under it is left out, which at the farthest zoom had shown through it in a
+  // broken pale streak along the ridge (step 26n; the two lie 0.035 m apart).
+  if (roof && !roofTar) out.push(far('far_roof', 'window', shape.height, 1));
   if (roofTar) out.push(far('far_roof_tar', 'window', shape.height, 1));
   const replaced = (p: ArkPiece): boolean =>
     p.node.startsWith('frame_') ||
@@ -648,10 +710,18 @@ export function coatEnds(front: CoatFront, bays: number, joints: (bay: number, w
 }
 
 /**
+ * The entrance's open leaf (models_ark.py, leaf_coat): every corner of its coat stands more than this
+ * out of the bay's walls, metres (at least 0.46); the walls' coat, the corner timbers' with it, no more
+ * than 0.34.
+ */
+const LEAF_OFF = 0.4;
+
+/**
  * The plank joints of a coat step's node, read from its geometry (positions in the node's own frame:
  * x along the hull, y up, z across, south positive; triangles by `index`, or in order): for each wall
  * and each course from `first`, the x of the ends of its pieces of coat inside the bay (the bay's own
  * ends and corners left out). The kit splits the coat at the planks' joints, so these are the joints.
+ * The coat of the entrance's open leaf, which stands out of the wall, has none of the wall's joints.
  */
 export function courseJoints(pos: ArrayLike<number>, index: ArrayLike<number> | null, first: number, count: number): { south: number[][]; north: number[][] } {
   const out = { south: Array.from({ length: count }, () => new Set<number>()), north: Array.from({ length: count }, () => new Set<number>()) };
@@ -660,6 +730,8 @@ export function courseJoints(pos: ArrayLike<number>, index: ArrayLike<number> | 
   // Joints lie at least 0.93 m inside a bay's ends (models_ark.py, SIDE_SLOTS): what ends nearer is the
   // bay's own end or the coat round a corner timber.
   const inner = BAY_M / 2 - 0.5;
+  // The walls' coat stands within a hair of the hull's side; the open leaf's from half a metre out.
+  const wall = FILE_W / 2 + LEAF_OFF;
   for (let t = 0; t < tris; t++) {
     const a = v(t, 0);
     const b = v(t, 1);
@@ -667,6 +739,7 @@ export function courseJoints(pos: ArrayLike<number>, index: ArrayLike<number> | 
     const ys = [pos[a * 3 + 1] as number, pos[b * 3 + 1] as number, pos[c * 3 + 1] as number];
     if (Math.max(...ys) - Math.min(...ys) < 1e-4) continue;
     const z = ((pos[a * 3 + 2] as number) + (pos[b * 3 + 2] as number) + (pos[c * 3 + 2] as number)) / 3;
+    if (Math.abs(z) > wall) continue;
     const yc = ((ys[0] as number) + (ys[1] as number) + (ys[2] as number)) / 3;
     const j = Math.floor((yc - COURSE_FOOT) / COURSE_H) - first;
     if (j < 0 || j >= count) continue;
@@ -691,12 +764,6 @@ const GEAR_SIZE: Readonly<Record<Exclude<GearKind, 'scaffold'>, { x: number; y: 
   hewing: { x: 3.6, y: 1.1 },
   climbPole: { x: 0.7, y: 0.15 },
 };
-/**
- * How the tools are turned (radians, placement.ts). Their handles lie in the view's direction (the
- * axe's comes down towards the viewer, the adze's and the mallet's rise away on to their logs;
- * render/tools.ts sets them at a slant), turned a little off it so none is seen end on.
- */
-const TOOL_SLANT = [0.4, -0.4, 0.35] as const;
 /** A pile of four or five logs (the map's log pile at its scale), half length and depth, metres. */
 const LOGS_SIZE = { x: 2.4, y: 1.4 };
 /** Where the staging stands off the wall (its middle, metres), and the row of the stacks and trestles. */
@@ -753,9 +820,24 @@ const EXTRA_LOGS_SIZE = { x: 1.6, y: 1.1 };
 export const NEAR_WORK = 1.5;
 /** Room left between two rooms beside the row, metres (a station's room holds its workers already). */
 const EXTRA_GAP = 0.45;
-/** How far a worker stands off the end of a trestle's log, and off a wall, metres. */
+/** The room a worker takes off the end of a trestle's log (for the stations' rooms), and how far one stands off a wall, metres. */
 const AT_END = 0.9;
 const OFF_WALL = 0.8;
+/**
+ * Where a hewer stands at the end of a log (step 26f, rounds 2 and 3): HEW_STAND past its end along its
+ * axis and HEW_SIDE off the axis, the axis on the right, looking along it, so that the hewing clip's adze
+ * (0.62 m in front of the feet, 0.08 m right of the middle: tools/blender/figures_moves.py `hew`) comes
+ * down on the log's hewn top, 0.12 m inside its end. The same place as the real-time one
+ * (render/rt-spots.ts `HEW_END`, `HEW_ASIDE`; tests/unit/render/rt-hew-cross.test.ts holds them equal).
+ * Until round 2 a hewer stood AT_END past the end on the axis, and the adze came down 0.28 m short of it.
+ * In round 3 the log's west end, round, lay 0.20 m from a head on the screen from yaw 225: the log is
+ * hewn along its whole length since (models_ark_gear.py `hewing`). Standing nearer (0.4 m past, 0.1 m
+ * aside) would have cleared it too, but puts the hewer inside the round the walkers keep from the log's
+ * end (render/rt-spots.ts TRESTLE_KEEP), and the routes cost more than their bound
+ * (tests/unit/render/rt-work.test.ts).
+ */
+export const HEW_STAND = 0.5;
+export const HEW_SIDE = 0.2;
 
 /** A pile of logs from the forest, waiting to be hewn (drawn by the map's objects, as every log pile). */
 export interface LogsPlace {
@@ -765,7 +847,7 @@ export interface LogsPlace {
   readonly rotation: number;
 }
 
-/** A tool laid by at the hewing trestle. */
+/** A tool laid by at the hewing trestle (none since step 26f: `layOutSite`). */
 export interface ToolPlace {
   readonly kind: 'axe' | 'adze' | 'mallet';
   readonly x: number;
@@ -808,7 +890,7 @@ export interface SiteWork {
  * top, facing the wall (never in front of the staging's rails); the tar boilers on both sides of the
  * pot.
  */
-export function siteWork(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BUSY): SiteWork {
+export function siteWork(map: GameMap, view: GroundView, busy: SiteBusy = NOT_BUSY): SiteWork {
   // A pure function of the map, what `siteKey` reads of the view and the stations in use: worked out
   // once per key (a new view object each tick of the engine in ticks finds the layout it already has).
   let keys = siteKeys.get(map);
@@ -846,7 +928,7 @@ function withBusy(bare: SiteWork, busy: SiteBusy): SiteWork {
 }
 
 const siteCache = new WeakMap<GameMap, Map<string, Map<string, SiteWork>>>();
-const siteKeys = new WeakMap<GameMap, WeakMap<PlayerView, string>>();
+const siteKeys = new WeakMap<GameMap, WeakMap<GroundView, string>>();
 /** How many layouts (by key) are kept. */
 const SITE_KEYS_KEPT = 8;
 
@@ -862,19 +944,132 @@ const SITE_KEYS_KEPT = 8;
  * and the stages' progress change on every tick; the key changes only when one of them crosses a
  * step the layout shows.
  */
-export function siteKey(map: GameMap, view: PlayerView): string {
+export function siteKey(map: GameMap, view: GroundView): string {
   const plan = arkPlan(map, view);
   const stock = view.stock;
   const door = plan?.pieces.some((p) => p.node === 'door_side') ?? false;
   return JSON.stringify([view.design, plan ? plan.work : null, door, view.currentStage, logPiles(stock.logs), beamStacks(stock.beams), tarHeapSize(stock.rawTar), shown(stock.pitch), coverKey(map, view)]);
 }
 
+/**
+ * Whether a room beside the row lies on trodden earth all round (`layOutSite`'s 21 samples of the
+ * ground), kept per room by its exact numbers: the rooms are tried at the same points from one key of
+ * the layout to the next (the cursors move only with the design and the work), and the ground there
+ * changes only with the map and the plots shown near it (art/plots.ts: a field's piece may reach the
+ * ground). This was most of the layout's cost (step 25b: 100 to 370 ms each time the key changed).
+ */
+const siteGrounds = new WeakMap<GameMap, { stamp: string; memo: Map<string, boolean> }>();
+let siteGroundOn = true;
+
+/** For the unit test that holds the kept answers to the fresh ones: off, every room is sampled afresh. */
+export function keepSiteGround(on: boolean): void {
+  siteGroundOn = on;
+}
+
+/** The hexes whose field's piece could reach the building ground (within a hex and a half of it), per map. */
+const nearGround = new WeakMap<GameMap, readonly number[]>();
+
+function siteGround(map: GameMap): Map<string, boolean> | null {
+  if (!siteGroundOn) return null;
+  let near = nearGround.get(map);
+  if (!near) {
+    const g = buildingGround(map);
+    const r = 1.5;
+    const inBox = (x: number, y: number): boolean => !!g && x > Math.min(g.x0, g.strip.x0) - r && x < Math.max(g.x1, g.strip.x1) + r && y > Math.min(g.y0, g.strip.y0) - r && y < Math.max(g.y1, g.strip.y1) + r;
+    near = map.hexes.filter((h) => inBox(worldCentre(h.col, h.row).x, worldCentre(h.col, h.row).y)).map((h) => h.index);
+    nearGround.set(map, near);
+  }
+  // Keyed on what `plotAt` reads near the ground: each piece's version (its kind round it) and its
+  // weight exactly (a weight may move by less than the version tells: art/plots.ts `pieceWeight`).
+  let stamp = '';
+  for (const i of near) stamp += `${pieceVersion(map, i)}:${pieceWeight(map, i)},`;
+  let e = siteGrounds.get(map);
+  if (!e || e.stamp !== stamp || e.memo.size > 200_000) siteGrounds.set(map, (e = { stamp, memo: new Map() }));
+  return e.memo;
+}
+
+/** How often the layout was worked out, and how many rooms' ground was sampled afresh (for the test that counts the work of step 25b). */
+export const siteCounts = { layouts: 0, rooms: 0 };
+
+/** Trodden earth all round a room (21 samples of the ground), kept in `memo` when given. */
+function troddenKept(memo: Map<string, boolean> | null, g: BuildingGround, model: GroundModel, sample: Sample, cx: number, cy: number, hx: number, hy: number): boolean {
+  const key = memo ? `${cx},${cy},${hx},${hy}` : '';
+  const known = memo?.get(key);
+  if (known !== undefined) return known;
+  siteCounts.rooms++;
+  let ok = true;
+  for (let i = 0; i <= 6 && ok; i++) {
+    for (let j = 0; j <= 2 && ok; j++) {
+      const px = cx + (i / 3 - 1) * (hx + 0.015);
+      const py = cy + (j - 1) * (hy + 0.015);
+      if (!onBuildingGround(g, px, py)) ok = false;
+      else {
+        sampleGround(model, px, py, 64, sample);
+        if (sample.mat !== MAT.site) ok = false;
+      }
+    }
+  }
+  memo?.set(key, ok);
+  return ok;
+}
+
+/**
+ * Where the last layout of a map looked for rooms beside the row (its lines, where on each it began,
+ * the sizes of the rooms, the ground's ends): `warmSiteGround` samples those rooms ahead of need.
+ */
+interface SiteScan {
+  readonly lines: readonly { readonly y: number; readonly from: number; readonly east1: boolean }[];
+  readonly rooms: readonly { readonly w: number; readonly hy: number }[];
+  readonly east: number;
+  readonly west: number;
+}
+const scans = new WeakMap<GameMap, { scan: SiteScan; key: string; next: Generator<void, void, void> | null }>();
+
+/**
+ * Samples, in slices of about `budgetMs`, the ground of every room the last layout's search could try
+ * next (every room size on every line, from where the line begins to the ground's end), as the search
+ * itself would (the same numbers, so the same keys): when the trees near the site are felled and the
+ * places in sight move, the layout finds the ground already known. Returns true when nothing is left.
+ * The layout is the same with or without it (the memo only keeps answers).
+ */
+export function warmSiteGround(map: GameMap, budgetMs: number, now: () => number = () => performance.now()): boolean {
+  const e = scans.get(map);
+  if (!e?.next) return true;
+  const start = now();
+  // The generator holds its place between slices; the memo it fills is the map's (a new one when the plots near change).
+  for (let n = 1; ; n++) {
+    if (e.next.next().done) {
+      e.next = null;
+      return true;
+    }
+    if (n % 8 === 0 && now() - start > budgetMs) return false;
+  }
+}
+
+function* scanRooms(map: GameMap, scan: SiteScan): Generator<void, void, void> {
+  const g = buildingGround(map);
+  if (!g) return;
+  const model = groundModel(map);
+  const sample = newSample();
+  for (const { w, hy } of scan.rooms) {
+    for (const { y, from, east1 } of scan.lines) {
+      for (let c = from; east1 ? c + w <= scan.east : c - w >= scan.west; c += east1 ? 0.02 : -0.02) {
+        const memo = siteGround(map);
+        if (!memo) return;
+        troddenKept(memo, g, model, sample, east1 ? c + w / 2 : c - w / 2, y, w / 2, hy);
+        yield;
+      }
+    }
+  }
+}
+
 /** The layout worked out afresh, without the cache (for the unit tests: the cache gives the same). */
-export function siteWorkFresh(map: GameMap, view: PlayerView, busy: SiteBusy = NOT_BUSY): SiteWork {
+export function siteWorkFresh(map: GameMap, view: GroundView, busy: SiteBusy = NOT_BUSY): SiteWork {
   return withBusy(layOutSite(map, view), busy);
 }
 
-function layOutSite(map: GameMap, view: PlayerView): SiteWork {
+function layOutSite(map: GameMap, view: GroundView): SiteWork {
+  siteCounts.layouts++;
   const g = buildingGround(map);
   if (!g) return { gear: [], stations: [], logs: [], tar: null, tools: [], spots: [], hull: null };
   const plan = arkPlan(map, view);
@@ -982,7 +1177,8 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
   }
   // The strip at the wall's foot by the bay under work is the joiners' and coaters': no room there.
   if (work && shape) taken.push({ x0: work.x - NEAR_WORK * BAY_M * M - 0.05, x1: work.x + NEAR_WORK * BAY_M * M + 0.05, y0: wallY, y1: wallY + 2.0 * M });
-  // The tools south of the work's trestle.
+  // The ground south of the work's trestle, where its tools lay until step 26f: kept free, so that the
+  // rooms beside the row stay where they were.
   if (coreHewing) {
     const t = coreHewing as GearPlace;
     taken.push({ x0: t.x - 2.6 * M, x1: t.x + 2.6 * M, y0: t.y + 1.4 * M, y1: t.y + 3.2 * M });
@@ -995,18 +1191,11 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
     if (cx - hx < groundWest || cx + hx > east) return false;
     if (shape && cx + hx > shape.west - 0.02 && cx - hx < shape.east + 0.02 && cy + hy > shape.rowY - shape.halfWidth - 0.03 && cy - hy < shape.rowY + shape.halfWidth + 0.03) return false;
     if (taken.some((r) => cx + hx > r.x0 && cx - hx < r.x1 && cy + hy > r.y0 && cy - hy < r.y1)) return false;
-    // Trodden earth all round it, a little beyond its edge (the ground's edge wanders).
-    for (let i = 0; i <= 6; i++) {
-      for (let j = 0; j <= 2; j++) {
-        const px = cx + (i / 3 - 1) * (hx + 0.015);
-        const py = cy + (j - 1) * (hy + 0.015);
-        if (!onBuildingGround(g, px, py)) return false;
-        sampleGround(model, px, py, 64, sample);
-        if (sample.mat !== MAT.site) return false;
-      }
-    }
-    return true;
+    return trodden(cx, cy, hx, hy);
   };
+  /** Trodden earth all round a room, a little beyond its edge (the ground's edge wanders): the map's ground only, kept (`siteGround`). */
+  const memo = siteGround(map);
+  const trodden = (cx: number, cy: number, hx: number, hy: number): boolean => troddenKept(memo, g, model, sample, cx, cy, hx, hy);
   // The entrance's ramp reaches out over the row: nothing stands in front of it.
   if (shape && doorShown) taken.push({ x0: (shape.bayX[shape.doorBay] as number) - BAY_M * M * 0.5 - 0.02, x1: doorX + 0.02, y0: -Infinity, y1: Infinity });
   // Lines to fill, in order, all in sight of the camera (which looks north): the row east of the
@@ -1027,6 +1216,18 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
     const y = cy + (e.kind === 'hewing' ? 0.4 * M : 0.2 * M);
     return !hiddenByTrees(map, view, cx - reach, y, tilts) && !hiddenByTrees(map, view, cx + reach, y, tilts);
   };
+  // Where this search looks, for `warmSiteGround` (a new search when the lines or the sizes moved).
+  {
+    const scan: SiteScan = {
+      lines: lineY.slice(0, LINES - 1).map((y, line) => ({ y, from: cursor[line] as number, east1: line === 0 })),
+      rooms: [...new Map(extras.map((e) => { const w = room(e.kind); const hy = half(e.kind).y * M + (e.kind === 'hewing' ? 0.4 * M : 0); return [`${w},${hy}`, { w, hy }] as const; })).values()],
+      east,
+      west: groundWest,
+    };
+    const key = JSON.stringify(scan);
+    const was = scans.get(map);
+    if (!was || was.key !== key) scans.set(map, { scan, key, next: scanRooms(map, scan) });
+  }
   for (const e of extras) {
     const w = room(e.kind);
     // A trestle stands a little south of the row's line (as the work's own): its room reaches that far.
@@ -1078,14 +1279,11 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
     }
   }
   stations.sort((a, b) => (a.kind === b.kind ? a.index - b.index : a.kind < b.kind ? -1 : 1));
-  // The tools laid by, south of the work's hewing trestle. Each lies at a slant to the view (a handle
-  // level across the picture or straight into it, with its head across, would read as a T:
-  // CONTRIBUTING section 3), the axe with its head in the block.
+  // No tool lies by itself (step 26f; CONTRIBUTING section 3): a head stands square to its handle, and a
+  // camera that turns all round sees any tool laid by itself square across from some side, a T, however
+  // it slants (tests/unit/art/tools-lying.test.ts). The hewers hold their adzes; the axe, the adze and
+  // the mallet that lay by the work's trestle are left out.
   const tools: ToolPlace[] = [];
-  if (coreHewing) {
-    const t = coreHewing as GearPlace;
-    (['axe', 'adze', 'mallet'] as const).forEach((kind, k) => tools.push({ kind, x: t.x + (k - 1) * 1.4 * M, y: t.y + 2.3 * M, rotation: TOOL_SLANT[k] as number }));
-  }
   if (work && work.kind === 'coat_in' && shape) {
     gear.push({ kind: 'climbPole', level: 0, x: Math.min(shape.east - 0.04, work.x + 0.6 * M), y: wallY + 0.15 * M, rotation: 0, halfX: GEAR_SIZE.climbPole.x * M, halfY: GEAR_SIZE.climbPole.y * M });
   }
@@ -1094,11 +1292,11 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
   // Without a plan, at the work's own trestle, as before plans reached the map; with one, at the stations.
   if (coreHewing) {
     const t = coreHewing as GearPlace;
-    for (const side of [1, -1]) spots.push({ doing: 'hew', x: t.x + side * (t.halfX + AT_END * M), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: -1, legacy: true });
+    for (const side of [1, -1]) spots.push({ doing: 'hew', x: t.x + side * (t.halfX + HEW_STAND * M), y: t.y + side * HEW_SIDE * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: -1, legacy: true });
   }
   for (const t of stations.filter((q) => q.kind === 'hewing')) {
     [1, -1].forEach((side, k) => {
-      spots.push({ doing: 'hew', x: t.x + side * (t.halfX + AT_END * M), y: t.y, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: t.index * 2 + k, legacy: false });
+      spots.push({ doing: 'hew', x: t.x + side * (t.halfX + HEW_STAND * M), y: t.y + side * HEW_SIDE * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: t.index * 2 + k, legacy: false });
     });
   }
   // At the entrance in the end wall, while it is built: off the west end, facing the wall (east).
@@ -1111,16 +1309,22 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
   // wall runs out to the east, further places west of the staging's foot, never in front of it.
   if (!atEndDoor && work && shape && (work.kind !== 'carpentry' || work.level > 0 || work.stage !== 'frame' || work.step >= 2)) {
     const base = Number.isFinite(stagingEast) ? stagingEast + 1.2 * M : work.x;
-    const stagingWest = Number.isFinite(stagingEast) ? stagingEast - 1.9 * M - (work.level - 1) * SECTION_STEP * M - 5 * M : base;
+    // The westmost section's ramp reaches 8.2 m west of its platform's middle (models_ark_gear.py: 1.8 m of platform, 6.4 m of ramp; step 26l, it was taken as 5 m).
+    const stagingWest = Number.isFinite(stagingEast) ? stagingEast - 1.9 * M - (work.level - 1) * SECTION_STEP * M - 8.2 * M : base;
     const doing = work.kind === 'carpentry' ? 'join' : 'coat';
-    // The three places the layout had before plans reached the map (used without a plan).
-    for (let k = 0; k < 3; k++) spots.push({ doing, x: Math.min(shape.east - 0.03, base + k * 1.3 * M), y: wallY + OFF_WALL * M, rotation: Math.PI, slot: -1, legacy: true });
     // One place for each of the eight, never two in one place, nearest the bay under work: in the
     // camera's sight past the trees, never against the staging nor under the entrance's ramp.
     const stagingFrom = Number.isFinite(stagingEast) ? stagingWest - 1.2 * M : Infinity;
     const stagingTo = Number.isFinite(stagingEast) ? stagingEast + 1.2 * M - 0.001 : -Infinity;
     const rampFrom = doorShown ? (shape.bayX[shape.doorBay] as number) - BAY_M * M * 0.5 - 0.03 : Infinity;
     const rampTo = doorShown ? doorX + 0.03 : -Infinity;
+    // The three places the layout had before plans reached the map (used without a plan); one that
+    // would stand on the entrance's ramp moves east of it (step 26l).
+    for (let k = 0; k < 3; k++) {
+      let x = Math.min(shape.east - 0.03, base + k * 1.3 * M);
+      if (x > rampFrom && x < rampTo) x = Math.min(shape.east - 0.03, rampTo + k * 1.3 * M);
+      spots.push({ doing, x, y: wallY + OFF_WALL * M, rotation: Math.PI, slot: -1, legacy: true });
+    }
     const wy = wallY + OFF_WALL * M;
     // Clear of every station's room (a pot or a trestle may stand between the wall's foot and the row).
     const byStation = (x: number): boolean => stations.some((q) => Math.abs(q.x - x) < q.halfX + 1.6 * M && Math.abs(q.y - wy) < q.halfY + 1.0 * M);
@@ -1140,13 +1344,81 @@ function layOutSite(map: GameMap, view: PlayerView): SiteWork {
   }
   if (corePot) {
     const p = corePot as GearPlace;
-    for (const side of [1, -1]) spots.push({ doing: 'boil_tar', x: p.x + side * (p.halfX + 0.7 * M), y: p.y + 0.2 * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: -1, legacy: true });
+    for (const side of [1, -1]) spots.push({ ...boilerAt(p, side), slot: -1, legacy: true });
   }
   for (const p of stations.filter((q) => q.kind === 'tarPot')) {
-    [1, -1].forEach((side, k) => spots.push({ doing: 'boil_tar', x: p.x + side * (p.halfX + 0.7 * M), y: p.y + 0.2 * M, rotation: side > 0 ? -Math.PI / 2 : Math.PI / 2, slot: p.index * 2 + k, legacy: false }));
+    [1, -1].forEach((side, k) => spots.push({ ...boilerAt(p, side), slot: p.index * 2 + k, legacy: false }));
   }
   const hull = shape ? { x0: shape.west, x1: shape.east, y0: shape.rowY - shape.halfWidth, y1: shape.rowY + shape.halfWidth } : null;
   return { gear, stations, logs, tar, tools, spots, hull };
+}
+
+/**
+ * A tar boiler's place at a pot, on its east (`side` 1) or west (−1) side (step 26f, rounds 2 and 3):
+ * BOIL_OUT from the pot's middle, BOIL_TURN off the line through it from east to west (the east one north
+ * of that line, the west one south: two people at a fire do not stand exactly opposite each other),
+ * facing the pot. BOIL_TURN lies halfway between two of the eight directions the camera is tested from,
+ * so that no one of them looks straight past a boiler's head at the round pot
+ * (tests/unit/art/tar-pot.test.ts). Until round 2 both stood 0.2 m south of that line, facing along it,
+ * and from yaw 90 and 270 the pot lay round a stooped head; in round 2 0.6 m aside (17.5 degrees).
+ */
+function boilerAt(p: GearPlace | StationPlace, side: number): { doing: 'boil_tar'; x: number; y: number; rotation: number } {
+  const dx = side * BOIL_OUT * Math.cos(BOIL_TURN) * M;
+  const dy = -side * BOIL_OUT * Math.sin(BOIL_TURN) * M;
+  return { doing: 'boil_tar', x: p.x + dx, y: p.y + dy, rotation: Math.atan2(-dx, -dy) };
+}
+
+/** How far a tar boiler's feet stand from the pot's middle, metres (`boilerAt`): as since round 2 (1.9 m along, 0.6 m aside). */
+export const BOIL_OUT = Math.hypot(1.9, 0.6);
+/** How far a tar boiler stands turned off the east–west line through the pot's middle, radians (`boilerAt`). */
+export const BOIL_TURN = Math.PI / 8;
+
+/**
+ * How far the ark's drawn parts stand out of the hull's outer faces at the foot, metres
+ * (tools/blender/models_ark.py): the blocks under the long walls and the end walls (BLOCK_OUT), the
+ * corner timbers on their blocks at the four corners (CORNER_OUT + 0.08), and the entrance's ramp of
+ * earth (4.6 m long from 0.2 m out of the face, the 4 m opening with its banks spreading 1.6 m to each
+ * side).
+ */
+export const HULL_PROUD = { side: 0.18, corner: 0.38, rampOut: 5.0, rampHalf: 3.6 } as const;
+/** Half a standing figure's width, metres: a figure's middle keeps this far off whatever stands there. */
+export const BODY_HALF = 0.25;
+
+/**
+ * Where no figure of the family may stand (world units, as rectangles): the hull with its blocks and
+ * corner timbers, the entrance's ramp once the entrance is built, and the staging's sections, each
+ * grown by half a figure's width (step 26l: a member stood 0.4 m off the east end wall, half behind
+ * its corner timbers from the north and the south).
+ */
+export function arkKeepOut(map: GameMap, view: GroundView, site: SiteWork = siteWork(map, view)): { x0: number; x1: number; y0: number; y1: number }[] {
+  const out: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  const hull = site.hull;
+  if (hull) {
+    const s = (HULL_PROUD.side + BODY_HALF) * M;
+    out.push({ x0: hull.x0 - s, x1: hull.x1 + s, y0: hull.y0 - s, y1: hull.y1 + s });
+    const k = (HULL_PROUD.corner + BODY_HALF) * M;
+    const w = HULL_PROUD.corner * M;
+    for (const cx of [hull.x0, hull.x1]) for (const cy of [hull.y0, hull.y1]) out.push({ x0: cx - k - (cx === hull.x1 ? w : 0), x1: cx + k + (cx === hull.x0 ? w : 0), y0: cy - k - (cy === hull.y1 ? w : 0), y1: cy + k + (cy === hull.y0 ? w : 0) });
+    const plan = arkPlan(map, view);
+    const shape = plan?.shape ?? null;
+    if (shape && plan) {
+      const half = (HULL_PROUD.rampHalf + BODY_HALF) * M;
+      const reach = (HULL_PROUD.rampOut + BODY_HALF) * M;
+      if (plan.pieces.some((p) => p.node === 'door_side')) {
+        const x = shape.bayX[shape.doorBay] as number;
+        out.push({ x0: x - half, x1: x + half, y0: hull.y1, y1: hull.y1 + reach });
+      }
+      if (plan.pieces.some((p) => p.node === 'door_end')) out.push({ x0: hull.x0 - reach, x1: hull.x0, y0: shape.rowY - half, y1: shape.rowY + half });
+    }
+  }
+  // A section of staging as drawn (tools/blender/models_ark_gear.py `scaffold`): its platform 3.6 m by
+  // 1.6 m round its place, its ramp running 6.4 m west of the platform.
+  for (const q of site.gear) {
+    if (q.kind !== 'scaffold') continue;
+    const b = BODY_HALF * M;
+    out.push({ x0: q.x - 8.2 * M - b, x1: q.x + 1.8 * M + b, y0: q.y - 0.8 * M - b, y1: q.y + 0.8 * M + b });
+  }
+  return out;
 }
 
 /** The footprints of the gear and the hull as round blocks and a rectangle (for the people's layout). */
@@ -1179,7 +1451,11 @@ const CORNER_Z = 0.2;
  * file, which draws several courses as one, is cut into its courses) and to the course's end; a level
  * face (a course's lip, the step's top edge) goes with the course it belongs to. The end wall of an
  * end bay is coated once its course has started (west) or has reached it (east); a corner timber's
- * coat once every course of the step is coated past it (whole or not at all). `vertex(t, k)` gives
+ * coat once every course of the step is coated past it (whole or not at all). The coat of the
+ * entrance's open leaf (models_ark.py, leaf_coat), which stands out of the wall, is one piece too:
+ * whole once every course of the step at the leaf's height is coated past the leaf's far end (a leaf
+ * in the side) or has started on both walls (a leaf at the end, as the end wall beside it), else not
+ * at all, so no bands of tar and bare wood run across its planks. `vertex(t, k)` gives
  * corner k of triangle t (COAT_STRIDE numbers, in the node's own frame); the result is the kept
  * triangles' corners, flat.
  */
@@ -1211,8 +1487,43 @@ export function trimCoat(triangles: number, vertex: (t: number, k: number) => re
   };
   const half = BAY_M / 2;
   const bandOf = (j: number): [number, number] => [j === 0 ? -Infinity : COURSE_FOOT + (first + j) * COURSE_H, j === count - 1 ? Infinity : COURSE_FOOT + (first + j + 1) * COURSE_H];
+  // The open leaf's coat: every triangle whose corners all stand out of the bay's walls (LEAF_OFF past
+  // the hull's side, or past the bay's end). Its reach is taken over the whole leaf, so that it is
+  // kept or left out as one piece.
+  const leafOf = (tri: number[][]): 'side' | 'end' | null => {
+    if (tri.every((v) => Math.abs(v[2] as number) > FILE_W / 2 + LEAF_OFF)) return 'side';
+    if (tri.every((v) => Math.abs(v[0] as number) > half + LEAF_OFF)) return 'end';
+    return null;
+  };
+  const leaf = { lo: Infinity, hi: -Infinity, far: -Infinity, z: 0, x: 0 };
   for (let t = 0; t < triangles; t++) {
     const tri = [0, 1, 2].map((k) => [...vertex(t, k)]);
+    if (!leafOf(tri)) continue;
+    for (const v of tri) {
+      leaf.lo = Math.min(leaf.lo, v[1] as number);
+      leaf.hi = Math.max(leaf.hi, v[1] as number);
+      leaf.far = Math.max(leaf.far, v[0] as number);
+      leaf.z += v[2] as number;
+      leaf.x += v[0] as number;
+    }
+  }
+  const leafCourses = Array.from({ length: count }, (_, j) => j).filter((j) => {
+    const [lo, hi] = bandOf(j);
+    return leaf.hi > lo + 1e-4 && leaf.lo < hi - 1e-4;
+  });
+  const started = (cut: number): boolean => (leaf.x < 0 ? cut > -Infinity : cut === Infinity);
+  const leafSide = leaf.z > 0 ? cuts.south : cuts.north;
+  const leafWhole = {
+    side: leafCourses.every((j) => (leafSide[j] ?? Infinity) >= leaf.far - 1e-6),
+    end: leafCourses.every((j) => started(cuts.south[j] ?? Infinity) && started(cuts.north[j] ?? Infinity)),
+  };
+  for (let t = 0; t < triangles; t++) {
+    const tri = [0, 1, 2].map((k) => [...vertex(t, k)]);
+    const inLeaf = leafOf(tri);
+    if (inLeaf) {
+      if (leafWhole[inLeaf]) emit(tri);
+      continue;
+    }
     const xs = tri.map((v) => v[0] as number);
     const ys = tri.map((v) => v[1] as number);
     const endWall = Math.max(...xs) - Math.min(...xs) < 0.2 && Math.min(...xs.map(Math.abs)) > half - 0.1;

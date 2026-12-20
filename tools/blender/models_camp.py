@@ -201,44 +201,52 @@ def tent_shelter():
 # ----- pen --------------------------------------------------------------------------------------------
 
 
-def pen_stone():
-    """A low pen of rough stones on an irregular outline with one opening toward the camera: a dry
-    wall of stones laid in rough courses on both faces round a core of rubble and earth.
+# The pen's wall: its middle line through these corners (metres, x east, y north, the opening at the
+# front between the last corner and the first), seven straight runs of uneven length. Step 26e: a
+# ring of stones behind a head reads as a halo (CONTRIBUTING section 3), and the camera turns, so the
+# pen is no ring from any side: an angular outline of straight runs, each with its own height.
+# src/art/rounds.ts PEN_WALL holds the same corners (a unit test checks them against the built file).
+PEN_HEIGHTS = [0.86, 0.78, 0.94, 0.82, 0.97, 0.74, 0.9]  # each run's top (m), each its own
+PEN_CORNERS = [(1.5, -3.45), (4.4, -2.3), (5.15, 0.4), (3.2, 3.35), (-1.0, 3.7), (-4.6, 1.9), (-4.85, -1.6), (-1.4, -3.5)]
 
-    Its outline is fixed (src/art/rounds.ts PEN_RING and the herd placed inside it read it): the
-    wall's middle line runs through the same 22 points as before and the wall is 0.6 m thick; the
-    stones are laid within that thickness, never proud of it."""
+
+def pen_stone():
+    """A low pen of rough stones with one opening toward the front: a dry wall of stones laid in
+    rough courses on both faces round a core of rubble and earth, in seven straight runs of uneven
+    length and height that meet at blunt corners (PEN_CORNERS).
+
+    The wall is 0.6 m thick; the stones are laid within that thickness, never proud of it. Its
+    footprint is the old ring's (src/art/rounds.ts PEN_RING: the herd's open middle and the ground
+    round it, which the herder and the cattle keep to, stay where they were)."""
     from models_buildings import block, stone_run
 
     rng = rng_for("pen_stone")
     b = Builder()
-    n = 22
-    pts = []
-    for k in range(n):
-        a = 2 * math.pi * k / n - math.pi / 2
-        r = 1 + 0.08 * math.cos(3 * a + 1) + 0.05 * n3(Vector((math.cos(a), math.sin(a), 0)), 1.5, 4.0)
-        pts.append(Vector((math.cos(a) * 5.0 * r, math.sin(a) * 3.6 * r, 0)))
+    pts = [Vector((x, y, 0)) for x, y in PEN_CORNERS]
+    n = len(pts)
     half, core = 0.3, 0.235
-    for k in range(n):
-        if k in (0, n - 1):
-            continue  # the opening, at the front
-        p0, p1 = pts[k], pts[(k + 1) % n]
-        L = (p1 - p0).length + 0.25
+    for k in range(n - 1):
+        first, last = k == 0, k == n - 2
+        p0, p1 = pts[k], pts[k + 1]
+        # each run reaches on into the next corner (its core overlaps the neighbour's); the two ends
+        # at the opening stay square
+        L = (p1 - p0).length + (0.0 if last else 0.25)
         ang = math.atan2(p1.y - p0.y, p1.x - p0.x)
         bb = Builder()
-        h = rng.uniform(0.75, 0.95)
+        h = PEN_HEIGHTS[k]
+        rng.random()  # (the draw that once gave the height, kept so the stones' draws stay as they were)
         # the core: rubble and earth, dark between the stones; its top a rough cap of stones
         core_col = lambda p, nrm, s_=80.0 + k, h=h: (col_mix(linear("stone"), linear("stone_light"), 0.5 + 0.5 * n3(p, 3.0, s_)) if p.z > h - 0.1
                                                      else col_mix(linear("stone_dark"), linear("mortar_earth"), 0.5 + 0.3 * n3(p, 2.0, s_)))
-        block(bb, (-0.1, -core, -0.05), (L, core, h), core_col, mat="rock", radius=0.1, amp=0.03, seed=80.0 + k, cell=0.45)
+        block(bb, (0.0 if first else -0.1, -core, -0.05), (L, core, h), core_col, mat="rock", radius=0.1, amp=0.03, seed=80.0 + k, cell=0.45)
         srng = rng_for(f"pen_stone{k}")
         for side in (-1, 1):
             y = side * core
-            # where two segments meet at a slant, each course ends at its own place inside the
+            # where two runs meet at a corner, each course ends at its own place inside the
             # neighbour's wall, so the ends of the courses never line up into one joint; the two ends
             # at the opening stay square
-            ragged = (0.0 if k == 1 else 0.1, 0.0 if k == n - 2 else 0.1)
-            stone_run(bb, srng, Vector((-0.08, y, 0)), Vector((L - 0.02 if k == n - 2 else L - 0.1, y, 0)), (0, side, 0), -0.04, h - 0.04, 3, 90.0 + k,
+            ragged = (0.0 if first else 0.1, 0.0 if last else 0.1)
+            stone_run(bb, srng, Vector((0.02 if first else -0.08, y, 0)), Vector((L - 0.02 if last else L - 0.1, y, 0)), (0, side, 0), -0.04, h - 0.04, 3, 90.0 + k,
                       length=(0.32, 0.62), max_proud=half - core - 0.004, ragged_ends=ragged[::-1] if side > 0 else ragged)  # stone_run turns the run to face outward: the +y face runs the other way
         b.merge(bb, Matrix.Translation(p0) @ Matrix.Rotation(ang, 4, "Z"))
     return b
@@ -316,21 +324,37 @@ def awning(b, w, d, h_front, h_back, tone, seed, cell=0.2, drop=0.36):
         sheet([side, list(s1), list(s2)], lambda q, under: colour(q, under) if under else tint(q, 0.9))
 
 
-def pot(b, c, kind, seed):
+def pot(b, c, kind, seed, turn=0.0):
+    """A stall's goods. Baskets of plaited straw with corners (step 26e: the camera turns, and a round
+    basket on a stall lies just behind a buyer's head from some side, which reads as a ring round it;
+    CONTRIBUTING section 3): a square basket, wider at the top ("basket"), and a tall one ("tall").
+    And plain round clay pots ("pot", decision 66: pots and baskets), which the stall keeps low on the
+    ground under its awning at the back, near the seller's feet (`stall`), where no head has them
+    just behind it.
+    `turn` turns a basket about the upright (radians)."""
     c = Vector(c)
-    if kind == "jar":
-        prof = [(0.0, 0.0), (0.09, 0.0), (0.15, 0.12), (0.16, 0.24), (0.1, 0.36), (0.06, 0.4), (0.07, 0.43), (0.0, 0.43)]
-        mat, col = "pottery", lambda j, k, p: col_mix(linear("clay_pot"), linear("clay_pot_dark"), 0.3 + 0.3 * n3(p, 3.0, seed))
-    elif kind == "bowl":
-        prof = [(0.0, 0.0), (0.06, 0.0), (0.13, 0.05), (0.15, 0.08), (0.12, 0.07), (0.0, 0.05)]
-        mat, col = "pottery", lambda j, k, p: col_mix(linear("clay_pot"), linear("earth_light"), 0.4)
+    if kind == "pot":
+        prof = [(r * 0.85, z * 0.85) for r, z in [(0.0, 0.0), (0.09, 0.0), (0.15, 0.12), (0.16, 0.24), (0.1, 0.36), (0.06, 0.4), (0.07, 0.43), (0.0, 0.43)]]
+        col = lambda j, k, p: col_mix(linear("clay_pot"), linear("clay_pot_dark"), 0.3 + 0.3 * n3(p, 3.0, seed))
+        b.lathe(prof, 9, "pottery", col, center=c, wobble=0.04, seed=seed)
+        return
+    if kind == "tall":
+        prof = [(0.0, 0.0), (0.14, 0.0), (0.17, 0.15), (0.2, 0.32), (0.17, 0.31), (0.0, 0.25)]
+        col = lambda j, k, p: col_mix(linear("straw_dark"), linear("straw"), 0.45 + 0.4 * n3(p, 6.0, seed))
     else:  # a basket of plaited straw, a little wider at the top
-        prof = [(0.0, 0.0), (0.13, 0.0), (0.16, 0.08), (0.18, 0.18), (0.15, 0.17), (0.0, 0.12)]
-        mat, col = "thatch", lambda j, k, p: col_mix(linear("straw_dark"), linear("straw"), 0.5 + 0.4 * n3(p, 6.0, seed))
-    b.lathe(prof, 9, mat, col, center=c, wobble=0.04, seed=seed)
+        prof = [(0.0, 0.0), (0.16, 0.0), (0.2, 0.08), (0.23, 0.18), (0.2, 0.17), (0.0, 0.12)]
+        col = lambda j, k, p: col_mix(linear("straw_dark"), linear("straw"), 0.5 + 0.4 * n3(p, 6.0, seed))
+    one = Builder()
+    inside = len(prof) - 2  # the rings of the inside, darker (the hollow in shade)
+    one.lathe(prof, 4, "thatch", lambda j, k, p: col_scale(col(j, k, p), 0.55) if j >= inside else col(j, k, p), wobble=0.03, seed=seed, smooth=False)
+    # the lathe's corners lie on the axes: a quarter of a quarter turn sets its sides square to them
+    b.merge(one, Matrix.Translation(c) @ Matrix.Rotation(turn, 4, "Z") @ Matrix.Rotation(math.pi / 4, 4, "Z"))
 
 
-def stall(name, w, d, tone, goods_board, goods_ground):
+def stall(name, w, d, tone, goods_board, goods_ground, pots):
+    """A market stall (decision 66): an awning on four corner posts, a low board with baskets, baskets
+    on the ground in front, and two clay pots on the ground under the awning's back edge, one at each
+    side of where the seller stands (`pots`: (x, y), y towards the back; STALL_POTS)."""
     rng = rng_for(name)
     b = Builder()
     # high enough that a seller stands under it without touching the cloth
@@ -347,22 +371,37 @@ def stall(name, w, d, tone, goods_board, goods_ground):
     b.rounded_box((0.0, 0.0, 0.27), (bw / 2, bd / 2, 0.025), 0.01, (4, 1, 1), "wood_hewn", linear("wood_weathered"))
     for k, kind in enumerate(goods_board):
         x = -bw / 2 + bw * (k + 0.5) / len(goods_board) + rng.uniform(-0.05, 0.05)
-        pot(b, (x, rng.uniform(-0.06, 0.06), 0.295), kind, rng.random() * 5)
+        pot(b, (x, rng.uniform(-0.06, 0.06), 0.295), kind, rng.random() * 5, rng.uniform(-0.15, 0.15))
     for kind, (x, y) in goods_ground:
-        pot(b, (x, y, 0.0), kind, rng.random() * 5)
+        pot(b, (x, y, 0.0), kind, rng.random() * 5, rng.uniform(-0.2, 0.2))
+    for x, y in pots:
+        pot(b, (x, y, 0.0), "pot", rng.random() * 5)
     return b
 
 
+# where each stall's two clay pots stand (metres; x across, y towards the back): on the ground under
+# the back edge of the awning, behind the board, one at each side of the seller, who stands just behind
+# the back posts (src/art/people.ts). Within about 0.6 m of the seller's feet, a pot shows below the
+# seller's head from every side and tilt; from the steep tilts the cloth covers most of it. Further
+# off (towards the board) it would lie round the seller's head seen from behind on a slope.
+# src/art/rounds.ts STALL_POTS holds the same numbers (tests/unit/art/heads.test.ts reads the files).
+STALL_POTS = {
+    "market_stall_a": [(-0.42, 0.72), (0.44, 0.7)],
+    "market_stall_b": [(-0.38, 0.72), (0.37, 0.73)],
+    "market_stall_c": [(-0.44, 0.76), (0.42, 0.76)],
+}
+
+
 def market_stall_a():
-    return stall("market_stall_a", 2.4, 1.6, "cloth_undyed", ["bowl", "jar", "bowl", "basket"], [("jar", (-0.9, -0.95)), ("jar", (-0.6, -1.05)), ("basket", (0.8, -1.0))])
+    return stall("market_stall_a", 2.4, 1.6, "cloth_undyed", ["basket", "tall", "basket"], [("basket", (-0.8, -0.95)), ("tall", (0.75, -1.0))], STALL_POTS["market_stall_a"])
 
 
 def market_stall_b():
-    return stall("market_stall_b", 2.0, 1.5, "cloth_ochre", ["basket", "basket", "bowl"], [("basket", (-0.7, -0.95)), ("bowl", (0.4, -1.0)), ("bowl", (0.7, -0.9)), ("jar", (1.15, 0.2))])
+    return stall("market_stall_b", 2.0, 1.5, "cloth_ochre", ["basket", "basket"], [("basket", (-0.7, -0.95)), ("tall", (0.55, -1.0))], STALL_POTS["market_stall_b"])
 
 
 def market_stall_c():
-    return stall("market_stall_c", 2.6, 1.7, "cloth_sage", ["jar", "jar", "bowl", "bowl", "jar"], [("jar", (-1.0, -1.0)), ("basket", (0.2, -1.05)), ("jar", (1.45, -0.3))])
+    return stall("market_stall_c", 2.6, 1.7, "cloth_sage", ["tall", "basket", "basket"], [("basket", (-0.95, -1.0)), ("basket", (0.25, -1.05))], STALL_POTS["market_stall_c"])
 
 
 MODELS = [
@@ -370,9 +409,9 @@ MODELS = [
     ("tent_small", "Smaller long tent of dark woven cloth, front half closed", tent_small),
     ("tent_shelter", "Open-sided shelter: cloth over a ridge row and short edge poles, no side cloths", tent_shelter),
     ("pen_stone", "Low pen of rough stones with one opening", pen_stone),
-    ("market_stall_a", "Market stall: an undyed cloth awning sagging between four corner poles, pots, bowls and a basket on a low board and on the ground", market_stall_a),
-    ("market_stall_b", "Market stall: an ochre cloth awning on four corner poles, baskets and bowls on a low board and on the ground", market_stall_b),
-    ("market_stall_c", "Market stall: a sage cloth awning on four corner poles, jars and bowls on a low board and on the ground", market_stall_c),
+    ("market_stall_a", "Market stall: an undyed cloth awning sagging between four corner poles, square baskets on a low board and on the ground, clay pots under the awning", market_stall_a),
+    ("market_stall_b", "Market stall: an ochre cloth awning on four corner poles, square baskets on a low board and on the ground, clay pots under the awning", market_stall_b),
+    ("market_stall_c", "Market stall: a sage cloth awning on four corner poles, square baskets on a low board and on the ground, clay pots under the awning", market_stall_c),
 ]
 
 # smooth bodies: only edges sharper than this are hard

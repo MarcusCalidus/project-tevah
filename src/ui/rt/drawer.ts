@@ -2,7 +2,7 @@
  * The drawer: everybody's work at a glance (role and place, each with its member), and the standing routine (rules section 7): which
  * ways of holding the worship evening take turns, whether rest days are kept, which evening comes next, when the family next comes home,
  * where the coming home stands, and the word when rest is not kept. Talking a disagreement through and comforting one another stand here
- * too, where the view offers them. A card that scrolls inside itself; built when the routine changed, its lines kept current in place.
+ * too, where the view offers them. Under the evening's switches, above comforting and above the rest switch, the line of decision 204 (`stay.ts`). A card that scrolls inside itself; built when the routine changed, its lines kept current in place.
  */
 import { t } from '../../i18n/index.ts';
 import { memberKey, prepareTopicKeys, seasonKey, worshipFormatKey } from '../../i18n/keys.ts';
@@ -10,6 +10,7 @@ import { rtGatheringKey, rtRoleKey, rtStayKey } from '../../i18n/rt-keys.ts';
 import { MEMBERS, PREPARE_TOPICS, rt, WORSHIP_FORMATS } from '../../sim/index.ts';
 import type { RtView, RtWorship } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
+import { createCheckMark } from '../mark.ts';
 import type { RtCtx } from './ctx.ts';
 import { say } from './keys.ts';
 import { workPlace } from './places.ts';
@@ -66,9 +67,14 @@ export function buildDrawer(ctx: RtCtx, view: RtView): SideContent {
   const worship = h('div', 'rt-worship');
   worship.setAttribute('role', 'group');
   worship.setAttribute('aria-label', t('ui.rt.drawer.worship'));
-  worship.append(h('h4', 'rt-sub-h', t('ui.rt.drawer.worship')));
+  const worshipHead = h('h4', 'rt-sub-h', t('ui.rt.drawer.worship'));
+  // The ways of holding the evening are a content item (`worship.formats`): its mark while it is not yet checked, as the turn page's plan has it.
+  const worshipMark = createCheckMark('worship.formats');
+  if (worshipMark) worshipHead.append(' ', worshipMark);
+  worship.append(worshipHead);
   const rotation = view.routine.rotation;
   const choices = h('div', 'rt-choices');
+  const toggles: HTMLElement[] = [];
   for (const option of OPTIONS) {
     const on = rotation.some((entry) => same(entry, option));
     const toggle = (): void => {
@@ -78,6 +84,7 @@ export function buildDrawer(ctx: RtCtx, view: RtView): SideContent {
     const node = button('', toggle, { className: 'btn rt-choice rt-toggle', focus: `worship:${option.format}:${option.topic ?? '-'}`, pressed: on });
     node.append(h('b', 'rt-choice-word', worshipText(option)), h('small', 'rt-choice-note', t(on ? 'ui.plan.on' : 'ui.plan.off')));
     choices.append(node);
+    toggles.push(node);
   }
   worship.append(choices);
   if (!view.routine.arranged) worship.append(h('p', 'rt-warning', t('ui.rt.drawer.worship_none')));
@@ -85,6 +92,9 @@ export function buildDrawer(ctx: RtCtx, view: RtView): SideContent {
   const due = h('p', 'rt-next-home');
   const stay = h('p', 'rt-stay');
   worship.append(next, due, stay);
+  // Decision 204: while arranging the evening would call the family home, what the stay would keep them from, last in the group (stay.ts).
+  const evening = ctx.stay?.line('evening', toggles);
+  if (evening) worship.append(evening);
   live.push((v) => {
     const entry = v.routine.next;
     next.hidden = entry === null;
@@ -102,7 +112,10 @@ export function buildDrawer(ctx: RtCtx, view: RtView): SideContent {
   const restToggle = button('', () => void ctx.act({ type: 'set_rest', on: !restOn }), { className: 'btn rt-choice rt-toggle', focus: 'rest', pressed: restOn });
   restToggle.append(h('b', 'rt-choice-word', t('ui.rt.drawer.rest')), h('small', 'rt-choice-note', t(restOn ? 'ui.plan.on' : 'ui.plan.off')));
   const neglected = h('p', 'rt-warning', t('ui.rt.drawer.rest_neglected'));
-  rest.append(restToggle, neglected);
+  // Decision 234: while switching the rest days on would call the family home, what the stay would keep them from, directly above the
+  // switch (stay.ts); switched on, it goes.
+  const restStay = ctx.stay?.line('rest', [restToggle]);
+  rest.append(...(restStay ? [restStay] : []), restToggle, neglected);
   live.push((v) => {
     neglected.hidden = !v.routine.restNeglected;
   });
@@ -114,7 +127,9 @@ export function buildDrawer(ctx: RtCtx, view: RtView): SideContent {
   const comfort = button(t('ui.plan.comfort'), () => void ctx.act({ type: 'comfort' }), { className: 'btn rt-comfort', focus: 'drawer-comfort' });
   const talkLine = h('p', 'rt-gathering');
   const comfortLine = h('p', 'rt-gathering');
-  together.append(talk, talkLine, comfort, comfortLine);
+  // Decision 204: what the stay of comforting one another would keep the family from, directly above its button (stay.ts).
+  const comfortStay = ctx.stay?.line('comfort', [comfort]);
+  together.append(talk, talkLine, ...(comfortStay ? [comfortStay] : []), comfort, comfortLine);
   live.push((v) => {
     talk.hidden = !v.talkPossible;
     comfort.hidden = !v.comfortPossible;

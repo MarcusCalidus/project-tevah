@@ -21,7 +21,7 @@ describe('campaign options', () => {
   });
 
   it('collects repeated strategies once each, in the order given', () => {
-    expect(parseOptions(['--strategy', 'no_rest', '--strategy', 'reference', '--strategy', 'no_rest']).strategies).toEqual(['no_rest', 'reference']);
+    expect(parseOptions(['--strategy', 'few_farmers', '--strategy', 'reference', '--strategy', 'few_farmers']).strategies).toEqual(['few_farmers', 'reference']);
   });
 
   it.each([

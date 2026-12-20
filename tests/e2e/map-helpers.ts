@@ -5,6 +5,27 @@ import { expect, openGame } from './fixtures.ts';
 export const map = (page: Page) => page.locator('.map-view');
 
 /**
+ * Waits until the map has drawn every frame that opening it asks for, so that a test can go on to say that nothing more is drawn.
+ * The marks alone do not say that. The last paint of the ground asks for its frame up to 0.3 s later (`PAINT_FRAME_MS` in
+ * `src/render/index.ts`), and the one draw of everything in the scene (step 26k: not counted as a frame, marked `data-drawn-all`) can
+ * run in between. That frame then comes late: measured on the landscape phone's project with the software renderer, 2.1 to 3.7 s
+ * after `data-painted="1"` in about half of the runs, and within 0.25 s in the others. A test that read the frame count 0.3 s after
+ * the marks could read it before that frame, and counted it as drawn "while nothing moves" (CI on pull request 136, 2026-12-18: 12
+ * for 11).
+ *
+ * So: the two marks; then 0.4 s, by which a frame the last paint asked for has been asked for; then two animation frames of the
+ * page (as `settled` in turn-helpers.ts), which come only once frames are let through again, and after any frame asked for before
+ * them. The wait draws nothing in the map and counts no frame, and it does not wait for the map to stop moving: a map that goes on
+ * drawing is still drawing when the test counts. What a test asserts after it is unchanged.
+ */
+export async function mapAtRest(page: Page, timeout = 60_000): Promise<void> {
+  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout });
+  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+}
+
+/**
  * Opens the fixture page; false on a portrait phone, where the rotate screen hides the map.
  * The fixture is `early`, not `start`: in the first season the commission's texts lie over the map
  * and take the pointer and the keys until the player has read them.
@@ -89,4 +110,32 @@ export function signedYaw(value: string): number {
 /** As openFixture, for specs of projects where the map is never hidden: fails if it is not shown. */
 export async function openFixtureShown(page: Page, testInfo: TestInfo, query: string): Promise<void> {
   expect(await openFixture(page, testInfo, query), 'the map is shown in this project').toBe(true);
+}
+
+/**
+ * The page of the game in real time with a fixture carried over, as `openMap` opens the turn page (step 32b): the fixture
+ * `early` by default, which opens on the play screen with nothing over the map. False on a portrait phone, where the rotate screen
+ * hides the map.
+ */
+export async function openRtMap(page: Page, testInfo: TestInfo, query = '', lang = 'en'): Promise<boolean> {
+  return openRtFixture(page, testInfo, `lang=${lang}&fixture=early&quality=low${query}`);
+}
+
+/** As `openFixture`, on the page of the game in real time: the query names its own fixture, quality, still, hex and zoom. */
+export async function openRtFixture(page: Page, testInfo: TestInfo, query: string): Promise<boolean> {
+  await openGame(page, query);
+  await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-ready', '1');
+  if (testInfo.project.metadata['rotateScreen'] === true) return false;
+  await expect(map(page)).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+  return true;
+}
+
+/** As `openMapShown`, on the page of the game in real time. */
+export async function openRtMapShown(page: Page, testInfo: TestInfo, query = '', lang = 'en'): Promise<void> {
+  expect(await openRtMap(page, testInfo, query, lang), 'the map is shown in this project').toBe(true);
+}
+
+/** As `openFixtureShown`, on the page of the game in real time. */
+export async function openRtFixtureShown(page: Page, testInfo: TestInfo, query: string): Promise<void> {
+  expect(await openRtFixture(page, testInfo, query), 'the map is shown in this project').toBe(true);
 }

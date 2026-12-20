@@ -8,9 +8,10 @@
   ark_climb_pole     a notched pole leaning at a slant, a quick way up to a low platform
   ark_beam_stack     long hewn beams stacked on two bearers, their ends showing
   ark_plank_stack    long planks stacked flat
-  ark_tar_pot        a pot of tar on hearth stones over a fire pit, a stirring pole leaning in it
-  ark_chips          a heap of chips from hewing
-  ark_hewing         a log on two trestles, hewn square along half its length, chips beneath
+  ark_tar_pot        a pot of tar on hearth stones over a fire pit
+  ark_chips          chips from hewing, scattered flat on the ground (no heap)
+  ark_hewing         a log lying low on the ground, hewn square along half its length to 0.46 m, the
+                     height where the hewing clip's adze comes down; chips scattered flat beside it
 
 Section 3 of CONTRIBUTING: poles stand only at the ends of the bearers they carry, bearers are no
 longer than the deck or ramp is wide (nothing sticks out to make a cross from above), the one brace of
@@ -27,7 +28,7 @@ import models_ark as A
 import models_props
 from models_buildings import beam
 from palette import linear
-from tevah_lib import Builder, chamfer_profile, col_mix, n3, path_line, ring_profile, rng_for
+from tevah_lib import Builder, chamfer_profile, col_mix, path_line, ring_profile, rng_for
 
 LEVEL = 2.8
 PLAT_X, PLAT_Y = 3.6, 1.6
@@ -143,49 +144,79 @@ def plank_stack():
 
 
 def tar_pot():
-    b = models_props.tar_pot_pit()
-    rng = rng_for("ark_tar_pot")
-    # the stirring pole leans in the pot, at a slant, in the plane of the camera's view
-    A.obox(b, (0.05, 0.05, 0.4), (-0.25, -1.2, 2.1), 0.06, 0.06, A.wood_col(A.fresh_wood(rng), 2, ground=False), up=(0, 1, 1))
-    return b
+    """The pot of tar over its fire pit. No stirring pole stands in it (step 26f: a pole leaning out of
+    the round pot stood upright out of its middle from the side it leant towards, a post out of a ring;
+    the boilers tend the fire with their hands, and nobody holds a pole). The pot is a tenth narrower
+    than the pit's own (0.45 m across the half at its widest, 0.86 m high): with the boilers standing a
+    little to either side of the line through its middle (src/art/ark.ts), it never lies round a
+    boiler's head from any of the eight directions (tests/unit/art/tar-pot.test.ts)."""
+    return models_props.tar_pot_pit(pot_r=0.9)
+
+
+# The hewing log (step 26f): its hewn top lies where the hewing clip's adze comes down, 0.46 m up
+# (tools/blender/figures_moves.py `hew`, 0.62 m in front of the feet; src/render/rt-spots.ts HEW_END),
+# so the log lies low on the ground, not on trestles (on them its top was 1.49 m up and
+# the adze swung under it).
+HEW_TOP = 0.46
+HEW_HALF = 0.19  # half the hewn log's width
+LOG_HALF = 3.6  # half its length
+
+
+def scatter_chips(b, rng, n, inside, seed, lift=0.0):
+    """n flat chips on the ground where `inside(x, y)` holds, each lying almost flat, a few overlapping:
+    no heap, so no outline that could stand round a head from any side."""
+    placed = 0
+    tries = 0
+    while placed < n and tries < n * 40:
+        tries += 1
+        x, y = rng.uniform(-4.0, 4.0), rng.uniform(-2.0, 2.0)
+        if not inside(x, y):
+            continue
+        s = rng.uniform(0.05, 0.11)
+        rot = Matrix.Rotation(rng.uniform(0, math.pi), 3, "Z")
+        tilt = Matrix.Rotation(rng.uniform(-0.12, 0.12), 3, "X")
+        # the map sets every piece of gear 0.04 m into the ground (render/ark.ts `buildGear`): a chip lies just
+        # above it; every eighth is trodden in, at the file's ground (and so the build sets nothing down)
+        z = lift + (0.0 if placed % 8 == 0 else 0.046 + 0.012 * rng.random())
+        if placed % 8 == 0:
+            tilt = Matrix.Identity(3)
+        c = Vector((x, y, z))
+        col = col_mix(linear("wood_end"), linear("wood_light"), rng.random())
+        pts = [c + rot @ tilt @ Vector(q) for q in ((-s, -s * 0.6, 0), (s, -s * 0.6, 0), (s, s * 0.6, 0.008), (-s, s * 0.6, 0.008))]
+        A.poly(b, pts, "wood_adzed", col, (0, 0, 1), rot @ Vector((1, 0, 0)))
+        placed += 1
 
 
 def chips():
+    """Chips from hewing on the ground: flat, scattered over an uneven patch, thicker towards its middle,
+    no heap (step 26f: the heap's round outline stood behind a hewer's head from the sides)."""
     rng = rng_for("ark_chips")
     b = Builder()
-    pale = lambda p, d, r: col_mix(linear("wood_end"), linear("wood"), 0.35 + 0.3 * n3(p, 3.0, 1.0))  # noqa: E731
-    b.blob((0, 0, 0.0), (1.4, 1.0, 0.28), "wood_adzed", pale, subdiv=3, amp=0.25, freq=1.6, seed=2.0, cuts=[((0, 0, -1), 0.0)])
-    for k in range(70):
-        a = rng.uniform(0, 2 * math.pi)
-        r = rng.uniform(0, 1.0) ** 0.6
-        x, y = math.cos(a) * r * 1.6, math.sin(a) * r * 1.2
-        z = 0.28 * max(0.0, 1 - (x / 1.4) ** 2 - (y / 1.0) ** 2) ** 0.5 + 0.01
-        s = rng.uniform(0.05, 0.11)
-        rot = Matrix.Rotation(rng.uniform(0, math.pi), 3, "Z")
-        c = Vector((x, y, z))
-        col = col_mix(linear("wood_end"), linear("wood_light"), rng.random())
-        pts = [c + rot @ Vector(q) for q in ((-s, -s * 0.6, 0), (s, -s * 0.6, 0), (s, s * 0.6, 0.012), (-s, s * 0.6, 0.012))]
-        A.poly(b, pts, "wood_adzed", col, (0, 0, 1), rot @ Vector((1, 0, 0)))
+
+    def inside(x, y):
+        a = math.atan2(y, x)
+        r = 1.0 + 0.22 * math.cos(3 * a + 0.7) + 0.12 * math.sin(5 * a + 1.3)
+        q = math.hypot(x / 1.2, y / 0.9) / r  # within the gear's room (art/ark.ts GEAR_SIZE: 1.6 by 1.2)
+        return q < 1 and rng.random() < 1.15 - q
+
+    scatter_chips(b, rng, 150, inside, 2.0)
     return b
 
 
 def hewing():
-    """A log on two trestles: its west half still round in its bark, its east half hewn square."""
+    """A log lying low on the ground, hewn square along its length to the height where the adze comes
+    down, the two hewers at its ends dressing its top; chips scattered flat beside it. Until round 3 of
+    step 26f its west half was round in its bark to its end, and from the turned views that round end lay
+    just behind a hewer's head (CONTRIBUTING section 3); a round middle between hewn ends did the same
+    with its shoulder, seen along the log. No chock or block beside it: a short block against a long log
+    is a T from above and two opposite each other a cross."""
     rng = rng_for("ark_hewing")
     b = Builder()
-    from models_buildings import trestle
-
-    for x in (-2.2, 2.2):
-        t = trestle()
-        b.merge(t, Matrix.Translation((x, 0, 0)))
-    z = 0.8 + 0.07 + 0.3
-    # round half
-    pts = path_line((-3.6, 0, z), (0.0, 0, z), 6)
-    b.sweep(pts, ring_profile(lambda i, s: 0.32, 9, 1.0, rough=0.06), "bark_conifer", linear("bark"), cap0=True, cap1=False, cap_mat="wood_end", cap_col=linear("wood_end"))
-    # hewn half: square, its end showing the grain
-    A.abox(b, (0.0, -0.27, z - 0.27), (3.6, 0.27, z + 0.27), 0, A.wood_col(A.fresh_wood(rng), 3, ground=False))
-    c = chips()
-    b.merge(c, Matrix.Translation((1.2, -0.8, 0)) @ Matrix.Diagonal((0.8, 0.8, 0.7, 1)))
+    # the log, hewn on its top and sides, its foot on the ground, each end showing the grain
+    A.abox(b, (-LOG_HALF, -HEW_HALF, 0.0), (LOG_HALF, HEW_HALF, HEW_TOP), 0, A.wood_col(A.fresh_wood(rng), 3, ground=False))
+    # chips: flat, scattered along both flanks, none past the log's ends (where the hewers stand) and
+    # none under it
+    scatter_chips(b, rng, 70, lambda x, y: 0.4 < abs(x) < LOG_HALF - 0.4 and HEW_HALF + 0.1 < abs(y) < 1.1 and rng.random() < 1.2 - abs(y), 3.0)
     return b
 
 
@@ -197,9 +228,9 @@ MODELS = [
     ("ark_climb_pole", "A notched climbing pole leaning at a slant", climb_pole),
     ("ark_beam_stack", "Long hewn beams stacked on two bearers, ends showing", beam_stack),
     ("ark_plank_stack", "Long planks stacked flat on two bearers", plank_stack),
-    ("ark_tar_pot", "A pot of tar over a fire pit with a stirring pole leaning in it", tar_pot),
-    ("ark_chips", "A heap of chips from hewing", chips),
-    ("ark_hewing", "A log on two trestles, half hewn square, chips beneath", hewing),
+    ("ark_tar_pot", "A pot of tar over a fire pit", tar_pot),
+    ("ark_chips", "Chips from hewing, scattered flat on the ground", chips),
+    ("ark_hewing", "A log lying low on the ground, hewn square, chips scattered beside it", hewing),
 ]
 
 CATEGORY = {name: "ark_gear" for name, _d, _f in MODELS}

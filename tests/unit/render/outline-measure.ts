@@ -11,9 +11,12 @@ export const STRAIGHT_TOL = 0.01;
 
 /**
  * Where `fn` crosses `level` (marching squares, 1/40 apart): the longest run along a hex border,
- * and how far the line lies from an outline (`dist`, a signed distance), where `seen`.
+ * and how far the line lies from an outline (`dist`, a signed distance), where `seen`. `straight`,
+ * if given, is told every longest straight stretch found from each point of the line (its two ends),
+ * so that a test can ask which way the straight stretches run; `tol` is how far a straight stretch
+ * may stray from its chord (STRAIGHT_TOL unless given).
  */
-export function measure(rect: Rect, fn: (x: number, z: number) => number, level: number, dist: (x: number, z: number) => number, seen: (x: number, z: number) => boolean = () => true): { longestRun: number; meanDistance: number; maxDistance: number; runEnd: [number, number]; longestStraight: number; straightAt: [number, number] } {
+export function measure(rect: Rect, fn: (x: number, z: number) => number, level: number, dist: (x: number, z: number) => number, seen: (x: number, z: number) => boolean = () => true, straight?: (ax: number, az: number, bx: number, bz: number) => void, tol: number = STRAIGHT_TOL): { longestRun: number; meanDistance: number; maxDistance: number; runEnd: [number, number]; longestStraight: number; straightAt: [number, number] } {
   const step = 1 / 40;
   const x0 = rect.x0 - 0.5;
   const z0 = rect.z0 - 0.5;
@@ -107,7 +110,7 @@ export function measure(rect: Rect, fn: (x: number, z: number) => number, level:
           let ok = len > 1e-9;
           for (let k = i + 1; k <= j && ok; k++) {
             const [px, pz] = kept[k] as [number, number];
-            if (Math.abs((px - ax) * (bz - az) - (pz - az) * (bx - ax)) / len > STRAIGHT_TOL) ok = false;
+            if (Math.abs((px - ax) * (bz - az) - (pz - az) * (bx - ax)) / len > tol) ok = false;
           }
           if (!ok) break;
           j++;
@@ -115,6 +118,7 @@ export function measure(rect: Rect, fn: (x: number, z: number) => number, level:
         const [ax, az] = kept[i] as [number, number];
         const [bx, bz] = kept[j] as [number, number];
         const len = Math.hypot(bx - ax, bz - az);
+        straight?.(ax, az, bx, bz);
         if (len > longestStraight) {
           longestStraight = len;
           straightAt = [(ax + bx) / 2, (az + bz) / 2];

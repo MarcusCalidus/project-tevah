@@ -1,7 +1,7 @@
 /**
  * Everything that stands on the land: trees and stumps, the dwellings of home and of the
- * settlements, their walls, the furniture of the building ground, piles of logs and raw tar, tar
- * seeps, rocks on the hills, stones in the fords. Places come from the art's layout functions
+ * settlements, their walls, the furniture of the building ground, piles of logs and raw tar, rocks
+ * on the hills, stones in the fords (a tar seep is the ground's own pool). Places come from the art's layout functions
  * (art/placement.ts); shapes come from the model library. All of it is drawn as a few batched meshes
  * (one per material; the stumps and their far blocks, which sink and rise as a whole, have their own:
  * one per stump kind and material), so the whole map costs a handful of draw calls, and each instance
@@ -14,26 +14,29 @@
  * as the art's layout asks (a tree's height, a house's footprint, a wall's length).
  */
 
+import type { GroundView } from '../art/ground-view.ts';
 import { BatchedMesh, Color, Euler, Group, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { keepInBounds } from './bounds.ts';
 import type { BufferGeometry, Material } from 'three';
-import { groundModel, newSample, sampleGround, SEEP } from '../art/ground.ts';
 import { hashInts, Variation } from '../art/hash.ts';
 import { worldCentre } from '../art/hex.ts';
 import type { Point } from '../art/hex.ts';
 import { piecesAround } from '../art/plots.ts';
 import { BERM_SECTION, BermCache, bermStones, clearPieces } from './berms.ts';
 import { patchObject } from './shaders.ts';
-import { arkOutline, BERM_HEIGHT, coverAt, fieldEdgeLayout, homeLayout, pileLayout, riverCourse, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
+import { arkOutline, BERM_HEIGHT, coverAt, fieldEdgeLayout, fordStonesAt, homeLayout, pileLayout, scatterAt, settlementLayout, sheafLayout, STAND_STEP, keptTree, standAt, timberLevel, TIMBER_LEVELS } from '../art/placement.ts';
 import type { BuildingPlace, CoverPlace, FencePlace, ScatterPlace, StumpPlace, ThingPlace, TreePlace, WallPlace } from '../art/placement.ts';
+import { laidFencePieces } from '../art/rounds.ts';
 import type { FieldLook } from '../art/ground.ts';
 import { siteWork } from '../art/ark.ts';
-import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { GameMap } from '../sim/index.ts';
 import { hexAtPoint, neighbourOf } from './coords.ts';
 import { shownAt, shownHex, shownKey } from './explored.ts';
+import { landVersion } from '../art/features.ts';
 import type { HeightGrid } from './heights.ts';
 import type { Model, ModelKind, ModelLibrary } from './models.ts';
 import type { Quality } from './quality.ts';
+import { fittedScale } from './rt-home.ts';
 import { doorVariant } from './standins.ts';
 import { posedTool } from './tools.ts';
 import type { ToolKind } from './tools.ts';
@@ -161,11 +164,13 @@ const CROWN_FILL = 1.3;
  * and the mist over it (with the hidden neighbours: a hex whose neighbour is hidden again, in an
  * earlier year, is placed anew); a wood's timber level; a field's look; the pieces of the fields on
  * and round it (their banks, and the scatter that keeps off them); for a field its neighbours' mist
- * too, because its piece, its berm and its rows reach over them; and a pile's size.
+ * too, because its piece, its berm and its rows reach over them; a pile's size; and the land's
+ * features on it as told (art/features.ts landVersion, step 26i: a mass, the river or a path there
+ * that changed when land beside it was told).
  */
-export function hexBuildKey(map: GameMap, view: PlayerView, index: number, level: number, look: FieldLook | undefined, pile: { readonly logs: number; readonly rawTar: number } | undefined): string {
+export function hexBuildKey(map: GameMap, view: GroundView, index: number, level: number, look: FieldLook | undefined, pile: { readonly logs: number; readonly rawTar: number } | undefined): string {
   const terrain = map.hexes[index]?.terrain;
-  let key = shownKey(map, view, index);
+  let key = `${shownKey(map, view, index)}:l${landVersion(map, index)}`;
   if (terrain === 'forest') key += `:t${level}`;
   if (terrain === 'field') key += `:f${look ?? 'bare'}`;
   key += `:v${piecesAround(map, index)}`;
@@ -208,7 +213,6 @@ export class ObjectLayer {
   private readonly q = new Quaternion();
   private readonly e = new Euler();
   private readonly tint = new Color();
-  private readonly sample = newSample();
 
   constructor(map: GameMap, library: ModelLibrary, heights: HeightGrid, quality: Quality) {
     this.map = map;
@@ -269,7 +273,7 @@ export class ObjectLayer {
   }
 
   /** The view the layer was last brought in line with (exploration). */
-  private view: PlayerView | null = null;
+  private view: GroundView | null = null;
 
   /**
    * Adds an instance of every part of a model with one transform; returns what was placed. The one
@@ -391,34 +395,13 @@ export class ObjectLayer {
   private readonly tools = new Map<ToolKind, Model | null>();
   private readonly toolGeometries: BufferGeometry[] = [];
 
-  /** A wattle fence along a layout's points: straight pieces end to end, each fitted to its stretch. */
-  private fence(owner: string, f: FencePlace): void {
+  /** A wattle fence along a layout's points: the pieces rounds.ts `laidFencePieces` lays (it says which stretches stay out, and why). */
+  private fence(owner: string, f: FencePlace, stalls: readonly ThingPlace[] = []): void {
     const model = this.library.get('fence', 0);
     if (!model) return;
-    let piece = 0;
-    for (let i = 0; i + 1 < f.points.length; i++) {
-      const a = f.points[i] as { x: number; y: number };
-      const b = f.points[i + 1] as { x: number; y: number };
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      const yaw = Math.atan2(-(b.y - a.y), b.x - a.x);
-      const n = Math.max(1, Math.round(len / (model.size.x * M)));
-      // Only stretches that face the view: a wattle fence seen along its length shows its stakes
-      // against its rods, a row of small crosses (CONTRIBUTING section 3).
-      if (Math.abs(Math.sin(yaw)) > Math.sin((30 * Math.PI) / 180)) {
-        piece += n;
-        continue;
-      }
-      for (let k = 0; k < n; k++, piece++) {
-        if (piece === f.gap) continue;
-        const t = (k + 0.5) / n;
-        const x = a.x + (b.x - a.x) * t;
-        const z = a.y + (b.y - a.y) * t;
-        // Never across a path: a piece where a way runs is left out.
-        sampleGround(groundModel(this.map), x, z, 64, this.sample);
-        if (this.sample.wear > 0.02) continue;
-        const y = this.heights.lowest(x, z, len / n / 2) - 0.002;
-        this.add(owner, model, this.compose(x, y, z, yaw, len / n / model.size.x, M * 0.9, M), null);
-      }
+    for (const p of laidFencePieces(this.map, f, stalls, model.size.x * M)) {
+      const y = this.heights.lowest(p.x, p.y, p.len / 2) - 0.002;
+      this.add(owner, model, this.compose(p.x, y, p.y, p.yaw, p.len / model.size.x, M * 0.9, M), null);
     }
   }
 
@@ -429,9 +412,8 @@ export class ObjectLayer {
     const base = this.heights.lowest(b.x, b.y, Math.max(b.width, b.depth) * 0.55) - 0.012;
     if (model.metric) {
       // Uniform scale: the house keeps its shape; it fits the layout's footprint, within reason.
-      const fit = Math.min(b.width / (model.size.x * M), b.depth / (model.size.z * M));
-      const k = kind === 'house' ? clamp(fit, 0.5, 1.15) : clamp(fit, 0.85, 1.15);
-      const s = M * k;
+      // (rt-home.ts keeps the eight off the house as this draws it.)
+      const s = M * fittedScale(b, model.size.x, model.size.z, kind === 'house' ? 'house' : 'dwelling');
       this.add(owner, model, this.compose(b.x, base + 0.012 * 0.6, b.y, -b.rotation, s, s, s), null);
       return;
     }
@@ -493,7 +475,7 @@ export class ObjectLayer {
    * brought to the site, in steps that follow the stocks (art/ark.ts), and the tools laid by. The gear at the work (trestles, stacks, staging, the tar pot) is
    * the ark layer's (ark.ts), as the work moves along the hull.
    */
-  private site(view: PlayerView): void {
+  private site(view: GroundView): void {
     const s = siteWork(this.map, view);
     const key = JSON.stringify([s.logs, s.tar, s.tools]);
     if (key === this.siteKey) return;
@@ -513,7 +495,7 @@ export class ObjectLayer {
   }
 
   /** The ark's outline on the building ground, as the view's design sets it, until the frame's first timbers lie (rebuilt when the design's size changes). */
-  private outline(view: PlayerView): void {
+  private outline(view: GroundView): void {
     const begun = view.stages.some((s) => s.stage === 'frame' && (s.built > 0 || s.finished));
     const length = typeof view.design.hull_length === 'number' && !begun ? view.design.hull_length : null;
     const width = typeof view.design.hull_width === 'number' ? view.design.hull_width : null;
@@ -553,51 +535,18 @@ export class ObjectLayer {
     }
   }
 
-  /** The stones across the ford of hex `index` (fords in the order of the map's hexes, as riverCourse lists them). */
+  /** The stones across the ford of hex `index` (art/placement.ts fordStonesAt: across the river as told). */
   private fordStones(owner: string, index: number): void {
-    const course = riverCourse(this.map);
-    const which = this.map.hexes.filter((h) => h.terrain === 'ford').findIndex((h) => h.index === index);
-    for (const [f, ford] of course.fords.entries()) {
-      if (f !== which) continue;
-      let best: { x: number; y: number; width: number } | null = null;
-      let dir = { x: 1, z: 0 };
-      let bd = Infinity;
-      for (const river of course.rivers) {
-        river.forEach((p, i) => {
-          const d = Math.hypot(p.x - ford.x, p.y - ford.y);
-          if (d < bd) {
-            bd = d;
-            best = p;
-            const a = river[Math.max(0, i - 2)] as { x: number; y: number };
-            const b = river[Math.min(river.length - 1, i + 2)] as { x: number; y: number };
-            const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-            dir = { x: (b.x - a.x) / len, z: (b.y - a.y) / len };
-          }
-        });
-      }
-      if (!best) continue;
-      const centre = best as { x: number; y: number; width: number };
-      const across = { x: -dir.z, z: dir.x };
-      const v = new Variation(hashInts(f, 311));
-      const half = centre.width * 0.62;
-      for (let lane = -1; lane <= 1; lane++) {
-        for (let t = -half; t <= half; t += 0.034) {
-          if (lane !== 0 && v.next() < 0.6) continue;
-          const o = lane * 0.05 + v.range(-0.012, 0.012);
-          const x = centre.x + across.x * (t + v.range(-0.008, 0.008)) + dir.x * o;
-          const z = centre.y + across.z * (t + v.range(-0.008, 0.008)) + dir.z * o;
-          const r = v.range(0.011, 0.02);
-          const stone = this.library.get('stone', v.int(0, 2));
-          if (stone) this.add(owner, stone, this.compose(x, this.heights.at(x, z) - r * 0.2, z, v.range(0, 6.28), r * 1.2, r * 1.1, r), null);
-        }
-      }
+    for (const st of fordStonesAt(this.map, index)) {
+      const stone = this.library.get('stone', st.variant);
+      if (stone) this.add(owner, stone, this.compose(st.x, this.heights.at(st.x, st.y) - st.r * 0.2, st.y, st.rotation, st.r * 1.2, st.r * 1.1, st.r), null);
     }
   }
 
   // ----- What the state changes -----
 
   /** Brings trees, stumps, settlements and piles in line with a view; only hexes whose look changed are rebuilt. */
-  update(view: PlayerView, looks: ReadonlyMap<number, FieldLook> = new Map()): void {
+  update(view: GroundView, looks: ReadonlyMap<number, FieldLook> = new Map()): void {
     this.view = view;
     this.outline(view);
     this.site(view);
@@ -617,7 +566,8 @@ export class ObjectLayer {
       if (hex.terrain === 'forest') this.stand(owner, hex.index, level);
       if (hex.terrain === 'settlement') this.settlement(owner, hex.index);
       if (hex.terrain === 'field') this.field(owner, hex.index, this.looks.get(hex.index) ?? 'bare');
-      if (hex.terrain === 'tarpit') this.seep(owner, hex.index);
+      // A tar pit is the ground's own dark pool in its uneven hollow (art/ground.ts seepAt): the seep's model
+      // (tar_seep.glb) is not drawn, as its rim and glossy skin showed a crescent and a glint (step 26l).
       if (hex.terrain === 'ford') this.fordStones(owner, hex.index);
       if (hex.terrain === 'hill') this.rocks(owner, hex.index);
       this.scatter(owner, hex.index);
@@ -638,7 +588,7 @@ export class ObjectLayer {
     }
     for (const c of s.clusters) this.thing(owner, this.library.fromFile('cluster') ? 'cluster' : 'house', Math.floor(c.variation * 97), c, 0.006);
     for (const d of s.dwellings) this.thing(owner, 'house', Math.floor(d.variation * 89), d, 0.006);
-    if (s.fences.length > 0 && this.library.fromFile('fence')) for (const f of s.fences) this.fence(owner, f);
+    if (s.fences.length > 0 && this.library.fromFile('fence')) for (const f of s.fences) this.fence(owner, f, s.stalls);
     else for (const w of s.walls) this.wall(owner, w);
     if (s.smithy && this.library.fromFile('smithy')) this.thing(owner, 'smithy', 0, s.smithy, 0.004);
     if (s.wares && this.library.fromFile('wares')) this.thing(owner, 'wares', 0, s.wares);
@@ -894,18 +844,6 @@ export class ObjectLayer {
     }
   }
 
-  /** A tar seep's glossy film where the art paints the seep. */
-  private seep(owner: string, index: number): void {
-    const model = this.library.get('tarSeep', 0);
-    const hex = this.map.hexes[index];
-    if (!model || !hex) return;
-    const c = worldCentre(hex.col, hex.row);
-    const x = c.x + SEEP.x;
-    const z = c.y + SEEP.y;
-    const y = this.heights.at(x, z) - 0.004;
-    this.add(owner, model, this.compose(x, y, z, 0, (2 * SEEP.rx * 0.9) / model.size.x, M, (2 * SEEP.ry * 0.9) / model.size.z), null);
-  }
-
   /** A few rocks on a hill's flanks, never at its middle (where a figure stands), and now and then an outcrop. */
   private rocks(owner: string, index: number): void {
     const hex = this.map.hexes[index];
@@ -1027,7 +965,7 @@ export class ObjectLayer {
 
   private fullShadows = true;
 
-  setQuality(quality: Quality, view: PlayerView | null): void {
+  setQuality(quality: Quality, view: GroundView | null): void {
     const rebuild = quality.treeShare !== this.quality.treeShare || quality.treeDetail !== this.quality.treeDetail || quality.groundCover !== this.quality.groundCover;
     this.quality = quality;
     for (const [material, b] of this.allBatches()) b.castShadow = this.casts(material);

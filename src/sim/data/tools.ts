@@ -26,5 +26,3 @@ export const TOOL_WEAR: Readonly<Record<ToolSet, number>> = Object.freeze({
 /** Section 22: the smith's price for repairing one set, in food from the larder. */
 export const SMITH_PRICE = 6;
 
-/** Section 22: a set's condition is kept to this many decimals, so that repeated wear of 0.8 cannot drift across a word's limit. */
-export const TOOL_DECIMALS = 3;

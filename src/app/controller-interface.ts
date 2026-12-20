@@ -13,19 +13,8 @@ export type RaisedNoticeId = (typeof RAISED_NOTICES)[number];
 export { RAISED_NOTICES as RAISED_NOTICE_IDS } from './controller/index.ts';
 
 /** The controller's own types, for the interface to name what it is handed (never the controller itself). */
-export type {
-  Action,
-  ActionResult,
-  ActionType,
-  Controller,
-  ControllerStatus,
-  RaisedNotice,
-  Refusal,
-  SeasonReport,
-} from './controller/index.ts';
+export type { RaisedNotice } from './controller/index.ts';
 
 /** What the interface may use of the sound (`src/app/sound`): to report what is on the screen, and the player's switch. */
-import type { Sound } from './sound/index.ts';
 export type { SoundSituation } from './sound/index.ts';
 export type { ShortSound } from './sound/situation.ts';
-export type SoundPort = Pick<Sound, 'situation' | 'enabled' | 'setEnabled' | 'sound'>;

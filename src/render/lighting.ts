@@ -9,16 +9,17 @@
  * environment, so the map is lit in its final strength from the first frame it is shown; when the
  * sky arrives, or the level changes, one fades into the other over LIGHT_FADE seconds, also for a
  * player who asks for reduced motion (a change of light is not movement, and a jump would be worse).
- * The low level has a sun and a fill of its own (SUN_LOW, SKY_FILL_LOW), a little stronger, as it
- * settles there for good and has no cast shadow.
  * Nothing here needs the browser.
  */
+
+import { BOUNCE_TONE, SKY_FILL_TONE, SKY_SHADE_TONE, SUN_TONE } from '../art/light.ts';
+import { PALETTE, srgbToLinear } from '../art/palette.ts';
+import type { Rgb } from '../art/palette.ts';
 
 export type LightLevel = 'low' | 'medium' | 'high';
 
 /** The intensities of the sun and the three lights of the shade. */
 export interface Light {
-  /** The sun: weaker where the even fill lights the shade (it does not fall off to one side as the sky's picture does). */
   readonly sun: number;
   readonly hemi: number;
   readonly fill: number;
@@ -26,49 +27,123 @@ export interface Light {
 }
 
 /**
- * The sun's strength, the hemisphere's, the environment's, and the fill that stands in for the
- * environment (its strength measured as the environment's: the ratio SKY_FILL / ENV is fixed by
- * `strength`). The balance (step 13a, second round): a strong, warm sun and a weak, cool shade, so
- * that a cast shadow on open ground and a wall turned away from the sun read clearly at every level,
- * with sunlit ground about twice as light as ground in shadow, while the screen as a whole is about
- * as light as before. Where the sky's picture lights the shade (medium and high) the sun is SUN and
- * the shade is the hemisphere and a little environment; where the even fill lights it (the other
- * levels until the sky has arrived) the fill lights faces turned away from the sun as much as those
- * turned to it, so the sun is SUN_FILL_LIT, weaker, to keep the screen as light as before.
+ * The balance (step 27). The hemisphere is the sky that lights the shade: a face turned from the sun
+ * keeps its colour and its detail, clearly darker than in the sun and cooler, as the sky lights it and
+ * the sun is warm. With the sun and the sky's picture it was tuned (steps 13a and 13b) for a camera
+ * that looked north, with the sun behind it; the view turns since step 26k, and half the world was
+ * seen as silhouettes. The cause, measured in step 27 (`docs/progress.md`; L* of named patches at 1440 × 900,
+ * high, still): a face turned from the sun was lit by the hemisphere at 0.3 and the sky's picture at 0.06
+ * only, about a fifteenth of what the sun gives a lit wall, which left a plastered wall in shade at
+ * about L* 3 against 27 in the sun; the sky's picture at 0.06 gives a wall turned from the sun about a
+ * fiftieth of the light the even fill gave at 2.3, which `strength` counted as equal; and the shadow's
+ * intensity of 0.8, which leaves a fifth of the sun in a cast shadow, never reaches a face turned away.
  *
- * The low level (step 13b): no shadow map and no sky's picture, so the only thing that tells a face
- * turned to the sun from one turned away is the sun itself, from the south-east as at every level
- * (index.ts places it every frame; before step 13b it was placed only with the shadow map, and at
- * the low level shone straight down, which lit every wall alike). The even fill has no direction, so
- * every face turned away from the sun gets the same light whichever way it faces: no second sun.
- * SUN_LOW and SKY_FILL_LOW are SUN_FILL_LIT and SKY_FILL raised by the same share, so that sunlit
- * walls and roofs are about twice as light as walls turned away (2 to 2.5 times on screen), and the
- * open land, which the sun now meets at a slant, is as light on screen as it was under the overhead
- * sun. The fill's strength (as `strength` counts it) is then a few percent above the other levels',
- * which a change of level fades over LIGHT_FADE like any other.
+ * Now: the sun a little weaker and the hemisphere about four times stronger, so that a sunlit face is
+ * as light as before (within about one L*) and a face turned away gets about a quarter to a third of
+ * a sunlit wall's light; a cast shadow is lit by the sky alone (index.ts sets the shadow's intensity to
+ * SHADOW_INTENSITY), as a turned face is, and reads as clearly as before. The fill stands in for the
+ * sky's picture at the picture's true strength (ENV_WALL against FILL_WALL), so it is small, and the
+ * sun is the same with the fill as with the picture. The low level has the same lights with its own
+ * fill, a little stronger (it settles there for good and has no cast shadow), and is lit as the others
+ * are: its screen is made as light as it was by the exposure (EXPOSURE_LOW), which changes nothing
+ * in the balance of light and shade.
  */
-export const SUN = 5.5;
-export const SUN_FILL_LIT = 4.4;
-export const HEMI = 0.3;
+export const SUN = 4.25;
+/**
+ * The hemisphere's strength. Round 2 of step 27 gave the sky and the bounce darker tones (art/light.ts
+ * SKY_SHADE_TONE and BOUNCE_TONE, luma 0.30 and 0.13 against 0.77 and 0.29 before); this strength keeps
+ * a wall turned from the sun as light as before (HEMI x HEMI_WALL as with 1.27 and the old tones), and the
+ * sky's own share, which lights a cast shadow on open land, within about 5 %.
+ */
+export const HEMI = 3.15;
 export const ENV = 0.06;
-export const SKY_FILL = 2.3;
-/** The low level's sun and fill (see above): SUN_FILL_LIT and SKY_FILL times LOW_RAISE. */
+/** The share of the sun a cast shadow takes away: all of it, so a cast shadow is lit by the sky as a face turned from the sun is. */
+export const SHADOW_INTENSITY = 1;
+
+/**
+ * How much more of the sky's light needles and leaf cards take than a solid surface (shaders.ts
+ * TEVAH_FOLIAGE, FOLIAGE_GLSL): light passes between and through them, so a crown's side turned from the
+ * sun and the inside of a stand of trees stay green instead of going black (step 27). The conifers' bark
+ * takes it too: a trunk stands inside the crowns' shade, where the light between the trees reaches it (the
+ * trunks were the larger part of what stayed under L* 8 in a stand of trees). The extra share comes in the
+ * foliage's own colour as the sun shows it, not in the sky's blue-grey (FOLIAGE_TINT, `foliageExtra`), and
+ * falls where the sun does not: a face turned to the sun or lit by it takes FOLIAGE_LIT of it (none), one
+ * turned away and in shade all of it. With the extra in the sky's tone on every face (step 27, round 2)
+ * the crowns facing north went pale and dusty. At 2 the share of a stand of trees under L* 8 is 2 to 3 %
+ * (7 to 12 % without the extra) and the sunlit crowns are within 3 L* of how they were before step 27,
+ * measured in step 27 (`docs/progress.md`).
+ */
+export const FOLIAGE_SKY = 2;
+/** The share of the foliage's extra light (FOLIAGE_SKY) that a face turned to the sun, or lit by it fully, still takes. */
+export const FOLIAGE_LIT = 0;
+
+/** A palette tone in linear light. */
+const linear = (c: Rgb): [number, number, number] => [srgbToLinear(((c >> 16) & 255) / 255), srgbToLinear(((c >> 8) & 255) / 255), srgbToLinear((c & 255) / 255)];
+/**
+ * The light the foliage's extra share comes in (linear, only its colour counts): the sun's tone, so that a
+ * crown's shaded side keeps the hue and chroma its sunlit side has; for the bark under the crowns the sun's
+ * tone through the needles (PALETTE.needle), as light that came through them.
+ */
+export const FOLIAGE_TINT: readonly [number, number, number] = linear(SUN_TONE);
+export const FOLIAGE_TINT_UNDER: readonly [number, number, number] = linear(SUN_TONE).map((x, i) => x * (linear(PALETTE.needle.base)[i] as number)) as [number, number, number];
+
+/**
+ * The foliage's extra light (shaders.ts FOLIAGE_GLSL, the same worked out here for the tests), linear:
+ * `albedo` the foliage's colour, `indirect` the light it gives back from the sky (irradiance times albedo
+ * over pi), `toSun` how much the face is turned to the sun and lit by it (0 to 1; the shader takes the
+ * larger of the face's cosine to the sun and its share of the sun's full light). The extra has the luma
+ * of (FOLIAGE_SKY - 1) times `indirect`, less towards the sun, and the colour of `albedo` under `tint`.
+ */
+export function foliageExtra(albedo: readonly number[], indirect: readonly number[], toSun: number, tint: readonly number[] = FOLIAGE_TINT): number[] {
+  const luma = (c: readonly number[]): number => 0.2126 * (c[0] as number) + 0.7152 * (c[1] as number) + 0.0722 * (c[2] as number);
+  const t = albedo.map((a, i) => Math.max(a, 1e-4) * (tint[i] as number));
+  const w = 1 + (FOLIAGE_LIT - 1) * Math.min(1, Math.max(0, toSun));
+  const k = ((FOLIAGE_SKY - 1) * w * luma(indirect)) / luma(t);
+  return t.map((x) => x * k);
+}
+
+/** A palette colour's luminance in linear light. */
+function lumaOf(c: Rgb): number {
+  const ch = (s: number): number => srgbToLinear(((c >> s) & 0xff) / 255);
+  return 0.2126 * ch(16) + 0.7152 * ch(8) + 0.0722 * ch(0);
+}
+
+/**
+ * What one unit of each light gives a wall turned from the sun, as three.js adds it up (the Lambert
+ * term's 1 / π included; times the surface's own colour): the hemisphere half sky, half earth; the
+ * fill its tone; and the sky's picture its cosine-weighted mean on such a wall, ENV_WALL, measured on
+ * the picture with its sun tamed as assets.ts tames it (sky-light.test.ts holds the number to the file).
+ */
+export const HEMI_WALL = (lumaOf(SKY_SHADE_TONE) + lumaOf(BOUNCE_TONE)) / 2 / Math.PI;
+export const FILL_WALL = lumaOf(SKY_FILL_TONE) / Math.PI;
+export const ENV_WALL = 0.2;
+/** The fill that stands in for the sky's picture: as strong on a wall turned from the sun. */
+export const SKY_FILL = (ENV * ENV_WALL) / FILL_WALL;
+/** The low level's own fill: SKY_FILL raised by LOW_RAISE. */
 export const LOW_RAISE = 1.24;
-export const SUN_LOW = SUN_FILL_LIT * LOW_RAISE;
 export const SKY_FILL_LOW = SKY_FILL * LOW_RAISE;
-/** How long the fill and the environment take to change places, seconds. */
-export const LIGHT_FADE = 0.6;
+/** The tone mapping's exposure, and the low level's, under which its screen is as light as it was before step 27. */
+export const EXPOSURE = 0.88;
+export const EXPOSURE_LOW = 1.45;
 
 /** The light a level settles in: the low level's own; else the environment once the sky's picture is there, and the fill until then. */
 export function lightFor(level: LightLevel, skyReady: boolean): Light {
-  if (level === 'low') return { sun: SUN_LOW, hemi: HEMI, fill: SKY_FILL_LOW, env: 0 };
-  return skyReady ? { sun: SUN, hemi: HEMI, fill: 0, env: ENV } : { sun: SUN_FILL_LIT, hemi: HEMI, fill: SKY_FILL, env: 0 };
+  if (level === 'low') return { sun: SUN, hemi: HEMI, fill: SKY_FILL_LOW, env: 0 };
+  return skyReady ? { sun: SUN, hemi: HEMI, fill: 0, env: ENV } : { sun: SUN, hemi: HEMI, fill: SKY_FILL, env: 0 };
 }
 
-/** How strongly the lights together fill the shade, in the environment's measure (the fill weighs as the environment it stands in for). */
-export function strength(l: Light): number {
-  return l.hemi + (l.fill * ENV) / SKY_FILL + l.env;
+/** The exposure a level settles in. */
+export function exposureFor(level: LightLevel): number {
+  return level === 'low' ? EXPOSURE_LOW : EXPOSURE;
 }
+
+/** How strongly the lights together fill the shade: the light they give a wall turned from the sun (times its own colour). */
+export function strength(l: Light): number {
+  return l.hemi * HEMI_WALL + l.fill * FILL_WALL + l.env * ENV_WALL;
+}
+
+/** How long the fill and the environment take to change places, seconds. */
+export const LIGHT_FADE = 0.6;
 
 /** The lights as they are, moving towards where they settle. */
 export class LightFader {

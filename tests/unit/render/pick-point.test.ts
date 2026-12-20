@@ -66,7 +66,7 @@ describe('picking a point on the ground', () => {
       [1440, 900],
       [844, 390],
     ] as const) {
-      const rig = new CameraRig(rect, (x, z) => level.at(x, z), { land: at, turns: true });
+      const rig = new CameraRig(rect, (x, z) => level.at(x, z), { land: at });
       rig.resize(w, h);
       for (const deg of [0, 45, 90, 180, 270]) {
         const yaw = (deg * Math.PI) / 180;
@@ -97,7 +97,7 @@ describe('picking a point on the ground', () => {
   });
 
   it('in the flat planning view picks the level picture, at every yaw', () => {
-    const rig = new CameraRig(rect, (x, z) => level.at(x, z), { land: at, turns: true });
+    const rig = new CameraRig(rect, (x, z) => level.at(x, z), { land: at });
     rig.resize(1440, 900);
     for (const deg of [0, 45, 90, 180, 270]) {
       const state = rig.clamp({ x: 11, z: 7, dist: rig.distOf(1), yaw: (deg * Math.PI) / 180 });

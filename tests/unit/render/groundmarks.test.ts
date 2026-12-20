@@ -18,6 +18,7 @@ import {
   FADE_TIME,
   GAP_MIN,
   GroundMarks,
+  readMarks,
   HEAVIER,
   MEMBER_DIAMOND,
   SEE_THROUGH_PX,
@@ -49,8 +50,9 @@ import { HeightGrid } from '../../../src/render/heights.ts';
 import { demoMarks } from '../../../src/render/marks-demo.ts';
 import { pathShape } from '../../../src/render/marks.ts';
 import { tone } from '../../../src/render/standins.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const r = mapRect(map);
@@ -283,6 +285,26 @@ describe('the fades', () => {
     expect(marks.state.levels.zone).toBe(1);
     marks.setZone({ centre: { x: c.x + 1, z: c.z }, reach: 2.5, seed: 10 });
     expect(marks.state.levels.zone).toBe(0);
+    marks.dispose();
+  });
+});
+
+describe('what a test reads of the marks (readMarks)', () => {
+  it('says the levels and the strokes: none without a zone, the zone’s own with one, once the marks have come up', () => {
+    const marks = new GroundMarks(heights, 0, everywhere);
+    expect(readMarks(marks.state)).toEqual({ levels: { member: 0, zone: 0, aim: 0 }, zoneStrokes: 0 });
+    const c = hexCentre(map, map.home);
+    marks.setMember(c);
+    marks.setAim(c);
+    marks.setZone({ centre: c, reach: 2.5, seed: 9 });
+    marks.step(1, false);
+    const r = readMarks(marks.state);
+    expect(r.levels).toEqual({ member: 1, zone: 1, aim: 1 });
+    expect(r.zoneStrokes).toBeGreaterThanOrEqual(2);
+    expect(r.zoneStrokes).toBe(marks.state.zone?.strokes);
+    marks.setZone(null);
+    marks.step(1, true);
+    expect(readMarks(marks.state).zoneStrokes).toBe(0);
     marks.dispose();
   });
 });

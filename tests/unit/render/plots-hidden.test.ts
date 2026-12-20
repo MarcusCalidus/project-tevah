@@ -4,7 +4,7 @@ import { hexAtWorld, worldCentre } from '../../../src/art/hex.ts';
 import { fieldEdgeLayout } from '../../../src/art/placement.ts';
 import { newPlotPoint, pieceVersion, plotAt, showPlots, shownToPlots } from '../../../src/art/plots.ts';
 import type { PlotPoint } from '../../../src/art/plots.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap, PlayerView } from '../../../src/sim/index.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import { Crops } from '../../../src/render/crops.ts';
@@ -12,6 +12,7 @@ import { HeightGrid } from '../../../src/render/heights.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { pickHex } from '../../../src/render/pick.ts';
 import { Ray, Vector3 } from 'three';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /**
  * Blocker 1 of the review of step 24: a field's piece tells nothing of hidden land. Each hidden
@@ -81,13 +82,11 @@ describe('a field’s piece tells nothing of hidden land', () => {
             }
           }
           expect(features(other).plots[f], `${name}, ${terrain}: furrows of ${f}`).toEqual(features(map).plots[f]);
-          // The berms keep off the worn paths, and the paths' routes are worked out from the whole
-          // map (U26, a known leak of their own): where the paths near the field differ, its berms
-          // may differ with them; everywhere else they lie where they lay.
-          if (pathsNear(other, f) !== pathsNear(map, f)) {
-            pathMoved++;
-            continue;
-          }
+          // The berms keep off the worn paths. Until step 26i the paths' routes were worked out from the
+          // whole map (U26, a known leak of their own), and where they moved near the field its berms
+          // were left out here (86 cases of 165); since then the paths are routed over told land only
+          // (art/features.ts), so none moves and every field's berms are compared.
+          if (pathsNear(other, f) !== pathsNear(map, f)) pathMoved++;
           expect(fieldEdgeLayout(other, f), `${name}, ${terrain}: banks of ${f}`).toEqual(fieldEdgeLayout(map, f));
           banks++;
         }
@@ -95,9 +94,8 @@ describe('a field’s piece tells nothing of hidden land', () => {
     }
     expect(cases).toBeGreaterThan(40);
     expect(points).toBeGreaterThan(100_000);
-    // About half the cases move a path near the field (79 compared, 86 left out when this was written).
-    expect(banks).toBeGreaterThan(50);
-    expect(pathMoved).toBeGreaterThan(0);
+    expect(banks).toBeGreaterThan(150);
+    expect(pathMoved).toBe(0);
   }, 600_000);
 
   it('and the crop rows of every shown field lie where they lay', () => {

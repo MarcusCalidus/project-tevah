@@ -99,12 +99,13 @@ function expectedWorkflow(): Json {
           { name: 'Checksum of both builds', run: checksumScript('checks') },
           keep('dist-sum-checks'),
           { name: 'Package dist/ for GitHub Pages', if: "github.event_name == 'push' && github.ref == 'refs/heads/main'", uses: 'actions/upload-pages-artifact@v3', with: { path: 'dist' } },
+          { name: 'Keep the site for the itch.io package', uses: 'actions/upload-artifact@v4', with: { name: 'dist-site', path: 'dist', 'if-no-files-found': 'error', 'retention-days': 1, overwrite: true } },
         ],
       },
       browser: {
         name: 'browser (${{ matrix.name }})',
         'runs-on': 'ubuntu-latest',
-        'timeout-minutes': 120,
+        'timeout-minutes': 180,
         strategy: { 'fail-fast': false, matrix: { include: SHARES } },
         steps: [
           ...setup,
@@ -141,6 +142,19 @@ function expectedWorkflow(): Json {
         environment: { name: 'github-pages', url: '${{ steps.deployment.outputs.page_url }}' },
         concurrency: { group: 'pages', 'cancel-in-progress': false },
         steps: [{ id: 'deployment', uses: 'actions/deploy-pages@v4' }],
+      },
+      itch: {
+        needs: 'gate',
+        if: "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+        'runs-on': 'ubuntu-latest',
+        'timeout-minutes': 10,
+        steps: [
+          { uses: 'actions/checkout@v4' },
+          { uses: 'actions/setup-node@v4', with: { 'node-version': 26 } },
+          { name: 'Fetch the site that was checked', uses: 'actions/download-artifact@v4', with: { name: 'dist-site', path: 'dist' } },
+          { run: 'npm run package:itch' },
+          { name: 'Keep the ZIP for itch.io', uses: 'actions/upload-artifact@v4', with: { name: 'itch-${{ github.sha }}', path: 'out/itch/*.zip', 'if-no-files-found': 'error', 'retention-days': 90 } },
+        ],
       },
     },
   };
@@ -287,6 +301,19 @@ describe('every way round the guard is found', () => {
     found((w) => { (jobs(w)['deploy'] as Job)['needs'] = ['checks']; }, /needs/);
     found((w) => { (jobs(w)['deploy'] as Job)['concurrency'] = { group: 'pages', 'cancel-in-progress': true }; }, /cancel-in-progress/);
     found((w) => { (jobs(w)['deploy'] as Job)['if'] = 'true'; }, /deploy\.if/);
+    found((w) => { (jobs(w)['itch'] as Job)['needs'] = ['checks']; }, /itch\.needs/);
+    found((w) => { (jobs(w)['itch'] as Job)['needs'] = ['gate', 'deploy']; }, /itch\.needs/);
+    found((w) => { (jobs(w)['deploy'] as Job)['needs'] = ['gate', 'itch']; }, /deploy\.needs/);
+    found((w) => { (jobs(w)['itch'] as Job)['if'] = 'true'; }, /itch\.if/);
+    found((w) => { delete (jobs(w)['itch'] as Job)['if']; }, /itch\.if/);
+    found((w) => { (jobs(w)['itch'] as Job)['if'] = "github.event_name == 'push'"; }, /itch\.if/);
+    found((w) => { (jobs(w)['itch'] as Job)['continue-on-error'] = true; }, /continue-on-error/);
+    found((w) => { (jobs(w)['itch']?.steps[3] as Step).run = 'npm run package:itch -- --site dist-e2e'; }, /run/);
+    found((w) => { jobs(w)['itch']?.steps.splice(2, 0, { run: 'npm run clean && npm run build' }); }, /entries|run/);
+    found((w) => { (jobs(w)['itch']?.steps[2]?.with as Record<string, unknown>)['name'] = 'github-pages'; }, /name/);
+    found((w) => { (jobs(w)['itch']?.steps[4]?.with as Record<string, unknown>)['retention-days'] = 1; }, /retention-days/);
+    found((w) => { jobs(w)['itch']?.steps.push({ run: 'butler push out/itch user/game:html5' }); }, /entries/);
+    found((w) => { const steps = jobs(w)['checks']?.steps ?? []; steps.splice(steps.findIndex((step) => step.name === 'Keep the site for the itch.io package'), 1); }, /entries|name/);
     found((w) => { delete (jobs(w)['browser'] as Job)['timeout-minutes']; }, /timeout-minutes/);
     found((w) => { w['concurrency'] = { group: 'x', 'cancel-in-progress': true } as never; }, /concurrency/);
   });

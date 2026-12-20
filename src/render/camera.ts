@@ -108,6 +108,141 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+/**
+ * The ark's hull as the camera keeps clear of it (step 26k, round 2): its footprint on the ground (world x along its length, z across)
+ * and the world height of its highest point. The camera never stands inside it, and its line to the point it looks at clears it.
+ */
+export interface HullBox {
+  readonly x0: number;
+  readonly z0: number;
+  readonly x1: number;
+  readonly z1: number;
+  readonly top: number;
+}
+
+/** How far over the hull's top the line of sight and the camera keep (world units: 2 m). */
+export const HULL_CLEAR = 0.1;
+/**
+ * The margin round the hull over which its effect comes in (world units: 5 m). A line of sight that comes within it of the hull is
+ * lifted by part of what clearing it would take, fully once it reaches the hull, so that the camera never jumps when its line first
+ * meets the box; the camera's height over the hull fades in over it as well.
+ */
+export const HULL_EASE = 0.25;
+/** The steepest tilt the hull asks for: just short of straight down, so that the view's own up never turns over. */
+const HULL_STEEPEST = MathUtils.degToRad(89.5);
+
+/** How far a ground point lies inside a rectangle, by its nearest side: negative outside. */
+function insetOf(r: HullBox, x: number, z: number): number {
+  return Math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z);
+}
+
+/**
+ * The deepest a ground segment from (x, z) along (dx, dz) (a unit direction) for `len` reaches into a rectangle (insetOf at its
+ * deepest point; negative while it stays outside). The inset along a line is the least of four linear functions, so its greatest
+ * value lies at an end or where two of them meet.
+ */
+export function deepestInset(r: HullBox, x: number, z: number, dx: number, dz: number, len: number): number {
+  const a = [x - r.x0, r.x1 - x, z - r.z0, r.z1 - z];
+  const c = [dx, -dx, dz, -dz];
+  const at = (s: number): number => Math.min(a[0]! + c[0]! * s, a[1]! + c[1]! * s, a[2]! + c[2]! * s, a[3]! + c[3]! * s);
+  let best = Math.max(at(0), at(len));
+  for (let i = 0; i < 4; i++)
+    for (let j = i + 1; j < 4; j++) {
+      const dc = c[i]! - c[j]!;
+      if (Math.abs(dc) < 1e-12) continue;
+      const s = (a[j]! - a[i]!) / dc;
+      if (s > 0 && s < len) best = Math.max(best, at(s));
+    }
+  return best;
+}
+
+/** Where a ground ray from (x, z) along (dx, dz) enters a rectangle and where it leaves it (slab method), or null when it misses. */
+function slabs(r: HullBox, x: number, z: number, dx: number, dz: number): { readonly enter: number; readonly leave: number } | null {
+  let enter = -Infinity;
+  let leave = Infinity;
+  for (const [p, d, lo, hi] of [
+    [x, dx, r.x0, r.x1],
+    [z, dz, r.z0, r.z1],
+  ] as const) {
+    if (Math.abs(d) < 1e-12) {
+      if (p < lo || p > hi) return null;
+      continue;
+    }
+    const t0 = (lo - p) / d;
+    const t1 = (hi - p) / d;
+    enter = Math.max(enter, Math.min(t0, t1));
+    leave = Math.min(leave, Math.max(t0, t1));
+  }
+  return enter <= leave ? { enter, leave } : null;
+}
+
+/** A rectangle grown by `by` on every side. */
+function grown(r: HullBox, by: number): HullBox {
+  return { x0: r.x0 - by, z0: r.z0 - by, x1: r.x1 + by, z1: r.z1 + by, top: r.top };
+}
+
+/** Samples along the line's ground track (hullPitch): spaced as the square of their number, so densest next to the point. */
+const HULL_SAMPLES = 64;
+
+/**
+ * The least tilt (radians above the ground) at which the camera's line to the ground point (x, z) at height `target`, coming from the
+ * side `yaw` looks away from and `back` long on the ground, clears the hull (0 when the hull asks for nothing).
+ *
+ * The hull is drawn round with a soft rim HULL_EASE wide (`wide`). Each place on the line's ground track asks the line to stand
+ * HULL_CLEAR over the hull's top there, in the share that the rim has risen to at that place: nothing where the track only touches the
+ * rim, all of it on the hull itself, so the rise comes in smoothly as a line nears the hull and is whole wherever it crosses it. A point
+ * in the rim measures the rim from its own place on (a track that leads out of the rim asks for nothing). A point on the hull cannot be
+ * seen past it: there the camera is only kept above and outside it (floorAt), and the tilt asked for falls from straight down at the
+ * hull's side that faces away from the camera to nothing HULL_EASE inside, so that a point crossing that side meets the same tilt from
+ * both sides of it.
+ */
+export function hullPitch(hull: HullBox, x: number, z: number, target: number, yaw: number, back: number): number {
+  const rise = hull.top + HULL_CLEAR - target;
+  if (rise <= 0) return 0;
+  const wide = grown(hull, HULL_EASE);
+  // The ground track from the point back towards the camera.
+  const bx = -Math.sin(yaw);
+  const bz = Math.cos(yaw);
+  if (deepestInset(wide, x, z, bx, bz, back) <= 0) return 0;
+  const own = insetOf(wide, x, z);
+  if (own >= HULL_EASE) {
+    // On the hull: how far the point lies from its side the view looks towards (away from the camera).
+    const s = slabs(hull, x, z, -bx, -bz);
+    const v = s ? Math.max(0, s.leave) : Infinity;
+    return HULL_STEEPEST * (1 - smoothstep(0, HULL_EASE, v));
+  }
+  const from = Math.max(0, own);
+  const ask = (s: number): number => {
+    const k = smoothstep(from, HULL_EASE, insetOf(wide, x + bx * s, z + bz * s));
+    return k > 0 ? k * Math.atan2(rise, s) : 0;
+  };
+  let want = 0;
+  for (let i = 1; i <= HULL_SAMPLES; i++) {
+    const t = i / HULL_SAMPLES;
+    want = Math.max(want, ask(back * t * t));
+  }
+  // Where the track meets the hull itself, exactly: there the whole rise is asked for.
+  const h = slabs(hull, x, z, bx, bz);
+  if (h && h.enter > 0 && h.enter <= back) want = Math.max(want, Math.atan2(rise, h.enter));
+  return Math.min(HULL_STEEPEST, want);
+}
+
+/**
+ * The height the camera looks at over a ground point (px, pz) on the hull, with the camera's ground position (cx, cz): the hull's top
+ * where both lie well inside the hull, fading to nothing HULL_EASE in from its sides (0 where either lies outside). Where the camera
+ * would stand outside the hull (as facing across it), nothing changes.
+ */
+export function hullLift(hull: HullBox, px: number, pz: number, cx: number, cz: number): number {
+  const k = smoothstep(0, HULL_EASE, insetOf(hull, px, pz)) * smoothstep(0, HULL_EASE, insetOf(hull, cx, cz));
+  return k > 0 ? hull.top * k : 0;
+}
+
+/** The camera's least height over a ground position because of the hull: HULL_CLEAR over its top over `wide`, fading out over HULL_EASE round it. */
+export function hullFloor(hull: HullBox, x: number, z: number): number {
+  const out = -insetOf(grown(hull, HULL_EASE), x, z);
+  return (hull.top + HULL_CLEAR) * (1 - smoothstep(0, HULL_EASE, out));
+}
+
 export class CameraRig {
   readonly camera = new PerspectiveCamera(FOV, 1, 0.02, 200);
   private width = 1;
@@ -125,15 +260,11 @@ export class CameraRig {
   /** The land's own height (as drawn), which the camera stays clear of. */
   private readonly landLevel: (x: number, z: number) => number;
   private readonly probe = new PerspectiveCamera(FOV, 1, 0.02, 200);
+  /** The ark's hull, which the camera keeps clear of (setHull), or null while none stands. */
+  private hull: HullBox | null = null;
 
   /** The land as drawn (the map and the margin round it): what lies beyond it is the void the pan's bounds keep small. */
   private readonly landRect: Rect;
-  /**
-   * Whether the view may turn at all (the page's `?turn=1`, until step 26 has made every model and
-   * art rule right from every side). Without it the yaw is always 0 and the limits, the pan's box and
-   * the opening view are those of the camera before it could turn.
-   */
-  readonly turns: boolean;
   /** The last footprint worked out (footprint): a drag or a turn asks for the same distance many times. */
   private foot: { dist: number; width: number; height: number; offsets: readonly ({ x: number; z: number } | null)[]; north: number } | null = null;
 
@@ -142,8 +273,7 @@ export class CameraRig {
    * `land`, the land as drawn, which the camera keeps clear of (the smoothed relief when not given);
    * `landRect`, how far the land goes on beyond the map (the map's bounds when not given).
    */
-  constructor(bounds: Rect, groundLevel: (x: number, z: number) => number = () => 0, options: { readonly land?: (x: number, z: number) => number; readonly landRect?: Rect; readonly turns?: boolean } = {}) {
-    this.turns = options.turns === true;
+  constructor(bounds: Rect, groundLevel: (x: number, z: number) => number = () => 0, options: { readonly land?: (x: number, z: number) => number; readonly landRect?: Rect } = {}) {
     this.bounds = bounds;
     this.groundLevel = groundLevel;
     this.landLevel = options.land ?? groundLevel;
@@ -158,9 +288,13 @@ export class CameraRig {
     ];
   }
 
-  /** The yaw of a state as this rig reads it: always 0 (north) where the view may not turn. */
-  yawIn(state: CameraState): number {
-    return this.turns ? yawOf(state) : 0;
+  /** Sets the ark's hull the camera keeps clear of (null: none). Returns whether it changed. */
+  setHull(hull: HullBox | null): boolean {
+    const was = this.hull;
+    if (was === hull || (was && hull && was.x0 === hull.x0 && was.z0 === hull.z0 && was.x1 === hull.x1 && was.z1 === hull.z1 && was.top === hull.top)) return false;
+    this.hull = hull;
+    this.foot = null;
+    return true;
   }
 
   /** The closest distance, and the farthest at a yaw (north by default): limitsAt. */
@@ -174,12 +308,23 @@ export class CameraRig {
   }
 
   /**
+   * The farthest distance at a yaw: where the whole map fits the view turned to `yaw` (fitAt), and
+   * never closer than the farthest facing north, so that facing north nothing changed when the view
+   * could turn (step 26k): on an upright window the map turned across the view fits closer, and the
+   * zoom's scale, measured up to the least of this over a turn, is north's again. It follows the yaw
+   * smoothly (the greater of two smooth functions), so the map breathes in and out as the view turns
+   * at the farthest zoom, without a step.
+   */
+  maxAt(yaw: number): number {
+    return Math.max(this.fitAt(yaw), this.fitAt(0));
+  }
+
+  /**
    * The distance straight down from the map's middle at which the whole map fits FAR_ROOM of the
    * view with the view turned to `yaw`. Straight down, a point on the ground shows at its offset
    * along the view's right and up directions over the view's half size at that distance.
    */
-  maxAt(yaw: number): number {
-    if (!this.turns) return this.dMax;
+  fitAt(yaw: number): number {
     const t = Math.tan(MathUtils.degToRad(FOV / 2)) * FAR_ROOM;
     const aspect = this.width / this.height;
     const sx = Math.sin(yaw);
@@ -213,6 +358,14 @@ export class CameraRig {
     return this.dMin * Math.pow(this.dRef / this.dMin, z / ZOOM_CLOSE);
   }
 
+  /**
+   * The distance of a zoom at a yaw: distOf, except that zoom 1 is the farthest distance at that yaw (maxAt), where the whole map is
+   * in view however the view faces (step 26k). Facing north the two are the same.
+   */
+  distAt(zoom: number, yaw: number): number {
+    return zoom >= 1 ? this.maxAt(yaw) : this.distOf(zoom);
+  }
+
   /** The zoom of the range above the people's stretch (0 at the old closest, 1 at the farthest). */
   private upper(dist: number): number {
     return Math.max(0, (this.zoomOf(dist) - ZOOM_CLOSE) / (1 - ZOOM_CLOSE));
@@ -241,20 +394,25 @@ export class CameraRig {
    * round it would come within CLEARANCE. Also the tilt it then looks down at.
    */
   eye(state: CameraState): { x: number; y: number; z: number; pitch: number; target: number } {
-    const p = this.pitchOf(state.dist);
-    const yaw = this.yawIn(state);
+    const yaw = yawOf(state);
     const flat = 1 - this.planningOf(state.dist);
     const target = this.groundLevel(state.x, state.z) * flat;
+    let p = this.pitchOf(state.dist);
+    // The ark's hull: the camera tilts up on its circle (the same distance) until its line to the point clears it (hullPitch).
+    if (this.hull && flat > 0) p = Math.max(p, flat * hullPitch(this.hull, state.x, state.z, target, yaw, state.dist * Math.cos(p)));
     const back = state.dist * Math.cos(p);
     // The way the view faces on the ground: north (-z) at yaw 0, east (+x) at a quarter turn.
     const fx = Math.sin(yaw);
     const fz = -Math.cos(yaw);
     const x = state.x - fx * back;
     const z = state.z - fz * back;
-    const y = target + state.dist * Math.sin(p);
+    // A point on the hull, with the camera over the hull too (turned along it): the camera looks at the hull's top above the point
+    // from the zoom's distance, so the ark is seen as the land is elsewhere, not from just over its roof (hullLift).
+    const looked = this.hull && flat > 0 ? Math.max(target, flat * hullLift(this.hull, state.x, state.z, x, z)) : target;
+    const y = looked + state.dist * Math.sin(p);
     const floor = this.floorAt(x, z, flat);
-    if (y >= floor) return { x, y, z, pitch: p, target };
-    return { x, y: floor, z, pitch: Math.atan2(floor - target, back), target };
+    if (y >= floor) return { x, y, z, pitch: p, target: looked };
+    return { x, y: floor, z, pitch: Math.atan2(floor - looked, back), target: looked };
   }
 
   /** The least height of the camera at a ground position: CLEARANCE over the highest land under it and round it. */
@@ -264,7 +422,9 @@ export class CameraRig {
       const a = (i / 8) * TURN;
       top = Math.max(top, this.landLevel(x + Math.cos(a) * CLEAR_ROUND, z + Math.sin(a) * CLEAR_ROUND));
     }
-    return top * flat + CLEARANCE;
+    const land = top * flat + CLEARANCE;
+    // Never inside the ark's hull: over it, HULL_CLEAR over its top (hullFloor).
+    return this.hull ? Math.max(land, hullFloor(this.hull, x, z) * flat) : land;
   }
 
   /** Puts a camera where the state says. */
@@ -272,13 +432,14 @@ export class CameraRig {
     const e = this.eye(state);
     cam.position.set(e.x, e.y, e.z);
     // A turn about the vertical (the yaw), then the tilt down about the view's own across axis; never a roll.
-    const yaw = this.yawIn(state);
+    const yaw = yawOf(state);
     cam.rotation.set(-e.pitch, yaw === 0 ? 0 : -yaw, 0, 'YXZ');
     cam.updateMatrixWorld(true);
   }
 
-  /** The point the camera looks at, with its height. */
+  /** The point the camera looks at, with its height (over the ark's hull it may be the hull's top: eye). */
   target(state: CameraState): Vector3 {
+    if (this.hull) return new Vector3(state.x, this.eye(state).target, state.z);
     return new Vector3(state.x, this.groundLevel(state.x, state.z) * (1 - this.planningOf(state.dist)), state.z);
   }
 
@@ -297,15 +458,9 @@ export class CameraRig {
     // distance over a whole turn, so that the planning view is complete at every yaw; where the map
     // needs more room at a yaw (a wide map turned across a wide view), the camera may go out further
     // there (maxAt), still in the planning view.
-    if (this.turns) {
-      let far = Infinity;
-      for (let i = 0; i < 360; i++) far = Math.min(far, this.maxAt((i / 360) * TURN));
-      this.dMax = far;
-    } else {
-      // The view never turns: the farthest zoom as it always was, the whole map in view facing north.
-      const corners = [new Vector3(b.x0, 0, b.z0), new Vector3(b.x1, 0, b.z0), new Vector3(b.x0, 0, b.z1), new Vector3(b.x1, 0, b.z1)];
-      this.dMax = this.search(corners, cx, cz, PITCH_FAR, FAR_ROOM);
-    }
+    let far = Infinity;
+    for (let i = 0; i < 360; i++) far = Math.min(far, this.maxAt((i / 360) * TURN));
+    this.dMax = far;
     // Closest: one hex at the middle fills CLOSE_SHARE of the shorter side.
     const short = Math.min(this.width, this.height);
     const room = CLOSE_SHARE * (short / this.width);
@@ -363,7 +518,7 @@ export class CameraRig {
 
   /** Keeps a state within the limits: the distance, and the ground point within the map (tighter the further out). */
   clamp(state: CameraState): CameraState {
-    const yaw = this.yawIn(state);
+    const yaw = yawOf(state);
     const dist = Math.min(this.maxAt(yaw), Math.max(this.dMin, state.dist));
     const b = this.bounds;
     const cx = (b.x0 + b.x1) / 2;
@@ -468,8 +623,7 @@ export class CameraRig {
    * stays at the farthest zoom of the new yaw, so that the whole map stays in view as it turns.
    */
   turn(state: CameraState, delta: number): CameraState {
-    if (!this.turns) return this.clamp(state);
-    const yaw = this.yawIn(state);
+    const yaw = yawOf(state);
     const next = wrapYaw(yaw + delta);
     const atFar = state.dist >= this.maxAt(yaw) * (1 - 1e-9);
     return this.clamp({ x: state.x, z: state.z, dist: atFar ? this.maxAt(next) : state.dist, yaw: next });
@@ -506,7 +660,7 @@ export class CameraRig {
       if (!now) return s;
       const dx = anchor.x - now.x;
       const dz = anchor.z - now.z;
-      s = { x: s.x + dx, z: s.z + dz, dist: s.dist, yaw: this.yawIn(s) };
+      s = { x: s.x + dx, z: s.z + dz, dist: s.dist, yaw: yawOf(s) };
       if (Math.abs(dx) + Math.abs(dz) < 1e-7) break;
     }
     return s;
@@ -519,8 +673,8 @@ export class CameraRig {
    */
   zoomAt(state: CameraState, factor: number, px: number, py: number, anchor?: Vector3 | null): CameraState {
     const a = anchor ?? this.onPlane(state, px, py, this.target(state).y);
-    const dist = Math.min(this.maxAt(this.yawIn(state)), Math.max(this.dMin, state.dist * factor));
-    const next = { x: state.x, z: state.z, dist, yaw: this.yawIn(state) };
+    const dist = Math.min(this.maxAt(yawOf(state)), Math.max(this.dMin, state.dist * factor));
+    const next = { x: state.x, z: state.z, dist, yaw: yawOf(state) };
     if (!a) return this.clamp(next);
     return this.clamp(this.holding(next, a, px, py));
   }
@@ -531,7 +685,7 @@ export class CameraRig {
    */
   panBy(state: CameraState, sx: number, sy: number): CameraState {
     const p = this.pitchOf(state.dist);
-    const yaw = this.yawIn(state);
+    const yaw = yawOf(state);
     const span = 2 * state.dist * Math.tan(MathUtils.degToRad(FOV / 2));
     const across = sx * span * (this.width / this.height);
     const back = (sy * span) / Math.max(0.3, Math.sin(p));
@@ -621,17 +775,17 @@ export class YawTurn {
  */
 export class OpeningView {
   private readonly rig: CameraRig;
-  private readonly start: { readonly x: number; readonly z: number; readonly zoom: number };
+  private readonly start: { readonly x: number; readonly z: number; readonly zoom: number; readonly yaw?: number };
   private held = true;
 
-  constructor(rig: CameraRig, start: { readonly x: number; readonly z: number; readonly zoom: number }) {
+  constructor(rig: CameraRig, start: { readonly x: number; readonly z: number; readonly zoom: number; readonly yaw?: number }) {
     this.rig = rig;
     this.start = start;
   }
 
   /** The opening camera at the rig's current size. */
   opening(): CameraState {
-    return this.rig.clamp({ x: this.start.x, z: this.start.z, dist: this.rig.distOf(this.start.zoom), yaw: 0 });
+    return this.rig.clamp({ x: this.start.x, z: this.start.z, dist: this.rig.distAt(this.start.zoom, this.start.yaw ?? 0), yaw: this.start.yaw ?? 0 });
   }
 
   /** The camera after the rig was resized: the opening view again while it is held, else the same state within the new limits. */
@@ -669,7 +823,7 @@ export class CameraDriver {
 
   constructor(rig: CameraRig, start: CameraState) {
     this.rig = rig;
-    this.cam = { ...start, yaw: this.rig.yawIn(start) };
+    this.cam = { ...start, yaw: yawOf(start) };
   }
 
   get state(): CameraState {
@@ -677,7 +831,7 @@ export class CameraDriver {
   }
 
   get yaw(): number {
-    return this.rig.yawIn(this.cam);
+    return yawOf(this.cam);
   }
 
   /** Whether anything is still under way (an easing, an eased turn, a held key). */
@@ -689,12 +843,12 @@ export class CameraDriver {
   jump(s: CameraState): void {
     this.goal = null;
     this.turning = null;
-    this.cam = { ...s, yaw: this.rig.yawIn(s) };
+    this.cam = { ...s, yaw: yawOf(s) };
   }
 
   /** Sets the state without stopping anything under way (a resize brings it within the new limits). */
   set(s: CameraState): void {
-    this.cam = { ...s, yaw: this.rig.yawIn(s) };
+    this.cam = { ...s, yaw: yawOf(s) };
     if (this.goal) this.goal = this.rig.clamp({ ...this.goal, yaw: this.yaw });
   }
 
@@ -709,7 +863,6 @@ export class CameraDriver {
 
   /** Turns the view to `yaw` the shorter way round, eased unless `instant`. */
   turnTo(yaw: number, instant: boolean): void {
-    if (!this.rig.turns) return;
     const turn = new YawTurn(this.yaw, yaw, instant);
     if (instant || turn.delta === 0) {
       this.turning = null;
@@ -723,7 +876,6 @@ export class CameraDriver {
 
   /** A steady turn while a key is held (SPIN_RATE): -1 to the left, 1 to the right, 0 stops; `t` the key's time (ms). */
   spin(dir: -1 | 0 | 1, t: number): void {
-    if (!this.rig.turns) return;
     if (dir !== 0 && this.spinDir === 0) this.spinAt = t;
     this.spinDir = dir;
   }

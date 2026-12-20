@@ -1,22 +1,22 @@
 import { expect, openGame, test } from './fixtures.ts';
-import { data, map, openFixtureShown } from './map-helpers.ts';
+import { data, map, mapAtRest, openRtFixtureShown } from './map-helpers.ts';
 
 /**
- * The full paints at medium quality and the long observations. They run in the project `map-heavy` only,
- * one after the other (serial), so that two of them never paint in a software renderer at once.
+ * The full paints at medium quality and the long observations, on the page of the game in real time (step 32b moved
+ * them there; step 32e kept this file of the two that held the same tests). They run in the project `map-heavy` only, one after the other (serial), so that two of them never paint
+ * in a software renderer at once.
  */
 test.describe.configure({ mode: 'serial', timeout: 400_000 });
 
 test('the water’s shimmer draws frames only while explored water is in view', async ({ page }, testInfo) => {
   // Medium quality has the shimmer; one size is enough for the rule.
   const settle = async (): Promise<number> => {
-    await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
-    await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 150_000 });
+    await mapAtRest(page, 150_000);
     await page.waitForTimeout(800);
     return Number(await data(page, 'frames'));
   };
   // No water and nobody of the family in view: no frames.
-  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=medium&hex=50&zoom=0.4');
+  await openRtFixtureShown(page, testInfo, 'fixture=midgame&quality=medium&hex=50&zoom=0.4');
   let frames = await settle();
   await page.waitForTimeout(1500);
   expect(Number(await data(page, 'frames'))).toBe(frames);
@@ -36,7 +36,7 @@ test('the water’s shimmer draws frames only while explored water is in view', 
 
 test('a region is a soft wash with no line along its outline, threatened lighter than unsafe', async ({ page }, testInfo) => {
   // The midgame has a threatened and an unsafe region side by side in view here (step 24's picture e).
-  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=low&still=1&hex=135&zoom=0.58');
+  await openRtFixtureShown(page, testInfo, 'fixture=midgame&quality=low&still=1&hex=135&zoom=0.58');
   await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 30_000 });
   const result = await page.evaluate(() => {
     type Probe = { mist: number; threatened: number; unsafe: number };
@@ -85,7 +85,7 @@ test('a region is a soft wash with no line along its outline, threatened lighter
 });
 
 test('the ark stands as the view has built it, in full detail close up and as its far stand-ins far out', async ({ page }, testInfo) => {
-  await openFixtureShown(page, testInfo, 'fixture=complete&quality=high&still=1&hex=200&zoom=0');
+  await openRtFixtureShown(page, testInfo, 'fixture=complete&quality=high&still=1&hex=200&zoom=0');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
   await expect(map(page)).toHaveAttribute('data-ark-detail', 'near');
   const close = Number(await data(page, 'ark'));
@@ -96,40 +96,41 @@ test('the ark stands as the view has built it, in full detail close up and as it
   const frames = Number(await data(page, 'frames'));
   await page.waitForTimeout(1200);
   expect(Number(await data(page, 'frames'))).toBe(frames);
-  await openFixtureShown(page, testInfo, 'fixture=complete&quality=high&still=1&hex=199&zoom=0.8');
+  await openRtFixtureShown(page, testInfo, 'fixture=complete&quality=high&still=1&hex=199&zoom=0.8');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
   await expect(map(page)).toHaveAttribute('data-ark-detail', 'far');
   expect(Number(await data(page, 'ark'))).toBeLessThan(close / 10);
   // At the low level (every phone) the opening view draws the low-detail ark, not the far stand-ins:
   // the far ones take over from the same zoom at every level.
-  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=low&still=1&zoom=0.53');
+  await openRtFixtureShown(page, testInfo, 'fixture=midgame&quality=low&still=1&zoom=0.53');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
   await expect(map(page)).toHaveAttribute('data-ark-detail', 'low');
   const low = Number(await data(page, 'ark'));
   expect(low).toBeGreaterThan(0);
   expect(low).toBeLessThanOrEqual(7_000);
   // Without a hull size there is no ark.
-  await openFixtureShown(page, testInfo, 'fixture=start&quality=low&still=1&zoom=0.3');
+  await openRtFixtureShown(page, testInfo, 'fixture=start&quality=low&still=1&zoom=0.3');
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 90_000 });
   await expect(map(page)).toHaveAttribute('data-ark', '0');
 });
 
 test('the light never steps: the sky fades in at the medium level, and a change of level fades to its light', async ({ page }, testInfo) => {
-  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=medium&hex=203&zoom=0.53');
+  await openRtFixtureShown(page, testInfo, 'fixture=midgame&quality=medium&hex=203&zoom=0.53');
   /**
-   * Samples the map's light (data-light: what fills the shade, data-light-sky: the sky's share) every
-   * frame, for at least `ms` and then until the sky's share is `until` (a software renderer draws few
+   * Samples the map's light (data-light: what fills the shade, data-light-sky: the sky's share,
+   * data-exposure: the tone mapping's exposure) every frame, for at least `ms` and then until the sky's share is `until` (a software renderer draws few
    * frames a second, and each frame moves a fade on by at most a tenth of a second).
    */
-  const sample = (ms: number, until: number | null = null): Promise<{ light: number; sky: number }[]> =>
+  type Sample = { light: number; sky: number; exposure: number };
+  const sample = (ms: number, until: number | null = null): Promise<Sample[]> =>
     page.evaluate(
       ([wait, goal]) =>
-        new Promise<{ light: number; sky: number }[]>((done) => {
+        new Promise<Sample[]>((done) => {
           const el = document.querySelector('.map-view') as HTMLElement;
-          const out: { light: number; sky: number }[] = [];
+          const out: Sample[] = [];
           const start = performance.now();
           const tick = (): void => {
-            const now = { light: Number(el.dataset['light']), sky: Number(el.dataset['lightSky']) };
+            const now = { light: Number(el.dataset['light']), sky: Number(el.dataset['lightSky']), exposure: Number(el.dataset['exposure']) };
             out.push(now);
             const waited = performance.now() - start;
             if (waited < wait || (goal !== null && now.sky !== goal && waited < 120_000)) requestAnimationFrame(tick);
@@ -140,6 +141,14 @@ test('the light never steps: the sky fades in at the medium level, and a change 
       [ms, until] as const,
     );
   const rises = (s: { light: number }[]): number => Math.max(0, ...s.slice(1).map((x, i) => (x.light - (s[i]?.light ?? x.light)) / (s[i]?.light || 1)));
+  /** The largest change of the exposure from one frame to the next. */
+  const exposureStep = (s: Sample[]): number => Math.max(0, ...s.slice(1).map((x, i) => Math.abs(x.exposure - (s[i]?.exposure ?? x.exposure))));
+  /*
+   * The exposure moves with the lights (lighting.ts EXPOSURE 0.88, EXPOSURE_LOW 1.45, LIGHT_FADE 0.6 s): a
+   * frame moves a fade on by at most a tenth of a second, so the exposure by at most its whole change times
+   * 0.1 / 0.6 times the ease's steepest slope, 1.5: 0.1425, and a little for the attribute's rounding.
+   */
+  const EXPOSURE_STEP = (1.45 - 0.88) * 1.5 * (0.1 / 0.6) + 0.001;
   // From the first frame shown until the sky has come and faded in.
   const first = await sample(500);
   await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
@@ -147,28 +156,34 @@ test('the light never steps: the sky fades in at the medium level, and a change 
   const all = [...first, ...arrived];
   expect(all.every((x) => Number.isFinite(x.light) && x.light > 0)).toBe(true);
   expect(rises(all)).toBeLessThan(0.02);
+  // The medium level's exposure from the first frame on, untouched by the sky's arrival.
+  expect(all.every((x) => x.exposure === 0.88)).toBe(true);
   expect(arrived[arrived.length - 1]?.sky).toBe(1);
   // A change of level: to the low level's light (no sky), by a fade; and back.
   await page.evaluate(() => (window as unknown as { __tevahMap: { setQuality(q: string): void } }).__tevahMap.setQuality('low'));
   const low = await sample(1500, 0);
   expect(rises(low)).toBeLessThan(0.02);
   expect(low[low.length - 1]?.sky).toBe(0);
-  // Some frames on the way, not one jump.
+  // Some frames on the way, not one jump: for the lights and for the exposure.
   expect(new Set(low.map((x) => x.sky.toFixed(2))).size).toBeGreaterThan(2);
+  expect(new Set(low.map((x) => x.exposure.toFixed(2))).size).toBeGreaterThan(2);
+  expect(exposureStep(low)).toBeLessThanOrEqual(EXPOSURE_STEP);
+  expect(low[low.length - 1]?.exposure).toBe(1.45);
   await page.evaluate(() => (window as unknown as { __tevahMap: { setQuality(q: string): void } }).__tevahMap.setQuality('high'));
   const high = await sample(1500, 1);
   expect(rises(high)).toBeLessThan(0.02);
   expect(high[high.length - 1]?.sky).toBe(1);
+  expect(exposureStep(high)).toBeLessThanOrEqual(EXPOSURE_STEP);
+  expect(high[high.length - 1]?.exposure).toBe(0.88);
   // The same light as a fresh start at that level.
   expect(high[high.length - 1]?.light).toBeCloseTo(first[0]?.light ?? NaN, 3);
 });
 
 test('the herds stand in their pens on the map and hold still for reduced motion', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openFixtureShown(page, testInfo, 'fixture=midgame&quality=low&hex=309&zoom=0.1');
-  await expect(map(page)).toHaveAttribute('data-assets', '1', { timeout: 150_000 });
-  // The sharp ground is painted in after the first frames, each picture asking for a frame: let it finish.
-  await expect(map(page)).toHaveAttribute('data-painted', '1', { timeout: 150_000 });
+  await openRtFixtureShown(page, testInfo, 'fixture=midgame&quality=low&hex=309&zoom=0.1');
+  // The sharp ground is painted in after the first frames, each picture asking for a frame: let it finish, and its last frame be drawn.
+  await mapAtRest(page, 150_000);
   await expect.poll(async () => Number(await data(page, 'herds'))).toBeGreaterThan(0);
   await page.waitForTimeout(500);
   expect(await data(page, 'herds-moving')).toBe('0');

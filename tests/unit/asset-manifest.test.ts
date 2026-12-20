@@ -244,10 +244,10 @@ describe('asset check: where files may be', () => {
   });
 
   it('does not look inside node_modules, .git or the build folders at the root', () => {
-    expect(checkStray(repo({ 'node_modules/p/a.png': 'x', '.git/a.png': 'x', 'dist/a.png': 'x', 'tools/out/a.png': 'x' }))).toEqual([]);
+    expect(checkStray(repo({ 'node_modules/p/a.png': 'x', '.git/a.png': 'x', 'dist/a.png': 'x', 'tools/out/a.png': 'x', 'local/music/a.m4a': 'x' }))).toEqual([]);
   });
 
-  it.each(['src/out/a.mp3', 'src/dist/a.png', 'tools/node_modules/a.png', 'src/.git/a.glb', 'docs/coverage/a.woff2', 'tools/out2/a.png'])('does not skip a folder of that name deeper down: %s', (path) => {
+  it.each(['src/out/a.mp3', 'src/dist/a.png', 'tools/node_modules/a.png', 'src/.git/a.glb', 'docs/coverage/a.woff2', 'tools/out2/a.png', 'src/local/a.m4a', 'locale/a.mp3'])('does not skip a folder of that name deeper down: %s', (path) => {
     expect(checkStray(repo({ [path]: 'x' })).length).toBe(1);
   });
 
@@ -305,6 +305,17 @@ describe('asset check: remote references', () => {
     ['src/render/a.ts', "const d = 'data:model/gltf-binary;base64,AAAA';"],
   ])('fails on a remote asset in %s: %s', (path, content) => {
     expect(source({ [path]: content }).length).toBeGreaterThan(0);
+  });
+
+  it('reads a work\'s title in the credits module as a name, and everything else there as anywhere else (step 34)', () => {
+    // A Freesound recording titled by its file name, beside its page: a name shown as text, never fetched.
+    const module = (work: string, page: string) => `export const CREDITS = {\n  "works": [\n    {\n      "kind": "sample",\n      "work": "${work}",\n      "by": "xserra",\n      "page": "${page}"\n    }\n  ]\n};\n`;
+    expect(source({ 'src/ui/credits/data.ts': module('ney.wav', 'https://freesound.org/s/115398/') })).toEqual([]);
+    // The same text in any other file is still an address built from parts.
+    expect(source({ 'src/ui/credits/other.ts': module('ney.wav', 'https://freesound.org/s/115398/') }).join('\n')).toContain('remote asset address built from parts');
+    // In the module, an address to an asset is found as before: as a page, and as a part beside another key.
+    expect(source({ 'src/ui/credits/data.ts': module('ney', 'https://cdn.example.com/ney.wav') }).length).toBeGreaterThan(0);
+    expect(source({ 'src/ui/credits/data.ts': module('ney.wav', 'https://freesound.org/s/115398/').replace('"by": "xserra"', '"by": "a.ogg"') }).join('\n')).toContain('remote asset address built from parts');
   });
 
   it('accepts a relative address into the game\'s own assets', () => {

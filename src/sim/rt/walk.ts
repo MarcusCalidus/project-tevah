@@ -185,6 +185,26 @@ function closedAhead(w: Working, m: WorkingMember, where: Extract<RtMember['wher
  * a way taken on from the end.
  */
 export function lineWalk(from: number, to: number, mm: number, loaded: boolean, hurry = false): { readonly ticks: number; readonly avail: number; readonly speed: number } {
+  if (mm !== 0) return walkLine(from, to, mm, loaded, hurry);
+  const key = ((from * HEX_COUNT + to) * 2 + (loaded ? 1 : 0)) * 2 + (hurry ? 1 : 0);
+  const found = wholeLines.get(key);
+  // An entry is used only for the very walk it was made for: a key that mixed two walks could cost a new working out, never a wrong walk.
+  if (found && found.from === from && found.to === to && found.loaded === loaded && found.hurry === hurry) return found.walk;
+  const walk = Object.freeze(walkLine(from, to, 0, loaded, hurry));
+  wholeLines.set(key, Object.freeze({ from, to, loaded, hurry, walk }));
+  return walk;
+}
+
+/**
+ * Step 22j: the walk of a whole line (from its start), by its two hexes, the load and the hurry: worked
+ * out once, as the line's own shape is (line.ts `shapeOf`). It depends on the map's terrain and nothing
+ * else, so what is found here is what `walkLine` gives; each entry names the walk it holds. A farmer who
+ * waits weighs the line to every field of the zone on every tick; walked step by step each time, that
+ * was most of a waiting tick.
+ */
+const wholeLines = new Map<number, { readonly from: number; readonly to: number; readonly loaded: boolean; readonly hurry: boolean; readonly walk: { readonly ticks: number; readonly avail: number; readonly speed: number } }>();
+
+function walkLine(from: number, to: number, mm: number, loaded: boolean, hurry: boolean): { readonly ticks: number; readonly avail: number; readonly speed: number } {
   const length = lineLength(from, to);
   let at = mm;
   for (let ticks = 1; ; ticks++) {

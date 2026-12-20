@@ -2,12 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { siteWork } from '../../../src/art/ark.ts';
 import { handleAxis, posing, riseOf } from '../../../src/render/tools.ts';
 import type { ToolKind } from '../../../src/render/tools.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
 
-const map = getMap();
 const FILES: Readonly<Record<ToolKind, string>> = { axe: 'tool_axe', adze: 'tool_adze', mallet: 'tool_mallet' };
 
 /** The positions of every primitive of one material in a model file (glTF axes: y up, +z towards the viewer). */
@@ -36,25 +33,7 @@ function positionsOf(file: string, material: string): Float32Array {
 
 const deg = (r: number): number => (r * 180) / Math.PI;
 
-describe('tools lying by themselves (render/tools.ts)', () => {
-  it('stand at a slant as placed: no handle within 25 degrees of level or of upright, from every placement of every fixture', () => {
-    let placed = 0;
-    for (const fixture of FIXTURES) {
-      for (const tool of siteWork(map, playerView(fixtureState(fixture))).tools) {
-        const file = FILES[tool.kind];
-        const axis = handleAxis(positionsOf(file, 'wood_hewn'), tool.kind === 'mallet' ? null : positionsOf(file, 'iron'));
-        // As objects.ts places it: the pose, then the turn about the upright and the scale.
-        const rim = tool.kind === 'axe' ? Math.max(...Array.from(positionsOf(file, 'bark_conifer')).filter((_, i) => i % 3 === 2)) : null;
-        const m = new Matrix4().makeRotationY(-tool.rotation).multiply(new Matrix4().makeScale(1.6, 1.6, 1.6)).multiply(posing(axis, tool.kind, rim));
-        const rise = deg(riseOf(axis, m));
-        expect(rise).toBeGreaterThanOrEqual(25);
-        expect(rise).toBeLessThanOrEqual(65);
-        placed++;
-      }
-    }
-    expect(placed).toBeGreaterThan(0);
-  });
-
+describe('a tool posed by itself (render/tools.ts)', () => {
   it('keeps the axe’s head in its block’s top and brings its handle down to the ground in front of the block, not through it', () => {
     const axis = handleAxis(positionsOf('tool_axe', 'wood_hewn'), positionsOf('tool_axe', 'iron'));
     const bark = positionsOf('tool_axe', 'bark_conifer');

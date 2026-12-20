@@ -204,6 +204,20 @@ export class ContactShadows {
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** Moves one patch of a group and sets its strength (0 to 1): for whoever walks and fades. */
+  moveFaded(group: string, index: number, x: number, z: number, yaw: number, strength: number): void {
+    const list = this.groups.get(group);
+    const start = this.starts.get(group);
+    const spot = list?.[index];
+    if (!list || start === undefined || !spot) return;
+    if (spot.x === x && spot.z === z && spot.yaw === yaw && (spot.strength ?? 1) === strength) return;
+    const next: ContactSpot = { ...spot, x, z, yaw, strength };
+    list[index] = next;
+    this.write(start + index, next);
+    this.mesh.instanceMatrix.needsUpdate = true;
+    (this.mesh.geometry.getAttribute('strength') as InstancedBufferAttribute).needsUpdate = true;
+  }
+
   /** The patch at a place in the instance list as it lies: its middle and its turn (for tests). */
   spotAt(i: number): { x: number; y: number; z: number } | null {
     if (i < 0 || i >= this.mesh.count) return null;

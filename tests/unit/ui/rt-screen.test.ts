@@ -1,9 +1,11 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RtController, RtControllerAction, TickedEvent } from '../../../src/app/rt-interface.ts';
 import { setLanguage, t } from '../../../src/i18n/index.ts';
 import { FAILURE_HEADLINE_KEY, seasonKey, sectionKey, unityKey } from '../../../src/i18n/keys.ts';
 import { DESIGN_PARAMETERS, SEASONS, getMap, rt } from '../../../src/sim/index.ts';
 import { explorePlaces, zonePlaces } from '../../../src/ui/rt/places.ts';
+import { rtRoleRefusalKey } from '../../../src/i18n/rt-keys.ts';
+import type { RtRoleRefusal } from '../../../src/sim/index.ts';
 import type { RtPoint, RtView } from '../../../src/sim/index.ts';
 import { SAVE_3, harness, started, stepThrough, stepUntil } from '../app/rt/helpers.ts';
 import type { Harness } from '../app/rt/helpers.ts';
@@ -39,6 +41,8 @@ let h: Harness;
 let controller: RtController;
 let root: FakeElement;
 let dispose: () => void;
+/** The screen as mounted last (its `setClosing` and `setActive`, which the shell calls). */
+let mountedScreen: { root: FakeElement; dispose(): void };
 /** The window's size, changed by a test to see another layout. */
 let windowSize = { width: 1440, height: 900 };
 
@@ -46,7 +50,8 @@ let windowSize = { width: 1440, height: 900 };
 function mount(map?: unknown): void {
   const host = fakeDocument.createElement('div');
   fakeDocument.body.append(host);
-  ({ root, dispose } = mountRtScreen(host, { controller, size: () => windowSize, ...(map ? { map } : {}) }));
+  mountedScreen = mountRtScreen(host, { controller, size: () => windowSize, ...(map ? { map } : {}) });
+  ({ root, dispose } = mountedScreen);
 }
 
 beforeEach(async () => {
@@ -238,7 +243,7 @@ const noMap = () => ({
   pickPoint: (): Promise<RtPoint | null> => Promise.resolve(null),
   cancelPick: () => undefined,
   moveTo: () => undefined,
-  canTurn: false,
+  holdTurn: () => undefined,
   yaw: 0,
   facingNorth: true,
   turnNorth: () => undefined,
@@ -407,6 +412,175 @@ describe('a list of places', () => {
     await settle();
     expect(cancelled).toBe(1);
     expect(root.querySelector('.rt-side [data-focus="list-pick"]')).toBeNull();
+  });
+
+  it('while a place is picked from the keyboard, the check’s answer is said when it changes, not on every step that keeps it', async () => {
+    await ready();
+    let aimed: ((point: RtPoint) => void) | null = null;
+    dispose();
+    mount({
+      ...noMap(),
+      canPick: true,
+      pickPoint: (options?: { aimed?: (point: RtPoint) => void }) => {
+        aimed = options?.aimed ?? null;
+        return new Promise<RtPoint | null>(() => undefined);
+      },
+    });
+    await closePanels();
+    await openList('shem', 'role:feller');
+    q('.rt-side [data-focus="list-pick"]').click();
+    await settle();
+    expect(aimed).not.toBeNull();
+    const say = aimed as unknown as (point: RtPoint) => void;
+    // Points the check answers alike: two that fit, two refused for one reason, one refused for another (found through the controller).
+    const answers = new Map<string, RtPoint[]>();
+    for (const hex of getMap().hexes) {
+      const point = rt.centreOf(hex.index);
+      const check = controller.checkRole('shem', 'feller', point);
+      if (!check || (check.ok && check.consentFor.length > 0)) continue;
+      const answer = check.ok ? 'fits' : check.reason;
+      answers.set(answer, [...(answers.get(answer) ?? []), point]);
+    }
+    const fits = answers.get('fits') ?? [];
+    const refusals = [...answers.entries()].filter(([answer, points]) => answer !== 'fits' && points.length >= 2);
+    const other = [...answers.keys()].find((answer) => answer !== 'fits' && answer !== refusals[0]?.[0]);
+    expect(fits.length).toBeGreaterThanOrEqual(2);
+    expect(refusals.length).toBeGreaterThanOrEqual(1);
+    expect(other).toBeDefined();
+    const [reason, refused] = refusals[0] as [string, RtPoint[]];
+    const clear = (): void => void (q('[data-live="rt"]').textContent = '');
+    const step = async (point: RtPoint): Promise<string> => {
+      clear();
+      say(point);
+      await settle();
+      return live();
+    };
+    expect(await step(fits[0] as RtPoint)).toBe(t('ui.rt.pick.fits'));
+    expect(await step(fits[1] as RtPoint)).toBe('');
+    expect(await step(refused[0] as RtPoint)).toBe(t(rtRoleRefusalKey(reason as RtRoleRefusal)));
+    expect(await step(refused[1] as RtPoint)).toBe('');
+    expect(await step((answers.get(other as string) ?? [])[0] as RtPoint)).toBe(t(rtRoleRefusalKey(other as RtRoleRefusal)));
+    expect(await step(fits[1] as RtPoint)).toBe(t('ui.rt.pick.fits'));
+    expect(await step(fits[0] as RtPoint)).toBe('');
+  });
+
+  it('measures the free map once after the window has settled, ends a picking where it is no longer free, and says so once', async () => {
+    await ready();
+    let cancelled = 0;
+    let picking: ((point: RtPoint | null) => void) | null = null;
+    dispose();
+    mount({
+      ...noMap(),
+      canPick: true,
+      pickPoint: () => new Promise<RtPoint | null>((resolve) => (picking = resolve)),
+      cancelPick: () => {
+        cancelled++;
+        picking?.(null);
+        picking = null;
+      },
+    });
+    await closePanels();
+    await openList('shem', 'role:feller');
+    // The stage as a browser would lay it out: 320 px a side, so a measure tries 20 by 20 points; the map in it takes every tap, or none.
+    const stage = q('.rt-stage');
+    const mapNode = fakeDocument.createElement('div');
+    stage.append(mapNode);
+    stage.getBoundingClientRect = () => ({ top: 0, left: 0, bottom: 320, right: 320, width: 320, height: 320 });
+    let tried = 0;
+    let free = true;
+    const doc = fakeDocument as unknown as { elementFromPoint?: (x: number, y: number) => unknown };
+    doc.elementFromPoint = () => {
+      tried++;
+      return free ? mapNode : null;
+    };
+    const win = (globalThis as unknown as { window: { dispatchEvent(event: { type: string }): void } }).window;
+    // The list's own measure, at the next change of the screen (once for the list).
+    await controller.dispatch({ type: 'set_speed', speed: 2 });
+    await settle();
+    expect(tried).toBe(400);
+    expect(root.dataset['mapFree']).toBe('1');
+    tried = 0;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      // Ten resize events, 50 ms apart (a drag of the window's edge): nothing is measured until 150 ms after the last, then once.
+      for (let i = 0; i < 10; i++) {
+        win.dispatchEvent({ type: 'resize' });
+        vi.advanceTimersByTime(50);
+      }
+      expect(tried).toBe(0);
+      vi.advanceTimersByTime(99);
+      expect(tried).toBe(0);
+      vi.advanceTimersByTime(1);
+      expect(tried).toBe(400);
+      expect(root.dataset['mapFree']).toBe('1');
+      // A picking under way; then the window changes and the map is covered: the picking ends, and that is said once.
+      q('.rt-side [data-focus="list-pick"]').click();
+      expect(picking).not.toBeNull();
+      for (let i = 0; i < 3; i++) await Promise.resolve();
+      q('[data-live="rt"]').textContent = '';
+      free = false;
+      win.dispatchEvent({ type: 'resize' });
+      vi.advanceTimersByTime(150);
+      expect(root.dataset['mapFree']).toBe('0');
+      expect(cancelled).toBe(1);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(live()).toBe(t('ui.rt.pick.ended'));
+      q('[data-live="rt"]').textContent = '';
+      win.dispatchEvent({ type: 'resize' });
+      vi.advanceTimersByTime(150);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(cancelled).toBe(1);
+      expect(live()).toBe('');
+      // With no list open, a resize measures nothing.
+      q('.rt-side [data-focus="list-back"]').click();
+      const before = tried;
+      win.dispatchEvent({ type: 'resize' });
+      vi.advanceTimersByTime(500);
+      expect(tried).toBe(before);
+    } finally {
+      vi.useRealTimers();
+      delete doc.elementFromPoint;
+    }
+  });
+
+  it('hands the map its test for something over the screen: true under a panel over the game, false once it closes', async () => {
+    let test: (() => boolean) | null = null;
+    dispose();
+    mount({ ...noMap(), coveredBy: (fn: () => boolean) => ((test = fn), () => undefined) });
+    expect(test).not.toBeNull();
+    const covered = test as unknown as () => boolean;
+    // The commission's panel stands at the start.
+    expect(root.dataset['panel']).not.toBe('');
+    expect(covered()).toBe(true);
+    await closePanels();
+    expect(root.dataset['panel']).toBe('');
+    expect(covered()).toBe(false);
+    q('.rt-member[data-member="ham"]').click();
+    await settle();
+    expect(covered()).toBe(false);
+  });
+
+  it('shows the compass over a map and none without one; holds the map\'s turn under a panel, the closing and another screen, and lets it go once it is free', async () => {
+    // Without a map (the screen's own stand-in) there is no compass.
+    expect(root.querySelectorAll('.hud-compass')).toHaveLength(0);
+    dispose();
+    const held: boolean[] = [];
+    mount({ ...noMap(), holdTurn: (on: boolean) => held.push(on) });
+    expect(root.querySelectorAll('.hud-compass')).toHaveLength(1);
+    // The commission's panel stands at the start: the turn is held.
+    expect(root.dataset['panel']).not.toBe('');
+    expect(held.at(-1)).toBe(true);
+    await closePanels();
+    expect(held.at(-1)).toBe(false);
+    const screen = (mountedScreen as unknown as { setClosing(on: boolean): void; setActive(on: boolean): void });
+    screen.setClosing(true);
+    expect(held.at(-1)).toBe(true);
+    screen.setClosing(false);
+    expect(held.at(-1)).toBe(false);
+    screen.setActive(false);
+    expect(held.at(-1)).toBe(true);
+    screen.setActive(true);
+    expect(held.at(-1)).toBe(false);
   });
 
   it('asks the controller again on every change but time, not only now and then while time runs', async () => {
@@ -1562,5 +1736,165 @@ describe("the interface's memory after a return to the start of a year", () => {
     // Told again by the tick from the point on, with the same name: it stands.
     await deliver([atStart]);
     expect(standing(atStart)).toBe(true);
+  });
+});
+
+describe('the map is a named group (step 32b)', () => {
+  it('has the role and the name of play, and of "Look at the ark" once the ark is complete, in both languages', () => {
+    // The page's map container lies in the stage; here a plain node stands for it.
+    const stage = q('.rt-stage');
+    const node = fakeDocument.createElement('div');
+    stage.append(node);
+    const screen = mountedScreen as unknown as { refresh(): void };
+    screen.refresh();
+    expect(stage.getAttribute('aria-hidden')).toBeNull();
+    expect(node.getAttribute('role')).toBe('group');
+    expect(node.getAttribute('aria-label')).toBe(t('ui.rt.map.label'));
+    // The commission stands at the start: the map is covered, so no tab stop.
+    expect(node.getAttribute('tabindex')).toBeNull();
+    const view = controller.view();
+    if (!view) throw new Error('no view');
+    const spy = vi.spyOn(controller, 'view').mockReturnValue({ ...view, complete: true });
+    screen.refresh();
+    expect(node.getAttribute('aria-label')).toBe(t('ui.map.label_look'));
+    spy.mockRestore();
+    setLanguage('de');
+    screen.refresh();
+    expect(node.getAttribute('aria-label')).toBe(t('ui.rt.map.label'));
+    expect(node.getAttribute('aria-label')).toContain('Pfeiltasten');
+  });
+
+  it('is a tab stop while it is free and none while a panel, the closing or another screen covers it, in both languages (step 32b, phase 7)', async () => {
+    const stage = q('.rt-stage');
+    const node = fakeDocument.createElement('div');
+    stage.append(node);
+    const screen = mountedScreen as unknown as { refresh(): void; setClosing(on: boolean): void; setActive(on: boolean): void };
+    // A panel stands (the commission): covered, in each language.
+    for (const language of ['en', 'de'] as const) {
+      setLanguage(language);
+      screen.refresh();
+      expect(root.dataset['panel']).toBe('commission');
+      expect(node.getAttribute('tabindex'), `a panel covers it (${language})`).toBeNull();
+    }
+    await closePanels();
+    for (const language of ['en', 'de'] as const) {
+      setLanguage(language);
+      screen.refresh();
+      expect(root.dataset['panel']).toBe('');
+      expect(node.getAttribute('tabindex'), `free (${language})`).toBe('0');
+      expect(node.getAttribute('aria-label')).toBe(t('ui.rt.map.label'));
+      screen.setClosing(true);
+      expect(node.getAttribute('tabindex'), `the closing covers it (${language})`).toBeNull();
+      screen.setClosing(false);
+      expect(node.getAttribute('tabindex'), `the closing is gone (${language})`).toBe('0');
+      screen.setActive(false);
+      expect(node.getAttribute('tabindex'), `another screen covers it (${language})`).toBeNull();
+      screen.setActive(true);
+      expect(node.getAttribute('tabindex'), `back on the screen (${language})`).toBe('0');
+    }
+  });
+});
+
+describe('the closing frames the ark again when it shows after another screen was over it (step 32b, phase 7)', () => {
+  it('sets the mark to 0 at once, asks the port after the next frames, and sets it to 1 when the port has framed', async () => {
+    dispose();
+    const asked: number[] = [];
+    const g = globalThis as unknown as { requestAnimationFrame?: (fn: () => void) => number };
+    const had = g.requestAnimationFrame;
+    const queue: (() => void)[] = [];
+    g.requestAnimationFrame = (fn) => queue.push(fn);
+    try {
+      let finish: (framed: boolean) => void = () => undefined;
+      mount({ ...noMap(), frameArk: () => new Promise<boolean>((resolve) => (asked.push(1), (finish = resolve))) });
+      const screen = mountedScreen as unknown as { frameArk(panel: null): void };
+      screen.frameArk(null);
+      expect(root.dataset['arkFramed']).toBe('0');
+      // Not before the map has measured its container again: two frames pass first.
+      expect(asked).toEqual([]);
+      for (let i = 0; i < 2; i++) queue.splice(0).forEach((fn) => fn());
+      await settle();
+      expect(asked).toEqual([1]);
+      expect(root.dataset['arkFramed']).toBe('0');
+      finish(true);
+      await settle();
+      expect(root.dataset['arkFramed']).toBe('1');
+    } finally {
+      if (had) g.requestAnimationFrame = had;
+      else delete g.requestAnimationFrame;
+    }
+  });
+});
+
+describe('a newer request to frame the ark is the only one that asks the port and writes the mark (step 32b, phase 7)', () => {
+  it('two requests close together: the port is asked once (by the second), the mark is 0 until its answer, and an older answer never writes it', async () => {
+    dispose();
+    const g = globalThis as unknown as { requestAnimationFrame?: (fn: () => void) => number };
+    const had = g.requestAnimationFrame;
+    const queue: (() => void)[] = [];
+    g.requestAnimationFrame = (fn) => queue.push(fn);
+    const flush = (): void => {
+      for (let i = 0; i < 2; i++) queue.splice(0).forEach((fn) => fn());
+    };
+    try {
+      const answers: ((framed: boolean) => void)[] = [];
+      mount({ ...noMap(), frameArk: () => new Promise<boolean>((resolve) => answers.push(resolve)) });
+      const screen = mountedScreen as unknown as { frameArk(panel: null): void };
+      screen.frameArk(null);
+      screen.frameArk(null);
+      flush();
+      await settle();
+      // The first request was superseded during its wait: it never asked the port.
+      expect(answers).toHaveLength(1);
+      expect(root.dataset['arkFramed']).toBe('0');
+      answers[0]!(true);
+      await settle();
+      expect(root.dataset['arkFramed']).toBe('1');
+      // A third request, and an older answer arriving after it was asked: it does not write the mark.
+      screen.frameArk(null);
+      flush();
+      await settle();
+      expect(answers).toHaveLength(2);
+      screen.frameArk(null);
+      expect(root.dataset['arkFramed']).toBe('0');
+      answers[1]!(true);
+      await settle();
+      expect(root.dataset['arkFramed']).toBe('0');
+      flush();
+      await settle();
+      expect(answers).toHaveLength(3);
+      answers[2]!(true);
+      await settle();
+      expect(root.dataset['arkFramed']).toBe('1');
+    } finally {
+      if (had) g.requestAnimationFrame = had;
+      else delete g.requestAnimationFrame;
+    }
+  });
+});
+
+describe('the focus goes back to the map when a panel over the game closes (step 32b, phase 7)', () => {
+  it('a panel opens over the focused map and closes by its button: the map has the focus again, not the time button', async () => {
+    await closePanels();
+    const stage = q('.rt-stage');
+    const node = fakeDocument.createElement('div');
+    stage.append(node);
+    const screen = mountedScreen as unknown as { refresh(): void };
+    screen.refresh();
+    expect(node.getAttribute('tabindex')).toBe('0');
+    node.focus();
+    expect(fakeDocument.activeElement === node).toBe(true);
+    // The season's end, with "pause at the end of each season": a panel opens over the game.
+    await controller.dispatch({ type: 'set_option', option: 'pause_at_season_end', on: true });
+    let left = 4 * rt.SEASON_TICKS;
+    while (left > 0 && !controller.clock().pausedBy.some((p) => p.cause === 'season_end')) {
+      const result = await controller.step(left);
+      left -= result.ran;
+      if (result.ran === 0) break;
+    }
+    await settle();
+    expect(root.dataset['panel']).not.toBe('');
+    expect(fakeDocument.activeElement === node).toBe(false);
+    await closePanels();
+    expect(fakeDocument.activeElement === node).toBe(true);
   });
 });

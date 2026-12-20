@@ -41,12 +41,14 @@
  * into the same buffers: no new geometry, no new fade.
  */
 
+import type { GroundView } from '../art/ground-view.ts';
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three';
 import type { Color } from 'three';
 import { features } from '../art/features.ts';
+import type { Features } from '../art/features.ts';
 import { PATH_WIDTH } from '../art/ground.ts';
 import { riverCourse } from '../art/placement.ts';
-import type { GameMap, PlayerView } from '../sim/index.ts';
+import type { GameMap } from '../sim/index.ts';
 import { hexAtPoint, hexCentre } from './coords.ts';
 import { fieldsFor, shownAtFor } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
@@ -726,7 +728,7 @@ export function zoneDrapedStrength(pxPerUnit: number): number {
  * mist's edge (explored.ts `shownAtFor`), off the river's water as drawn (art/placement.ts
  * riverCourse, with a margin beyond its width), fords included, and off built ground (`builtGround`).
  */
-export function zoneGround(map: GameMap, view: PlayerView | null): ZoneGround {
+export function zoneGround(map: GameMap, view: GroundView | null): ZoneGround {
   const shown = shownAtFor(map, view);
   const water = riverWater(map);
   const built = builtGround(map);
@@ -752,18 +754,20 @@ interface WaySeg {
   readonly bz: number;
 }
 const WAY_CELL = 0.5;
-const wayCache = new WeakMap<GameMap, { on(x: number, z: number): boolean; beside(x: number, z: number, tx: number, tz: number): boolean; near(x: number, z: number): { d: number; dx: number; dz: number; px: number; pz: number } }>();
+const wayCache = new WeakMap<Features, { on(x: number, z: number): boolean; beside(x: number, z: number, tx: number, tz: number): boolean; near(x: number, z: number): { d: number; dx: number; dz: number; px: number; pz: number } }>();
 
 /**
  * The worn paths (art/features.ts) for an outline: `on` where it would cross one (the path's width and
  * WAY_BANK), `beside` where, running in direction (tx, tz), it would run along one within WAY_BESIDE.
  */
 export function wornWays(map: GameMap): { on(x: number, z: number): boolean; beside(x: number, z: number, tx: number, tz: number): boolean; near(x: number, z: number): { d: number; dx: number; dz: number; px: number; pz: number } } {
-  const hit = wayCache.get(map);
+  // The paths as the land is told now (art/features.ts, step 26i: over told land only).
+  const f = features(map);
+  const hit = wayCache.get(f);
   if (hit) return hit;
   const cells = new Map<number, WaySeg[]>();
   const key = (i: number, j: number): number => i * 4096 + j;
-  for (const c of features(map).paths) {
+  for (const c of f.paths) {
     for (let i = 0; i + 1 < c.xs.length; i++) {
       const seg = { ax: c.xs[i] as number, az: c.ys[i] as number, bx: c.xs[i + 1] as number, bz: c.ys[i + 1] as number };
       const pad = WAY_BESIDE + PATH_WIDTH;
@@ -802,7 +806,7 @@ export function wornWays(map: GameMap): { on(x: number, z: number): boolean; bes
       return cos > cosAlong;
     },
   };
-  wayCache.set(map, ways);
+  wayCache.set(f, ways);
   return ways;
 }
 
@@ -817,11 +821,12 @@ export function builtGround(map: GameMap): (x: number, z: number) => boolean {
 
 /** Beyond the river's water, how far its bank counts as water for an outline (world units: 1 m). */
 const BANK = 0.05;
-const rivers = new WeakMap<GameMap, (x: number, z: number) => boolean>();
+const rivers = new WeakMap<Features, (x: number, z: number) => boolean>();
 
-/** Whether a ground point lies on the river's water (or within BANK of it). */
+/** Whether a ground point lies on the river's water (or within BANK of it): the river as the land is told now (art/features.ts). */
 export function riverWater(map: GameMap): (x: number, z: number) => boolean {
-  const known = rivers.get(map);
+  const f = features(map);
+  const known = rivers.get(f);
   if (known) return known;
   const segs: { ax: number; az: number; bx: number; bz: number; half: number }[] = [];
   for (const river of riverCourse(map).rivers) {
@@ -843,7 +848,7 @@ export function riverWater(map: GameMap): (x: number, z: number) => boolean {
     }
     return false;
   };
-  rivers.set(map, test);
+  rivers.set(f, test);
   return test;
 }
 
@@ -1055,6 +1060,16 @@ export interface GroundMarksState {
   readonly zone: { readonly centre: GroundPoint; readonly reach: number; readonly strokes: number } | null;
   /** How far each has come up, 0 to 1. */
   readonly levels: { readonly member: number; readonly zone: number; readonly aim: number };
+}
+
+/** What a test reads of the marks' state: how far each mark has come up (0 to 1) and the strokes of the zone's outline (0 without a zone). */
+export interface MarksReading {
+  readonly levels: { readonly member: number; readonly zone: number; readonly aim: number };
+  readonly zoneStrokes: number;
+}
+
+export function readMarks(state: GroundMarksState): MarksReading {
+  return { levels: { member: state.levels.member, zone: state.levels.zone, aim: state.levels.aim }, zoneStrokes: state.zone ? state.zone.strokes : 0 };
 }
 
 export class GroundMarks {

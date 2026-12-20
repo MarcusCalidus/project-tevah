@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { hexSteps } from '../../../src/art/people.ts';
+import { showPlots } from '../../../src/art/plots.ts';
 import { mapRect } from '../../../src/render/coords.ts';
 import { shownHex } from '../../../src/render/explored.ts';
 import { HeightGrid, MIST_LEVEL } from '../../../src/render/heights.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const view = playerView(fixtureState('start'));
@@ -74,5 +76,46 @@ describe('nothing of an unexplored hex is told', () => {
       });
       expect(pictures[1]).toEqual(pictures[0]);
     }
+  });
+
+  it('paints the same planning picture and the same marks when every hidden wood, hill, plain, water and ford changes, also next to shown land (step 26h)', async () => {
+    const painterPath = '../../../src/art/painter.ts';
+    type Req = { map: GameMap; scale: number; x: number; y: number; width: number; height: number; shown: (i: number) => boolean };
+    const painter = (await import(/* @vite-ignore */ painterPath)) as {
+      paintPlanning: (ctx: unknown, req: Req) => void;
+      planningMarks: (m: GameMap, shown?: (i: number) => boolean) => readonly { id: number; kind: string; x: number; y: number }[];
+      terrainSize: (m: GameMap, s: number) => { width: number; height: number };
+    };
+    // Every hidden wood, hill and plain turned into another; then every hidden water and ford into
+    // plain land, and every hidden water into a ford (the river on told land is drawn from told hexes
+    // only, ground.ts shownRiver).
+    const turns: readonly Readonly<Partial<Record<string, string>>>[] = [{ plain: 'forest', forest: 'hill', hill: 'plain' }, { water: 'plain', ford: 'plain' }, { water: 'ford', ford: 'water' }];
+    let riverBorders = 0;
+    for (const [fixture, turn] of [['start', turns[0]], ['midgame', turns[0]], ['start', turns[1]], ['midgame', turns[1]], ['late', turns[1]], ['midgame', turns[2]]] as const) {
+      const v = playerView(fixtureState(fixture));
+      const told = (hex: number): boolean => shownHex(map, v, hex);
+      const changed = map.hexes.filter((h) => !told(h.index) && turn?.[h.terrain] !== undefined);
+      // Some of them border shown land, where a mass or the river of a hidden hex would reach in.
+      const bordering = changed.filter((h) => map.hexes.some((o) => told(o.index) && hexSteps(map, o.index, h.index) === 1)).length;
+      if (turn === turns[0]) expect(bordering).toBeGreaterThan(5);
+      else riverBorders += bordering;
+      const set = new Set(changed.map((h) => h.index));
+      const other: GameMap = { ...map, hexes: map.hexes.map((h) => (set.has(h.index) ? { ...h, terrain: turn?.[h.terrain] as typeof h.terrain } : h)) };
+      // The fields' pieces follow what is shown, as the map's layers tell them (art/plots.ts).
+      showPlots(map, told);
+      showPlots(other, told);
+      const scale = 24;
+      const size = painter.terrainSize(map, scale);
+      const pictures = [map, other].map((m) => {
+        const { ctx, log } = recorder();
+        painter.paintPlanning(ctx, { map: m, scale, x: 0, y: 0, width: size.width, height: size.height, shown: told });
+        return log;
+      });
+      expect(pictures[1], `${fixture} ${JSON.stringify(turn)}`).toEqual(pictures[0]);
+      const marks = [map, other].map((m) => painter.planningMarks(m, told).map((k) => [k.id, k.kind, k.x, k.y]));
+      expect(marks[1], fixture).toEqual(marks[0]);
+    }
+    // Hidden water and fords next to told river hexes were among them.
+    expect(riverBorders).toBeGreaterThan(3);
   });
 });

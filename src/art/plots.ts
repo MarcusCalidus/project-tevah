@@ -22,6 +22,7 @@
  */
 
 import type { GameMap, TerrainId } from '../sim/index.ts';
+import { showLand } from './features.ts';
 import { hashInts, SALT } from './hash.ts';
 import { hexAtWorld, UNIT_CORNERS, worldCentre } from './hex.ts';
 import { valueNoise } from './noise.ts';
@@ -163,8 +164,13 @@ const models = new WeakMap<GameMap, PlotModel>();
  * the plots (the ground, its heights, the bound and banks, the crops, the placements, picking and
  * the planning view) takes this one answer. Until it is first called every hex counts as shown.
  * Calling it again with the same hexes costs a pass over the map and changes nothing.
+ *
+ * The rest of the land's features follow the same hexes (features.ts `showLand`, step 26i): the
+ * river, the masses and the worn paths as far as they may be told. Which hexes they changed on is
+ * told by features.ts `landVersion`.
  */
 export function showPlots(map: GameMap, shown: (hex: number) => boolean): readonly number[] {
+  showLand(map, shown);
   const old = plotModel(map);
   const mask = new Uint8Array(map.cols * map.rows);
   for (const h of map.hexes) mask[h.row * map.cols + h.col] = shown(h.index) ? 1 : 0;
@@ -230,6 +236,16 @@ export function shownToPlots(map: GameMap, index: number): boolean {
 /** How often the piece of field hex `index` has changed with what is shown: a reader keeps the number it drew with and draws again when it differs. */
 export function pieceVersion(map: GameMap, index: number): number {
   return plotModel(map).versions[index] ?? 0;
+}
+
+/**
+ * The weight of field hex `index` exactly as `plotAt` reads it now (0 for a hex that is no shown
+ * field). A piece's version stays when its weight moves by less than `WEIGHT_STILL`, while `plotAt`
+ * already reads the new weight: a reader that keeps answers of `plotAt` itself (not a drawing made
+ * with a version) keys them on this, so that what it keeps is what `plotAt` would answer now.
+ */
+export function pieceWeight(map: GameMap, index: number): number {
+  return plotModel(map).weight[index] ?? 0;
 }
 
 /**

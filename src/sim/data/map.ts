@@ -35,11 +35,6 @@ export const ARK_ROW = { row: 8, firstCol: 3, length: 8 } as const;
 
 /** Section 2: hexes within this many steps of `home` are explored at the start. */
 export const START_EXPLORED_RADIUS = 3;
-/** Section 2: at each season's end, hexes within this many steps of every member are explored. */
-export const SEASON_EXPLORED_RADIUS = 2;
-/** Section 5: `explore` explores all hexes within this many steps of its target. */
-export const EXPLORE_RADIUS = 4;
-
 /** Section 2: at least this many `field` hexes lie within FIELD_NEAR_RADIUS steps of `home`. */
 export const FIELD_MIN_NEAR_HOME = 6;
 /** Section 2: radius for the field constraint. */

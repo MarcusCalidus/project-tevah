@@ -31,12 +31,6 @@ export interface CatalogEntry {
    */
   readonly kind: 'music' | 'cue' | 'sound';
   readonly piece: Piece;
-  /**
-   * The piece as an orchestra of recorded instruments plays it, where that is more than the piece as written:
-   * doubled lines, added strings and horns. It has the id of the piece and keeps its time bar for bar, and every
-   * rule for a piece holds for it. The synthesized instruments never play it.
-   */
-  readonly fuller?: Piece;
   /** For a piece to plan and build to: the phase of the build in which it is played. */
   readonly phase?: BuildPhase;
 }

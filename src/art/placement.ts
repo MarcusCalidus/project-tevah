@@ -13,9 +13,10 @@
  */
 
 import type { GameMap } from '../sim/index.ts';
-import { features, nearest, neighbourAt, newNear } from './features.ts';
+import { features, landTold, nearest, neighbourAt, newNear, toldFeatures } from './features.ts';
+import type { Features } from './features.ts';
 import type { Point } from './hex.ts';
-import { buildingGround, groundModel, heightAt, MAT, newSample, onBuildingGround, PATH_WIDTH, PATH_WOBBLE, riverHalfWidth, sampleGround, WOOD_FLOOR } from './ground.ts';
+import { buildingGround, groundModel, heightAt, hexEdgeDistance, MAT, newSample, onBuildingGround, PATH_WIDTH, PATH_WOBBLE, riverHalfWidth, sampleGround, WOOD_FLOOR } from './ground.ts';
 import { BOUND_OUTER, BOUND_SHARED, boundWidth, newPlotPoint, onSoil, pieceOutline, piecesAround, plotAt, plotClearance, ROWS_EASE, ROWS_FROM, shownToPlots } from './plots.ts';
 
 /** Things on open ground keep this far from field land (its pieces and their bounds), world units. */
@@ -842,8 +843,8 @@ export function scatterAt(map: GameMap, index: number): ScatterPlace[] {
  * Low things that dress the ground (tools/blender/models_plants.py): grass and now and then low
  * scrub on open meadow and hill;
  * ferns, mossy rocks and old broken stumps on a forest's floor; reeds and pebbles along the river's
- * banks. `dry` asks for the drier grass of a hill. Rotations stay small for the plant cards, which
- * face the map's camera (it never turns).
+ * banks. `dry` asks for the drier grass of a hill. The plants made of cards face all round
+ * (`cardFacing`), as the map's camera turns.
  */
 export type CoverKind = 'grass' | 'scrub' | 'fern' | 'forestRock' | 'oldStump' | 'reeds' | 'pebbles';
 
@@ -856,6 +857,17 @@ export interface CoverPlace {
   readonly size: number;
   readonly variation: number;
   readonly dry: boolean;
+}
+
+/**
+ * The facing of a plant made of cards (grass, scrub, reeds), radians, from its place's own draw `t` (0 to 1): all round,
+ * evenly. A model's cards face south within about 40 degrees (tools/blender/models_plants.py); the camera turns (decision
+ * 162), and with every plant turned only a little, nearly every card would be seen edge-on, as a line, from the east and the
+ * west at once. Turned all round, about a ninth of the cards stands within 10 degrees of edge-on from any direction, and as
+ * many from one as from another (step 26b). Ferns, rocks, stumps and pebbles were turned all round before.
+ */
+export function cardFacing(t: number): number {
+  return (t * 2 - 1) * Math.PI;
 }
 
 /** Grid of candidate spots for grass on open ground and for the forest floor's dressing (world units). */
@@ -907,7 +919,7 @@ function grassAt(map: GameMap, index: number, out: CoverPlace[]): void {
       if (s.mat !== MAT.meadow && s.mat !== MAT.hill) continue;
       if (!freeGround(map, index, x, y, s)) continue;
       const dry = s.mat === MAT.hill;
-      out.push({ kind: scrub ? 'scrub' : 'grass', x, y, rotation: v.range(-0.25, 0.25), size: scrub ? v.range(0.8, 1.2) : v.range(0.8, 1.2), variation: v.next(), dry });
+      out.push({ kind: scrub ? 'scrub' : 'grass', x, y, rotation: cardFacing(v.next()), size: scrub ? v.range(0.8, 1.2) : v.range(0.8, 1.2), variation: v.next(), dry });
     }
   }
 }
@@ -941,7 +953,7 @@ function forestFloorAt(map: GameMap, index: number, out: CoverPlace[], known?: (
   }
 }
 
-const shoreCache = new WeakMap<GameMap, Map<number, CoverPlace[]>>();
+const shoreCache = new WeakMap<Features, Map<number, CoverPlace[]>>();
 
 /**
  * Reeds and pebbles along every river of the map, by hex: walking each river's course on both banks,
@@ -949,24 +961,24 @@ const shoreCache = new WeakMap<GameMap, Map<number, CoverPlace[]>>();
  * further out. None at a ford (the way across), on a path, on the building ground or a field.
  */
 function shore(map: GameMap): Map<number, CoverPlace[]> {
-  let byHex = shoreCache.get(map);
+  const f = features(map);
+  let byHex = shoreCache.get(f);
   if (byHex) return byHex;
   byHex = new Map();
-  const f = features(map);
   const model = groundModel(map);
   const s = newSample();
   f.river.forEach((curve, ci) => {
-    let next = 0;
+    // At every point of the river's curve, each drawn by a hash of its place, not of how far along its
+    // curve it lies: a curve of the told river begins where the told land does (features.ts), and the
+    // shore on told land stays as it is however much more of the river is told (step 26i).
     for (let i = 1; i < curve.xs.length - 1; i++) {
       const sAt = curve.s[i] as number;
-      if (sAt < next) continue;
-      next = sAt + SHORE_STEP;
       const dx = (curve.xs[i + 1] as number) - (curve.xs[i - 1] as number);
       const dy = (curve.ys[i + 1] as number) - (curve.ys[i - 1] as number);
       const len = Math.hypot(dx, dy) || 1;
-      const half = riverHalfWidth(f, ci, sAt);
+      const half = riverHalfWidth(f, ci, sAt, curve.xs[i] as number, curve.ys[i] as number);
       for (const side of [-1, 1]) {
-        const v = new Variation(hashInts(ci, Math.round(sAt * 1000), side, SALT.water, 53));
+        const v = new Variation(hashInts(Math.round((curve.xs[i] as number) * 1000), Math.round((curve.ys[i] as number) * 1000), side, SALT.water, 53));
         const roll = v.next();
         const kind: CoverKind | null = roll < 0.24 ? 'reeds' : roll < 0.36 ? 'pebbles' : null;
         if (!kind) continue;
@@ -991,13 +1003,13 @@ function shore(map: GameMap): Map<number, CoverPlace[]> {
           const c = worldCentre(hex.col, hex.row);
           if (Math.hypot(x - c.x, y - c.y) < COVER_MIDDLE) continue;
           const list = byHex.get(index) ?? [];
-          list.push({ kind, x, y, rotation: kind === 'reeds' ? v.range(-0.3, 0.3) : v.range(0, Math.PI * 2), size: kind === 'reeds' ? v.range(1.0, 1.45) : v.range(1.4, 2.0), variation: v.next(), dry: false });
+          list.push({ kind, x, y, rotation: kind === 'reeds' ? cardFacing(v.next()) : v.range(0, Math.PI * 2), size: kind === 'reeds' ? v.range(1.0, 1.45) : v.range(1.4, 2.0), variation: v.next(), dry: false });
           byHex.set(index, list);
         }
       }
     }
   });
-  shoreCache.set(map, byHex);
+  shoreCache.set(f, byHex);
   return byHex;
 }
 
@@ -1040,17 +1052,98 @@ export function pileLayout(map: GameMap, index: number, logs: number, rawTar: nu
 
 // ----- The river's course -----
 
-/** The river's course as data for the water surface: points along each river with the water's width, and the fords. */
-export function riverCourse(map: GameMap): { rivers: { x: number; y: number; width: number; s: number }[][]; fords: Point[] } {
-  const f = features(map);
+/**
+ * The river's course as data for the water surface, the mist's tongue and its channel: points along
+ * each river with the water's width, and the fords' middles. The river as told (features.ts): with
+ * `told`, for those hexes; without it, as the map's layers last showed the land.
+ */
+export function riverCourse(map: GameMap, told?: (index: number) => boolean): { rivers: { x: number; y: number; width: number; s: number }[][]; fords: Point[] } {
+  const f = told ? toldFeatures(map, told) : features(map);
+  const may = told ?? landTold(map) ?? ((): boolean => true);
   const rivers = f.river.map((curve, ci) => {
     const out: { x: number; y: number; width: number; s: number }[] = [];
     for (let i = 0; i < curve.xs.length; i += 2) {
       const s = curve.s[i] as number;
-      out.push({ x: curve.xs[i] as number, y: curve.ys[i] as number, width: 2 * riverHalfWidth(f, ci, s), s });
+      out.push({ x: curve.xs[i] as number, y: curve.ys[i] as number, width: 2 * riverHalfWidth(f, ci, s, curve.xs[i] as number, curve.ys[i] as number), s });
     }
     return out;
   });
-  const fords = map.hexes.filter((h) => h.terrain === 'ford').map((h) => worldCentre(h.col, h.row));
+  const fords = map.hexes.filter((h) => h.terrain === 'ford' && may(h.index)).map((h) => worldCentre(h.col, h.row));
   return { rivers, fords };
+}
+
+/**
+ * A ford's stones lie across the river at least this far from land still hidden (world units), and
+ * their middle at most FORD_SHIFT from the ford hex's middle.
+ */
+export const FORD_CLEAR = 0.5;
+export const FORD_SHIFT = 0.35;
+
+/** How far a point lies from the nearest hex that may not be told (`told`), up to two hexes away (Infinity beyond). */
+function hiddenDistance(map: GameMap, told: (index: number) => boolean, x: number, y: number): number {
+  const { col, row } = hexAtWorld(x, y);
+  let best = Infinity;
+  for (let r = row - 2; r <= row + 2; r++) {
+    for (let c = col - 2; c <= col + 2; c++) {
+      if (r < 0 || c < 0 || r >= map.rows || c >= map.cols || told(r * map.cols + c)) continue;
+      const w = worldCentre(c, r);
+      best = Math.min(best, hexEdgeDistance(x, y, w.x, w.y));
+    }
+  }
+  return best;
+}
+
+/**
+ * The stones laid across the ford of hex `index`, across the river as told (features.ts) where it
+ * passes nearest the hex's middle, each with its place, its radius, its turn and which of the model
+ * set's stones it is (0 to 2), drawn by a hash of the hex's place (step 26i: by the ford's place among
+ * all the map's fords before, hidden ones too). Where the river runs on into hidden land beside the
+ * ford, the stones lie at the nearest point of it that keeps FORD_CLEAR from hidden land, within
+ * FORD_SHIFT of the middle (the farthest from hidden land there if none does): they stand clear of
+ * the mist and its tongue over the river's end, and a member crosses there.
+ */
+export function fordStonesAt(map: GameMap, index: number): { x: number; y: number; r: number; rotation: number; variant: number }[] {
+  const hex = map.hexes[index];
+  if (!hex || hex.terrain !== 'ford') return [];
+  const ford = worldCentre(hex.col, hex.row);
+  const course = riverCourse(map);
+  const told = landTold(map) ?? ((): boolean => true);
+  // Every point of the river near the ford's middle (the nearest if none is that near), with the
+  // river's direction there and how clear it lies of hidden land.
+  const near: { p: { x: number; y: number; width: number }; d: number; clear: number; dir: { x: number; z: number } }[] = [];
+  let nearest: (typeof near)[number] | null = null;
+  for (const river of course.rivers) {
+    river.forEach((p, i) => {
+      const d = Math.hypot(p.x - ford.x, p.y - ford.y);
+      if (d > FORD_SHIFT && nearest && d >= nearest.d) return;
+      const a = river[Math.max(0, i - 2)] as { x: number; y: number };
+      const b = river[Math.min(river.length - 1, i + 2)] as { x: number; y: number };
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const c = { p, d, clear: Math.min(FORD_CLEAR, hiddenDistance(map, told, p.x, p.y)), dir: { x: (b.x - a.x) / len, z: (b.y - a.y) / len } };
+      if (!nearest || d < nearest.d) nearest = c;
+      if (d <= FORD_SHIFT) near.push(c);
+    });
+  }
+  // The nearest that keeps clear of hidden land; or, if none does, the clearest (the nearer of equals).
+  const pick = near.length > 0 ? near.reduce((a, b) => (b.clear > a.clear || (b.clear === a.clear && b.d < a.d) ? b : a)) : nearest;
+  const best = pick ? pick.p : null;
+  const dir = pick ? pick.dir : { x: 1, z: 0 };
+  if (!best) return [];
+  const centre = best as { x: number; y: number; width: number };
+  const across = { x: -dir.z, z: dir.x };
+  const v = new Variation(hashInts(hex.col, hex.row, 311));
+  const half = centre.width * 0.62;
+  const out: { x: number; y: number; r: number; rotation: number; variant: number }[] = [];
+  for (let lane = -1; lane <= 1; lane++) {
+    for (let t = -half; t <= half; t += 0.034) {
+      if (lane !== 0 && v.next() < 0.6) continue;
+      const o = lane * 0.05 + v.range(-0.012, 0.012);
+      const x = centre.x + across.x * (t + v.range(-0.008, 0.008)) + dir.x * o;
+      const y = centre.y + across.z * (t + v.range(-0.008, 0.008)) + dir.z * o;
+      const r = v.range(0.011, 0.02);
+      const variant = v.int(0, 2);
+      out.push({ x, y, r, rotation: v.range(0, 6.28), variant });
+    }
+  }
+  return out;
 }

@@ -260,7 +260,7 @@ export function errandStep(w: Working, m: WorkingMember, here: number): Step | n
 /**
  * Rules section 6: an errand arrives at its place, in a tick (an action of the player tells nothing,
  * so the next tick carries it out).
- * - `warn`: the response is drawn as `resolve.ts` draws it (the season of arrival as the draw's turn,
+ * - `warn`: the response is drawn as the season engine drew it (the season of arrival as the draw's turn,
  *   the member's index in MEMBERS) and told as `warn_response`; ridicule is kept as the season's yes
  *   or no; the season becomes the season of the last warning, the household's and the member's; the
  *   warning lasts WARN_TICKS.

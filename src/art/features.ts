@@ -1,18 +1,31 @@
 /**
- * The map's large features, worked out once per map from its hexes: the winding river, the worn
- * paths from home, the masses of hills and woods, and each field's plot. Pure data in world units
- * (see hex.ts), no canvas. The ground model (ground.ts) reads them per pixel; the painter and the
+ * The map's large features, worked out from its hexes as far as they may be told: the winding river,
+ * the worn paths from home, the masses of hills and woods, and each field's plot. Pure data in world
+ * units (see hex.ts), no canvas. The ground model (ground.ts) reads them per pixel; the painter and the
  * layers read them to place things.
  *
- * Everything is deterministic: it depends on the map and on hashes of hex positions only.
+ * Everything is deterministic: it depends on the map, on which hexes may be told, and on hashes of
+ * hex positions only.
+ *
+ * The land as told (step 26i). The map shows nothing of land still hidden (docs/tier1-rules.md on
+ * exploring), so the features are made from the hexes that may be told (explored, home and the
+ * building ground) and from nothing of a hidden hex but that it is hidden: the river from told water
+ * and fords only, running on into hidden land as its last told stretch heads (`toldRiver`, the same
+ * course as the planning view's); the masses of told hills and woods only, which reach into hidden
+ * land as level ground does there (heights.ts lays it level under the mist); the worn paths over told
+ * land only, to told places. When a hill or a wood beside told land is told, its mass grows into the
+ * land told before, within about 0.6 of a hex of the border, where the land's easing toward the mist
+ * moves with the border anyway: the picture is completed, not shifted (the lead's reading, step 26i).
+ * `toldFeatures(map, told)` gives them for a set of told hexes; `features(map)` for the set the map's
+ * layers last showed (`showLand`, which plots.ts `showPlots` calls), every hex until then. With every
+ * hex told they are the map's own, as before.
  */
 
 import type { GameMap, TerrainId } from '../sim/index.ts';
-import { DIRECTION_ANGLES, worldCentre } from './hex.ts';
+import { DIRECTION_ANGLES, HEX_RADIUS, hexAtWorld, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { hashInts, SALT, Variation } from './hash.ts';
 import { buildingGround } from './site.ts';
-import { riverLinks } from './water.ts';
 
 /** Axial direction vectors in the simulation's order: E, NE, NW, W, SW, SE. */
 export const AXIAL: readonly (readonly [number, number])[] = [
@@ -54,8 +67,8 @@ export interface Curve {
   readonly k: Float64Array;
 }
 
-/** Catmull-Rom through `pts`, `per` samples per span. */
-function catmullRom(pts: readonly Point[], per: number, before?: Point, after?: Point): Curve {
+/** Catmull-Rom through `pts`, `per` samples per span (exported for the planning view's river drawn from told hexes only, ground.ts). */
+export function catmullRom(pts: readonly Point[], per: number, before?: Point, after?: Point): Curve {
   const xs: number[] = [];
   const ys: number[] = [];
   // Points before the first and after the last set the curve's direction at its ends (else it starts along its first stretch).
@@ -106,18 +119,26 @@ function catmullRom(pts: readonly Point[], per: number, before?: Point, after?: 
   return { xs: Float64Array.from(xs), ys: Float64Array.from(ys), s, k: ks };
 }
 
-/** For each hex, the segments (curve index, point index) that pass within `reach` of its centre. */
-function bucket(map: GameMap, curves: readonly Curve[], reach: number): (readonly number[])[] {
+/** For each hex, the segments (curve index, point index) that pass within `reach` of its centre (exported for the planning view's river, ground.ts). */
+export function bucket(map: GameMap, curves: readonly Curve[], reach: number): (readonly number[])[] {
   const out: number[][] = map.hexes.map(() => []);
+  const rowStep = 1.5 * HEX_RADIUS;
   curves.forEach((c, ci) => {
     for (let i = 0; i + 1 < c.xs.length; i++) {
       const mx = ((c.xs[i] as number) + (c.xs[i + 1] as number)) / 2;
       const my = ((c.ys[i] as number) + (c.ys[i + 1] as number)) / 2;
       const len = Math.hypot((c.xs[i + 1] as number) - (c.xs[i] as number), (c.ys[i + 1] as number) - (c.ys[i] as number));
-      for (const hex of map.hexes) {
-        const h = worldCentre(hex.col, hex.row);
-        if (Math.abs(h.x - mx) > reach + len || Math.abs(h.y - my) > reach + len) continue;
-        if (Math.hypot(h.x - mx, h.y - my) <= reach + len / 2) (out[hex.index] as number[]).push(ci * 1_000_000 + i);
+      // Only the hexes whose middles can lie within reach (the same lists as looking at every hex).
+      const r0 = Math.max(0, Math.floor((my - reach - len) / rowStep) - 1);
+      const r1 = Math.min(map.rows - 1, Math.ceil((my + reach + len) / rowStep) + 1);
+      const c0 = Math.max(0, Math.floor(mx - reach - len) - 1);
+      const c1 = Math.min(map.cols - 1, Math.ceil(mx + reach + len) + 1);
+      for (let row = r0; row <= r1; row++) {
+        for (let col = c0; col <= c1; col++) {
+          const h = worldCentre(col, row);
+          if (Math.abs(h.x - mx) > reach + len || Math.abs(h.y - my) > reach + len) continue;
+          if (Math.hypot(h.x - mx, h.y - my) <= reach + len / 2) (out[row * map.cols + col] as number[]).push(ci * 1_000_000 + i);
+        }
       }
     }
   });
@@ -133,10 +154,13 @@ export interface Near {
   s: number;
   k: number;
   curve: number;
+  /** The nearest point on the curve (world units). */
+  px: number;
+  py: number;
 }
 
 export function newNear(): Near {
-  return { d: Infinity, side: 1, s: 0, k: 0, curve: -1 };
+  return { d: Infinity, side: 1, s: 0, k: 0, curve: -1, px: 0, py: 0 };
 }
 
 export function nearest(curves: readonly Curve[], segs: readonly number[], wx: number, wy: number, out: Near): void {
@@ -161,6 +185,8 @@ export function nearest(curves: readonly Curve[], segs: readonly number[], wx: n
       out.s = (c.s[i] as number) + ((c.s[i + 1] as number) - (c.s[i] as number)) * t;
       out.k = (c.k[i] as number) + ((c.k[i + 1] as number) - (c.k[i] as number)) * t;
       out.curve = ci;
+      out.px = wx - qx;
+      out.py = wy - qy;
     }
   }
 }
@@ -168,93 +194,180 @@ export function nearest(curves: readonly Curve[], segs: readonly number[], wx: n
 // ----- The river -----
 
 /** How far the river's line may drift sideways from a hex's middle, and along a shared edge. */
-const RIVER_DRIFT_CENTRE = 0.17;
-const RIVER_DRIFT_EDGE = 0.1;
+export const RIVER_DRIFT_CENTRE = 0.17;
+export const RIVER_DRIFT_EDGE = 0.1;
 /** How far beyond the map's rim the river runs on, so that it leaves the map. */
-const RIVER_RUN_OUT = 0.6;
+export const RIVER_RUN_OUT = 0.6;
+
+/**
+ * The told river's end where it runs on into hidden land (step 26i, round 2): over RIVER_END_EASE
+ * (world units along the river from its last told point, negative beyond it) it narrows to
+ * RIVER_END_WIDTH of its width and its bed rises to the land's level, so that it goes under the mist
+ * quietly, with low banks, never wider than it was. Since round 3 all of that lies beyond the last
+ * told point, where the tongue's mist is full (fields.test.ts): the narrowing moves with the end at a
+ * reveal, and so must never be seen; on told land the river keeps its width up to the mist.
+ */
+export const RIVER_END_EASE: readonly [number, number] = [-0.6, 0];
+export const RIVER_END_WIDTH = 0.45;
+
+/** How far along river curve `curve` the point at arc length `s` lies inside told land from the nearest end that runs into hidden land (Infinity where none does; negative beyond it). */
+export function riverEndDistance(f: Pick<Features, 'riverEnds'>, curve: number, s: number): number {
+  const e = f.riverEnds[curve];
+  if (!e) return Infinity;
+  return Math.min(e.head === null ? Infinity : s - e.head, e.tail === null ? Infinity : e.tail - s);
+}
+
+/** How far the river keeps its width and its depth at that point (1 inside told land, falling to 0 beyond its end). */
+export function riverEndEase(f: Pick<Features, 'riverEnds'>, curve: number, s: number): number {
+  const d = riverEndDistance(f, curve, s);
+  if (d >= RIVER_END_EASE[1]) return 1;
+  const t = Math.min(1, Math.max(0, (d - RIVER_END_EASE[0]) / (RIVER_END_EASE[1] - RIVER_END_EASE[0])));
+  return t * t * (3 - 2 * t);
+}
 
 const isRiver = (t: TerrainId | undefined): boolean => t === 'water' || t === 'ford';
 
-/** The river hexes in order along each river, from one end to the other. */
-function riverChains(map: GameMap): number[][] {
+/**
+ * The river as it may be told (`told`; every hex when not given), as curves: from the told hexes of
+ * water and fords only, so that nothing of it on told land depends on hidden land (step 26h for the
+ * planning view, step 26i for the 3D ground, the water and the mist's tongue). Each run of told river
+ * hexes is laid through each hex's middle, drifted across the river by the hex's hash, and the middles
+ * of shared edges, drifted along the edge; at each end it runs on along its last told stretch's
+ * heading where only land that is not told (hidden, or off the map) lies ahead, else into the
+ * neighbour not told nearest that heading, and ends half a hex and RIVER_RUN_OUT from the hex's middle
+ * (under the mist, or off the map). A told river hex with no
+ * told river beside it runs between the two such neighbours most nearly opposite each other. With
+ * every hex told this is the map's whole river, leaving the map at its rim.
+ */
+function toldRiver(map: GameMap, told: (index: number) => boolean): Curve[] {
+  const river = map.hexes.filter((h) => isRiver(h.terrain) && told(h.index));
+  const isOn = new Set(river.map((h) => h.index));
+  const centre = (i: number): Point => {
+    const h = map.hexes[i] as { col: number; row: number };
+    return worldCentre(h.col, h.row);
+  };
+  const along = (i: number): number[] => [0, 1, 2, 3, 4, 5].filter((d) => isOn.has(neighbourAt(map, i, d)));
+  // The ways out of a hex into land that is not told (or off the map).
+  const outs = (i: number): number[] =>
+    [0, 1, 2, 3, 4, 5].filter((d) => {
+      const n = neighbourAt(map, i, d);
+      return n < 0 || !told(n);
+    });
+  const outPoint = (i: number, d: number): Point => {
+    const c = centre(i);
+    const a = DIRECTION_ANGLES[d] as number;
+    return { x: c.x + Math.cos(a) * (0.5 + RIVER_RUN_OUT), y: c.y + Math.sin(a) * (0.5 + RIVER_RUN_OUT) };
+  };
+  const turn = (a: number, b: number): number => {
+    const d = Math.abs(a - b) % (Math.PI * 2);
+    return Math.min(d, Math.PI * 2 - d);
+  };
+  // The way out nearest to heading `a` (radians), or -1.
+  const outNear = (i: number, a: number): number => {
+    let best = -1;
+    for (const d of outs(i)) if (best < 0 || turn(DIRECTION_ANGLES[d] as number, a) < turn(DIRECTION_ANGLES[best] as number, a)) best = d;
+    return best;
+  };
+  // Whether a point lies on land that is not told (or off the map).
+  const untoldAt = (x: number, y: number): boolean => {
+    const { col, row } = hexAtWorld(x, y);
+    return col < 0 || row < 0 || col >= map.cols || row >= map.rows || !told(row * map.cols + col);
+  };
+  // Where the river runs on out of told hex `i` along its last told stretch's heading `a`: straight on,
+  // where everything from the hex's edge to the end is land that is not told (so the end goes under
+  // the mist as it came, with no turn toward an edge's middle at the border: step 26i, round 2); else
+  // through the way out nearest that heading; null where there is none.
+  const runOut = (i: number, a: number): Point | null => {
+    const c = centre(i);
+    const far = 0.5 + RIVER_RUN_OUT;
+    const end = { x: c.x + Math.cos(a) * far, y: c.y + Math.sin(a) * far };
+    let straight = true;
+    for (let t = HEX_RADIUS + 0.02; t <= far + 1e-9; t += 0.05) if (!untoldAt(c.x + Math.cos(a) * t, c.y + Math.sin(a) * t)) straight = false;
+    if (straight) return end;
+    const d = outNear(i, a);
+    return d >= 0 ? outPoint(i, d) : null;
+  };
+  // Runs of told river hexes, from an end (a hex with at most one told river neighbour) where there is one.
   const seen = new Set<number>();
   const chains: number[][] = [];
-  const links = map.hexes.map((h) => riverLinks(map, h.index));
-  const ends = map.hexes.filter((h) => isRiver(h.terrain) && (links[h.index] ?? []).some((on, d) => on && neighbourAt(map, h.index, d) < 0));
-  const starts = [...ends, ...map.hexes.filter((h) => isRiver(h.terrain))];
-  for (const start of starts) {
-    if (seen.has(start.index)) continue;
-    const chain = [start.index];
-    seen.add(start.index);
+  const starts = [...river.filter((h) => along(h.index).length <= 1), ...river];
+  for (const st of starts) {
+    if (seen.has(st.index)) continue;
+    const chain = [st.index];
+    seen.add(st.index);
     for (;;) {
       const cur = chain[chain.length - 1] as number;
-      let next = -1;
-      for (let d = 0; d < 6; d++) {
-        const n = neighbourAt(map, cur, d);
-        if (n >= 0 && (links[cur] ?? [])[d] && !seen.has(n) && isRiver(map.hexes[n]?.terrain)) {
-          next = n;
-          break;
-        }
-      }
-      if (next < 0) break;
+      const next = along(cur)
+        .map((d) => neighbourAt(map, cur, d))
+        .find((n) => !seen.has(n));
+      if (next === undefined) break;
       chain.push(next);
       seen.add(next);
     }
     chains.push(chain);
   }
-  return chains;
-}
-
-/** The point where the river leaves hex `index` off the map, run on beyond the rim; null if it does not. */
-function runOut(map: GameMap, index: number): Point | null {
-  const hex = map.hexes[index];
-  if (!hex) return null;
-  const links = riverLinks(map, index);
-  for (let d = 0; d < 6; d++) {
-    if (links[d] && neighbourAt(map, index, d) < 0) {
-      const c = worldCentre(hex.col, hex.row);
-      const a = DIRECTION_ANGLES[d] as number;
-      return { x: c.x + Math.cos(a) * (0.5 + RIVER_RUN_OUT), y: c.y + Math.sin(a) * (0.5 + RIVER_RUN_OUT) };
+  return chains.map((chain) => {
+    const first = chain[0] as number;
+    const last = chain[chain.length - 1] as number;
+    let head: Point | null;
+    let tail: Point | null;
+    if (chain.length === 1) {
+      // No told river beside it: between the two ways out most nearly opposite (by its hash where they tie).
+      const ways = outs(first);
+      const v = new Variation(hashInts(map.hexes[first]?.col ?? 0, map.hexes[first]?.row ?? 0, SALT.water, 27));
+      let pair: [number, number] | null = null;
+      let best = -1;
+      for (let i = 0; i < ways.length; i++) {
+        for (let j = i + 1; j < ways.length; j++) {
+          const score = turn(DIRECTION_ANGLES[ways[i] as number] as number, DIRECTION_ANGLES[ways[j] as number] as number) + v.next() * 1e-3;
+          if (score > best) {
+            best = score;
+            pair = [ways[i] as number, ways[j] as number];
+          }
+        }
+      }
+      head = pair ? outPoint(first, pair[0]) : ways.length > 0 ? outPoint(first, ways[0] as number) : null;
+      tail = pair ? outPoint(first, pair[1]) : null;
+    } else {
+      const c0 = centre(first);
+      const c1 = centre(chain[1] as number);
+      head = runOut(first, Math.atan2(c0.y - c1.y, c0.x - c1.x));
+      const a = centre(chain[chain.length - 2] as number);
+      const b = centre(last);
+      tail = runOut(last, Math.atan2(b.y - a.y, b.x - a.x));
     }
-  }
-  return null;
-}
-
-function riverCurve(map: GameMap, chain: readonly number[]): Curve {
-  const pts: Point[] = [];
-  const centre = (i: number): Point => {
-    const h = map.hexes[i] as { col: number; row: number };
-    return worldCentre(h.col, h.row);
-  };
-  const first = runOut(map, chain[0] as number);
-  if (first) pts.push(first);
-  chain.forEach((index, k) => {
-    const h = map.hexes[index] as { col: number; row: number };
-    const v = new Variation(hashInts(h.col, h.row, SALT.water));
-    const c = centre(index);
-    const prev = k > 0 ? centre(chain[k - 1] as number) : (pts[0] ?? c);
-    const next = k + 1 < chain.length ? centre(chain[k + 1] as number) : (runOut(map, index) ?? c);
-    const dx = next.x - prev.x;
-    const dy = next.y - prev.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const drift = v.range(-RIVER_DRIFT_CENTRE, RIVER_DRIFT_CENTRE);
-    pts.push({ x: c.x - (dy / len) * drift, y: c.y + (dx / len) * drift });
-    if (k + 1 < chain.length) {
-      // The shared edge's midpoint, drifted along the edge.
-      const n = centre(chain[k + 1] as number);
-      const mx = (c.x + n.x) / 2;
-      const my = (c.y + n.y) / 2;
-      const ex = -(n.y - c.y);
-      const ey = n.x - c.x;
-      const el = Math.hypot(ex, ey) || 1;
-      const ed = v.range(-RIVER_DRIFT_EDGE, RIVER_DRIFT_EDGE);
-      pts.push({ x: mx + (ex / el) * ed, y: my + (ey / el) * ed });
-    }
+    const pts: Point[] = [];
+    if (head) pts.push(head);
+    chain.forEach((index, k) => {
+      const h = map.hexes[index] as { col: number; row: number };
+      const v = new Variation(hashInts(h.col, h.row, SALT.water));
+      const c = centre(index);
+      // At an end, the drift is set across the last told stretch's heading, not across the way the
+      // river runs out (which telling land beside the end may turn): so that a reveal there does not
+      // move the last told hex's middle (step 26i, round 3).
+      const before = k > 0 ? centre(chain[k - 1] as number) : null;
+      const after = k + 1 < chain.length ? centre(chain[k + 1] as number) : null;
+      const prev = before ?? (after ? { x: 2 * c.x - after.x, y: 2 * c.y - after.y } : (head ?? c));
+      const next = after ?? (before ? { x: 2 * c.x - before.x, y: 2 * c.y - before.y } : (tail ?? c));
+      const dx = next.x - prev.x;
+      const dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const drift = v.range(-RIVER_DRIFT_CENTRE, RIVER_DRIFT_CENTRE);
+      pts.push({ x: c.x - (dy / len) * drift, y: c.y + (dx / len) * drift });
+      if (k + 1 < chain.length) {
+        // The shared edge's midpoint, drifted along the edge.
+        const n = centre(chain[k + 1] as number);
+        const ex = -(n.y - c.y);
+        const ey = n.x - c.x;
+        const el = Math.hypot(ex, ey) || 1;
+        const ed = v.range(-RIVER_DRIFT_EDGE, RIVER_DRIFT_EDGE);
+        pts.push({ x: (c.x + n.x) / 2 + (ex / el) * ed, y: (c.y + n.y) / 2 + (ey / el) * ed });
+      }
+    });
+    if (tail) pts.push(tail);
+    if (pts.length === 1) pts.push({ x: (pts[0] as Point).x + 0.001, y: (pts[0] as Point).y });
+    return catmullRom(pts, 10);
   });
-  const last = runOut(map, chain[chain.length - 1] as number);
-  if (last && chain.length > 1) pts.push(last);
-  if (pts.length === 1) pts.push({ x: (pts[0] as Point).x + 0.001, y: (pts[0] as Point).y });
-  return catmullRom(pts, 10);
 }
 
 // ----- Paths -----
@@ -278,7 +391,8 @@ const PATH_INTO_FIELD = 0.58;
 /** Fields within this many steps of home get a path. */
 const PATH_FIELD_REACH = 4;
 
-function walkTree(map: GameMap, from: number): { cost: Float64Array; prev: Int32Array } {
+/** The cheapest ways from hex `from` over told land (`told`): a hex that is not told is not walked into, as if it were not there. */
+function walkTree(map: GameMap, from: number, told: (index: number) => boolean): { cost: Float64Array; prev: Int32Array } {
   const n = map.hexes.length;
   // The ark's own row is where the hull stands: a path may end at the ark hex, never run through the row.
   const hull = new Set(map.arkRow ?? []);
@@ -293,7 +407,7 @@ function walkTree(map: GameMap, from: number): { cost: Float64Array; prev: Int32
     done[best] = 1;
     if (hull.has(best) && best !== from) continue;
     for (const nb of neighbourList(map, best)) {
-      const step = hull.has(nb) && nb !== map.ark ? Infinity : WALK[map.hexes[nb]?.terrain ?? 'water'];
+      const step = !told(nb) || (hull.has(nb) && nb !== map.ark) ? Infinity : WALK[map.hexes[nb]?.terrain ?? 'water'];
       const c = (cost[best] as number) + step;
       if (c < (cost[nb] as number)) {
         cost[nb] = c;
@@ -310,8 +424,13 @@ function routeTo(prev: Int32Array, target: number): number[] {
   return out;
 }
 
-function pathCurves(map: GameMap): Curve[] {
-  const { cost, prev } = walkTree(map, map.home);
+/**
+ * The worn paths from home, over told land to told places only (step 26i): the fields near home, the
+ * building ground, the nearest told wood and the nearest told ford and on across it. A place still
+ * hidden has no path, and no path is laid through hidden land, so nothing of it tells what lies there.
+ */
+function pathCurves(map: GameMap, told: (index: number) => boolean): { curves: Curve[]; net: PathNetwork } {
+  const { cost, prev } = walkTree(map, map.home, told);
   const centre = (i: number): Point => {
     const h = map.hexes[i] as { col: number; row: number };
     return worldCentre(h.col, h.row);
@@ -320,6 +439,7 @@ function pathCurves(map: GameMap): Curve[] {
   const reachable = (i: number): boolean => (cost[i] as number) < Infinity;
   // Fields near home: the path runs to the best neighbour, then ends at the field's edge.
   for (const f of map.fields) {
+    if (!told(f)) continue;
     let best = -1;
     for (const nb of neighbourList(map, f)) if (reachable(nb) && (best < 0 || (cost[nb] as number) < (cost[best] as number))) best = nb;
     if (best < 0 || (cost[best] as number) > PATH_FIELD_REACH) continue;
@@ -352,13 +472,12 @@ function pathCurves(map: GameMap): Curve[] {
     // The hex straight across the ford from where the path arrives.
     let across = -1;
     for (let d = 0; d < 6; d++) if (neighbourAt(map, ford, d) === before) across = neighbourAt(map, ford, (d + 3) % 6);
-    const tail = across >= 0 && WALK[map.hexes[across]?.terrain ?? 'water'] < Infinity ? [across] : [];
+    const tail = across >= 0 && told(across) && WALK[map.hexes[across]?.terrain ?? 'water'] < Infinity ? [across] : [];
     const hexes = [...way, ...tail];
     routes.push({ hexes, end: centre(hexes[hexes.length - 1] as number) });
   }
   const net = pathNetworkOf(map, routes, centre);
-  pathNetworkCache.set(map, net);
-  return networkCurves(net);
+  return { curves: networkCurves(net), net };
 }
 
 /** How far apart forks are set where more than three ways would meet in one point (world units; a path is about 0.06 wide). */
@@ -477,6 +596,47 @@ function pathNetworkOf(map: GameMap, routes: readonly { hexes: number[]; end: Po
   return { points, edges };
 }
 
+/** A fork whose drawn ways would leave within this of a right angle of each other is laid by rule (forkLaid). */
+const FORK_SQUARE_CLEAR = (30 * Math.PI) / 180;
+/** The most a branch turns from the through way it parts from, where it leaves a fork (forkLaid). */
+const FORK_BRANCH_MOST = (50 * Math.PI) / 180;
+/** How far each way runs straight from a fork along its laid direction before it bends to its own course (world units), at most this share of its first stretch. */
+const FORK_STUB = 0.3;
+const FORK_STUB_SHARE = 0.4;
+
+/**
+ * The directions in which the three ways of fork `p` leave it where it is laid by rule, by each way's
+ * first point (step 26i, round 3: every set of told hexes has a network of its own, so the slant may
+ * not depend on how the hexes fall). The two ways most opposite each other leave along one line, the difference of their
+ * directions: a through way. The third leaves from the nearer half of that line, turned from it
+ * toward its own course by at most FORK_BRANCH_MOST. So no two ways leave within 40° of a right angle
+ * of each other (CONTRIBUTING section 3: routes do not meet at right angles), and a branch always
+ * parts at a slant, a Y.
+ */
+function forkLaid(p: Point, ways: readonly (readonly [number, Point])[]): Map<number, Point> {
+  const dirs = ways.map(([, q]) => {
+    const l = Math.max(1e-9, Math.hypot(q.x - p.x, q.y - p.y));
+    return { x: (q.x - p.x) / l, y: (q.y - p.y) / l };
+  });
+  const ang = (a: Point, b: Point): number => Math.acos(Math.max(-1, Math.min(1, a.x * b.x + a.y * b.y)));
+  let ta = 0;
+  let tb = 1;
+  for (let i = 0; i < dirs.length; i++) for (let j = i + 1; j < dirs.length; j++) if (ang(dirs[i] as Point, dirs[j] as Point) > ang(dirs[ta] as Point, dirs[tb] as Point)) [ta, tb] = [i, j];
+  const tc = [0, 1, 2].find((k) => k !== ta && k !== tb) as number;
+  const da = dirs[ta] as Point;
+  const db = dirs[tb] as Point;
+  const tl = Math.max(1e-9, Math.hypot(da.x - db.x, da.y - db.y));
+  const t = { x: (da.x - db.x) / tl, y: (da.y - db.y) / tl };
+  const e = dirs[tc] as Point;
+  const n = e.x * t.x + e.y * t.y >= 0 ? t : { x: -t.x, y: -t.y };
+  const by = Math.min(ang(e, n), FORK_BRANCH_MOST) * (n.x * e.y - n.y * e.x >= 0 ? 1 : -1);
+  const out = new Map<number, Point>();
+  out.set(ways[ta]?.[0] as number, t);
+  out.set(ways[tb]?.[0] as number, { x: -t.x, y: -t.y });
+  out.set(ways[tc]?.[0] as number, { x: n.x * Math.cos(by) - n.y * Math.sin(by), y: n.x * Math.sin(by) + n.y * Math.cos(by) });
+  return out;
+}
+
 /** The network as curves: each run between two forks (or a fork and an end) one smooth curve. */
 function networkCurves(net: PathNetwork): Curve[] {
   const adj = new Map<number, number[]>();
@@ -515,6 +675,23 @@ function networkCurves(net: PathNetwork): Curve[] {
     const ol = Math.max(1e-9, Math.hypot(o.x - p.x, o.y - p.y));
     return { x: p.x + ((o.x - p.x) / ol) * len, y: p.y + ((o.y - p.y) / ol) * len };
   };
+  /**
+   * A fork laid by rule (forkLaid): each way leaves it along its laid direction, running a short stub
+   * straight along it (FORK_STUB) before it bends to its course, so the drawn path leaves at that slant.
+   */
+  const laidForks = new Set<number>();
+  const laid = new Map<number, Map<number, Point>>();
+  const stub = (v: number, first: number): { at: Point; before: Point } | undefined => {
+    const near = adj.get(v) ?? [];
+    if (near.length !== 3 || !laidForks.has(v)) return undefined;
+    let m = laid.get(v);
+    if (!m) laid.set(v, (m = forkLaid(net.points[v] as Point, near.map((u) => [u, net.points[u] as Point] as const))));
+    const d = m.get(first) as Point;
+    const p = net.points[v] as Point;
+    const q = net.points[first] as Point;
+    const s = Math.min(FORK_STUB, FORK_STUB_SHARE * Math.hypot(q.x - p.x, q.y - p.y));
+    return { at: { x: p.x + d.x * s, y: p.y + d.y * s }, before: { x: p.x - d.x * s, y: p.y - d.y * s } };
+  };
   const walk = (from: number, next: number): void => {
     const run = [from, next];
     used.add(key(from, next));
@@ -529,18 +706,60 @@ function networkCurves(net: PathNetwork): Curve[] {
       at = on;
     }
     const n = run.length;
-    curves.push(catmullRom(run.map((i) => net.points[i] as Point), 10, ghost(run[0] as number, run[1] as number), ghost(run[n - 1] as number, run[n - 2] as number)));
+    const pts = run.map((i) => net.points[i] as Point);
+    const head = stub(run[0] as number, run[1] as number);
+    const tail = stub(run[n - 1] as number, run[n - 2] as number);
+    if (head) pts.splice(1, 0, head.at);
+    if (tail) pts.splice(pts.length - 1, 0, tail.at);
+    curves.push(catmullRom(pts, 10, head?.before ?? ghost(run[0] as number, run[1] as number), tail?.before ?? ghost(run[n - 1] as number, run[n - 2] as number)));
   };
-  for (const v of [...starts, ...adj.keys()]) for (const u of adj.get(v) ?? []) if (!used.has(key(v, u))) walk(v, u);
+  const lay = (): void => {
+    curves.length = 0;
+    used.clear();
+    for (const v of [...starts, ...adj.keys()]) for (const u of adj.get(v) ?? []) if (!used.has(key(v, u))) walk(v, u);
+  };
+  // Laid as above first; a fork whose drawn ways leave within FORK_SQUARE_CLEAR of a right angle of each
+  // other (a Y whose ways stand about 120° apart can) is then laid by rule, and the curves drawn again.
+  // Every set of told hexes has a network of its own (step 26i), so no fork may rely on its hexes falling well.
+  for (let round = 0; round < 3; round++) {
+    lay();
+    let more = false;
+    for (const [v, near] of adj) {
+      if (near.length !== 3 || laidForks.has(v)) continue;
+      if (forkLeaves(net.points[v] as Point, curves).some((d, i, all) => all.some((e, j) => j > i && Math.abs(Math.abs(Math.atan2(Math.sin(d - e), Math.cos(d - e))) - Math.PI / 2) < FORK_SQUARE_CLEAR))) {
+        laidForks.add(v);
+        more = true;
+      }
+    }
+    if (!more) break;
+  }
+  if (laidForks.size > 0) lay();
   return curves;
 }
 
-/** The worn paths' network of a map (for tests: no point joins more than three ways). */
-export function pathNetwork(map: GameMap): PathNetwork {
-  return pathNetworkCache.get(map) ?? (features(map), pathNetworkCache.get(map) as PathNetwork);
+/** The directions in which the drawn curves leave point `p` (over their first three samples), for the forks' check. */
+function forkLeaves(p: Point, curves: readonly Curve[]): number[] {
+  const out: number[] = [];
+  for (const c of curves) {
+    const n = c.xs.length;
+    for (const [i, j] of [[0, 3], [n - 1, n - 4]] as const) {
+      if (Math.hypot((c.xs[i] as number) - p.x, (c.ys[i] as number) - p.y) < 1e-6) out.push(Math.atan2((c.ys[j] as number) - (c.ys[i] as number), (c.xs[j] as number) - (c.xs[i] as number)));
+    }
+  }
+  return out;
 }
 
-const pathNetworkCache = new WeakMap<GameMap, PathNetwork>();
+/** The worn paths' network of a map as it is told now (`features`; for tests: no point joins more than three ways). */
+export function pathNetwork(map: GameMap): PathNetwork {
+  return pathNetworks.get(features(map)) as PathNetwork;
+}
+
+const pathNetworks = new WeakMap<Features, PathNetwork>();
+
+/** The worn paths for a set of told hexes, worked out afresh (for tests: the paths' rules hold for every set the player can come to). */
+export function toldPaths(map: GameMap, told: (index: number) => boolean): { curves: Curve[]; net: PathNetwork } {
+  return pathCurves(map, told);
+}
 
 // ----- Masses: hills and woods -----
 
@@ -556,10 +775,11 @@ export const MASS_RADIUS = 0.85;
 /** Height of a hill's mass. */
 const HILL_HEIGHT = [0.2, 0.3] as const;
 
-function massBumps(map: GameMap, terrain: TerrainId, salt: number, height: readonly [number, number]): Bump[][] {
+/** Each hex's mass bumps: its own (a told hex of `terrain` only) and its neighbours'. A hidden hill or wood has no mass: its land lies level under the mist. */
+function massBumps(map: GameMap, terrain: TerrainId, salt: number, height: readonly [number, number], told: (index: number) => boolean): Bump[][] {
   const own: Bump[][] = map.hexes.map(() => []);
   for (const hex of map.hexes) {
-    if (hex.terrain !== terrain) continue;
+    if (hex.terrain !== terrain || !told(hex.index)) continue;
     const v = new Variation(hashInts(hex.col, hex.row, salt));
     const c = worldCentre(hex.col, hex.row);
     // Set off the hex's middle, so a lone knoll never rounds behind a figure's head there.
@@ -610,7 +830,14 @@ export interface Features {
   readonly river: readonly Curve[];
   readonly riverNear: readonly (readonly number[])[];
   /** Arc length of each ford's middle along its river, by curve. */
-  readonly fords: readonly { curve: number; s: number }[];
+  /** Where each ford lies on the river: its curve, the arc length there, and the ford hex's middle. */
+  readonly fords: readonly { curve: number; s: number; x: number; y: number }[];
+  /**
+   * Where each river curve runs out of told land into land still hidden on the map (riverEndDistance):
+   * the arc length at its head's and its tail's last told point, null where it does not (it leaves the
+   * map there, or every hex is told).
+   */
+  readonly riverEnds: readonly { readonly head: number | null; readonly tail: number | null }[];
   readonly paths: readonly Curve[];
   readonly pathNear: readonly (readonly number[])[];
   readonly hills: readonly (readonly Bump[])[];
@@ -618,34 +845,178 @@ export interface Features {
   readonly plots: readonly (Plot | null)[];
 }
 
-const cache = new WeakMap<GameMap, Features>();
+/** The features last made for each set of told hexes of a map (a key of one character a hex), newest last. */
+const made = new WeakMap<GameMap, { key: string; f: Features }[]>();
+const KEEP = 6;
+const ALL = 'all';
 
-export function features(map: GameMap): Features {
-  const hit = cache.get(map);
-  if (hit) return hit;
-  const river = riverChains(map).map((chain) => riverCurve(map, chain));
-  const fords: { curve: number; s: number }[] = [];
+/** The features of a map with every hex told: the map's own. */
+const everything = (): boolean => true;
+
+/** A set of told hexes as a key. */
+function keyOf(map: GameMap, told: ((index: number) => boolean) | null): string {
+  if (!told) return ALL;
+  let key = '';
+  let all = true;
+  for (let i = 0; i < map.hexes.length; i++) {
+    const t = told(i);
+    if (!t) all = false;
+    key += t ? '1' : '0';
+  }
+  return all ? ALL : key;
+}
+
+function featuresFor(map: GameMap, told: (index: number) => boolean): Features {
+  const river = toldRiver(map, told);
+  const fords: { curve: number; s: number; x: number; y: number }[] = [];
   const near = newNear();
   const riverNear = bucket(map, river, 0.95);
   for (const h of map.hexes) {
-    if (h.terrain !== 'ford') continue;
+    if (h.terrain !== 'ford' || !told(h.index)) continue;
     const c = worldCentre(h.col, h.row);
     nearest(river, riverNear[h.index] ?? [], c.x, c.y, near);
-    if (near.curve >= 0) fords.push({ curve: near.curve, s: near.s });
+    if (near.curve >= 0) fords.push({ curve: near.curve, s: near.s, x: c.x, y: c.y });
   }
-  const paths = pathCurves(map);
+  const { curves: paths, net } = pathCurves(map, told);
+  const onMap = (x: number, y: number): { told: boolean; on: boolean } => {
+    const { col, row } = hexAtWorld(x, y);
+    const on = col >= 0 && row >= 0 && col < map.cols && row < map.rows;
+    return { on, told: on && told(row * map.cols + col) };
+  };
+  const riverEnds = river.map((c) => {
+    const n = c.xs.length;
+    let first = -1;
+    let last = -1;
+    for (let i = 0; i < n; i++) {
+      if (!onMap(c.xs[i] as number, c.ys[i] as number).told) continue;
+      if (first < 0) first = i;
+      last = i;
+    }
+    if (first < 0) return { head: null, tail: null };
+    const headEnd = onMap(c.xs[0] as number, c.ys[0] as number);
+    const tailEnd = onMap(c.xs[n - 1] as number, c.ys[n - 1] as number);
+    return { head: headEnd.on && !headEnd.told ? (c.s[first] as number) : null, tail: tailEnd.on && !tailEnd.told ? (c.s[last] as number) : null };
+  });
   const out: Features = {
     river,
     riverNear,
     fords,
+    riverEnds,
     paths,
     pathNear: bucket(map, paths, 0.8),
-    hills: massBumps(map, 'hill', SALT.hill, HILL_HEIGHT),
-    woods: massBumps(map, 'forest', SALT.trees, [1, 1]),
+    hills: massBumps(map, 'hill', SALT.hill, HILL_HEIGHT, told),
+    woods: massBumps(map, 'forest', SALT.trees, [1, 1], told),
     plots: plots(map),
   };
-  cache.set(map, out);
+  pathNetworks.set(out, net);
   return out;
+}
+
+/**
+ * The features of the land as far as it may be told (`told`; without it, every hex: the map's own),
+ * kept for the last few sets asked for. The same set gives the same object.
+ */
+export function toldFeatures(map: GameMap, told?: (index: number) => boolean): Features {
+  const key = keyOf(map, told ?? null);
+  let list = made.get(map);
+  if (!list) made.set(map, (list = []));
+  const hit = list.find((e) => e.key === key);
+  if (hit) return hit.f;
+  const bits = key === ALL ? null : key;
+  const f = featuresFor(map, bits ? (i) => bits.charCodeAt(i) === 49 : everything);
+  list.push({ key, f });
+  if (list.length > KEEP) list.shift();
+  return f;
+}
+
+/** What the map's layers last showed of a map (`showLand`): the told hexes as a key, and each hex's land version. */
+interface Land {
+  readonly key: string;
+  readonly told: ((index: number) => boolean) | null;
+  readonly versions: Uint32Array;
+  /** Their features, once asked for (`features`, read per point: kept here, so that the key is not made again each time). */
+  f?: Features;
+}
+const lands = new WeakMap<GameMap, Land>();
+/** The map's own features, for a map nothing was shown for yet. */
+const whole = new WeakMap<GameMap, Features>();
+
+/** The features of the land as the map's layers last showed it (`showLand`; every hex until then). */
+export function features(map: GameMap): Features {
+  const land = lands.get(map);
+  if (land) return (land.f ??= toldFeatures(map, land.told ?? undefined));
+  let f = whole.get(map);
+  if (!f) whole.set(map, (f = toldFeatures(map)));
+  return f;
+}
+
+/**
+ * Shows the features of the land for the hexes `shown` says may be told (plots.ts `showPlots` calls it
+ * with what the view shows, before anything is placed or painted): `features(map)` gives them from now
+ * on. Returns the hexes whose features changed (a mass, the river, a path or a ford there), whose land
+ * version (`landVersion`) is counted up: whatever was placed or painted on them from the features is
+ * made again.
+ */
+export function showLand(map: GameMap, shown: (index: number) => boolean): readonly number[] {
+  const old = lands.get(map);
+  const key = keyOf(map, shown);
+  if ((old?.key ?? ALL) === key) return [];
+  const before = features(map);
+  const bits = key === ALL ? null : key;
+  const told = bits ? (i: number): boolean => bits.charCodeAt(i) === 49 : null;
+  const versions = old ? old.versions : new Uint32Array(map.hexes.length);
+  lands.set(map, { key, told, versions });
+  const after = features(map);
+  const changed: number[] = [];
+  for (let h = 0; h < map.hexes.length; h++) {
+    if (landSignature(before, h) === landSignature(after, h)) continue;
+    versions[h] = (versions[h] as number) + 1;
+    changed.push(h);
+  }
+  return changed;
+}
+
+/** Which hexes the map's layers last showed as told (`showLand`), or null: every hex. */
+export function landTold(map: GameMap): ((index: number) => boolean) | null {
+  return lands.get(map)?.told ?? null;
+}
+
+/** How often the features on hex `index` have changed with what was shown (`showLand`): 0 until they first do. */
+export function landVersion(map: GameMap, index: number): number {
+  return lands.get(map)?.versions[index] ?? 0;
+}
+
+/** Everything of the features that a point of hex `h` reads (ground.ts), as text: its masses, the river's and the paths' segments near it, and the fords along them. */
+const signatures = new WeakMap<Features, (string | undefined)[]>();
+function landSignature(f: Features, h: number): string {
+  let list = signatures.get(f);
+  if (!list) signatures.set(f, (list = []));
+  const hit = list[h];
+  if (hit !== undefined) return hit;
+  const n = (v: number): string => v.toFixed(5);
+  const bumps = (b: readonly Bump[] | undefined): string => (b ?? []).map((x) => `${n(x.x)},${n(x.y)},${n(x.r)},${n(x.h)}`).join(';');
+  const segs = (curves: readonly Curve[], near: readonly number[] | undefined, fords: boolean): string =>
+    (near ?? [])
+      .map((code) => {
+        const ci = Math.floor(code / 1_000_000);
+        const i = code - ci * 1_000_000;
+        const c = curves[ci] as Curve;
+        let out = `${n(c.xs[i] as number)},${n(c.ys[i] as number)},${n(c.xs[i + 1] as number)},${n(c.ys[i + 1] as number)},${n(c.k[i] as number)},${n(c.k[i + 1] as number)}`;
+        // A ford widens the river within FORD_REACH of it along the river (ground.ts fordAt): how far along it lies from here.
+        if (fords) for (const fd of f.fords) if (fd.curve === ci && Math.abs(fd.s - (c.s[i] as number)) < 1) out += `f${n(fd.s - (c.s[i] as number))}`;
+        // The river's end (riverEndEase) where it is near.
+        if (fords) {
+          const e0 = riverEndEase(f, ci, c.s[i] as number);
+          const e1 = riverEndEase(f, ci, c.s[i + 1] as number);
+          if (e0 < 1 || e1 < 1 || riverEndDistance(f, ci, c.s[i] as number) < 2) out += `e${n(riverEndDistance(f, ci, c.s[i] as number))}`;
+        }
+        return out;
+      })
+      .sort()
+      .join(';');
+  const sig = `${bumps(f.hills[h])}|${bumps(f.woods[h])}|${segs(f.river, f.riverNear[h], true)}|${segs(f.paths, f.pathNear[h], false)}`;
+  list[h] = sig;
+  return sig;
 }
 
 /** One point of the river's course: position (world units), width of the water there, distance along the river. */

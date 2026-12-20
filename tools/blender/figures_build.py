@@ -38,6 +38,8 @@ LOD_TRIS = 300
 FIGURE_BYTES = int(4.5 * 1024 * 1024)
 
 SRC = figures_base.SOURCE
+# for a figure with long hair down the back (step 26j, decision 218)
+HAIR_NOTE = "; two more joints for the long hair down the back (hair, hair_low), which the moves turn so that it lies on the back"
 HEAD_NOTE = "; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body"
 CONVERSION = (
     "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the "
@@ -56,7 +58,7 @@ BUILT_ON = [
 ]
 
 
-def entry(name, title, own=False):
+def entry(name, title, own=False, hair=False):
     path = f"assets/models/{name}.glb"
     if own:
         return {"path": path, "kind": "model", "title": title, "source": "tools/blender/figures_moves.py", "author": "Project Tevah (own Blender script)", "licence": "own"}
@@ -69,7 +71,7 @@ def entry(name, title, own=False):
         "licence": SRC["licence"],
         "licencePage": SRC["licencePage"],
         "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
-        "conversion": CONVERSION + HEAD_NOTE + (", then reduced by edge collapse to at most 300 triangles" if name.endswith("_lod1") else ""),
+        "conversion": CONVERSION + (HAIR_NOTE if hair else "") + HEAD_NOTE + (", then reduced by edge collapse to at most 300 triangles" if name.endswith("_lod1") else ""),
         "builtOn": BUILT_ON,
     }
 
@@ -159,18 +161,20 @@ def village_props():
     return out
 
 
-def check_file(path, name):
-    """What the exported file must hold: exactly our joints (no helper joint for unweighted vertices),
-    every joint at rest without rotation, and the rest pose with the arms down (the wrists well below
-    the shoulders and close to the body: no T, no A)."""
+def check_file(path, name, bones=None):
+    """What the exported file must hold: exactly our joints (no helper joint for unweighted vertices;
+    the hair's joint only on a figure whose hair follows it: `bones`), every joint at rest without
+    rotation, and the rest pose with the arms down (the wrists well below the shoulders and close to
+    the body: no T, no A)."""
     import glb_io
 
     out = []
     doc, _blob = glb_io.read(path)
     skin = doc["skins"][0]
     names = [doc["nodes"][j]["name"] for j in skin["joints"]]
-    if sorted(names) != sorted(F.BONE_NAMES):
-        out.append(f"{name}: joints {sorted(set(names) ^ set(F.BONE_NAMES))} differ from the skeleton")
+    want = list(bones if bones is not None else F.BONE_NAMES)
+    if sorted(names) != sorted(want):
+        out.append(f"{name}: joints {sorted(set(names) ^ set(want))} differ from the skeleton")
     for j in skin["joints"]:
         r = doc["nodes"][j].get("rotation", [0, 0, 0, 1])
         if abs(r[3]) < 0.99999:
@@ -310,15 +314,16 @@ def build(out_dir, only=None):
     for fname, n, group in names:
         T.reset_scene()
         p, body, cfg = F.build_parts(n)
-        rig = F.make_armature(body["joints"])
+        bones = F.bones_of(p.W)
+        rig = F.make_armature(body["joints"], bones=bones)
         obj = F.to_skinned_object(p, fname, rig)
         T.bake_ao(obj, max_dist=0.3, strength=0.45)
-        lod = F.lod_object(obj, rig, LOD_TRIS - 6)
+        lod = F.lod_object(obj, rig, LOD_TRIS - 6, max_tris=LOD_TRIS)
         for o, suffix, limit in ((obj, "", FIGURE_TRIS), (lod, "_lod1", LOD_TRIS)):
             name = f"{fname}{suffix}"
             path = os.path.join(out_dir, name + ".glb")
             F.export_skinned([o], rig, path)
-            problems.extend(check_file(path, name))
+            problems.extend(check_file(path, name, bones))
             tris = F.triangles(o)
             size = os.path.getsize(path)
             total += size
@@ -329,7 +334,7 @@ def build(out_dir, only=None):
             print(f"built {name:24s} figure   {tris:6d} tris {size / 1024:7.1f} KiB  height {top:.2f} m")
             what = {"family": "a member of Noah's household", "villager": "a person of the settlements", "nephilim": "about a head taller and much broader than other men"}[group]
             title = f"{F.TITLES[n]}: {what}, skinned, in the relaxed stance" + (" (low detail for distance)" if suffix else "")
-            entries.append(entry(name, title))
+            entries.append(entry(name, title, hair=F.HAIR_JOINT in bones))
     if not only or "figures" in only or "figure_moves" in only:
         path = os.path.join(out_dir, "figure_moves.glb")
         extras = figures_moves.write_moves(path)

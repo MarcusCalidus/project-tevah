@@ -78,9 +78,10 @@ export function zoneRuleOf(role: RoleId): ZoneRule {
 
 /**
  * Rules section 5: the place a role without a zone works at (`zoneRuleOf` gives `none`): the building
- * ground (the `ark` hex) for the hewer, the joiner and the pitch worker, home for the storekeeper, who
- * stores the larder's food in the ark from there (tier 1 section 3: `store` is done at `home`); null for
- * a role that works in a zone. Step 22c: on the `rt` object for the interface; the loops' own
+ * ground (the `ark` hex) for the hewer, the joiner and the pitch worker, home for the storekeeper; null
+ * for a role that works in a zone. Decision 203: the storekeeper's loop begins at home, where each load
+ * is taken from the larder and where the storekeeper waits while nothing can be stored; the storing
+ * itself is done at the ark, with the load carried there. Step 22c: on the `rt` object for the interface; the loops' own
  * waiting place (loops.ts) is read from it.
  */
 export function workPlaceOf(role: RoleId): number | null {
@@ -200,6 +201,15 @@ export function zoneLand(
 
 /** The reach of a zone of each kind, in millimetres (rules section 4). */
 const REACH: Readonly<Record<ZoneKind, number>> = { wood: WOOD_ZONE_REACH_MM, tar: TAR_ZONE_REACH_MM, fields: FIELD_ZONE_REACH_MM, piles: HAUL_ZONE_REACH_MM };
+
+/**
+ * Step 29b (read only): the reach of a role's zone in millimetres, as the zones of this file take land in, or null for a role without a
+ * zone; on the `rt` object, so that the map's outline of a zone is drawn with the simulation's own reach and nobody keeps a table of it.
+ */
+export function zoneReachOf(role: RoleId): number | null {
+  const kind = zoneKindOf(role);
+  return kind === null ? null : REACH[kind];
+}
 
 /**
  * Step 22c (rules section 17, the review's F1): the fitting land of a zone as the player can know it,

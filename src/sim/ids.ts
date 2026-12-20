@@ -409,6 +409,9 @@ export type DoingId = (typeof MEMBER_DOINGS)[number];
  *   learned; `not_timber_stage`, `not_coating_stage`: the current stage is not one the joiner or the
  *   pitch worker builds (or every stage is finished).
  * - `fields_need_nothing`: in `fallow`, or the household's fields need no sowing or tending.
+ * - Step 22i (decision 235), `fields_out_of_reach`: a farmer waits (at a done field or at home) while
+ *   the season's work is left on a field of the zone that cannot be reached and begun before the
+ *   season ends.
  * - `stores_full`: the ark's stores hold their target; `larder_low`: the larder holds no more than
  *   the food kept back for the household's meal and the smith.
  * - Step 20 (rules section 7), with `walk_home` or with `idle` at home: `called_home`: the family is
@@ -434,6 +437,7 @@ export const IDLE_REASONS = Object.freeze([
   'not_timber_stage',
   'not_coating_stage',
   'fields_need_nothing',
+  'fields_out_of_reach',
   'stores_full',
   'larder_low',
   'called_home',
@@ -628,17 +632,6 @@ export const OUTLOOK_RESOURCES = Object.freeze([
   'skill_points',
 ] as const);
 export type OutlookResource = (typeof OUTLOOK_RESOURCES)[number];
-
-/**
- * Section 20 (decision 104): what cut an order's yield below its work, under the plan as it stands.
- * `timber`: the hex holds less standing timber; `pile`: the pile holds less; `stock`: the stock it
- * works from (logs, raw tar, beams, pitch, larder food) holds less, other members' work in the same
- * season included; `stage`: the current stage needs less; `field`: the field takes no more (sowing
- * up to its limit, tending up to what is sown, harvesting up to its crop); `price`: the larder
- * cannot pay for every named set beyond this season's meal.
- */
-export const OUTLOOK_LIMITS = Object.freeze(['timber', 'pile', 'stock', 'stage', 'field', 'price'] as const);
-export type OutlookLimit = (typeof OUTLOOK_LIMITS)[number];
 
 /**
  * Named prepared states (fixtures). `stage_end` and `lamech` come with a plan of their own

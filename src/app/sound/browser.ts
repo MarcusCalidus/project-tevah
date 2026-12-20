@@ -44,3 +44,9 @@ export function browserHost(): SoundHost {
 export function isPhone(): boolean {
   return isPhoneFacts(deviceFacts(null));
 }
+
+/** The gigabytes of memory the browser reports (`navigator.deviceMemory`, rounded by it), or nothing where it reports none. */
+export function deviceMemoryGb(): number | undefined {
+  const memory = deviceFacts(null).memory;
+  return memory > 0 ? memory : undefined;
+}

@@ -160,7 +160,7 @@ function callHome(r: Mutable<RtRoutine>, due: number, offCalendar: boolean): voi
   if (r.evening) r.worshipKept = true;
 }
 
-/** The event of an evening held (tier 1's `worship`, as `resolve.ts` tells it): for `account` and `retell` the cycle's next topic. */
+/** The event of an evening held (tier 1's `worship`, as the season engine told it): for `account` and `retell` the cycle's next topic. */
 function eveningEvent(r: Mutable<RtRoutine>, e: RtWorship): RtEvent {
   if (e.format === 'account' || e.format === 'retell') {
     const topic = WORSHIP_TOPICS[r.topic % WORSHIP_TOPICS.length] as string;

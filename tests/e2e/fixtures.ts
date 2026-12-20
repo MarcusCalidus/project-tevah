@@ -1,5 +1,5 @@
 import { test as base, expect } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -11,6 +11,29 @@ import type { Recorder } from './recorder.ts';
 export interface Options {
   /** CPU slow-down factor for the whole project; 1 means none. */
   cpuThrottle: number;
+  /**
+   * The album's recordings (step 34): `blocked` (the default) aborts every request below `/audio/music/`, so that a page fetches its
+   * music index, gets no answer and plays the synthesized music, as every build did before the recordings were in the repository; a
+   * test of the sound does not fetch 58 MB per page for it. `recordings` lets the page have them: music.spec.ts and music-loop.spec.ts
+   * opt in with `test.use({ music: 'recordings' })` and prove on the real files that they arrive, are unpacked and play.
+   */
+  music: 'blocked' | 'recordings';
+}
+
+/** The address of every request for the album's recordings: what the fixture blocks unless a test opts in. */
+export const MUSIC_REQUESTS = '**/audio/music/**';
+
+/**
+ * Makes the page report `gb` gigabytes of memory (`navigator.deviceMemory`), before any script of the game runs: whether the music is
+ * recorded depends on it (decision 115: under 4 GB the music is synthesized), and a test must not depend on the machine it runs on.
+ */
+export async function reportMemory(page: Page, gb: number): Promise<void> {
+  await page.addInitScript((value) => Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => value }), gb);
+}
+
+/** Blocks the album's recordings in a context, as the fixture does in its own: for a test that makes a context of its own. */
+export async function blockMusic(context: BrowserContext): Promise<void> {
+  await context.route(MUSIC_REQUESTS, (route) => route.abort('blockedbyclient'));
 }
 
 export const test = base.extend<Options & { recorder: Recorder }>({
@@ -27,8 +50,18 @@ export const test = base.extend<Options & { recorder: Recorder }>({
     { auto: true },
   ],
   cpuThrottle: [1, { option: true }],
-  page: async ({ page, cpuThrottle }, use) => {
+  music: ['blocked', { option: true }],
+  // On the context, so that a second page of the same context (saves.spec.ts) is blocked too.
+  context: async ({ context, music }, use) => {
+    if (music === 'blocked') await blockMusic(context);
+    await use(context);
+  },
+  page: async ({ page, cpuThrottle }, use, testInfo) => {
     if (cpuThrottle > 1) {
+      // A limit is not a check: on the slowed phone a page with a fixture takes about a minute to load on CI's software renderer
+      // (step 32c's CI: 1.2 to 1.3 minutes for one fixture's test), and a test that opens several ran past its two minutes there.
+      // Playwright's own measure for a slow test: three times the limit. Every expectation keeps its own limit.
+      testInfo.slow();
       const session = await page.context().newCDPSession(page);
       await session.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle });
     }

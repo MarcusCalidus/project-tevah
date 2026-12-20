@@ -3,7 +3,7 @@ import { createSound } from '../../../src/app/sound/index.ts';
 import type { SoundHost } from '../../../src/app/sound/index.ts';
 import { ASIDE_MARGIN_S, MOURNING_STAGE, MOURNING_TEXT, pieceMs } from '../../../src/app/sound/realtime.ts';
 import type { RtSoundSituation } from '../../../src/app/sound/realtime.ts';
-import { PIECES } from '../../../src/app/sound/situation.ts';
+import { CLOSING_PANEL, PIECES } from '../../../src/app/sound/situation.ts';
 import type { BuildState } from '../../../src/app/sound/stages.ts';
 import { rt, rtEngine } from '../../../src/sim/index.ts';
 import type { RtEvent, RtState } from '../../../src/sim/index.ts';
@@ -39,6 +39,12 @@ export interface Heard {
   readonly cued: readonly string[];
   /** The happenings that came, by kind (`alert` only where it concerns a member). */
   readonly came: Readonly<Record<string, number>>;
+  /**
+   * The closing, where the ark was completed: the music the engine was asked for from the report of the completing tick on, while the
+   * closing's last panel stands and after it is read (`stop` for `stopMusic`, else the piece's id), and the pieces in between asked for
+   * from then on. Null where the campaign did not complete.
+   */
+  readonly closing: { readonly music: readonly string[]; readonly between: readonly string[] } | null;
 }
 
 const ambience: AmbientFiles = { layers: [], read: () => Promise.resolve(new ArrayBuffer(1)) };
@@ -48,16 +54,18 @@ const READ_MS = 60_000;
 
 export function hearCampaign(seed: number, speed: 1 | 2 | 4, turnLimit = 400): Heard {
   const asked: { readonly at: number; readonly id: string }[] = [];
+  const music: { readonly at: number; readonly id: string }[] = [];
   let clock = 0;
   const note = (call: (id: string) => void) => call;
   const audio = {
     unlock: () => Promise.resolve(),
-    playMusic: () => undefined,
-    stopMusic: () => undefined,
+    playMusic: (id: string) => void music.push({ at: clock, id }),
+    stopMusic: () => void music.push({ at: clock, id: 'stop' }),
     playRotation: () => undefined,
     playSound: () => undefined,
     playInterlude: note((id: string) => void asked.push({ at: clock, id })),
     endInterlude: () => void asked.push({ at: clock, id: 'end' }),
+    interludeMs: () => undefined,
     setScene: () => undefined,
     hold: () => undefined,
     release: () => undefined,
@@ -86,6 +94,8 @@ export function hearCampaign(seed: number, speed: 1 | 2 | 4, turnLimit = 400): H
   let build: BuildState | undefined;
   const stagesFinished: string[] = [];
   let completedWith: string | null = null;
+  let completed: RtState | null = null;
+  let completedAt = 0;
   const cueAt: number[] = [];
   const came: Record<string, number> = {};
   const msPerTick = 1000 / (rt.TICKS_PER_SECOND * speed);
@@ -125,6 +135,10 @@ export function hearCampaign(seed: number, speed: 1 | 2 | 4, turnLimit = 400): H
       const finished = events.filter((event) => event.id === 'stage_finished').map((event) => String(event.params['stage']));
       if (build === undefined || finished.length > 0 || after.tick % 100 === 0) build = buildOf(after);
       clock += msPerTick;
+      if (after.complete && completed === null) {
+        completed = after;
+        completedAt = clock;
+      }
       const cues = asked.filter((call) => call.id === PIECES.stageChecked).length;
       report(after, []);
       for (const stage of finished) {
@@ -144,8 +158,19 @@ export function hearCampaign(seed: number, speed: 1 | 2 | 4, turnLimit = 400): H
   })).open(seed, turnLimit);
   let status = 'playing';
   for (let guard = 0; status === 'playing' && guard < 1000; guard++) status = session.advance().status;
-
+  // The campaign's time, and what was heard in it, is measured to the completing tick; the closing after it is told apart (`closing`).
   const total = clock;
+  if (completed !== null) {
+    // The closing as the interface shows it (src/ui/rt/sound.ts): its pages over the map, the last one the panel of Genesis 6:22, read for
+    // a minute; then the panel is gone and the finished ark may begin.
+    for (let ms = 0; ms < READ_MS; ms += 1000) {
+      report(completed, [CLOSING_PANEL]);
+      clock += 1000;
+    }
+    report(completed, []);
+    clock += 1000;
+  }
+
   const pieces: Record<string, PieceShare> = {};
   const plays = asked.filter((call) => call.id !== 'end');
   for (const id of [PIECES.danger, PIECES.warning, PIECES.worship, PIECES.market, PIECES.mourning, PIECES.stageChecked]) {
@@ -175,6 +200,13 @@ export function hearCampaign(seed: number, speed: 1 | 2 | 4, turnLimit = 400): H
     completedWith,
     cued: cueAt.map((index) => stagesFinished[index] ?? ''),
     came,
+    closing:
+      completed === null
+        ? null
+        : {
+            music: music.filter((call) => call.at >= completedAt).map((call) => call.id),
+            between: asked.filter((call) => call.at >= completedAt && call.id !== 'end').map((call) => call.id),
+          },
   };
 }
 

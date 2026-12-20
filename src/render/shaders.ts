@@ -14,11 +14,12 @@
  * Colours come in as uniforms from `sceneColours()`; none is written here.
  */
 
-import { Color, Vector2, Vector4 } from 'three';
+import { Color, ShaderChunk, Vector2, Vector4 } from 'three';
 import { HEX_RADIUS } from '../art/hex.ts';
 import { PLANNING_WASH_BOOST, UNSAFE_DARKEN, UNSAFE_GREY, UNSAFE_STRENGTH } from '../art/washes.ts';
 import { PLANNING_WATER_ALPHA } from '../art/ground.ts';
-import { MIST_CLEAR, MIST_DRIFT, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL, threatInner, TONGUE_SCALE, WASH_INNER } from './fields.ts';
+import { MIST_CLEAR, MIST_DRIFT, MIST_EDGE_SPREAD, MIST_EDGE_TONGUE, MIST_FLOW, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL, threatInner, TONGUE_SCALE, WASH_INNER } from './fields.ts';
+import { FOLIAGE_LIT, FOLIAGE_SKY, FOLIAGE_TINT, FOLIAGE_TINT_UNDER } from './lighting.ts';
 import { threatLook } from './washstyle.ts';
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three';
 
@@ -43,6 +44,9 @@ export const shared = {
   uDetailOn: { value: 0 },
   /** The mist over unexplored land and the two washes (linear). */
   uMist: { value: new Color() },
+  /** The mist's banks: their crowns and the hollows between them (art/palette.ts MIST_CROWN, MIST_HOLLOW, linear). */
+  uMistCrown: { value: new Color() },
+  uMistHollow: { value: new Color() },
   /** The one plain tone of hidden land (art/painter.ts), toward which the ground turns at the frontier. */
   uPlain: { value: new Color() },
   uThreat: { value: new Color() },
@@ -86,8 +90,8 @@ float edgeMist(vec2 p) {
  * the mix of the picture as it was and as it is; R holds the mist's value, G and B the washes.
  * `mistDrift(p)` is the slow drift, never more than MIST_DRIFT either way (value noise lies in
  * [0, 1)); `uMistTime` stands still for reduced motion. `mistCoverAt` draws the mist as fields.ts
- * `mistCover` does; `reach` moves its edge that far further onto explored land. `plainAt` is
- * fields.ts `plainAt`. `hiddenAt` tells hidden land by its hex's own flag (the hex under p by
+ * `mistCover` does at the edge's shape there (`mistEdge`) and the tongue's A; `reach` moves its edge that
+ * far further onto explored land. `plainAt` is fields.ts `plainAt`. `hiddenAt` tells hidden land by its hex's own flag (the hex under p by
  * art/hex.ts hexAtWorld, off the map the nearest rim hex), for the river's cut (fields.ts waterGone).
  */
 /** MIST_DRIFT as the shader writes it (exported for its test: the drift's bound comes from this one constant). */
@@ -98,12 +102,48 @@ export function fieldChunk(): string {
   return FIELD;
 }
 
+/**
+ * The mist's own look (step 27, decision 212), from the point and the mist's clock only, never from
+ * what lies under it (tests/unit/render/hidden-land.test.ts; mist-look.test.ts):
+ * - `mistEdge(p)`: where the soft patches that shape the mist's edge stand (0 to 1), in patches of a hex
+ *   or two that drift slowly, so the edge is soft and long in one place and closer and fuller in the next,
+ *   and never even along a hex's side; `mistExponent` turns it into the exponent on the cover, from
+ *   1 / MIST_EDGE_SPREAD to MIST_EDGE_SPREAD and 1 under a tongue (fields.ts `mistEdgeExponent`, written
+ *   from the same constants);
+ * - `mistHollow(p)`: how far the mist's colour lies towards its hollows (0 on a bank's crown, 1 in a
+ *   hollow): large, soft banks of a hex and more, three sizes over each other, no fine grain. They
+ *   drift at most MIST_FLOW world units a second, and stand still with the clock.
+ */
+const MIST_SHAPE = /* glsl */ `
+uniform float uMistTime;
+float mistEdge(vec2 p) {
+  vec2 q = mat2(0.6, 0.8, -0.8, 0.6) * p;
+  vec2 d = vec2(uMistTime * ${(MIST_FLOW * 0.8).toFixed(6)}, uMistTime * ${(MIST_FLOW * 0.5).toFixed(6)});
+  float n = vnoise((q + d) * 0.55 + 21.0) * 0.6 + vnoise((q - d.yx) * 1.4 + 4.1) * 0.4;
+  return smoothstep(0.15, 0.85, n);
+}
+float mistExponent(float shape, float tongue) {
+  return exp2((shape * 2.0 - 1.0) * ${Math.log2(MIST_EDGE_SPREAD).toFixed(6)} * (1.0 - smoothstep(0.0, ${MIST_EDGE_TONGUE.toFixed(6)}, tongue)));
+}
+float mistHollow(vec2 p) {
+  vec2 d = vec2(uMistTime * ${(MIST_FLOW * 0.85).toFixed(6)}, uMistTime * ${(MIST_FLOW * 0.5).toFixed(6)});
+  vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;
+  float banks = vnoise((q + d * 0.7) * 0.42 + 5.3) * 0.5 + vnoise((p + d) * 0.7 + 11.0) * 0.35 + vnoise((q.yx - d) * 1.1 + 3.7) * 0.15;
+  return smoothstep(0.15, 0.85, banks);
+}
+`;
+
+/** The mist's own look, for tests. */
+export function mistShapeChunk(): string {
+  return MIST_SHAPE;
+}
+
 const FIELD = /* glsl */ `
+${MIST_SHAPE}
 uniform sampler2D uFieldA;
 uniform sampler2D uFieldB;
 uniform float uFieldMix;
 uniform vec4 uFieldRect;
-uniform float uMistTime;
 uniform sampler2D uHiddenA;
 uniform sampler2D uHiddenB;
 uniform vec2 uMapSize;
@@ -142,19 +182,15 @@ float frontierAt(vec4 f) {
 // The mist (fields.ts mistValue, mistCover): the frontier, less A (the tongue's bump where the river
 // crosses the border).
 float mistCoverAt(vec2 p, vec4 f, float reach) {
-  return 1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${MIST_CLEAR.toFixed(4)}, frontierAt(f) - f.a * ${TONGUE_SCALE.toFixed(4)} + mistDrift(p) - reach);
+  float c = 1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${MIST_CLEAR.toFixed(4)}, frontierAt(f) - f.a * ${TONGUE_SCALE.toFixed(4)} + mistDrift(p) - reach);
+  // The edge's shape (mistEdge, mistExponent; fields.ts mistCover): an exponent on the cover, so the edge
+  // is thin and long here, thick and short there, and plain under a tongue; none and full stay none and
+  // full, so the mist reaches no further either way.
+  return pow(c, mistExponent(mistEdge(p), f.a));
 }
 // How plain the ground is (fields.ts plainAt): full on every hidden point, still.
 float plainAt(vec4 f) {
   return 1.0 - smoothstep(${PLAIN_FULL.toFixed(4)}, ${PLAIN_CLEAR.toFixed(4)}, frontierAt(f));
-}
-// The mist's lightness at p (a factor on its colour): broad, soft banks of cloud, lighter on their
-// crowns and a little darker between them, never lit from a side; they drift with the edge.
-float mistTone(vec2 p) {
-  vec2 d = vec2(uMistTime * 0.012, uMistTime * 0.007);
-  float banks = vnoise((p + d) * 0.42 + 11.0) * 0.65 + vnoise((p - d) * 1.05 + 3.7) * 0.35;
-  float soft = smoothstep(0.2, 0.8, banks);
-  return 0.84 + 0.22 * soft;
 }
 `;
 
@@ -203,8 +239,45 @@ const VERTEX_STAND = /* glsl */ `
   #endif
 }`;
 
+/**
+ * The define of a double-sided material whose two faces are lit with the one normal the model gives
+ * (assets.ts `ONE_NORMAL_CARDS`): three.js's own beginning of the normal, with its turn of the normal on
+ * a back face left out under this define. Only the shading normal: nothing else of the chunk changes.
+ */
+export const ONE_NORMAL = 'TEVAH_ONE_NORMAL';
+/** three.js's line that turns a double-sided face's normal round on its back. */
+export const FACE_FLIP = 'normal *= faceDirection;';
+
+/** three.js's `normal_fragment_begin` with its back-face flip of the normal guarded by ONE_NORMAL. */
+export function oneNormalBegin(chunk: string): string {
+  const at = chunk.indexOf(FACE_FLIP);
+  if (at < 0 || chunk.indexOf(FACE_FLIP, at + 1) >= 0) throw new Error('three.js normal_fragment_begin changed: the back-face flip is not one line');
+  return chunk.replace(FACE_FLIP, `#ifndef ${ONE_NORMAL}\n\t\t${FACE_FLIP}\n\t\t#endif`);
+}
+
+/**
+ * The define of a material whose normals stay as the model gives them whatever way a placed copy is turned (cards.ts
+ * `STILL_NORMAL_CARDS`): the normal is taken into the view without the batch's or instance's own turn. For cards whose
+ * normal is the model's own light, not their face: a tuft turned all round is lit as one facing south.
+ */
+export const STILL_NORMAL = 'TEVAH_STILL_NORMAL';
+
+/** three.js's `defaultnormal_vertex`, but under STILL_NORMAL without the turn of the batch or the instance. */
+export const STILL_NORMAL_VERTEX = /* glsl */ `#ifdef ${STILL_NORMAL}
+  vec3 transformedNormal = normalMatrix * objectNormal;
+  #ifdef FLIP_SIDED
+    transformedNormal = - transformedNormal;
+  #endif
+  #ifdef USE_TANGENT
+    vec3 transformedTangent = ( modelViewMatrix * vec4( objectTangent, 0.0 ) ).xyz;
+  #endif
+#else
+  #include <defaultnormal_vertex>
+#endif`;
+
 function patchObjectVertex(shader: WebGLProgramParametersWithUniforms): void {
   shader.vertexShader = shader.vertexShader
+    .replace('#include <defaultnormal_vertex>', STILL_NORMAL_VERTEX)
     .replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\nvarying float vStandMist;\nvarying float vStandUnsafe;\nvarying float vStandThreat;\n${NOISE}\n${FIELD}`)
     .replace('#include <project_vertex>', `${VERTEX_WORLD}\n${VERTEX_STAND}`);
 }
@@ -233,6 +306,8 @@ uniform sampler2D uDetail;
 uniform vec4 uDetailRect;
 uniform float uDetailOn;
 uniform vec3 uMist;
+uniform vec3 uMistCrown;
+uniform vec3 uMistHollow;
 uniform vec3 uPlain;
 uniform vec3 uThreat;
 uniform vec3 uUnsafe;
@@ -271,7 +346,7 @@ vec4 gLayers(highp sampler2DArray s, vec2 p, float scale, float wg, vec4 lw, flo
 float gDetailFade = 0.0;
 vec3 gDetailN = vec3(0.0, 0.0, 1.0);
 float gFogA = 0.0;
-float gFogTone = 1.0;
+float gFogHollow = 0.0;
 float gRough = 1.0;
 float gPlain = 0.0;
 {
@@ -304,20 +379,23 @@ float gPlain = 0.0;
   // Small bumps of the sward and the soil, from the same noise: a normal that catches the low sun
   // (with the photo detail only, so the low level stays cheap).
 #ifdef TEVAH_RICH
+  // A tar pool (the second weight picture's green) takes no photo of grass or earth, no bumps of the
+  // sward and no photo roughness: a dark, smooth, dull pool, as painted (step 26l).
+  float gTar = texture2D(uGWeights2, (p - uWeightsRect.xy) / uWeightsRect.zw).g * (1.0 - gPlain);
   if (uGOn > 0.001) {
     float e = 0.004;
     float hb = vnoise(p * 38.0) + 0.5 * vnoise(p * 97.0 + 5.0);
     float hx = vnoise((p + vec2(e, 0.0)) * 38.0) + 0.5 * vnoise((p + vec2(e, 0.0)) * 97.0 + 5.0);
     float hz = vnoise((p + vec2(0.0, e)) * 38.0) + 0.5 * vnoise((p + vec2(0.0, e)) * 97.0 + 5.0);
     float fb = 1.0 - smoothstep(0.004, 0.014, px);
-    gDetailN += vec3(hb - hx, hb - hz, 0.0) * 1.6 * fb * uGOn;
+    gDetailN += vec3(hb - hx, hb - hz, 0.0) * 1.6 * fb * uGOn * (1.0 - gTar);
   }
   // Photo detail of the ground's texture sets (grass, dry grass, soil, trodden earth, gravel, rock),
   // blended by what the painted ground says lies where and by the slope: the photo's own light and
   // dark and small shifts of colour over the painted hue, its normal map and its roughness. Three
   // tiles of the same pictures (2 m, 6 m, 18 m), each turned against its own repeats; the mipmaps keep
   // them from shimmering.
-  gDetailFade = uGOn * (1.0 - smoothstep(0.035, 0.09, px));
+  gDetailFade = uGOn * (1.0 - smoothstep(0.035, 0.09, px)) * (1.0 - gTar);
   if (gDetailFade > 0.001) {
     vec2 wuv = (p - uWeightsRect.xy) / uWeightsRect.zw;
     vec4 lw = texture2D(uGWeights, wuv);
@@ -365,9 +443,9 @@ float gPlain = 0.0;
 
   // Unexplored land lies under a bank of low cloud: unlit, a warm pale tone, opaque inside, with a
   // soft, slowly drifting edge that follows no hex (mistCoverAt) and broad banks of lighter and
-  // darker cloud (mistTone).
+  // darker cloud (mistHollow).
   gFogA = mistCoverAt(p, fld, 0.0);
-  if (gFogA > 0.0) gFogTone = mistTone(p);
+  if (gFogA > 0.0) gFogHollow = mistHollow(p);
   // The region washes (fields.ts): threatened light and in soft patches, unsafe dark and even.
   // The bytes are WASH_INNER well inside a region and 1 on its rim: the strengths are those within.
   diffuseColor.rgb = ${threatMix('diffuseColor.rgb', 'fld.g', 1)};
@@ -390,26 +468,69 @@ float gPlain = 0.0;
       )
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
   {
-    vec3 mist = sRGBTransferOETF(vec4(uMist * gFogTone, 1.0)).rgb;
+    // The banks' tones are close: a step of the eight-bit colour is dithered away, so no ring of a step shows.
+    vec3 mist = sRGBTransferOETF(vec4(mix(uMistCrown, uMistHollow, gFogHollow), 1.0)).rgb + (h21(gl_FragCoord.xy) - 0.5) / 255.0;
     gl_FragColor.rgb = mix(gl_FragColor.rgb, mist, gFogA);
   }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, uEdge, edgeMist(vWorld.xz));`);
   };
 }
 
+/** A linear colour as GLSL's vec3 arguments. */
+function glslVec(c: readonly number[]): string {
+  return c.map((x) => x.toFixed(6)).join(', ');
+}
+
+/**
+ * The light that passes between and through needles and leaves (lighting.ts FOLIAGE_SKY, FOLIAGE_LIT,
+ * FOLIAGE_TINT, `foliageExtra`, which works the same out for the tests): a share of the sky's light on the
+ * crown more, at the luma the sky's light gives, in the foliage's own colour as the sun shows it (on the
+ * bark under the crowns, as it shows through the needles); most on the side turned from the sun and in
+ * shadow, little on a face turned to the sun or lit by it (`fToSun`: the larger of the face's cosine to
+ * the sun and the sun's light on it against what it gives a face turned to it in full; the map's one
+ * directional light is the sun).
+ */
+const FOLIAGE_GLSL = /* glsl */ `
+  {
+    vec3 fLw = vec3(0.2126, 0.7152, 0.0722);
+    vec3 fAlb = max(diffuseColor.rgb, vec3(1e-4));
+    #ifdef TEVAH_FOLIAGE_UNDER
+      vec3 fT = fAlb * vec3(${glslVec(FOLIAGE_TINT_UNDER)});
+    #else
+      vec3 fT = fAlb * vec3(${glslVec(FOLIAGE_TINT)});
+    #endif
+    float fToSun = 0.0;
+    #if NUM_DIR_LIGHTS > 0
+      float fFull = dot(directionalLights[0].color * fAlb, fLw) * RECIPROCAL_PI;
+      fToSun = clamp(dot(reflectedLight.directDiffuse, fLw) / max(fFull, 1e-6), 0.0, 1.0);
+      fToSun = max(fToSun, clamp(dot(normal, directionalLights[0].direction), 0.0, 1.0));
+    #endif
+    float fW = mix(1.0, ${FOLIAGE_LIT.toFixed(3)}, fToSun);
+    reflectedLight.indirectDiffuse += ${(FOLIAGE_SKY - 1).toFixed(3)} * fW * dot(reflectedLight.indirectDiffuse, fLw) * fT / dot(fT, fLw);
+  }
+`;
+
+/** The foliage's light, for tests. */
+export function foliageChunk(): string {
+  return FOLIAGE_GLSL;
+}
+
 /**
  * Objects: darkened in an unsafe region and misted where the map ends. `fuzz` > 0 adds a fine
  * break-up of the colour (needles, straw), strongest close up and gone far out.
  */
-export function patchObject(material: Material, name: string, fuzz = 0, meanLum: number | null = null, asGround = false): void {
+export function patchObject(material: Material, name: string, fuzz = 0, meanLum: number | null = null, asGround = false, foliage: 'crown' | 'under' | null = null): void {
   void name;
+  // Needles and leaf cards (step 27): the sky lights a crown's shaded side and its inside more than a
+  // solid surface's, as light passes between and through the needles (lighting.ts FOLIAGE_SKY).
+  if (foliage) material.defines = { ...material.defines, TEVAH_FOLIAGE: '', ...(foliage === 'under' ? { TEVAH_FOLIAGE_UNDER: '' } : {}) };
   // A thing that is part of the land (a field's berm): it takes the mist and the region washes at
   // each of its own points, as the ground under it does, not one value at its model's middle.
   if (asGround) material.defines = { ...material.defines, TEVAH_AS_GROUND: '' };
   // One program for every material with the same features (three.js adds its own: map, normal map,
   // alpha test…); the texture's mean is a uniform of each material, so materials share programs and a
   // slow device compiles a handful of shaders, not one per material.
-  material.customProgramCacheKey = () => `tevah-object-${fuzz.toFixed(2)}-${meanLum === null ? 'x' : 't'}${asGround ? '-g' : ''}`;
+  material.customProgramCacheKey = () => `tevah-object-${fuzz.toFixed(2)}-${meanLum === null ? 'x' : 't'}${asGround ? '-g' : ''}${foliage ? `-f${foliage}` : ''}`;
   // A model file's texture adds detail as luminance only: the vertex colour keeps the palette's hue.
   const map =
     meanLum === null
@@ -424,7 +545,9 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
     Object.assign(shader.uniforms, shared, { uMeanLum: { value: Math.max(0.02, meanLum ?? 1) } });
     patchObjectVertex(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\nuniform vec3 uUnsafe;\nuniform vec3 uMist;\nuniform float uMeanLum;\nvarying float vStandMist;\nvarying float vStandUnsafe;\nvarying float vStandThreat;`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${MIST_SHAPE}\nuniform vec3 uUnsafe;\nuniform vec3 uMist;\nuniform vec3 uMistCrown;\nuniform vec3 uMistHollow;\nuniform float uMeanLum;\nvarying float vStandMist;\nvarying float vStandUnsafe;\nvarying float vStandThreat;`)
+      // The ground's plant cards: both faces lit with the model's own normal (ONE_NORMAL).
+      .replace('#include <normal_fragment_begin>', oneNormalBegin(ShaderChunk.normal_fragment_begin))
       .replace(
         '#include <map_fragment>',
         /* glsl */ `${map}
@@ -458,17 +581,21 @@ export function patchObject(material: Material, name: string, fuzz = 0, meanLum:
 #endif
 }`,
       )
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n#ifdef TEVAH_FOLIAGE\n${FOLIAGE_GLSL}\n#endif`)
       .replace(
         '#include <dithering_fragment>',
         `#include <dithering_fragment>
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferOETF(vec4(uMist, 1.0)).rgb, vStandMist);
+  if (vStandMist > 0.0) gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferOETF(vec4(mix(uMistCrown, uMistHollow, mistHollow(vWorld.xz)), 1.0)).rgb, vStandMist);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, uEdge, edgeMist(vWorld.xz));`,
       );
   };
 }
 
-/** The water's shimmer: two slow drifting ripple fields bend the normal. `uTime` stands still for reduced motion. */
-export function patchWater(material: Material): void {
+/**
+ * The water's shimmer: two slow drifting ripple fields bend the normal. `uTime` stands still for
+ * reduced motion. `glint`: the most light the sun's glint may add to the water (`shineCap`).
+ */
+export function patchWater(material: Material, glint: number): void {
   material.customProgramCacheKey = () => 'tevah-water';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared);
@@ -498,7 +625,38 @@ export function patchWater(material: Material): void {
   normal = normalize(normal + (viewMatrix * vec4(bend, 0.0)).xyz);
 }`,
       )
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${waterGlintGlsl(glint)}`)
       .replace('#include <dithering_fragment>', END_MIST);
+  };
+}
+
+/**
+ * A shine `s` (linear light) eased into its ceiling `cap`: about `s` while it is faint, never more
+ * than `cap`. The water's glint of the sun goes through it (render/water.ts `WATER_GLINT`).
+ */
+export function shineCap(s: number, cap: number): number {
+  return cap * (1 - Math.exp(-s / cap));
+}
+
+/** The GLSL of `shineCap` for the sun's glint on the water, per colour channel. */
+export function waterGlintGlsl(cap: number): string {
+  const c = cap.toFixed(4);
+  return `reflectedLight.directSpecular = ${c} * (vec3(1.0) - exp(-reflectedLight.directSpecular / ${c}));`;
+}
+
+/**
+ * Eases the sun's glint off a material under a ceiling (`waterGlintGlsl`, as on the river), after
+ * whatever the material already does before it compiles; its program is told apart from the same
+ * material's without. The ark's coat of tar and its timber take it (render/ark.ts `shineArk`).
+ */
+export function capShine(material: Material, cap: number): void {
+  const before = material.onBeforeCompile.bind(material);
+  const key = material.customProgramCacheKey.bind(material);
+  const code = waterGlintGlsl(cap);
+  material.customProgramCacheKey = () => `${key()}-glint-${cap.toFixed(4)}`;
+  material.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${code}`);
   };
 }
 
@@ -519,10 +677,48 @@ export const PLANNING_MIST_SOFT = 0.18;
 export const PLANNING_RIVER_EASE = 0.4;
 
 /**
+ * The planning view reads the region washes a little off each point, by a still bend of short waves
+ * that each travel within a few degrees of one of the hexes' rows and move the point across it, so
+ * that a wash's outline runs straight along no row (step 26h, round 2). Three sets of three waves:
+ * the waves' lengths, their heights (world units), their angles (radians from east) and phases.
+ * They move a point at most about 0.2 of a hex (the land's own washes bend up to about 0.18,
+ * fields.ts WASH_BEND).
+ */
+export const PLANNING_WASH_BEND = [
+  { length: 1.6, height: 0.055, angles: [0.09, 1.137, 2.184], phases: [0.3, 2.2, 4.0] },
+  { length: 0.8, height: 0.036, angles: [-0.12, 0.927, 1.974], phases: [1.1, 5.0, 2.6] },
+  { length: 0.4, height: 0.022, angles: [0.15, 1.197, 2.244], phases: [3.9, 0.7, 5.5] },
+] as const;
+
+/** Where the planning view reads the washes for ground point (x, z): the point moved by PLANNING_WASH_BEND. */
+export function planningWashPoint(x: number, z: number): [number, number] {
+  let dx = 0;
+  let dz = 0;
+  for (const set of PLANNING_WASH_BEND) {
+    set.angles.forEach((a, i) => {
+      const v = set.height * Math.sin(((2 * Math.PI) / set.length) * (Math.cos(a) * x + Math.sin(a) * z) + (set.phases[i] as number));
+      dx -= Math.sin(a) * v;
+      dz += Math.cos(a) * v;
+    });
+  }
+  return [x + dx, z + dz];
+}
+
+const glslWashPoint = (): string => `vec2 planningWashPoint(vec2 p) {
+  vec2 d = vec2(0.0);
+${PLANNING_WASH_BEND.flatMap((set) => set.angles.map((a, i) => `  d += vec2(${(-Math.sin(a)).toFixed(5)}, ${Math.cos(a).toFixed(5)}) * (${set.height.toFixed(4)} * sin(${((2 * Math.PI) / set.length).toFixed(5)} * dot(p, vec2(${Math.cos(a).toFixed(5)}, ${Math.sin(a).toFixed(5)})) + ${(set.phases[i] as number).toFixed(4)}));`)).join('\n')}
+  return p + d;
+}`;
+
+/**
  * The planning view's fields (planning.ts): the same mist and washes as on the land, in its flat
- * manner, over its picture. `planningFields(p, c, a)` lays them on the colour `c` (linear) at ground
- * point `p`: the washes a little stronger than on the lit land (art/washes.ts PLANNING_WASH_BOOST),
- * the mist in one flat tone.
+ * manner, over its picture. `planningFields(p, c, a, reach)` lays them on the colour `c` (linear) at
+ * ground point `p`: the washes a little stronger than on the lit land (art/washes.ts
+ * PLANNING_WASH_BOOST), the mist in one flat tone. `reach` (never below 0: planning.ts
+ * planningMistReach) moves the mist's edge and the plain's that much further onto shown land, by a
+ * still bend that breaks up the straight runs the blurred hex outline leaves along the hexes' rows
+ * (step 26h); since it only ever adds mist, the planning view covers at least what the land's mist
+ * covers, at every phase of its drift.
  */
 export const PLANNING_FIELDS = /* glsl */ `
 uniform vec3 uMist;
@@ -531,22 +727,26 @@ uniform vec3 uThreat;
 uniform vec3 uUnsafe;
 ${NOISE}
 ${FIELD}
-vec3 planningFields(vec2 p, vec3 c, float a) {
+${glslWashPoint()}
+vec3 planningFields(vec2 p, vec3 c, float a, float reach) {
   vec4 f = fieldAt(p);
+  // The washes read a little off the point (planningWashPoint), the mist at it.
+  vec4 w = fieldAt(planningWashPoint(p));
   // The river (marked in the picture's alpha, art/ground.ts planningColourOf) is neither washed out
   // by the plain on shown land nor tinted by the washes, as on the land, where the washes lie on the
   // ground under the water: it runs on to the hex border, where it ends under the tongue of mist
   // (fields.ts).
   float water = clamp((1.0 - a) / ${(1 - PLANNING_WATER_ALPHA / 255).toFixed(4)}, 0.0, 1.0) * (1.0 - hiddenAt(p));
   float land = 1.0 - water;
-  c = mix(c, uPlain, plainAt(f) * land);
-  c = mix(c, ${threatMix('c', 'f.g', PLANNING_WASH_BOOST)}, land);
-  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), min(1.0, f.b * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}) * land);
-  c = mix(c, uUnsafe, min(1.0, f.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}) * land);
+  // At least the land's plain (plainAt), and as far further as the reach takes it.
+  c = mix(c, uPlain, max(plainAt(f), 1.0 - smoothstep(${PLAIN_FULL.toFixed(4)}, ${PLAIN_CLEAR.toFixed(4)}, frontierAt(f) - reach)) * land);
+  c = mix(c, ${threatMix('c', 'w.g', PLANNING_WASH_BOOST)}, land);
+  c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), min(1.0, w.b * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}) * land);
+  c = mix(c, uUnsafe, min(1.0, w.b * ${((UNSAFE_STRENGTH * PLANNING_WASH_BOOST) / WASH_INNER).toFixed(4)}) * land);
   // The mist's edge softer than on the land (its clear end PLANNING_MIST_SOFT further into shown
   // land; full where the land's is), and the river eased into it over its last stretch, so its band
   // does not end in a cut at the mist.
-  float mv = frontierAt(f) - f.a * ${TONGUE_SCALE.toFixed(4)} + mistDrift(p);
+  float mv = frontierAt(f) - f.a * ${TONGUE_SCALE.toFixed(4)} + mistDrift(p) - reach;
   float cover = 1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${(MIST_CLEAR + PLANNING_MIST_SOFT).toFixed(4)}, mv);
   float river = clamp((1.0 - a) / ${(1 - PLANNING_WATER_ALPHA / 255).toFixed(4)}, 0.0, 1.0);
   float eased = (1.0 - smoothstep(${MIST_FULL.toFixed(4)}, ${(MIST_CLEAR + PLANNING_RIVER_EASE).toFixed(4)}, mv)) * river;

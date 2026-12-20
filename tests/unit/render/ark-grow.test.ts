@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { arkPlan } from '../../../src/art/ark.ts';
-import { fixtureState, getMap, playerView, rtEngine } from '../../../src/sim/index.ts';
+import { getMap, playerView, rtEngine } from '../../../src/sim/index.ts';
 import type { PlayerView } from '../../../src/sim/index.ts';
 import { ark, arkLayer, finishedView, totalWork, viewAt } from './ark-files.ts';
 import type { ArkLayer } from './ark-files.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const { ARK_FADE_S, arkInputOf, steppedBack } = ark;
 
@@ -323,4 +324,33 @@ describe('the building ground is re-laid only when what its layout reads changes
       expect(gear(layer)).toEqual(gear(fresh));
     }
   }, 900_000);
+});
+
+describe('a deck at its front draws the half of its second step (step 26d)', () => {
+  it('draws the front bay with the floor toward the laid bays (as it is: its first step and the west half of the second; mirrored: the half of the second alone), near and far', async () => {
+    const layer = await arkLayer();
+    const deck = base.stages.find((s) => s.stage === 'deck_1');
+    const plan0 = arkPlan(map, base);
+    if (!deck?.amount || !plan0) throw new Error('no deck');
+    const n = plan0.shape.bays;
+    const unit = deck.amount / (2 * n);
+    // The second step's pieces shown, by file (full or low detail alike) and node.
+    const named = (re: RegExp): string[] => [...new Set(layer.drawn().filter((d) => d.visible && re.test(d.geometry)).map((d) => d.geometry.replace(/\|\d+$/, '').replace('_lod1', '')))].sort();
+    const names = (): string[] => named(/\|deck1_2/);
+    // The first step's pieces shown, by file and node.
+    const firsts = (): string[] => named(/\|deck1_1/);
+    layer.setStill(true);
+    for (const zoom of [0.2, 0.7]) {
+      // Bay 0 at the front (the west end bay, as it is): only the half of its second step.
+      layer.setFocus(plan0.shape.bayX[0] as number, plan0.shape.rowY, zoom, 0.9);
+      layer.grow(arkInputOf(viewAt(base, upTo('deck_1') + 1.5 * unit)));
+      expect(names(), `zoom ${zoom}`).toEqual(['end|deck1_2_lo']);
+      expect(firsts(), `zoom ${zoom}`).toEqual(['end|deck1_1']);
+      // The east end bay at the front (mirrored): every other bay whole, the end bay with its half.
+      layer.grow(arkInputOf(viewAt(base, upTo('deck_1') + (2 * n - 0.5) * unit)));
+      expect(names(), `zoom ${zoom}`).toEqual(['end|deck1_2', 'end~|deck1_2_hi', 'mid|deck1_2', 'mid~|deck1_2']);
+      // ...and not its first step, which lies east of its middle (round 2 of step 26d: no more than is built).
+      expect(firsts(), `zoom ${zoom}`).toEqual(['end|deck1_1', 'mid|deck1_1', 'mid~|deck1_1']);
+    }
+  });
 });

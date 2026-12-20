@@ -1,41 +1,36 @@
 import { expect } from 'vitest';
-import { MEMBERS, deserializeCampaign, referenceTurn } from '../../../src/sim/index.ts';
-import type { Campaign, SeasonPlan } from '../../../src/sim/index.ts';
-import { createController } from '../../../src/app/controller/index.ts';
-import type { Controller, ReplaceResult, SaveStore, SaveStores } from '../../../src/app/controller/index.ts';
+import { rtEngine, rtSaves } from '../../../src/sim/index.ts';
+import type { ReplaceResult, SaveStore, SaveStores } from '../../../src/app/controller/store.ts';
+import { createRtController } from '../../../src/app/rt/index.ts';
+import type { RtController, RtControllerDeps } from '../../../src/app/rt/index.ts';
+import { harness } from './rt/helpers.ts';
+
+/*
+ * Step 32d: the helpers of the slot, IndexedDB, token and time-limit tests, which since this step run through the controller of
+ * the game in real time (the turn-based controller they were written for is gone). The slot code they test is the same
+ * (`src/app/controller/slot.ts`, `store.ts`, `idb.ts`).
+ */
+
+/** The text of a new campaign of the game in real time, as it is stored. */
+export const rtText = (seed: number): string => rtSaves.serializeRtCampaign(rtEngine.newRtCampaign(seed));
 
 /** The campaign held in a save slot (the controller itself never hands it out). */
-export async function storedCampaign(stores: SaveStores): Promise<Campaign> {
+export async function storedCampaign(stores: SaveStores) {
   const text = await stores.campaign.load();
   if (text === null) throw new Error('no campaign stored');
-  const loaded = deserializeCampaign(text);
-  if (!loaded.ok) throw new Error(`stored campaign unreadable: ${loaded.reason}`);
+  const loaded = rtSaves.loadRtCampaign(text);
+  if (!loaded.ok) throw new Error('stored campaign unreadable');
   return loaded.campaign;
 }
 
-/** Sets a whole plan through actions. Settings the controller refuses (not possible now) stay off, as the simulation would treat them. */
-export async function applyPlan(controller: Controller, plan: SeasonPlan): Promise<void> {
-  await controller.dispatch({ type: 'set_worship', format: plan.worship, topic: plan.prepareTopic });
-  await controller.dispatch({ type: 'set_rest', on: plan.rest });
-  await controller.dispatch({ type: 'set_talk', on: plan.talk });
-  await controller.dispatch({ type: 'set_comfort', on: plan.comfort });
-  await controller.dispatch({ type: 'set_focus', skill: plan.focusSkill });
-  for (const member of MEMBERS) {
-    const order = plan.orders[member];
-    if (order) await controller.dispatch({ type: 'set_order', member, order });
-    else await controller.dispatch({ type: 'clear_order', member });
-  }
-}
+/** A change of the design: a save moment of the game in real time, so a write. */
+export const DESIGN_WRITE = { type: 'set_design', section: 'hull', values: { hull_length: 300 } } as const;
+/** The same section with another value: a second, different write. */
+export const DESIGN_WRITE_2 = { type: 'set_design', section: 'hull', values: { hull_length: 250 } } as const;
 
-/** Plays one season as the reference strategy would, through actions only. */
-export async function referenceThroughActions(controller: Controller, stores: SaveStores): Promise<void> {
-  await controller.flush();
-  const campaign = await storedCampaign(stores);
-  const turn = referenceTurn(campaign.current);
-  for (const change of turn.design) await controller.dispatch({ type: 'set_design', section: change.section, values: change.values });
-  await applyPlan(controller, turn.plan);
-  const result = await controller.dispatch({ type: 'end_season' });
-  expect(result).toEqual({ ok: true });
+/** A controller of the game in real time on these stores, as the page makes it (the clock and the frames are faked, as in tests/unit/app/rt). */
+export async function rtController(stores: SaveStores, over: Partial<RtControllerDeps> = {}): Promise<RtController> {
+  return createRtController(harness({ stores, ...over }).deps);
 }
 
 /** A store whose writes wait until the test lets them finish; it records when each write starts and ends. */
@@ -102,8 +97,8 @@ export function walk(value: unknown, visit: (key: string, value: unknown) => voi
 }
 
 /** A controller on these stores with a new campaign from a seed, started as the player would. */
-export async function newController(stores: SaveStores, seed: number): Promise<Controller> {
-  const controller = await createController({ stores });
+export async function newController(stores: SaveStores, seed: number): Promise<RtController> {
+  const controller = await rtController(stores);
   expect(await controller.dispatch({ type: 'new_campaign', seed, replace: true })).toEqual({ ok: true });
   return controller;
 }
@@ -159,7 +154,7 @@ export function pair(campaign: SaveStore, plan: SaveStore): SaveStores {
 }
 
 /** The token of what a controller says is stored, as a screen would take it from `stored()`. */
-export function storedToken(controller: Controller): string | undefined {
+export function storedToken(controller: RtController): string | undefined {
   const stored = controller.stored();
   return stored.state === 'present' ? stored.token : undefined;
 }

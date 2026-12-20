@@ -719,6 +719,261 @@ The rows stay as they were written; this table says what a later row changes, so
 | 176 | "A selected member has a small hollow diamond on the ground at the feet …" | 210 leaves it as it is and settles one case: close up, what stands in front hides that diamond too |
 | The plan, section 5, "No hexes" (`docs/rtwp-plan.md`; the lead's sentence, not a decision) | "regions as feathered washes, `threatened` and `unsafe` still different in pattern and in lightness, and none of it in purple ribbons; fields as joined, uneven plots with low bounds; the planning view without hex lines" | 208 and 209 decide how the regions and the fields look (a pale, amber, mottled tint beside an even dark; joined plots with straighter sides and rough, broken berms, where the plan had "uneven plots with low bounds"); the rest of the sentence stays the lead's. 211 adds a step of its own for the planning view |
 
+## 2026-12-14: the refactor to real time picked up again
+
+On 2026-12-09 the lead's session stopped with the budget spent and left a hand-over. On 2026-12-14 Marco opened a new session and wrote decision 221, first hand. Decisions 222 to 225 were then asked with the question tool in one round, from the hand-over's list of what waited for his answer; each answer is the first option, which the question marked as the lead's recommendation. In rows 222 to 225 the words in bold are the label he chose; what follows them is that option's description as the question put it to him, in the lead's wording.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 221 | Finishing the refactor. Said to the lead on 2026-12-14, first hand, as the session's opening message | **"find the handover document and open tasks and finish the migration to RTwP (https://github.com/MarcusCalidus/project-tevah/issues/37). use agents with appropriate model and effort"** | (no options were put) |
+| 222 | On 2026-12-09 at 06:30 UTC pull request 94 merged `refactor/rtwp` into `main` from his account, not from the lead's session, against his word of 2026-12-07 (decision 165). Was that he, and where do the remaining steps go? | **"Mine; hold main (Recommended)"**: he merged it. The remaining steps go into `refactor/rtwp` only; `main` gets the finished refactor after the gate and his playtest, as he said on 2026-12-07 | "Mine; main may follow" (steps that pass the gate and review also go to `main` while the game in real time stays behind `?rt=1`; only step 32 waits for the playtest). "Not mine" (the lead stops merging and looks into what acted on the account) |
+| 223 | `tests/unit/checkpoint.test.ts` has a time limit of 180 seconds and runs at it on CI (124 s, 125 s, 175 s, and two runs out of time at about 183 s; 26 s locally), so the gate fails by chance (`docs/progress.md`, U67). May its limit be raised? | **"360 s (Recommended)"**: this one test gets 360 seconds. Its assertions stay exactly as they are | "Leave at 180 s" (a failed job is run again each time). "Make the test faster" (a step of its own looks for why the tool takes so long on CI first) |
+| 224 | In the game in real time the menu offers "Delete the saved game" behind a question. It removes every restore point of that game at the player's word, while CONTRIBUTING section 5 says that the game deletes a restore point only when the player returns to an earlier point (`docs/progress.md`, U64). Does the button stay? | **"Keep it (Recommended)"**: the button stays behind its question, and CONTRIBUTING section 5 gets a sentence: the rule is about what the game does by itself; a player may delete their own saved game with its restore points | "Remove it" (no way to delete a saved game from the menu, as on the turn-based title) |
+| 225 | A saved game of the turn-based version is carried over, and its old text is kept beside it untouched (decision 175). The menu lists such kept games and lets the player delete one behind a question (`docs/progress.md`, U64). What should a player be able to do with a kept turn-based game? | **"Delete only (Recommended)"**: as built. The kept games are listed, and each can be deleted behind its own question. They cannot be played; the tag `v1-turn-based` keeps that game | "Delete or save as file" (also a button that hands the kept game out as a file). "Hide the list" (kept as a safety copy, not shown) |
+
+**The lead's notes on these answers** (not Marco's words):
+
+- **221.** The lead reads this as his word for every step the hand-over held "until Marco's word": step 22g (decisions 203 and 204 in the simulation), step 29d (the play screen's lines), the cure round of step 25b (people and animals posed from the view), step 29b (the map joined to the play screen), step 25c (timber moved by hand), the planning view's step (decision 211), and steps 26, 27 and 32 of `docs/rtwp-plan.md`. It also names how the work is done: by the subagents, each with a model and an effort chosen for its task. It is not a yes to anything the rules keep for him (decision 220's note lists it), and it does not move the merge into `main` (decision 222).
+- **222.** With this the merge of 2026-12-09 is explained, and his word of 2026-12-07 holds again from here: pull requests into `refactor/rtwp`, nothing into `main` by the lead. `main` therefore stays at what was published on 2026-12-09 (the turn-based game with the new figures, the title on its picture and the map without hexes; the game in real time behind `?rt=1`) until his playtest.
+- **223.** The limit is the `timeout` of the test's first case. Nothing else in the file changes.
+- **224.** That the sentence of section 5 speaks of what the game does by itself was the lead's reading in `docs/progress.md`, U64; the option he chose says so, and with it the reading is decided. How the question before the deletion is worded (it says that the game being played ends and cannot be brought back) is as step 29c built it and is not part of his answer.
+- **225.** Step 32 removes the turn-based engine (`docs/rtwp-plan.md`, section 8), after which a kept game could not be played in any case.
+
+### What decisions 221 to 225 do to earlier decisions
+
+| Earlier | What it said | Changed by |
+| --- | --- | --- |
+| 165, his standing word on `main` | Nothing is merged into `main` until the full refactor passes the gate and his playtest | 222: he set it aside himself once, on 2026-12-09, for the refactor as it stood; it holds again for everything after |
+| CONTRIBUTING section 5 | "The game deletes a yearly restore point only when the player returns to an earlier point" (before step 17: "a restore point", "an earlier year") | 224: the option he chose reads the sentence as about what the game does by itself. A player may delete their own saved game, and its restore points go with it |
+| 175 | A saved game of the turn-based version keeps loading, and its text is kept untouched | 225: unchanged; a player may delete a kept text, behind a question, and can do nothing else with it |
+
+## 2026-12-14: the music takes the album's recordings
+
+Said to the lead on 2026-12-14 in the session of the refactor, in this order. Rows 226 to 228 and 231 are his own messages, whole, except that in row 227 the lead has left out the path of a folder on his machine, marked […]; rows 229 and 230 were asked with the question tool after he raised the matter himself (his words are in the question's cell), and in them the words in bold are the label he chose and what follows is that option's description in the lead's wording.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 226 | How far the session goes. Said first hand, while the refactor's steps were in work | **"keep going until everything is merged into refactor/rtwp"** | (no options were put) |
+| 227 | The music. Said first hand | **"looking at the music, in parallel I created a symphonic album in @[…] I know this uses external instruments that will not work with WebAudio. However for WebAudio we can additionally work with CC By (attribution only) and CC0 use the learnings and compositions of this album. replace VST plugins with CC instruments"** | (no options were put) |
+| 228 | The lead had said that the audio limit of 40 MiB (decision 121) would be a question for him | **"raise the audio limit as far as needed -"** | (no options were put) |
+| 229 | The lead had laid out both routes with their download size, memory, sound and work, and he wrote: "using pre recorded music sounds tempting - especially since the VST instruments are so good. Will this be a problem in the game , for memory, game-play etc.?" Asked then: which way should the game's music go on desktop and tablet? | **"Album recordings (Recommended)"**: the album's rendered tracks ship as the music (about 45 to 55 MiB, about 60 MB in memory per piece). The synthesized scores stay as the fallback. The lead first reads each plugin's licence terms and reports; the rule change is recorded as his decision. The orchestra of CC instruments is dropped | "CC instruments, live" (as commissioned in 227: the album's compositions played in the browser from scores in code with CC0 / CC BY samples). "Recordings now, CC later". "Licence read first" (decide nothing yet) |
+| 230 | If recordings ship, the album's finished tracks sit in the public repository, where anyone can download them. Is that acceptable? | **"Yes, at game quality (Recommended)"**: the tracks ship compressed (AAC, 128 to 160 kbps), as the game needs them. The lossless masters stay in his studio | "Yes, any quality". "No" (which would rule recordings out) |
+| 231 | He asked: "the album mixing is not yet 100% finalized. Once I restructure, how will music end up in the game?" The lead answered: by one import command and an ordinary pull request, and, because every import adds about 50 MiB to the repository's history for good, with local files until the mix is final. Said then, first hand | **"build the player and import against local files. give me a local playtest. once I am happy we will add the music to the repo."** | (no options were put) |
+
+**The lead's notes on these answers** (not Marco's words):
+
+- **226.** This does not move the merge into `main` (decisions 165 and 222).
+- **227 and 229.** 229 replaces the route of 227 the same day: the game does not get an orchestra of free sampled instruments. What stays of 227 is its aim, that the game's music carries the album's compositions.
+- **228.** The number is set when the music is added to the repository, from what the files then weigh, and is told to him; until then the limit stays at 40 MiB and nothing audible is added.
+- **229.** "Desktop and tablet" was the question's wording; phones keep the synthesized music as before (decision 113), which he was not asked again. Two conditions stand in the option he chose and are not met yet on this day: the read of each instrument library's terms, and his word after the local playtest (231).
+- **230.** "Game quality" is the lead's wording for what the game needs to sound right, and the range was given to him as 128 to 160 kbps. CONTRIBUTING therefore names no rate: the rate is chosen by ear inside what he was told, and recorded with the files.
+- **231.** So the first step holds no music file: a player for a recorded piece, an import tool that takes the album's masters as arguments, and a local build that includes local files. No path of his studio or of his accounts is written into the repository.
+
+### What decisions 226 to 231 do to earlier decisions
+
+| Earlier | What it said | Changed by |
+| --- | --- | --- |
+| 30, as decision 110 had already changed it, and CONTRIBUTING section 4, "Music" | 30: "Web Audio synthesis only; no generated or recorded audio files"; since 110, recorded instruments and ambient recordings are allowed. CONTRIBUTING: music is written as scores in code and played with the Web Audio API | 229: on desktop and tablet the music may be his own recordings of the game's pieces. The scores in code stay, as what a phone plays, what plays until a recording has arrived, and the fallback |
+| 110, the lead's reading (never decided) | A sample is a single note or stroke recorded by others, "never a recording of a finished piece of music" | 229: decided otherwise for one case, his own album. The reading holds for everything else: no finished music by anyone else, none from a generator |
+| 111, 112, 115 | The recorded instruments of "version C" (458 files, 33 MiB), fetched in the background and unpacked piece by piece | 229: set aside. That set was never merged (on `refactor/rtwp` the music is synthesized and `assets/audio` holds only the ambience). What 112 and 115 say about loading carries over in meaning to whole recordings: fetched in the background from the start, only the piece that plays and the next one unpacked, the synthesized score where memory is scarce. 115 also asked that the memory a piece needs is measured on a tablet before the recordings are merged: that carries over too, and is owed before the music is added |
+| 115, option D (not chosen on 2026-12-06) | "Each piece rendered to a file at build time" | 229: chosen now in another form: rendered in his studio, not by the game's build |
+| 121 | The asset check's limit for audio is 40 MiB | 228: to be raised as far as the music needs, with the number recorded when the music is added |
+| 113 | Phones keep the synthesized music for now | Unchanged |
+
+## 2026-12-14: merges into `refactor/rtwp` wait for the checks job, not for the browser tests
+
+Asked with the question tool on 2026-12-14 in the session of the refactor, after he had asked twice how long the refactor would still take and then, in his words: **"is CI always necessary for now?"** The question put to him said what a run costs (about 17 minutes for the job named `checks`: lint, type check, strings, content check, unit tests, the quick campaign and the build; up to 43 minutes for the browser tests in five jobs), that `refactor/rtwp` publishes nothing and only `main` does, and that on that day no browser job had failed on a reviewed pull request while the one failure had been in the checks job.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 232 | How merges into `refactor/rtwp` are gated from here | **"Checks job only (Recommended)"**: a step is merged into `refactor/rtwp` after its review and after CI's job `checks` has passed on its head commit. The browser jobs still run on every pull request; the lead reads them afterwards and cures a red one before the next step builds on it. The full gate stays required on `refactor/rtwp` before the closing steps and before anything goes to `main` | "Keep the full gate": every merge waits for all of CI. "Full gate once per batch": two or three reviewed steps on one integration branch, the whole gate once for the batch |
+
+The lead's notes, none of them decided:
+
+- **It holds for `refactor/rtwp` only, and for the refactor.** Nothing about `main` changes: the whole gate on the exact commit and the review, and nothing of the refactor goes there before the finished refactor has passed the gate and his playtest (decisions 165 and 222). CI's check named `gate` stays red until every job has passed, as before; it is no longer what a merge into `refactor/rtwp` waits for.
+- **"Cures a red one before the next step builds on it"** is read as: when a browser job fails on a commit that is already merged, the cure is the next thing merged, no other step's pull request is merged before it, and the failure with its cure is told in `docs/progress.md`. A failure that only a rerun cures (a test that times out on a loaded runner) is rerun once and recorded as such.
+- **"Before the closing steps"** is read as: before step 32a begins, the head of `refactor/rtwp` has one run in which every job of the gate passed, and each of the closing steps (32a to 32e) waits for the whole gate again.
+- The review stays as it is. On the same day the lead told him that it would stop asking for a second look at a small cure round whose first review found nothing that must be fixed and whose cure comes with a test that fails on the code before, and keep it for everything that touches a rule, a text about worship or the published game; he did not object. That is the lead's own way of working, not a decision.
+
+### What decision 232 does to earlier decisions
+
+| Earlier | What it said | Changed by |
+| --- | --- | --- |
+| CONTRIBUTING section 6 and CLAUDE.md, "The gate" | "`npm run gate` must pass before every merge" | 232: for a step's merge into `refactor/rtwp`, the checks job and the review; the whole gate before the closing steps and before `main` |
+| The decision of 2026-12-07 on CI in parts | CI's check named `gate` is green only when every job has succeeded | Unchanged; it is still what `main` requires |
+| 165, 222 | Nothing is merged into `main` by the lead during the refactor | Unchanged |
+
+## 2026-12-14: six open readings of the refactor, answered
+
+Asked with the question tool on 2026-12-14 in the session of the refactor, after he asked: **"are all questions complete already?"** Each question said what the game does today and where the reading came from; his answers are the labels of the options he chose, in bold and whole; what follows a label is the description that option carried when it was put, shortened by the lead. Four more readings that need pictures (the hair of decision 218, the title picture of decision 219, the ark's room walls seen from above, the grass tufts turned) and the looks at a playtest were not asked here.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 233 | The line of decision 204 names a harvest and a sowing. A stay in the growing season was measured to lose 33 to 50 % of the coming harvest because the fields go untended, and the lead had let the line name tending too (progress, U70, reading 12). Should tending stay in the line? | **"Keep tending (Recommended)"**: the line names a harvest, a sowing or the tending, whichever the stay costs | "Harvest and sowing only": as decision 204 literally says |
+| 234 | Switching the rest days on while rest has been neglected also calls the whole family home at once, and shows no cost line today, because decision 204 covers only the evening and comfort. Should it get one? | **"Yes, same line (Recommended)"**: one sentence above the switch says what the stay costs, in the same wording as for the evening | "No line" |
+| 235 | Late in a sowing or a harvest, a farmer who waits at a finished field while work is left on a field he cannot reach before the season ends still shows "the fields need nothing" for about 5 seconds (progress, U75). What should he show? | **"New true line (Recommended)"**: a new line in English and German that says work is left on a field he cannot reach this season | "Show no reason": only that he waits. "Leave as is" |
+| 236 | Decision 115 gives devices with under 4 GB of memory the synthesized music. It was made when the unpacked music took about 190 MiB; the album's player holds about 40 MiB at most, and no real tablet has been measured. Should the rule stay? | **"Keep until measured (Recommended)"**: the rule stays until a real tablet has been measured, which is owed when the music files are added | "Lower to 2 GB now". "Drop the rule" |
+| 237 | The ark's open holds show feeding troughs with hay and tether posts, which the account does not describe and which have no notes entry of their own. Should they get one? | **"Add a notes entry (Recommended)"**: one short entry in English and German that says they are the game's assumption, marked `needs-check` | "Widen the existing entry". "Take them out of the ark" |
+| 238 | Four scratch copies of the repository that the session made for reviews were still on disk (worktrees `rtwp-25b-review`, `rtwp-26a-review`, `rtwp-22g-review`, `rtwp-29d-review`). May the lead remove these four? | **"Yes, remove the four (Recommended)"** | "Yes, all merged review copies". "Leave them" |
+
+The lead's notes, none of them decided:
+
+- **233** makes the lead's reading of step 22g his decision; the code and `docs/rtwp-rules.md` section 7 already do it. The line still names no amount (U70).
+- **234 and 235** are a step of their own: the engine's answer for the rest days beside the evening's and comfort's, the line above the switch, a new reason for the waiting farmer with its text in both languages. The exact wording of 235's line is the lead's and the translator's; it is interface text, not a text about scripture.
+- **236:** the question called it "decision 115" and "the 4 GB rule". Decision 115 itself names no number: that a device which reports little memory starts synthesized is the lead's reading (b) of it, and 4 GB is the figure the code takes. What he kept is that reading with that figure. It changes nothing in the code. The measurement on a real tablet stays owed with the music files (decisions 115 c and 228).
+- **237:** the entry is written by the `content` agent, reviewed before it is pushed, marked `needs-check` and listed in `docs/content-check.md`; only he clears it. The title screen's longer sentence comes back with it, as section 1 says for a text that is not yet checked.
+- **238** was done the same day: the four worktrees were removed with `git worktree remove`; each was clean and its head was on the remote. The older review copies of earlier steps were not asked about and stay.
+
+### What decisions 233 to 238 do to earlier decisions
+
+| Earlier | What it said | Changed by |
+| --- | --- | --- |
+| 204 | Before the choice of a worship evening or of comfort the player is told what the stay costs: a harvest or a sowing | 233: the tending too. 234: the switch of the rest days gets the same line |
+| 115, the lead's reading (b), never decided | A device that reports little memory starts with the synthesized music; the code takes that as less than 4 GB | 236: kept until a real tablet is measured |
+| 151 | With every item cleared, the title says only that the game is an unfinished prototype | Unchanged; 237 adds an item that is `needs-check` until he clears it |
+
+## 2026-12-15: accidental cross and plus shapes and halos are no longer hunted, and their checks may go
+
+Said by Marco on 2026-12-15 in the session of the refactor, unasked, while the lead was having the findings of a look at the map from eight directions cured one by one (36 sheets, three reviewers and a second model; four steps under way for what they found):
+
+| # | What he said | What it decides |
+| --- | --- | --- |
+| 239 | **"from now on, I would drop the requirement to remove every plus and cross shape. I think this is somehow getting ridiculous, specifically when looking at stuff from specific angles, it will always be possible that cross or plus shapes appear. If severe cases appear, I will manually reflect them after manual gameplay"** | The requirement to remove every cross or plus shape that comes about by accident is dropped from that day on. He plays the game and names the severe cases himself; those are cured |
+| 240 | Later the same day, after the lead had written that the existing forms and the tests that hold them would stay and had asked him to say if he wanted the guard tests gone too: **"The existing guards can be removed as well against cross plus shapes and similar. I assume they were established because of protection against religious symbols. But I don’t see any danger of them appearing by random"** | The checks that exist to keep accidental cross and plus shapes, "and similar", out of the game may be removed |
+
+Two questions followed with the question tool the same day, because "and similar" and the fate of code that draws were open. His answers are the labels of the options he chose, in bold and whole; what follows a label is the description the option carried, shortened by the lead.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 241 | "Similar" was read as T and X shapes and lines meeting at right angles. Do the checks against an accidental halo go too (a round thing such as a pen, a pot or a round stack lying just behind a figure's head)? | **"Remove halo checks too"**: accidental halos are treated like accidental crosses: no longer searched for, their checks removed, and he names severe cases after playing. Nothing is drawn as a halo on purpose either way | "Keep halo checks (Recommended)" |
+| 242 | The removal deletes checks only. Some code also shapes what is drawn to avoid such shapes (worn-path forks laid as a slanted Y, staggered plank joints, a tool drawn in a hand). Should that drawing code stay as it is? | **"Leave drawing as is (Recommended)"**: only tests and checks are removed; the map looks exactly as it does now | "Simplify where it helps" |
+
+Written into `CONTRIBUTING.md` (section 3, and section 4's sentence on shapes in 3D), `AGENTS.md`, the instructions of the `reviewer`, `art-audio`, `renderer` and `ui-layout` agents, and `docs/rules-extract.md` (A7, I2) in the same change.
+
+The lead's readings, none of them decided:
+
+- **What is dropped is the search**, at every zoom level and from every direction, for shapes that come about by accident, and the cure of each one found. **What stays:** nothing is drawn as a cross on purpose (section 3's first rule; no weapon with a cross-guard, section 2; no "+" or "x" shaped marker on the map, decision 14); a conifer as a stack of triangles, snow and frost, a light beam, and a temple, altar or idol in a settlement are looked for as before, from every direction. (The lead had first kept the accidental halo in this list; decision 241 took it out.)
+- **Forms already chosen stay as they are drawn** (the selection mark, the end of a path, uneven outlines of zones and fields, a tool in a hand or at a slant, a beam on one shoulder, posts at the ends, staggered plank joints). The lead had first read that **the tests that hold them stay** too; decision 240 answered that: they may go.
+- **For 240:** the checks are removed in a step of their own, from a list made first and read by the lead, so that nothing else goes with them: a check that also guards another rule keeps that part, and code that draws a thing (the laying of a path's fork, staggered joints) stays, because taking it out would change the map and not only a check. CLAUDE.md's rule that no check is weakened, skipped or deleted to get past the gate is not touched by this: these go on his word, not to make a failing gate pass. "And similar" was read as T and X shapes and lines that meet or cross at right angles; decision 241 adds the accidental halo, and decision 242 makes the lead's reading on drawing code his decision.
+- **Carried out in step 26q.** What the lead kept and what went, with the reason for each doubtful one, is in `docs/progress.md`, U90. Two of them the `reviewer` questioned and the lead read as covered by his sentence on religious symbols that come about by chance: the horns' crescent seen from one direction, and a blade seen square across its bench. Section 3's first rule (no pagan symbols) and section 2's rule on weapons stand for what is drawn on purpose.
+- **What was merged for this rule stays** (steps 26b to 26j, step 26i's rule for the forks of worn paths).
+- **Stopped the same day:** step 26m (the forks of worn paths made to read as a Y in the picture from every direction; two commits on a local branch, not pushed, not merged); in step 26l the seller moved to the end of a stall's board and the drain spouts moved to the roof's corner; in step 26n the staggered front of a deck being laid and the gaps between the ark's rooms. What those steps keep is not about crosses: the river that turned white toward the sun, the tar pits, a figure standing inside the hull's wall, the roof's glare.
+- **The camera's turn (decision 162) no longer waits for a look from eight directions that is clean of cross shapes.** It waits for its own review and for the plain faults that look found (the camera standing inside the ark, the planning view's framing when turned, sky in the corners at the farthest zoom).
+- **What that look found and is now left** is listed in `docs/progress.md`, U89, so that he knows where to look when he plays.
+
+### What decisions 239 to 242 do to earlier decisions
+
+| Earlier | What it said | Changed |
+| --- | --- | --- |
+| The hard rule of 2026-12-05 (`CONTRIBUTING.md` section 3, taken over from the Paul of Tarsus project: `docs/rules-extract.md`, I2) | Cross shapes that come about by accident are removed, at every zoom level | Dropped as a requirement; severe cases are his to name |
+| 14 | "+", "−" and "×" on buttons are letters; drawn markers, cursors and highlights on the map still avoid cross shapes | Unchanged: a marker is drawn on purpose |
+| 42 and its reading | No weapon is drawn with a cross-guard or in a way that makes a cross | Unchanged: drawn on purpose |
+| R75 (the lead's reading, never decided) | Shapes are checked for crosses from at least eight directions | Withdrawn for cross shapes and, by 241, for accidental halos; a conifer is still never a stack of cones from any side |
+| The hard rule of 2026-12-05 on accidental halos (`CONTRIBUTING.md` section 3; `docs/rules-extract.md`, I3) | A round thing just behind a head is given another shape or moved | 241: no longer searched for; its checks may be removed |
+| 162, as the lead planned it (U55) | The turn is opened after a sweep from eight directions against the rules on symbols | The sweep no longer gates the turn on cross shapes |
+
+## 2026-12-15: the seasons before the Flood, read again
+
+The maintainer asked the lead to revisit the season decision (21) and to look in the publications at how seasons showed before the Flood: he assumed no rain, no snow and no winter seasons. (What set it off was a fault of the water's shine, described by a reviewer as reading like ice; the game has never shown winter.) The `content` agent read the Study Edition and the publications on wol.jw.org and jw.org again that day; what it found, and how firm each point is, stands in `docs/history-notes.md`, B5. In short, as B5 has it: the Study Edition and the newer publications that were read do not state for Noah's days that no rain fell or that there was no snow or no winter; statements that go that way (no rain clouds, an even and mild climate, seasons that came with the Flood) were found only in older publications; and nothing the game shows or says goes against what was read. Three questions followed with the question tool. His answers are the labels of the options he chose, in bold and whole; what follows a label is the description the option carried, shortened by the lead.
+
+| # | Question | Marco's answer | Not chosen |
+| --- | --- | --- | --- |
+| 243 | The notes-view entry on the seasons says the account doesn't describe the seasons or weather "of Noah's time". The Flood's rain and Genesis 8:22 fall in his lifetime. How should the entry change? | **"Narrow it (Recommended)"**: the entry says that four seasons, one harvest a year and a time without field work are game assumptions, and that the account doesn't describe the weather before the Flood. It rests on the verses alone | "Narrow it and add the rain point"; "Leave it as it is" |
+| 244 | The fourth season is called "Fallow" (German „Brache“). Nothing in the sources supports or contradicts a time of year without field work before the Flood. What should happen to the name? | **"Keep, labelled (Recommended)"**: the name stays; the notes entry says that a time without field work after the harvest is the game's assumption | "Rename to \"After harvest\"" |
+| 245 | The older publications describe a mild, even climate before the Flood; today's sources leave the weather open. The game shows no rain, snow, cold or winter (decision 21). Keep that rule as it stands? | **"Keep decision 21 (Recommended)"**: nothing is shown that the sources don't state, and the game states nothing about the climate either way | "Keep it, and say more" |
+
+Carried out in step 26p: `note.assumption.seasons.body` is reworded in English and German under its old key and is `needs-check` again; question 37 of `docs/content-check.md` is noted as answered. Decision 21 and `CONTRIBUTING.md` section 3 are unchanged.
+
+**The lead's readings, not decided.** The game never states that it did not rain, that there was no winter or that the climate was mild everywhere: those would be claims that what was read does not carry.
+
+He answered the three points that were left the same day, in his own words:
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 246 | **"In German call it "Flut". see https://wol.jw.org/de/wol/d/r10/lp-x/1102025902#h=7:0-8:0"** | The Flood is „Flut“ in German. The lead had asked whether the new entry should say „Sintflut“, as other German lines did, or „Flut“, as the agent had reported for 1. Mose 7 |
+| 247 | **"there is no study note in the German NWT for Hebrews 11:7 yet. translate the english and use translation accordingly"** | Where the German Study Edition has no study note yet, a German text may rest on the English one |
+| - | "what about Insight replaces Aid?" | A question back to the lead, answered from the library: see below |
+
+**The lead's readings of 246 and 247, not decided.**
+
+- **246 holds for all of the game's own German texts,** not only for the new entry: seven lines were changed, five of them cleared before, and they are `needs-check` again as section 1 asks. The lead reads it like the rule for „Hausgemeinschaft“: **a line that tells a verse whose German text has „Sintflut“ keeps the verse's word.** Read on the page that day: 1. Mose 7:7, 17 have „Flut“; Matthäus 24:38, 39 and 1. Mose 10:1, 32 have „Sintflut“. So `note.assumption.settlement_people` and `note.assumption.trade`, which tell Matthäus 24:38, 39, are unchanged and wait for his word. The page he named says „Flut“ in its narrative.
+- **247 is no licence to reproduce the note:** the German text tells it in the game's own words, as section 1 asks of every publication text, and never as a translation of its sentences. No game text rests on that note today: by decision 243 the entry rests on the verses alone.
+- ***Insight* and *Aid*.** Read on the page: *The Watchtower* of 15 March 1989, pp. 10-11, presents *Insight on the Scriptures* as taking in much of *Aid to Bible Understanding*, revised and updated; the `content` agent read *Aid*'s release reported for 1971 and *Insight*'s for 1988. No page was found that says in so many words that the one replaced the other. Where the two differ, B5 gives *Insight* the weight as the later, revised work.
+- **The points B5 had listed as doubtful** (read only through a fetch tool's summary) were read on the pages by the lead in a browser the same day and held; what remains unread on the page are the older articles seen as search results.
+
+Written into `CONTRIBUTING.md` section 8 (the fixed word; the study note) and `docs/glossary.md` (the row for the Flood, which had named „Sintflut“ for 1. Mose 7).
+
+## 2026-12-16: the closing may put the camera on the finished ark
+
+Step 32b of the refactor brought the closing to the game in real time. The published game's closing puts the camera on the whole finished ark, beside its panel and again after "Look at the ark"; the real-time row of decision 127 says the camera never moves or turns by itself. The lead built the closing in real time as the published one, never turning the view, called it an exception to that row and put it to the maintainer as his to confirm or refuse.
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 248 | **"the exception you mentiones is approved"** | When the ark is complete, the closing may move the camera so that the finished ark is in view: when the closing opens and once more when "Look at the ark" leaves its panels. The view is never turned |
+
+**The lead's readings, not decided.** The approval is for this one moment and for moving, not for turning: nothing else moves the camera by itself, and the playback of work on the map stays as decision 127 has it. A camera that a test hook placed stays where it was put. Reduced motion and `?still=1` put the camera there at once (section 4: nothing eases for a player whose device asks for reduced motion). Where a turned view in a short or narrow window cannot hold the whole ark, the place with the most of it in view is taken and the view still does not turn (U96 in `docs/progress.md`). Decision 87 is untouched: the closing's two panels and their text are still not approved.
+
+### What decision 248 does to earlier decisions
+
+| Earlier decision | What it said | What holds now |
+| --- | --- | --- |
+| 127 | "Stay where I left it. The map never moves by itself." For real time: the camera never moves or turns by itself | Holds, with one exception: the closing over the finished ark moves the camera to frame it. It never turns the view |
+
+Written into `CONTRIBUTING.md` section 4 (the game in real time: the camera).
+
+## 2026-12-19: the title waits until the map shows whole
+
+With the refactor's final report before him the maintainer asked: "Will there be some kind of wait screen until the map is fully loaded and rendered". There was none: after "New game" or "Continue" the title stood frozen while the map was made, and the play screen then showed a map that was still filling in. The lead said so and offered a wait state: the pressed button on the title changes to a line such as "Preparing the map…" (German to match), held until the map has drawn its first whole picture; one new text in both languages, no rule and no saved game changed.
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 249 | **"Build that"** | After the press on the title that leads to the game, the title stays and says on the pressed button that the map is being prepared, until the map shows whole. Built in step 33 of the refactor |
+
+**The lead's readings, not decided** (U102 in `docs/progress.md`): what "whole" means (the models in, the ground's last paint done, the one draw of everything run), a limit of 20 seconds after which the title goes anyway, the title itself as the wait screen with nothing moving in it, the wording of the line in both languages, and that the title's music plays on until it goes. No rule was written into `CONTRIBUTING.md`: he approved a thing to build and stated no rule.
+
+## 2026-12-19: the album's final release is the game's music and goes into the repository
+
+On 2026-12-14 the maintainer had said that the recordings are added to the repository once he is happy with them (decision 231), and `CONTRIBUTING.md` section 4 kept them out until his word. On 2026-12-19 he wrote, first hand (the two folders of his own that the message names are left out here, as everything of his studio is):
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 250 | **"Music is now available at […] this is final release and can now be used in the game, check if looping is working correctly"** | The album's final release is the game's music on desktop and tablet. The lead imported its 18 masters with `tools/music/import.ts` and measured how each piece loops |
+
+What the check of the loops found: the join is clean and on time (no click, no overlap; the second round starts 2.5 seconds after the last bar, also in the built game), but every master ends with an ending and a nearly silent tail, so a looped piece is under −45 dBFS for about 2 to 3.5 seconds before it starts again. The lead put that and three further questions to him the same day:
+
+| # | Question | Chosen | Other options |
+| --- | --- | --- | --- |
+| 251 | Each looped piece (title theme, building music, worship evening, warning, market, danger) plays to its album ending, is then nearly silent for about 2 to 3.5 seconds, and starts again from the top. How should the loops be? | **"Keep the breath (Recommended)"**: as built: the ending, a short silence, then the top again, every 2.2 to 2.7 minutes. He hears it in the playtest and may tune it later | "Shorter breath": the next round about 1 second after the last bar. "Seamless loop cuts": he renders a loop version beside each of the six looped masters; the import and the player already take them |
+| 252 | On 2026-12-14 he had said "give me a local playtest. once I am happy we will add the music to the repo." Adding it puts the 18 tracks (58 MB, AAC at 160 kbit/s) into the public repository's history for good. Is today's word the go-ahead to push them? | **"Yes, push when checks pass (Recommended)"**: the step is built, reviewed and gated, then pushed and merged into `refactor/rtwp`. Nothing into `main` | "Not yet, I listen first": built and checked locally only |
+| 253 | How should the music be credited in `docs/assets.md` and on the game's credits screen? (The four credits that CC BY requires are added in any case.) | **"Album title and your name (Recommended)"**: the album's title and "Marco Warm". The label is not named | "As on the album, with label". "No name": only that the music is the maintainer's own recording of the game's scores |
+
+Written into `CONTRIBUTING.md` section 4 (music) and `AGENTS.md`: the recordings are in the repository, the audio limit's number, and that a later import of changed masters needs his word again.
+
+**The lead's readings, not decided** (U103 in `docs/progress.md`):
+
+- **The audio limit is 64 MiB.** He said on 2026-12-14 "raise the audio limit as far as needed -" (decision 228), and `CONTRIBUTING.md` asks that the number is set, recorded and told to him when the recordings are added. The 18 recordings with their index take 57.50 MiB, and all audio together 60.26 MiB; 64 MiB is the next round number above that and leaves 3.7 MiB.
+- **Decision 252 covers this release.** Every import adds about 58 MB to the public history for good (decision 231's reason), so a later import of changed masters, or of loop cuts, needs his word again.
+- **"After he has played the game with them locally"** (the rule of 2026-12-14) is taken as met by his own word that this is the final release and can be used in the game; whether he played it is his to know, and the question that became decision 252 put his sentence of 2026-12-14 before him.
+- **"After the terms of every instrument library in them have been read"**: they were read on 2026-12-14 (U74). The lead compared the final release's projects with that reading on 2026-12-19: they name the same instrument players and effects as then, and the four recordings under CC BY 4.0 sit in the same three pieces (`music.intro`, `music.market`, `music.danger`). The details of his studio's licences stay out of this repository, as he was told then.
+- **The credit's wording** follows his choice: Music: "Noah's Ark: Cubit by Cubit — Symphonic Album" by Marco Warm, German: Musik: „Noah's Ark: Cubit by Cubit — Symphonic Album“ von Marco Warm. That the German line gives the album's title as the album has it, untranslated, is the lead's reading too: a work's title is a name, and the lead knows of no German title of the album. The title holds the game's English title, so the browser test that the German credits hold no English line of ours leaves out that one title (U103).
+- **Decision 236 is still owed**: no real tablet has been measured, so devices that report under 4 GB keep the synthesized music.
+
+## 2026-12-19: a package for itch.io from CI
+
+While the music step was being built the maintainer wrote, first hand:
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 254 | **"I would like the merge to main contain a ci step that will package the whole app for release on itch.io"** | On a push to `main`, CI packages the site it has checked as one ZIP that itch.io takes as an HTML5 game. Built in step 35 of the refactor |
+
+The lead asked one thing the same day:
+
+| # | Question | Chosen | Other options |
+| --- | --- | --- | --- |
+| 255 | After a merge into `main`, CI packages the checked site as one ZIP for itch.io. Should CI also upload it to itch.io by itself? | **"Package only (Recommended)"**: the ZIP is a download on the CI run, kept 90 days; he uploads it on itch.io by hand. Nothing of his itch.io account is stored on GitHub | "Package and upload": CI also pushes the ZIP with itch.io's butler tool, which needs an itch.io API key stored as a GitHub secret and the game's itch.io address; every merge into `main` would then publish there too |
+
+**The lead's readings, not decided** (U104 in `docs/progress.md`): the package is the very `dist/` that CI's gate checked, with nothing added and nothing left out; the job runs only after the gate, on a push to `main`, beside the job that publishes the site, and neither waits for the other; the package is refused when it breaks one of itch.io's limits for HTML5 games as its documentation gave them on 2026-12-19; the ZIP's name and that it is kept 90 days. No rule was written into `CONTRIBUTING.md`: he asked for a thing to build and stated no rule. What the README and `LICENSE` say about publishing a copy is unchanged: the maintainer publishes his own game.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

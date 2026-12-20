@@ -75,9 +75,11 @@ describe('rules section 8 (step 21): a farmer’s work belongs to its season', (
     // Fewer ticks left of `sowing` than the walk to the nearest field: the fields need nothing in this
     // season. Step 22 (the lead's decision of 2026-12-08): no walk is begun that could not be back at
     // the fields when the next season begins, so he does not hew at the building ground with the logs
-    // there (step 21 sent him there) but walks to the nearest field, to be there for `growing`.
+    // there (step 21 sent him there) but walks to the nearest field, to be there for `growing`. Step 22h
+    // (the review of step 22g): the sowing he cannot reach is still left on them, so he tells no reason
+    // (until then `fields_need_nothing`, which the view showed as untrue).
     const late = run(at0(SEASON_TICKS - walk), 1);
-    expect(member(late, 'noah')).toMatchObject({ doing: 'walk_to_work', why: 'fields_need_nothing' });
+    expect(member(late, 'noah')).toMatchObject({ doing: 'walk_to_work', why: null });
     expect(targetOf(working(late).members[0] as WorkingMember)).toBe(near);
     // At the first tick of `growing` nothing is sown, so the fields need nothing either; nobody walks to sow out of season.
     expect(late.fields.every((f) => f.sown === 0)).toBe(true);

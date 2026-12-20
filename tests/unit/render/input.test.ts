@@ -11,7 +11,7 @@ import type { InputTarget } from '../../../src/render/gesture.ts';
  * so the module is loaded from a computed address and its constructor is typed here by hand.
  */
 const INPUT_MODULE = new URL('../../../src/render/input.ts', import.meta.url).href;
-type MapInputCtor = new (el: unknown, target: InputTarget) => { dispose(): void };
+type MapInputCtor = new (el: unknown, target: InputTarget) => { dispose(): void; cancelTouchClicks(on: boolean): void };
 
 /** A pointer event as the browser gives it: its own time stamp, not the time it is handled. */
 class FakePointer extends Event {
@@ -39,6 +39,19 @@ class FakePointer extends Event {
 class FakeCanvas extends EventTarget {
   readonly isConnected = true;
   rectReads = 0;
+  /** The events listened to now, by name, as many times as a listener is added. */
+  readonly listening: string[] = [];
+  override addEventListener(...args: Parameters<EventTarget['addEventListener']>): void {
+    const [type] = args;
+    this.listening.push(type);
+    super.addEventListener(...args);
+  }
+  override removeEventListener(...args: Parameters<EventTarget['removeEventListener']>): void {
+    const [type] = args;
+    const at = this.listening.indexOf(type);
+    if (at >= 0) this.listening.splice(at, 1);
+    super.removeEventListener(...args);
+  }
   getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
     this.rectReads++;
     return { left: 20, top: 10, width: 800, height: 600 };
@@ -57,7 +70,8 @@ class FakeKey extends Event {
   readonly metaKey: boolean;
   readonly altKey: boolean;
   private readonly stamp: number;
-  constructor(type: string, key: string, t: number, repeat = false, mods: { ctrl?: boolean; meta?: boolean; alt?: boolean } = {}) {
+  private readonly at: unknown;
+  constructor(type: string, key: string, t: number, repeat = false, mods: { ctrl?: boolean; meta?: boolean; alt?: boolean } = {}, at?: unknown) {
     super(type, { cancelable: true });
     this.key = key;
     this.repeat = repeat;
@@ -65,14 +79,25 @@ class FakeKey extends Event {
     this.ctrlKey = mods.ctrl === true;
     this.metaKey = mods.meta === true;
     this.altKey = mods.alt === true;
+    this.at = at;
   }
   override get timeStamp(): number {
     return this.stamp;
   }
+  /** What has the focus, where a test says (else the window the event is dispatched on). */
+  override get target(): EventTarget | null {
+    return (this.at as EventTarget | undefined) ?? super.target;
+  }
+}
+
+/** An element with the focus, as the map's keys read it: its tag, and whether it lies inside a dialog (`closest`). */
+function focused(tagName: string, inDialog: boolean): unknown {
+  return { tagName, isContentEditable: false, closest: (selector: string) => (inDialog && selector.includes('dialog') ? {} : null) };
 }
 
 interface Mounted {
   el: FakeCanvas;
+  input: InstanceType<MapInputCtor>;
   taps: { x: number; y: number }[];
   /** The camera's states set at once (gestures, and the keys' steps where motion is reduced). */
   jumps: CameraState[];
@@ -80,7 +105,8 @@ interface Mounted {
   spins: { dir: number; t: number }[];
 }
 
-async function mount(reduced = false, canTurn = true): Promise<Mounted> {
+/** `held`: something covers the map (`MapView.holdTurn`). */
+async function mount(reduced = false, held = false): Promise<Mounted> {
   const { MapInput } = (await import(INPUT_MODULE)) as { MapInput: MapInputCtor };
   const el = new FakeCanvas();
   const taps: { x: number; y: number }[] = [];
@@ -91,20 +117,22 @@ async function mount(reduced = false, canTurn = true): Promise<Mounted> {
     clamp: (s: CameraState) => s,
     holding: (s: CameraState) => s,
     turn: (s: CameraState, d: number) => ({ ...s, yaw: (s.yaw ?? 0) + d }),
+    panBy: (s: CameraState) => s,
+    zoomAt: (s: CameraState) => s,
     size: { width: 800, height: 600 },
   } as unknown as CameraRig;
-  new MapInput(el, {
+  const input = new MapInput(el, {
     rig,
     state: () => state,
     jump: (s) => jumps.push(s),
     glide: () => {},
     anchor: () => ({ x: 0, y: 0, z: 0 }) as Vector3,
     tap: (x, y) => taps.push({ x, y }),
-    canTurn,
+    turnHeld: () => held,
     reduced: () => reduced,
     spin: (dir, t) => spins.push({ dir, t }),
   });
-  return { el, taps, jumps, spins };
+  return { el, input, taps, jumps, spins };
 }
 
 /** The page's document, as far as the map's input reads it: whether it is shown, and its visibilitychange. */
@@ -167,7 +195,47 @@ describe('the map input, from DOM events', () => {
   });
 });
 
-describe('turning the view from the mouse and the keyboard, where it may turn (`?turn=1`)', () => {
+describe('the click after a finger’s tap (step 29b)', () => {
+  const touchEnd = (): Event => new Event('touchend', { cancelable: true });
+
+  it('is left alone where no tap handler asks otherwise (the turn-based page): the map listens to no touchend at all', async () => {
+    const { el } = await mount();
+    const end = touchEnd();
+    el.dispatchEvent(end);
+    expect(end.defaultPrevented).toBe(false);
+    expect(el.listening).not.toContain('touchend');
+    // The events the map listens to, as before step 29b.
+    expect([...new Set(el.listening)].sort()).toEqual(['contextmenu', 'gesturechange', 'gestureend', 'gesturestart', 'lostpointercapture', 'pointercancel', 'pointerdown', 'pointermove', 'pointerup', 'wheel']);
+  });
+
+  it('is kept from happening while a tap handler asks for it, and happens again once it lets go; dispose lets go too', async () => {
+    const { el, input } = await mount();
+    input.cancelTouchClicks(true);
+    input.cancelTouchClicks(true);
+    expect(el.listening.filter((name) => name === 'touchend')).toHaveLength(1);
+    const kept = touchEnd();
+    el.dispatchEvent(kept);
+    expect(kept.defaultPrevented).toBe(true);
+    input.cancelTouchClicks(false);
+    expect(el.listening).not.toContain('touchend');
+    const free = touchEnd();
+    el.dispatchEvent(free);
+    expect(free.defaultPrevented).toBe(false);
+    input.cancelTouchClicks(true);
+    input.dispose();
+    const after = touchEnd();
+    el.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+    // A tap handler let go after dispose (it asks again while others stay) puts no listener back on the dead canvas.
+    input.cancelTouchClicks(true);
+    expect(el.listening).not.toContain('touchend');
+    const late = touchEnd();
+    el.dispatchEvent(late);
+    expect(late.defaultPrevented).toBe(false);
+  });
+});
+
+describe('turning the view from the mouse and the keyboard (on every map since step 26k)', () => {
   const key = (type: string, k: string, t: number, repeat = false): FakeKey => {
     const e = new FakeKey(type, k, t, repeat);
     (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(e);
@@ -237,7 +305,7 @@ describe('turning the view from the mouse and the keyboard, where it may turn (`
   });
 });
 
-describe('where the view may not turn (no `?turn=1`)', () => {
+describe('while something covers the map (MapView.holdTurn: a panel, the closing, another screen)', () => {
   const key = (type: string, k: string, t: number): FakeKey => {
     const e = new FakeKey(type, k, t);
     (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(e);
@@ -246,7 +314,7 @@ describe('where the view may not turn (no `?turn=1`)', () => {
 
   it('Q and E do nothing and are left to the page, also where motion is reduced', async () => {
     for (const reduced of [false, true]) {
-      const { jumps, spins } = await mount(reduced, false);
+      const { jumps, spins } = await mount(reduced, true);
       for (const k of ['q', 'e', 'Q', 'E']) {
         expect(key('keydown', k, 100).defaultPrevented).toBe(false);
         key('keyup', k, 200);
@@ -256,8 +324,8 @@ describe('where the view may not turn (no `?turn=1`)', () => {
     }
   });
 
-  it('a right-drag does nothing on the map, as before, and still opens no context menu', async () => {
-    const { el, jumps, taps } = await mount(false, false);
+  it('a right-drag does nothing on the map, and still opens no context menu', async () => {
+    const { el, jumps, taps } = await mount(false, true);
     const menu = new Event('contextmenu', { cancelable: true });
     el.dispatchEvent(menu);
     expect(menu.defaultPrevented).toBe(true);
@@ -266,6 +334,29 @@ describe('where the view may not turn (no `?turn=1`)', () => {
     el.dispatchEvent(new FakePointer('pointerup', { x: 470, y: 330, t: 130, kind: 'mouse', button: 2 }));
     expect(jumps).toEqual([]);
     expect(taps).toEqual([]);
+  });
+});
+
+describe('the map\'s keys do nothing while a field, a button or a dialog has the focus', () => {
+  const key = (k: string, t: number, at: unknown): FakeKey => {
+    const e = new FakeKey('keydown', k, t, false, {}, at);
+    (globalThis as unknown as { window: EventTarget }).window.dispatchEvent(e);
+    return e;
+  };
+
+  it('Q, E, the arrows and + and - are left to a text field, a button and anything inside a dialog; with the focus elsewhere they are the map\'s', async () => {
+    for (const reduced of [false, true]) {
+      const { jumps, spins } = await mount(reduced);
+      for (const at of [focused('INPUT', false), focused('TEXTAREA', false), focused('BUTTON', false), focused('DIV', true), focused('A', true), focused('H2', true)]) {
+        for (const k of ['q', 'e', 'ArrowLeft', '+', '-']) expect(key(k, 100, at).defaultPrevented).toBe(false);
+      }
+      expect(spins).toEqual([]);
+      expect(jumps).toEqual([]);
+      // The same keys with the focus on the map (or on nothing inside a dialog) are taken.
+      expect(key('e', 200, focused('CANVAS', false)).defaultPrevented).toBe(true);
+      expect(key('ArrowLeft', 210, focused('DIV', false)).defaultPrevented).toBe(true);
+      expect(key('+', 220, focused('DIV', false)).defaultPrevented).toBe(true);
+    }
   });
 });
 

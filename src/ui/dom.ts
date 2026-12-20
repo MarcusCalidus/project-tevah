@@ -45,30 +45,6 @@ export function redraw(root: HTMLElement, build: () => readonly Node[]): void {
   if (focus) root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
 
-/** A native select whose option texts are already looked up. `value` is the one chosen. */
-export function select<T extends string>(
-  id: string,
-  options: readonly { readonly value: T; readonly text: string }[],
-  value: T,
-  onChange: (value: T) => void,
-): HTMLSelectElement {
-  const node = h('select', 'select');
-  node.id = id;
-  node.dataset['focus'] = id;
-  // The value of an option is its position, so that no id is ever on the page as text.
-  options.forEach((option, index) => {
-    const item = h('option', undefined, option.text);
-    item.value = String(index);
-    item.selected = option.value === value;
-    node.append(item);
-  });
-  node.addEventListener('change', () => {
-    const chosen = options[Number(node.value)];
-    if (chosen) onChange(chosen.value);
-  });
-  return node;
-}
-
 /** An element made from SVG markup that the interface itself wrote (glyphs, icons, busts): never text a player reads. */
 export function svg(markup: string, className?: string): SVGSVGElement {
   const template = document.createElement('template');

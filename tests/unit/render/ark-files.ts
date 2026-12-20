@@ -8,16 +8,17 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Camera, Material, Object3D } from 'three';
+import type { BufferGeometry, Camera, Material, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeightGrid } from '../../../src/render/heights.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
 import type { QualityName } from '../../../src/render/quality.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { GameMap, PlayerView, StageInfo } from '../../../src/sim/index.ts';
 import type { PlannedOrders } from '../../../src/art/family.ts';
 import type { ArkView } from '../../../src/art/ark.ts';
 import type { Quality } from '../../../src/render/quality.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 /** One thing the ark draws (ArkLayer.drawn). */
 export interface Drawn {
@@ -46,6 +47,8 @@ export interface ArkLayer {
   drawn(): Drawn[];
   gearDrawn(): Omit<Drawn, 'alpha'>[];
   loadKit(file: (name: string) => Promise<Object3D | null>, dress: (material: unknown) => Promise<void>): Promise<void>;
+  kitNode(file: string, node: string): { material: string; geometry: BufferGeometry; drawnWith: Material }[];
+  load(catalog: unknown, store: unknown, prepare: (material: Material, mean: number | null) => void): Promise<void>;
 }
 
 interface ArkModule {
@@ -54,6 +57,9 @@ interface ArkModule {
   FADE_MOST: number;
   arkInputOf(view: Pick<PlayerView, 'design' | 'stages' | 'currentStage'>): ArkView;
   steppedBack(last: ArkView, next: ArkView): boolean;
+  ARK_GLINT: number;
+  ARK_SHINE: ReadonlySet<string>;
+  shineArk(material: Material): void;
 }
 
 const ARK_MODULE = new URL('../../../src/render/ark.ts', import.meta.url).href;

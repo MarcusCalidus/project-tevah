@@ -4,7 +4,7 @@ import type { IdbDatabaseLike, IdbFactoryLike, IdbTransactionLike } from '../con
 /*
  * One IndexedDB transaction at a time on the save slot's database, object store and version (the same as
  * `indexedDbSaveStores`, so no upgrade is ever needed), for the records of the controller in ticks: the
- * kept texts of the turn-based game (`kept.ts`) and the record of the `?rt=1` hook (`hook-record.ts`).
+ * kept texts of the turn-based game (`kept.ts`).
  * Every call opens the database, runs one transaction and closes it again; a call rejects when IndexedDB
  * is missing, refuses or does not answer within the time limit.
  */

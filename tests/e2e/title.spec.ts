@@ -1,6 +1,279 @@
-import { PICTURE_PARTS, PICTURE_SIZE } from '../../src/ui/title/layout.ts';
+import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { expect, expectFontsFromOwnOrigin, expectOnlyTranslatedText, languages, markCount, noticeKey, openGame, pseudoUrl, test, text } from './fixtures.ts';
+import { resolve } from 'node:path';
+import { PICTURE_PARTS, PICTURE_SIZE } from '../../src/ui/title/layout.ts';
+import { expect, expectFontsFromOwnOrigin, languages, markCount, noticeKey, openGame, test } from './fixtures.ts';
+import { expectLayout } from './hud-helpers.ts';
+import { LEAVING_TITLE, leftTitle, text } from './rt-helpers.ts';
+import { layoutProblems } from './screens-harness.ts';
+
+// These tests open the play screen, which paints the 3D map behind the interface: on a slow runner that takes twice what it takes here.
+// A time limit is not a check (playwright.config.ts: specs that open the map set a longer limit of their own).
+test.describe.configure({ timeout: 120_000 });
+
+/**
+ * The title of a fresh visit (step 32c): since the game in real time is the page every visitor gets, every address but a fixture's
+ * opens on the title, `nosave=1` too. These are the rows of the inventory of step 32b that needed it (`title.spec.ts`, the title from
+ * the fixtures of `screens.spec.ts`, and the new game of `play.spec.ts`), asked of the page as it now is. The title over a stored game
+ * of each fixture is opened as a player gets it: the fixture's recorded campaign (src/sim/fixture-records/, a game of format 5) stands
+ * in the save slot's IndexedDB, and the page carries it over. Runs where `title.spec.ts` ran (playwright.config.ts).
+ */
+
+/** The title's picture: its address, its parts and its size, as `src/ui/title/layout.ts` has them. */
+const PICTURE = '/textures/title/title_backdrop.webp';
+const title = (page: Page) => page.locator('.aside-screen[data-screen="title"]');
+
+/** A fixture's recorded campaign, the text of a game of the turn-based version (format 5). */
+const fixtureRecord = (name: string): string => readFileSync(resolve('src', 'sim', 'fixture-records', `${name}.json`), 'utf8');
+
+/** Puts a game into the save slot's IndexedDB (`src/app/controller/idb.ts`) and opens the page on its title, with Continue. */
+async function storedTitle(page: Page, campaign: string): Promise<void> {
+  await openGame(page, 'lang=en');
+  await page.evaluate(async (text) => {
+    const db = await new Promise<IDBDatabase>((done, fail) => {
+      const request = indexedDB.open('tevah-game', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('tevah-saves');
+      request.onsuccess = () => done(request.result);
+      request.onerror = () => fail(request.error);
+    });
+    const tx = db.transaction('tevah-saves', 'readwrite');
+    tx.objectStore('tevah-saves').put(text, 'campaign');
+    await new Promise<void>((done, fail) => {
+      tx.oncomplete = () => done();
+      tx.onerror = () => fail(tx.error);
+    });
+    db.close();
+  }, campaign);
+  await page.goto('/?lang=en&quality=low&still=1');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(title(page).locator('[data-role="continue"]')).toBeVisible();
+}
+
+test('a new game: the title of a fresh visit, then the commission over the map, paused at tick 0', async ({ page }) => {
+  test.setTimeout(120_000);
+  // A fresh visit on the real save slot: nothing is stored, so the title offers a new game and nothing to continue.
+  await page.goto('/?lang=en&quality=low');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('en', 'ui.game_title'));
+  await expect(title(page).locator('[data-role="continue"]')).toHaveCount(0);
+  await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-status', 'no_campaign');
+  // The title is a picture: no map and no compass (the clause of map-turn.spec.ts that its twin left to this step).
+  await expect(page.locator('.map-view')).toHaveCount(0);
+  await expect(page.locator('.hud-compass')).toHaveCount(0);
+  await page.getByRole('button', { name: text('en', 'ui.title.new_game') }).click();
+  await leftTitle(page);
+  const commission = page.locator('.rt-overlay .dialog[data-kind="commission"]');
+  await expect(commission).toBeVisible();
+  await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-tick', '0');
+  await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-running', '0');
+  await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-paused-by', 'start');
+  await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1');
+  // The play screen's bars come in with a short movement after the title (this visit is not still): measured once they stand.
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
+  // The commission as play.spec.ts read it: its first text, its mark as the content status asks, and its link to the passage.
+  await expect(commission).toContainText(text('en', 'event.commission.intro'));
+  await expect(commission.locator('.check-mark')).toHaveCount(markCount(['event.commission']));
+  await expect(commission.locator('.text-link')).toHaveAttribute('href', /^https:\/\/wol\.jw\.org\/en\/wol\/b\/r1\/lp-e\/nwtsty\/1\/6$/);
+  await expectLayout(page, 'commission');
+  // The map stands under it, and has drawn.
+  await expect(page.locator('.rt-play .map-view')).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+  for (let i = 0; i < 12 && (await commission.count()) > 0; i++) await commission.locator('[data-focus="commission-next"]').click();
+  await expect(commission).toHaveCount(0);
+  await expect(page).toHaveURL(/#play$/);
+  await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-running', '0');
+});
+
+/** Counts every WebGL context the page asks for (`window.__webgl`), from before its first script on. */
+async function countWebgl(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const counted = window as unknown as { __webgl: number };
+    counted.__webgl = 0;
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      if (kind.startsWith('webgl')) counted.__webgl += 1;
+      return (get as (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) => RenderingContext | null).call(this, kind, ...rest);
+    } as typeof get;
+  });
+}
+const webgl = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { __webgl: number }).__webgl);
+
+/** Nothing of the map exists: no WebGL context was asked for, no canvas stands, no map has drawn (step 32c). */
+async function expectNoMap(page: Page): Promise<void> {
+  expect(await webgl(page)).toBe(0);
+  await expect(page.locator('canvas')).toHaveCount(0);
+  await expect(page.locator('[data-map-ready]')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __tevahMap?: unknown }).__tevahMap === undefined)).toBe(true);
+}
+
+/** The boxes of every control on the play screen that can be clicked, as they stand now. */
+const controlBoxes = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.rt-play button, .rt-play a[href], .rt-play [tabindex="0"]:not(.map-view)')]
+      .filter((node) => node.getClientRects().length > 0)
+      .map((node) => {
+        const r = node.getBoundingClientRect();
+        return `${node.dataset['focus'] ?? node.dataset['role'] ?? node.className} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+      }),
+  );
+
+test('the title of a fresh visit makes nothing of the map, nor do the notes, the credits or the options opened from it; "New game" makes it, and nothing that can be clicked moves when it has drawn', async ({ page }) => {
+  test.setTimeout(120_000);
+  await countWebgl(page);
+  await page.goto('/?lang=en&quality=low');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  await expect(title(page)).toBeVisible();
+  await expectNoMap(page);
+  // The notes, the credits and the options from the title, and back to it.
+  await title(page).locator('[data-role="notes"]').click();
+  await expect(page.locator('.aside-screen[data-screen="notes"]')).toBeVisible();
+  await expectNoMap(page);
+  await page.keyboard.press('Escape');
+  await expect(title(page)).toBeVisible();
+  await title(page).locator('[data-role="credits"]').click();
+  await expect(page.locator('.aside-title[data-credits]')).toBeVisible();
+  await expectNoMap(page);
+  await page.locator('[data-role="credits_back"]').click();
+  await title(page).locator('[data-role="options"]').click();
+  await expect(page.locator('.aside-screen[data-screen="options"]')).toBeVisible();
+  await expectNoMap(page);
+  await page.keyboard.press('Escape');
+  await expect(title(page)).toBeVisible();
+  await expectNoMap(page);
+  // "New game": the play screen and its map, which is made now and draws under the commission.
+  await title(page).locator('[data-role="new_game"]').click();
+  // The play screen is laid out under the title while it waits (step 33): its boxes are taken there, before the map has drawn, and again once the
+  // map has drawn and the title has gone.
+  await expect(page.locator('.rt-overlay .dialog[data-kind="commission"]')).toBeVisible({ timeout: LEAVING_TITLE });
+  await expect(page.locator('.rt-play')).toHaveAttribute('data-ready', '1');
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
+  const before = await controlBoxes(page);
+  await expect(page.locator('.rt-play .map-view')).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await webgl(page)).toBeGreaterThan(0);
+  await expect(page.locator('.rt-play .map-view canvas')).toHaveCount(1);
+  await leftTitle(page);
+  expect(await controlBoxes(page)).toEqual(before);
+  expect(before.length).toBeGreaterThan(3);
+});
+
+/**
+ * Step 33: after "New game" the title stays in front, with its button saying that the map is being prepared, until the map shows whole
+ * (the three marks of the map's container) or the shell's limit has passed; then it is gone and the commission has the focus as ever. How long
+ * that lasts is not assumed: the page root carries `data-rt-wait` for as long as it does.
+ */
+const MAP_WAIT_LIMIT = 20_000;
+for (const lang of languages) {
+  test(`the title waits for the map and says so on the pressed button, then goes (${lang})`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await openGame(page, `lang=${lang}&quality=low&still=1`);
+    const start = title(page);
+    const button = start.locator('[data-role="new_game"]');
+    // What the title is at the press: read in the page in the step after the click's own handlers, since the page is busy for seconds once the
+    // map is made and a test's own reads would come late.
+    const snapshot = () =>
+      page.evaluate(() => {
+        const take = () => {
+          const root = document.querySelector<HTMLElement>('.aside-screen[data-screen="title"]');
+          const plaque = root?.querySelector<HTMLElement>('.title-plaque');
+          const pressed = root?.querySelector<HTMLElement>('[data-role="new_game"]');
+          const box = (node: HTMLElement | null | undefined) => (node ? JSON.stringify(node.getBoundingClientRect().toJSON()) : null);
+          return {
+            label: pressed?.textContent ?? null,
+            others: [...(root?.querySelectorAll<HTMLElement>('.title-plaque button:not([data-role="new_game"])') ?? [])].map((node) => node.textContent),
+            plaque: box(plaque),
+            button: box(pressed),
+            wait: document.querySelector('.rt-screen')?.getAttribute('data-rt-wait') ?? null,
+            regionInert: root?.querySelector('.visually-hidden[role="status"]')?.closest('[inert]') ? true : false,
+            stageInert: root?.querySelector<HTMLElement>('.title-stage')?.inert ?? null,
+            switchesInert: root?.querySelector<HTMLElement>('.title-switches')?.inert ?? null,
+            said: root?.querySelector('.visually-hidden[role="status"]')?.textContent ?? null,
+            buttonRole: pressed?.getAttribute('role') ?? null,
+          };
+        };
+        const w = window as unknown as { __before: ReturnType<typeof take>; __at: ReturnType<typeof take> | null };
+        w.__before = take();
+        w.__at = null;
+        document.addEventListener('click', () => queueMicrotask(() => (w.__at = take())), { once: true });
+      });
+    await snapshot();
+    const pressed = Date.now();
+    await button.click();
+    const { before, at } = await page.evaluate(() => {
+      const w = window as unknown as { __before: unknown; __at: unknown };
+      return { before: w.__before as Record<string, unknown>, at: w.__at as Record<string, unknown> };
+    });
+    // The line, in the button that was pressed, with the host saying that it waits; nothing else on the plaque has changed or moved.
+    expect(at['label']).toBe(text(lang, 'ui.title.preparing_map'));
+    expect(at['wait']).toBe('1');
+    expect(before['wait']).toBeNull();
+    expect(at['plaque']).toBe(before['plaque']);
+    expect(at['button']).toBe(before['button']);
+    expect(at['others']).toEqual(before['others']);
+    // The line is said once, politely, in a region of its own (not on the button); nothing on the title can be pressed or focused again.
+    expect(at['said']).toBe(text(lang, 'ui.title.preparing_map'));
+    expect(at['buttonRole']).toBeNull();
+    // (An inert subtree is out of the accessibility tree: the region stands outside the inert parts, or it would say nothing.)
+    expect(at['regionInert']).toBe(false);
+    expect(at['stageInert']).toBe(true);
+    expect(at['switchesInert']).toBe(true);
+    await leftTitle(page);
+    const elapsed = Date.now() - pressed;
+    await expect(start).toHaveCount(0);
+    // Whole: the models are in, the ground's last paint is done and the one draw of everything has run; unless the limit has passed.
+    const marks = await page.locator('.rt-map').evaluate((node: HTMLElement) => [node.dataset['assets'], node.dataset['painted'], node.dataset['drawnAll']]);
+    if (elapsed < MAP_WAIT_LIMIT) expect(marks).toEqual(['1', '1', '1']);
+    // As leaving the title has always left it: the commission over the play screen, the focus on its button, paused at tick 0.
+    await expect(page.locator('.rt-overlay .dialog[data-kind="commission"]')).toBeVisible();
+    await expect(page.locator('.rt-overlay [data-focus="commission-next"]')).toBeFocused();
+    await expect(page.locator('.rt-screen')).toHaveAttribute('data-rt-paused-by', 'start');
+    await expect(page.locator('.rt-screen')).not.toHaveAttribute('data-rt-wait', /./);
+    await expect(page.locator('.rt-play')).not.toHaveJSProperty('inert', true);
+  });
+}
+
+test('over a stored game the title stands without the map, on the hidden play screen; "Continue" makes it, and it draws', async ({ page }) => {
+  test.setTimeout(120_000);
+  await countWebgl(page);
+  await storedTitle(page, fixtureRecord('midgame'));
+  // The play screen of the carried-over game stands hidden under the title, its map's place empty.
+  await expect(page.locator('.rt-play .map-view')).toHaveCount(1);
+  await expectNoMap(page);
+  await title(page).locator('[data-role="continue"]').click();
+  await leftTitle(page);
+  await expect(page.locator('.rt-play')).toBeVisible({ timeout: LEAVING_TITLE });
+  await expect(page.locator('.rt-play .map-view')).toHaveAttribute('data-map-ready', '1', { timeout: 60_000 });
+  await expect(page.locator('.rt-play .map-view canvas')).toHaveCount(1);
+  expect(await webgl(page)).toBeGreaterThan(0);
+});
+
+test('"Continue" over a stored complete game opens the closing, and its framing of the ark waits for the map made then', async ({ page }) => {
+  test.setTimeout(120_000);
+  await countWebgl(page);
+  await storedTitle(page, fixtureRecord('complete'));
+  await expectNoMap(page);
+  await title(page).locator('[data-role="continue"]').click();
+  await leftTitle(page);
+  await expect(page.locator('.aside-complete')).toBeVisible({ timeout: LEAVING_TITLE });
+  // The ark is framed only on a map that exists and has drawn with the closing over it.
+  await expect(page.locator('.rt-play')).toHaveAttribute('data-ark-framed', '1', { timeout: 60_000 });
+  await expect(page.locator('.rt-play .map-view')).toHaveAttribute('data-map-ready', '1');
+  expect(await webgl(page)).toBeGreaterThan(0);
+});
+
+// The test the turn page's title.spec.ts had, which ran in every project of this spec (the slow phone too, where fonts.spec.ts does not run).
+test("the title loads its two typefaces from the game's own address and no request leaves it", async ({ page }) => {
+  await expectFontsFromOwnOrigin(page, 'lang=en', ['Literata', 'Source Sans 3'], async () => {
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  });
+});
+
+for (const fixture of ['start', 'midgame', 'late', 'complete'] as const) {
+  test(`title opens over a stored game of the ${fixture} fixture, fits, and has big enough targets`, async ({ page }) => {
+    await storedTitle(page, fixtureRecord(fixture));
+    await expect(title(page).locator('.title-stored')).toBeVisible();
+    expect(await layoutProblems(page)).toEqual([]);
+  });
+}
 
 for (const lang of languages) {
   test(`title and prototype notice are shown in ${lang}`, async ({ page }) => {
@@ -21,46 +294,6 @@ for (const lang of languages) {
     expect(markCount()).toBe(noticeKey() === 'ui.prototype_notice' ? 1 : 0);
   });
 }
-
-test('the language switch changes the language and is remembered', async ({ page }) => {
-  await page.goto('/?lang=en');
-  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
-  await page.getByRole('button', { name: text('de', 'ui.language_name_de') }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
-  // A fresh visit without ?lang= uses the saved option.
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
-  await page.getByRole('button', { name: text('en', 'ui.language_name_en') }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('en', 'ui.game_title'));
-});
-
-test('?lang= wins over the saved option and nosave=1 does not save', async ({ page }) => {
-  await page.goto('/?lang=en');
-  await page.getByRole('button', { name: text('de', 'ui.language_name_de') }).click();
-  await page.goto('/?lang=en');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('en', 'ui.game_title'));
-  await page.goto('/?lang=en&nosave=1');
-  await page.getByRole('button', { name: text('en', 'ui.language_name_en') }).click();
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
-});
-
-test.describe('browser language', () => {
-  test.use({ locale: 'de-DE' });
-  test('German browser starts in German', async ({ page }) => {
-    await page.goto('/?nosave=1');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('de', 'ui.game_title'));
-  });
-});
-
-test("the title loads its two typefaces from the game's own address and no request leaves it", async ({ page }) => {
-  await expectFontsFromOwnOrigin(page, 'lang=en', ['Literata', 'Source Sans 3'], async () => {
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  });
-});
-
-/** The title's picture: its address, its parts and its size, as `src/ui/title/layout.ts` has them. */
-const PICTURE = '/textures/title/title_backdrop.webp';
 
 test("the title stands on its picture from the game's own address, which is only a picture, and has the sound switch", async ({ page }) => {
   const asked: string[] = [];
@@ -139,17 +372,6 @@ test('the title shows the picture drawn in code when the picture cannot be loade
   // The title is whole without it.
   await expect(page.locator('[data-role="new_game"]')).toBeVisible();
   await expect(page.locator('[data-role="credits"]')).toBeVisible();
-});
-
-test('the sound switch says what is so: on for a new player, and it turns off and on', async ({ page }) => {
-  await openGame(page, 'lang=en');
-  const sound = page.locator('[data-role="sound"]');
-  await expect(sound).toBeVisible();
-  await expect(sound).toHaveAttribute('aria-pressed', 'true');
-  await expect(sound).toHaveText(text('en', 'ui.title.sound_on'));
-  await sound.click();
-  await expect(sound).toHaveAttribute('aria-pressed', 'false');
-  await expect(sound).toHaveText(text('en', 'ui.title.sound_off'));
 });
 
 for (const lang of languages) {
@@ -258,165 +480,5 @@ test.describe('under reduced motion nothing brightens at once (CONTRIBUTING sect
     // The veil darkens the picture: while it is still there, the picture has not come back to its full brightness.
     for (const [at, opacity] of samples) if (at < 400) expect(opacity, `veil gone at ${Math.round(at)} ms`).toBeGreaterThan(0.02);
     expect(samples.at(-1)?.[1]).toBe(0);
-  });
-});
-
-test.describe('the credits', () => {
-  test('open from the title by pointer and close back to it, with the focus on the button that opened them', async ({ page }) => {
-    await openGame(page, 'lang=en');
-    const opener = page.locator('[data-role="credits"]');
-    await opener.click();
-    const credits = page.getByRole('region', { name: text('en', 'ui.credits.heading') });
-    await expect(credits).toBeVisible();
-    await expect(page.locator('.title-plaque')).toBeHidden();
-    await expect(page.locator('[data-role="credits_back"]')).toBeFocused();
-    await expect(credits.locator('.credits-notice p')).toHaveText(text('en', 'ui.credits.independent'));
-    await page.locator('[data-role="credits_back"]').click();
-    await expect(credits).toHaveCount(0);
-    await expect(page.locator('.title-plaque')).toBeVisible();
-    await expect(opener).toBeFocused();
-  });
-
-  test('open and close by keyboard: Enter opens them, Escape closes them', async ({ page }) => {
-    await openGame(page, 'lang=de');
-    const opener = page.locator('[data-role="credits"]');
-    await opener.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('.title-credits')).toBeVisible();
-    await expect(page.locator('[data-role="credits_back"]')).toBeFocused();
-    await expect(page.locator('.credits-head h1')).toHaveText(text('de', 'ui.credits.heading'));
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.title-credits')).toHaveCount(0);
-    await expect(opener).toBeFocused();
-    // Space opens them as well, and "Back" closes them by Enter.
-    await page.keyboard.press(' ');
-    await expect(page.locator('[data-role="credits_back"]')).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(opener).toBeFocused();
-  });
-
-  test('every link opens outside the game, as externalLink makes it, and opening them asks nothing of another address', async ({ page }) => {
-    const asked: string[] = [];
-    page.on('request', (request) => asked.push(request.url()));
-    await openGame(page, 'lang=en&screen=credits&fixture=start');
-    const links = page.locator('.title-credits a');
-    expect(await links.count()).toBeGreaterThan(20);
-    const attributes = await links.evaluateAll((nodes) => nodes.map((n) => [n.getAttribute('href'), n.getAttribute('target'), n.getAttribute('rel')]));
-    for (const [href, target, rel] of attributes) {
-      expect(href).toMatch(/^https:\/\//);
-      expect(target).toBe('_blank');
-      expect(rel).toBe('noopener noreferrer');
-    }
-    await expect(page.locator('.title-credits img, .title-credits svg')).toHaveCount(0);
-    const origin = new URL(page.url()).origin;
-    expect(asked.filter((url) => !url.startsWith(origin) && !url.startsWith('data:'))).toEqual([]);
-  });
-
-  for (const lang of languages) {
-    test(`nothing in the credits is clipped and they scroll inside their own sheet, in ${lang}`, async ({ page }) => {
-      await openGame(page, `lang=${lang}&screen=credits&fixture=start`);
-      const sheet = page.locator('.credits-scroll');
-      await expect(sheet).toBeVisible();
-      const check = async (): Promise<string[]> =>
-        page.evaluate(() => {
-          const out: string[] = [];
-          const root = document.documentElement;
-          if (root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth) out.push('the page scrolls');
-          const scroll = document.querySelector<HTMLElement>('.credits-scroll');
-          if (!scroll) return ['no sheet'];
-          if (scroll.scrollWidth > scroll.clientWidth + 1) out.push('the sheet scrolls sideways');
-          for (const box of document.querySelectorAll<HTMLElement>('.credits-head, .credits-scroll')) {
-            const r = box.getBoundingClientRect();
-            if (r.left < -0.5 || r.right > window.innerWidth + 0.5 || r.top < -0.5 || r.bottom > window.innerHeight + 0.5) out.push(`${box.className} is outside the window`);
-          }
-          for (const node of document.querySelectorAll<HTMLElement>('.title-credits p, .title-credits h1, .title-credits h2, .title-credits a, .title-credits button')) {
-            const n = node.getBoundingClientRect();
-            const row = (node.closest('.credits-row, .credits-notice, .credits-foot, .credits-head, .credits-section') ?? scroll).getBoundingClientRect();
-            if (n.width > 0 && (n.right > row.right + 0.5 || n.left < row.left - 0.5)) out.push(`${node.tagName} "${(node.textContent ?? '').slice(0, 24)}" sticks out sideways`);
-            if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== 'visible') out.push(`${node.tagName} "${(node.textContent ?? '').slice(0, 24)}" is cut`);
-          }
-          return out;
-        });
-      expect(await check()).toEqual([]);
-      // It scrolls inside itself, to its last line.
-      await sheet.evaluate((node) => node.scrollTo({ top: node.scrollHeight }));
-      expect(await sheet.evaluate((node) => node.scrollTop > 0)).toBe(true);
-      const last = await page.locator('.credits-foot').boundingBox();
-      const frame = await sheet.boundingBox();
-      expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual((frame?.y ?? 0) + (frame?.height ?? 0) + 0.5);
-      expect(await check()).toEqual([]);
-    });
-  }
-
-  test('opened by the page\'s hook (?screen=credits) they hold the focus on "Back", and "Back" gives it to the title\'s credits button (M5)', async ({ page }) => {
-    await openGame(page, 'lang=en&screen=credits&fixture=start');
-    await expect(page.locator('.title-credits')).toBeVisible();
-    await expect(page.locator('[data-role="credits_back"]')).toBeFocused();
-    // The next stop is inside the credits, not behind them.
-    await page.keyboard.press('Tab');
-    expect(await page.evaluate(() => document.activeElement?.closest('.title-credits') !== null)).toBe(true);
-    await page.locator('[data-role="credits_back"]').click();
-    await expect(page.locator('.title-plaque')).toBeVisible();
-    await expect(page.locator('[data-role="credits"]')).toBeFocused();
-  });
-
-  test('each library\'s licence text stands behind a disclosure: closed at first, reached and opened by keyboard, a 44 px target (F4)', async ({ page }) => {
-    await openGame(page, 'lang=de&screen=credits&fixture=start');
-    const details = page.locator('.title-credits details.credits-licence-text');
-    expect(await details.count()).toBeGreaterThan(0);
-    const first = details.first();
-    await expect(first).not.toHaveAttribute('open', '');
-    await expect(first.locator('pre')).toBeHidden();
-    const summary = first.locator('summary');
-    await expect(summary).toHaveText(text('de', 'ui.credits.licence_text'));
-    const box = await summary.boundingBox();
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
-    // By keyboard: Tab reaches it from "Back", Enter opens and closes it.
-    await page.locator('[data-role="credits_back"]').focus();
-    for (let i = 0; i < 80 && !(await summary.evaluate((node) => node === document.activeElement)); i++) await page.keyboard.press('Tab');
-    await expect(summary).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(first).toHaveAttribute('open', '');
-    await expect(first.locator('pre')).toBeVisible();
-    expect(await first.locator('pre').innerText()).toMatch(/Copyright/);
-    await page.keyboard.press('Enter');
-    await expect(first).not.toHaveAttribute('open', '');
-  });
-
-  test('the German credits hold no English line of ours and none of the manifest\'s own descriptions (B2)', async ({ page }) => {
-    await openGame(page, 'lang=de&screen=credits&fixture=start');
-    await expect(page.locator('.title-credits')).toBeVisible();
-    // Every disclosure open, so that the whole screen is read.
-    await page.locator('.title-credits details').evaluateAll((nodes) => nodes.forEach((node) => node.setAttribute('open', '')));
-    const shown = await page.locator('.title-credits').innerText();
-    const english = JSON.parse(readFileSync('src/lang/en/ui.json', 'utf8')) as Record<string, string>;
-    const german = JSON.parse(readFileSync('src/lang/de/ui.json', 'utf8')) as Record<string, [string, string]>;
-    // A line of ours whose German differs: its English must not stand on the German screen (the literal parts of a template too).
-    for (const [key, line] of Object.entries(english)) {
-      if (german[key]?.[0] === line) continue;
-      for (const part of line.split(/\{[a-z_]+\}/)) if (part.trim().length >= 12) expect(shown, `${key}: "${part.trim()}"`).not.toContain(part.trim());
-    }
-    // What the manifest says of a file in our words (its title, what was done to it, a note) stays on docs/assets.md.
-    const manifest = JSON.parse(readFileSync('assets/manifest.json', 'utf8')) as { files: Record<string, unknown>[] };
-    for (const entry of manifest.files) {
-      for (const field of ['title', 'conversion', 'change', 'note', 'usedFor']) {
-        const value = entry[field];
-        if (typeof value === 'string' && value.length >= 12) expect(shown, `${String(entry['path'])}: ${field}`).not.toContain(value);
-      }
-    }
-  });
-});
-
-test.describe('the credits in the pseudo-language', () => {
-  test.use({ baseURL: pseudoUrl });
-  test('every text of the whole screen is translated or shown as written, every licence text and every row included', async ({ page }) => {
-    await openGame(page, 'lang=xx&screen=credits&fixture=start');
-    await expect(page.locator('.title-credits')).toBeVisible();
-    await page.locator('.title-credits details').evaluateAll((nodes) => nodes.forEach((node) => node.setAttribute('open', '')));
-    await expect(page.locator('.title-credits details pre').first()).toBeVisible();
-    // The notice, the lines of our own, every row, the libraries and the foot: all of it is on the page, scrolled or not.
-    await expect(page.locator('.title-credits .credits-notice p')).toHaveCount(1);
-    await expectOnlyTranslatedText(page, 'credits, every disclosure open');
   });
 });

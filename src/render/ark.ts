@@ -15,6 +15,11 @@
  * (art/ark.ts `coatEnds`, `trimCoat`): each course of planking ends its coat at one of its own joints,
  * at every level of detail and from every zoom, as a few small meshes of their own beside the batches.
  *
+ * A deck is laid bay by bay (step 26d): the bay at its front shows the floor toward the laid bays, its
+ * first step and the west half of the second, or in a mirrored bay that half of the second alone
+ * (art/ark.ts `HALF_LO`, `HALF_HI`, `shownNodes`). Each deck's second step of the four bay files is also cut
+ * into its two halves once, when the kit loads (`halfGeometry`); they are kit geometry like any node.
+ *
  * The ark grows by what changed (`grow`, step 25a): it takes a plain input (the design and the
  * stages' progress: `ArkInput`, which either engine's view gives through `arkInputOf`), works out the
  * pieces a fresh build would place, and places or takes away only those that differ; everything else
@@ -39,23 +44,50 @@
 import { BatchedMesh, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, MeshDepthMaterial, Quaternion, Vector3, Vector4 } from 'three';
 import type { Camera, Material, MeshStandardMaterial, Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, stepNode, trimCoat } from '../art/ark.ts';
+import { arkPlan, COAT_STRIDE, coatEnds, courseJoints, HALF_HI, HALF_LO, halfAt, halved, siteWork, stepNode, trimCoat } from '../art/ark.ts';
 import { siteFor } from '../art/family.ts';
 import { rebound } from './bounds.ts';
 import type { PlannedOrders } from '../art/family.ts';
-import type { ArkPiece, ArkPlan, ArkView, CoatCuts, CoatFront, CourseJoints, GearKind, SiteWork } from '../art/ark.ts';
+import type { ArkPiece, ArkPlan, ArkView, CoatCuts, CoatFront, CourseJoints, GearKind, SiteBusy, SiteWork } from '../art/ark.ts';
+import type { GroundView } from '../art/ground-view.ts';
 import { mix, PALETTE, srgbToLinear } from '../art/palette.ts';
 import type { GameMap, PlayerView, RtView } from '../sim/index.ts';
 import type { Catalog, TextureStore } from './assets.ts';
 import { dressMaterial } from './assets.ts';
 import type { HeightGrid } from './heights.ts';
+import type { HullBox } from './camera.ts';
 import { batchable, partsOf } from './modelfiles.ts';
 import type { ModelPart } from './models.ts';
 import type { Quality } from './quality.ts';
-import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarOrigin } from './tarcoat.ts';
+import { addTarSeams, copyTarSeams, patchTarCoat, setTarSurface, tarAcross, tarOrigin } from './tarcoat.ts';
+import { evenFloor, shiftGrain } from './arkfloor.ts';
+import { matchUpColour, roofTone } from './arkroof.ts';
+import { capShine } from './shaders.ts';
 
 /** Metres to world units: a hex is 20 m across. */
 const M = 1 / 20;
+/** How far the roof's lip and the coat reach out past the hull's sides and ends (world units). */
+const HULL_LIP = 0.03;
+
+/**
+ * The ceiling on the sun's glint off the ark's coat of tar and its timber (shaders.ts `capShine`, the
+ * river's ceiling `WATER_GLINT`): looking towards the sun the roof and the hull no longer wash out
+ * pale grey (step 26n; the sweep of 2026-12-15, complete, yaw 135). With the sun behind the camera
+ * the glint stays far under it and the look is as before.
+ */
+export const ARK_GLINT = 0.08;
+/**
+ * The materials whose glint is eased, by name. The kit shares one material per name between the bay
+ * files and the gear files (`loadKit`), so the gear drawn with them is eased too: the scaffolds, the
+ * chips, the climbing pole, the hewing log and the ends of the beam and plank stacks. A dwelling's
+ * material of the same name is another instance and is left as it is.
+ */
+export const ARK_SHINE: ReadonlySet<string> = new Set(['tar_coat', 'wood_adzed', 'wood_end']);
+
+/** Eases the sun's glint off one of the ark's materials (ARK_SHINE) under ARK_GLINT; others are left as they are. */
+export function shineArk(material: Material): void {
+  if (ARK_SHINE.has(material.name)) capShine(material, ARK_GLINT);
+}
 
 /** The kit's files. */
 export const ARK_FILES = { mid: 'ark_bay_mid', end: 'ark_bay_end', far: 'ark_far' } as const;
@@ -283,6 +315,49 @@ export function trimCoatGeometry(geo: BufferGeometry, cuts: CoatCuts, first: num
   return g;
 }
 
+/**
+ * The triangles of a node's geometry (indexed, as `batchable` leaves it) whose middle lies in one half
+ * of the node's own frame (art/ark.ts `halfAt`), as a geometry of their own with only the vertices
+ * they use; null when none does.
+ */
+export function halfGeometry(geo: BufferGeometry, half: string): BufferGeometry | null {
+  const pos = geo.getAttribute('position');
+  const index = geo.index;
+  const count = index ? index.count : pos.count;
+  const at = (k: number): number => (index ? index.getX(k) : k);
+  const keep: number[] = [];
+  for (let t = 0; t + 2 < count; t += 3) {
+    const x = (pos.getX(at(t)) + pos.getX(at(t + 1)) + pos.getX(at(t + 2))) / 3;
+    if (halfAt(x) === half) keep.push(at(t), at(t + 1), at(t + 2));
+  }
+  if (keep.length === 0) return null;
+  const remap = new Map<number, number>();
+  const order: number[] = [];
+  const tris = keep.map((v) => {
+    let n = remap.get(v);
+    if (n === undefined) {
+      n = order.length;
+      remap.set(v, n);
+      order.push(v);
+    }
+    return n;
+  });
+  const g = new BufferGeometry();
+  for (const [name, a] of Object.entries(geo.attributes)) {
+    const src = a as BufferAttribute;
+    const Kind = src.array.constructor as new (n: number) => typeof src.array;
+    const array = new Kind(order.length * src.itemSize);
+    order.forEach((v, i) => {
+      for (let k = 0; k < src.itemSize; k++) array[i * src.itemSize + k] = src.array[v * src.itemSize + k] as number;
+    });
+    g.setAttribute(name, new BufferAttribute(array, src.itemSize, src.normalized));
+  }
+  g.setIndex(new BufferAttribute(new Uint32Array(tris), 1));
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
 /** A node's parts in its own frame (without the node's translation: the plan sets the position). */
 function nodesOf(root: Object3D): NodeParts {
   const out: NodeParts = new Map();
@@ -395,6 +470,7 @@ export class ArkLayer {
       this.tune(material);
       prepare(material, d ? d.mean : null);
       if (material.name === 'tar_coat') patchTarCoat(material, this.quality.name !== 'low');
+      shineArk(material);
       material.needsUpdate = true;
     });
   }
@@ -432,9 +508,28 @@ export class ArkLayer {
             const nodes = nodesOf(scene);
             const plain: NodeParts = new Map();
             const mirror: NodeParts = new Map();
-            for (const [node, parts] of nodes) {
-              const own = share(parts, low === LOW);
-              plain.set(node, own);
+            for (const [node, parts] of nodes) plain.set(node, share(parts, low === LOW));
+            // The floors' pieces take tones close round each floor's mean (arkfloor.ts): the bottom, and
+            // each deck with both its steps. The low-detail files draw a floor in one tone already.
+            if (low === '') {
+              const planks = (node: string): BufferGeometry[] => (plain.get(node) ?? []).filter((p) => p.material.name === 'wood_adzed').map((p) => p.geometry);
+              // Each piece's grain slides by a length of its own, so the texture's tile does not show (arkfloor.ts shiftGrain).
+              shiftGrain(evenFloor(planks('frame_1')));
+              for (let k = 1; plain.has(`deck${k}_1`); k++) shiftGrain(evenFloor([...planks(`deck${k}_1`), ...planks(`deck${k}_2`)]));
+            }
+            for (const [node, own] of [...plain]) {
+              // A deck's second step also as its two halves (art/ark.ts `HALF_LO`, `HALF_HI`).
+              if (halved(node)) {
+                for (const half of [HALF_LO, HALF_HI]) {
+                  const cut = own.flatMap((p) => {
+                    const geometry = halfGeometry(p.geometry, half);
+                    return geometry ? [{ geometry, material: p.material }] : [];
+                  });
+                  if (cut.length > 0) plain.set(node + half, cut);
+                }
+              }
+            }
+            for (const [node, own] of plain) {
               mirror.set(
                 node,
                 own.map((p) => ({ geometry: mirrorGeometry(p.geometry), material: p.material })),
@@ -469,6 +564,14 @@ export class ArkLayer {
       );
     }
     await Promise.all(jobs);
+    // The roof's coat in the low-detail and far files takes the near roof's tone (arkroof.ts): the middle
+    // bay's, else the end bay's, else the tone as measured.
+    const coat = (parts: NodeParts | undefined, near: boolean): BufferGeometry[] =>
+      [...(parts ?? new Map<string, ModelPart[]>())].filter(([node]) => (near ? node === 'roof_tar' : node.startsWith('roof_tar') || node === 'far_roof_tar')).flatMap(([, list]) => list.filter((p) => p.material.name === 'tar_coat').map((p) => p.geometry));
+    matchUpColour(
+      roofTone(coat(bays.get('mid'), true), coat(bays.get('end'), true)),
+      [...[...bays].filter(([key]) => key.endsWith(LOW)).flatMap(([, parts]) => coat(parts, false)), ...coat(far, false)],
+    );
     await Promise.all(dressing);
     this.materials.push(...shared.values());
     this.kit = { bays, far, gear };
@@ -477,6 +580,7 @@ export class ArkLayer {
     // The newest ark input, whoever gave it (`setView`'s view or a later `setArk`), and the gear of the last view.
     if (this.input) this.grow(this.input);
     if (this.view) this.updateGear(this.view, this.orders);
+    else if (this.busyGround) this.setGear(this.busyGround.ground, this.busyGround.busy);
   }
 
   /** The tar of the hull: a touch warmer than raw tar; its gloss is set plank by plank (tarcoat.ts). */
@@ -596,8 +700,30 @@ export class ArkLayer {
   updateGear(view: PlayerView, orders: PlannedOrders | null = null): void {
     this.view = view;
     this.orders = orders;
+    this.busyGround = null;
     // The gear follows the work and the stocks, and a station stands while someone is ordered to it.
-    const site = siteFor(this.map, view, orders);
+    this.placeGear(siteFor(this.map, view, orders));
+  }
+
+  /**
+   * The game in real time (step 25b): the gear for a ground and the stations someone works at in the
+   * view (render/rt-poses.ts `busy`). The layout is found by its key (art/ark.ts `siteWork`), so a
+   * call in which neither changed places nothing. Returns whether the gear was laid again.
+   */
+  setGear(ground: GroundView, busy: SiteBusy): boolean {
+    this.view = null;
+    this.busyGround = { ground, busy: { hew: [...busy.hew], boil: [...busy.boil] } };
+    const before = this.gearBuilds;
+    this.placeGear(siteWork(this.map, ground, busy));
+    return this.gearBuilds !== before;
+  }
+
+  /** The ground and the stations of the last `setGear`, so that the kit's arrival lays the gear again. */
+  private busyGround: { ground: GroundView; busy: SiteBusy } | null = null;
+  /** How often the gear was laid again (for the tests and the numbers). */
+  gearBuilds = 0;
+
+  private placeGear(site: SiteWork): void {
     // The layout is the same object as long as nothing it reads changed (art/ark.ts siteKey).
     if (site === this.site && this.kit && this.gearKey !== '') return;
     this.site = site;
@@ -605,6 +731,7 @@ export class ArkLayer {
     const gearKey = JSON.stringify(site.gear);
     if (gearKey === this.gearKey) return;
     this.gearKey = gearKey;
+    this.gearBuilds++;
     for (const p of this.gearPlaced) p.mesh.deleteInstance(p.id);
     this.gearPlaced = [];
     this.buildGear(site);
@@ -776,6 +903,9 @@ export class ArkLayer {
   private wanted(plan: ArkPlan, base: number, cuts: Map<number, CoatCuts> | null): Map<string, Wanted> {
     const out = new Map<string, Wanted>();
     tarOrigin.value.set(plan.shape.west, plan.shape.rowY);
+    // The kit's metres across the hull in world units (every piece has the plan's width scale).
+    const across = plan.far[0]?.sz ?? plan.pieces[0]?.sz;
+    if (across !== undefined) tarAcross.value = across * M;
     const front = plan.coat;
     const pending = front?.pieces ?? [];
     const cutsOf = (p: ArkPiece): CoatCuts | null => (front && cuts && stepNode(p.node) === front.node ? (cuts.get(p.bay) ?? null) : null);
@@ -1083,6 +1213,11 @@ export class ArkLayer {
     return this.fading.size > 0 || this.leaving.size > 0;
   }
 
+  /** A node's parts in a file of the kit as loaded ('mid', 'end~', 'mid_lod1', ..., 'far' for the far stand-ins), with their material's name and the material they are drawn with (for the unit tests). */
+  kitNode(file: string, node: string): { material: string; geometry: BufferGeometry; drawnWith: Material }[] {
+    return ((file === 'far' ? this.kit?.far : this.kit?.bays.get(file))?.get(node) ?? []).map((p) => ({ material: p.material.name, geometry: p.geometry, drawnWith: p.material }));
+  }
+
   /**
    * What the ark draws now, piece by piece, in no particular order: for each instance its batch's
    * material, its geometry, its matrix, whether it shows and its alpha; for each trimmed coat its
@@ -1177,6 +1312,34 @@ export class ArkLayer {
   get made(): { batched: number; built: number; materials: number } {
     return { batched: this.geometryIds.size, built: this.trimMade, materials: this.materials.length + (fadeDepthMaterial ? 1 : 0) };
   }
+
+  /**
+   * The hull the camera keeps clear of (camera.ts HullBox), or null while none of it stands: the footprint of the hull as designed
+   * (with its roof's lip) and the height of the highest piece standing, so at each stage of the build the hull as it stands
+   * (step 26k, round 2). Null too until the kit is in, while no ark is drawn.
+   */
+  hullBox(): HullBox | null {
+    const plan = this.plan;
+    if (!plan || !this.kit) return null;
+    if (this.hullMade?.plan === plan) return this.hullMade.box;
+    let high = -Infinity;
+    for (const p of plan.pieces)
+      for (const part of this.partsOf(p, false) ?? []) {
+        const g = part.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        const b = g.boundingBox;
+        if (!b) continue;
+        high = Math.max(high, p.y + Math.max(b.max.y * p.sy, b.min.y * p.sy));
+      }
+    const s = plan.shape;
+    const base = this.base(plan);
+    const box = Number.isFinite(high) && high > 0 ? { x0: s.west - HULL_LIP, z0: s.rowY - s.halfWidth - HULL_LIP, x1: s.east + HULL_LIP, z1: s.rowY + s.halfWidth + HULL_LIP, top: base + high * M } : null;
+    this.hullMade = { plan, box };
+    return box;
+  }
+
+  /** The last hullBox worked out, for the plan it was worked out for. */
+  private hullMade: { plan: ArkPlan; box: HullBox | null } | null = null;
 
   /** Instances shown and their triangles, by set. */
   stats(): { shown: number; triangles: number; far: boolean; nearBays: number } {

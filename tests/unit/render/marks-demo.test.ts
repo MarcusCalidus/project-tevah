@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { hexAtPoint, sceneOfMm, unitsOfMm } from '../../../src/render/coords.ts';
 import { familyOf } from '../../../src/render/figures.ts';
 import { demoMarks, MARKS_DEMOS } from '../../../src/render/marks-demo.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const view = playerView(fixtureState('early'));

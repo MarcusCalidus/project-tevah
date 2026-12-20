@@ -28,8 +28,8 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
                                 (frame_1: the blocks under the hull's edge, the sleepers and the
                                 bottom; frame_2..4: the walls, and in the end bay the corner timbers,
                                 each step to the top of its own courses)
-  deck1_1, deck1_2              stage deck_1, west half then east     scale (1, W'/W, s)
-  deck{k}_1, deck{k}_2, k=2..4  stage deck_k (only k <= n)            position z = s*Z1 + (k-1)*s*(HW-Z1)/n,
+  deck1_1, deck1_2              stage deck_1, bay by bay (below)      scale (1, W'/W, s)
+  deck{k}_1, deck{k}_2, k=2..4  stage deck_k (only k <= n), the same  position z = s*Z1 + (k-1)*s*(HW-Z1)/n,
                                                                       scale (1, W'/W, r)
   rooms_a_1 .. rooms_a_3        stage compartments, layout            one storey: a copy per deck j = 1..n at
                                 `compartments`                        z = s*Z1 + (j-1)*s*(HW-Z1)/n, scale (1, W'/W, r)
@@ -69,10 +69,16 @@ camera looks at, is three.js's +Z; all numbers in metres, `C` = 0.445):
 
   Width is the only stretch across a bay; nothing in a bay is round, so W'/W (0.8 or 1.2) does not show.
   The positions in the files are the commanded design's (decks for n = 3, deck 4 for n = 4).
-  Progress within a stage: a stage of S steps over N bays has S * N units. The frame, decks, rooms
-  and coating go step by step (every bay gets step 1, then every bay step 2, ...); the window stage
-  shows roof_1 in every bay, then roof_2 and roof_3 bay by bay from the west, so the roof grows
-  from one end. A stage's last step shows everything of that stage.
+  Progress within a stage: a stage of S steps over N bays has S * N units. The frame, rooms and
+  coating go step by step (every bay gets step 1, then every bay step 2, ...). The decks go bay by
+  bay from the west (step 26d): both units of a bay before the next, unit 2b showing bay b's
+  deck{k}_1 and unit 2b + 1 its deck{k}_2, so that behind the front every bay is whole and ahead of
+  it every bay is bare. deck{k}_2 is two pieces of floor, a strip 0.93 m wide at the node's west end
+  (its planks run on from the bay before) and the rest east of beam U[3] on its own two beams; no
+  triangle crosses the node's middle, and the renderer cuts it there into two halves, so that a bay
+  at the front shows the floor from the laid bays on (src/art/ark.ts `HALF_LO`, `HALF_HI`). The
+  window stage shows roof_1 in every bay, then roof_2 and roof_3 bay by bay from the west, so the
+  roof grows from one end. A stage's last step shows everything of that stage.
 
   ark_far.glb: the whole commanded ark (12 bays, 133.5 m), centred on the ground. Every far node
   is scaled x by N/12 and y by W'/W; a far node stands in for a bay node only once that node stands in
@@ -97,6 +103,7 @@ without gear, at most 70,000 triangles; in low detail at most 7,000; every ark f
 """
 
 import json
+import math
 import os
 
 import bpy
@@ -212,15 +219,24 @@ def bake(kit, max_dist=1.2, strength=0.6, rays=20):
                 # into it (the neighbour taken as the bay's mirror), so the shade under the lip above
                 # stays and both sides of the border see alike.
                 border = abs(abs(p.x) - A.BAY / 2) < 1e-4 and abs(p.y) > A.Y_POST - 0.06 and not (kit.end and p.x < 0)
-                if border:
+                # A deck's floor is pulled as any face (step 26f): pulled only 1 cm off the wall, its corners
+                # on a border came out dark, a line across the floor at every bay border. Its rays over the
+                # border are turned back all the same, so the corner sees the neighbour's floor and wall.
+                if border and not name.startswith("deck"):
                     # a fixed pull (1 cm) toward the face's middle, whatever its size (the opening splits faces)
                     pull = Vector((0.0, pull.y, pull.z))
                     pull = pull.normalized() * 0.25 if pull.length > 1e-6 else pull
                 origin = p + pull * 0.04 + nrm * 0.01
+                if border and abs(nrm.x) < 0.9:
+                    # a hair inside the bay, off the border's plane, where the ends of courses and of the
+                    # plate lie: a ray turned back into the bay never grazes them, on either side
+                    origin.x -= math.copysign(1e-3, p.x)
                 hit = 0.0
                 for d in dirs:
                     w = basis @ d
-                    if border and w.x * p.x > 0:
+                    # (the end face of a course at the border faces over it, where the neighbour, when
+                    # it shows, lacks the step: its rays go on, and both bays' end faces see only the ground)
+                    if border and abs(nrm.x) < 0.9 and w.x * p.x > 0:
                         w = Vector((-w.x, w.y, w.z))
                     loc, _n, _i, dist = (tree_last if upright and tree_last is not None else tree).ray_cast(origin, w, max_dist)
                     if loc is not None:

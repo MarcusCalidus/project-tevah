@@ -12,8 +12,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { arkPlan, BAY_M, COAT_STRIDE, coatEnds, COURSE_FOOT, COURSE_H, courseJoints, stepNode, trimCoat } from '../../../src/art/ark.ts';
 import type { ArkPiece, ArkPlan, CoatFront, CourseJoints } from '../../../src/art/ark.ts';
-import { fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { getMap, playerView } from '../../../src/sim/index.ts';
 import type { PlayerView, StageInfo } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 const late = playerView(fixtureState('late'));
@@ -225,6 +226,97 @@ describe('the front of the outer coat', () => {
     }
     expect(whole).toBeGreaterThan(0);
     expect(none).toBeGreaterThan(0);
+  });
+
+  it("coats the entrance's open leaf whole or not at all, at once with the wall beside it, in every progress of the coat", () => {
+    // The leaf's coat (models_ark.py, leaf_coat) stands out of the bay's walls, every corner at least
+    // 0.46 m past the hull's side (an entrance in the side) or past the bay's end (at the end); the
+    // walls' coat and the corner timbers' no more than 0.34 m.
+    const off = (v: number[][]): boolean => v.every((q) => Math.abs(q[2] as number) > (50 * 0.445) / 2 + 0.4) || v.every((q) => Math.abs(q[0] as number) > BAY_M / 2 + 0.4);
+    const area = (v: number[][]): number => {
+      const [a, b, c] = v as [number[], number[], number[]];
+      const u = [0, 1, 2].map((m) => (b[m] as number) - (a[m] as number));
+      const w = [0, 1, 2].map((m) => (c[m] as number) - (a[m] as number));
+      return Math.hypot((u[1] as number) * (w[2] as number) - (u[2] as number) * (w[1] as number), (u[2] as number) * (w[0] as number) - (u[0] as number) * (w[2] as number), (u[0] as number) * (w[1] as number) - (u[1] as number) * (w[0] as number)) / 2;
+    };
+    for (const door of ['side', 'end'] as const) {
+      const at = (share: number): PlayerView => {
+        const v = coatedTo(share);
+        return { ...v, design: { ...v.design, door_position: door } };
+      };
+      const doorBay = door === 'end' ? 0 : Math.floor((arkPlan(map, at(0.1))?.shape.bays ?? 0) / 2);
+      for (const low of [false, true]) {
+        const seen = new Set<string>();
+        const states = { whole: 0, none: 0 };
+        for (let k = 1; k < 1200; k++) {
+          const share = (k / 1200) * 0.6;
+          const plan = arkPlan(map, at(share));
+          const front = plan?.coat;
+          if (!plan || !front || !front.reach.includes(doorBay)) continue;
+          const p = [...plan.pieces, ...front.pieces].find((q) => q.bay === doorBay && stepNode(q.node) === front.node);
+          const cut = coatEnds(front, plan.shape.bays, jointsFor(plan, front)).get(doorBay);
+          if (!p || !cut) continue;
+          const key = `${front.node}|${cut.south.join(',')}|${cut.north.join(',')}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const g = nodeGeometry(fileOf(p) + (low ? '_lod1' : ''), p.node, p.mirror);
+          const vertex = (t: number, c: number): number[] => {
+            const i = g.index[t * 3 + c] as number;
+            return [...g.pos.subarray(i * 3, i * 3 + 3), ...g.nor.subarray(i * 3, i * 3 + 3), 0, 0, 1, 1, 1, 1];
+          };
+          const tris = g.index.length / 3;
+          const leaf = { n: 0, area: 0, lo: Infinity, hi: -Infinity, far: -Infinity };
+          for (let t = 0; t < tris; t++) {
+            const v = [0, 1, 2].map((c) => vertex(t, c));
+            if (!off(v)) continue;
+            leaf.n++;
+            leaf.area += area(v);
+            for (const q of v) {
+              leaf.lo = Math.min(leaf.lo, q[1] as number);
+              leaf.hi = Math.max(leaf.hi, q[1] as number);
+              leaf.far = Math.max(leaf.far, q[0] as number);
+            }
+          }
+          // Only the first step of the outside coat holds the leaf (its courses).
+          if (front.node !== 'tar_out_1') {
+            expect(leaf.n, key).toBe(0);
+            continue;
+          }
+          expect(leaf.n, key).toBeGreaterThan(0);
+          const out = trimCoat(tris, vertex, cut, front.first, front.count);
+          const kept = { n: 0, area: 0 };
+          for (let t = 0; t < out.length / COAT_STRIDE / 3; t++) {
+            const v = [0, 1, 2].map((c) => Array.from({ length: 3 }, (_, m) => out[(t * 3 + c) * COAT_STRIDE + m] as number));
+            if (!off(v)) continue;
+            kept.n++;
+            kept.area += area(v);
+          }
+          const where = `${door} ${low ? 'low' : 'full'} share ${share.toFixed(4)} ${key}`;
+          // Whole (every triangle, unclipped) or nothing.
+          if (kept.n === 0) states.none++;
+          else {
+            expect(kept.n, where).toBe(leaf.n);
+            expect(kept.area, where).toBeCloseTo(leaf.area, 6);
+            states.whole++;
+          }
+          // At once with the wall beside it: every course at the leaf's height coated past the leaf's
+          // far end (side), or started on both walls (end, as the end wall beside it).
+          const courses = Array.from({ length: front.count }, (_, j) => j).filter((j) => {
+            const lo = COURSE_FOOT + (front.first + j) * COURSE_H;
+            return (j === 0 || leaf.hi > lo + 1e-4) && (j === front.count - 1 || leaf.lo < lo + COURSE_H - 1e-4);
+          });
+          const beside = door === 'side' ? courses.every((j) => (cut.south[j] ?? Infinity) >= leaf.far - 1e-6) : courses.every((j) => (cut.south[j] ?? Infinity) > -Infinity && (cut.north[j] ?? Infinity) > -Infinity);
+          expect(kept.n > 0, where).toBe(beside);
+        }
+        expect(states.whole, `${door} ${low}`).toBeGreaterThan(0);
+        expect(states.none, `${door} ${low}`).toBeGreaterThan(0);
+      }
+      // The inside coat has no front: each bay's step stands whole or not at all, its leaf's coat with it.
+      for (let k = 1; k < 60; k++) {
+        const plan = arkPlan(map, at(0.6 + (k / 60) * 0.4));
+        expect(plan?.coat ?? null).toBeNull();
+      }
+    }
   });
 
   it('cuts the coat back course by course: each course keeps its coat up to its own end and no further', () => {

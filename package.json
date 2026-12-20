@@ -26,7 +26,13 @@
     "campaign": "node tools/campaign/index.ts",
     "checkpoint": "node tools/checkpoint/index.ts",
     "gate": "npm run lint && npm run typecheck && npm run strings && npm run content:sync -- --check && npm run test:unit && npm run campaign -- --quick && npm run clean && npm run build && npm run build:e2e && npm run assets && npm run test:e2e",
-    "art:sheet": "node tools/art-sheet/index.ts"
+    "art:sheet": "node tools/art-sheet/index.ts",
+    "package:itch": "node tools/itch/index.ts",
+    "music:import": "node tools/music/import.ts",
+    "music:decode-check": "node tools/music/decode-check.ts",
+    "music:measure": "node tools/music/measure.ts",
+    "music:segment-check": "node tools/music/segment-check.ts",
+    "music:playtest": "node tools/music/playtest.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

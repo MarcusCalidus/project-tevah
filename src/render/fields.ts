@@ -71,6 +71,26 @@ export const MIST_WOBBLE = 0.04;
 /** The mist's slow drift (world units, at most), added by the shader; stopped for reduced motion. */
 export const MIST_DRIFT = 0.03;
 /**
+ * The shape of the mist's edge (step 27, decision 212; `mistEdgeExponent`, shaders.ts `mistEdge`): the
+ * cover is raised to an exponent from 1 / MIST_EDGE_SPREAD to MIST_EDGE_SPREAD that changes softly from
+ * place to place, so the edge is long and thin here and close and full there. None and full stay none and
+ * full: the mist reaches no further onto shown land, and covers fully as deep as before. The spread is
+ * held so that the edge is nowhere harder than its plain shape allows (fields.test.ts, "has no hard edge",
+ * at both ends of the exponent and at 1): an exponent under 1/2 would rise from none with an endless slope,
+ * and one much over 1.6 steepens the middle of the edge past the limit. And so that the planning view's
+ * softer edge (shaders.ts PLANNING_FIELDS) still covers at least what the land's mist covers
+ * (mist-look.test.ts).
+ */
+export const MIST_EDGE_SPREAD = 1.6;
+/**
+ * Where a tongue lies (its A, 0 to 1, from this on), the edge keeps its plain shape (exponent 1): the
+ * tongue's mist closes over the river's end within a short way, the edge is steepest there, and the
+ * water's end must stay under full mist at every shape (fields.test.ts).
+ */
+export const MIST_EDGE_TONGUE = 0.05;
+/** How fast the mist's banks and the shape of its edge drift, world units a second at most (stopped for reduced motion). */
+export const MIST_FLOW = 0.012;
+/**
  * The highest value the blur leaves on any hidden point, before the wobble, with room for the byte's
  * rounding (fields.test.ts). The worst case is a lone hidden hex among shown land (about 0.43 σ, 0.102
  * at σ = 0.24): more hidden land round a point can only lower the distance field there, and so its blur.
@@ -93,14 +113,22 @@ export const STAND_MARGIN = 0.06;
 /** The encoding of the mist in its byte: the value range that 0 to 255 covers. */
 export const MIST_RANGE = 1;
 
-/** The tongue of mist where the river crosses the border (see the head of this file): the bump's spread along the river and across it (Gaussian, world units), how far it lowers the mist's value at its middle, and how far inside hidden land its middle lies. */
+/**
+ * The tongue of mist where the river crosses the border (see the head of this file): the bump's spread
+ * along the river and across it (Gaussian, world units), how far it lowers the mist's value at its
+ * middle, and how far inside hidden land its middle lies. Since step 26i the river is told by told
+ * hexes only (art/features.ts): it runs on out of its last told hex as its last told stretch heads,
+ * which may bring its bank nearer the border's corners than the map's own river came; the tongue is a
+ * little deeper, longer and wider than before (0.37, 0.45 and 0.6), so that the water's end lies
+ * under full mist there too, the mist still rises gently and its edge follows no hex (fields.test.ts).
+ */
 export interface TongueShape {
   readonly sigma: number;
   readonly sigmaAcross: number;
   readonly depth: number;
   readonly inset: number;
 }
-export const TONGUE: TongueShape = { sigma: 0.45, sigmaAcross: 0.6, depth: 0.37, inset: 0.15 };
+export const TONGUE: TongueShape = { sigma: 0.5, sigmaAcross: 0.7, depth: 0.4, inset: 0.15 };
 /** A's scale: A times this is how far the bump lowers the mist's value. */
 export const TONGUE_SCALE = 0.5;
 /** The river's channel on shown land, kept from the plain's levelling: full to this far beyond the water's edge, gone by the second; and from the border, eased in over CHANNEL_RAMP, so that it rises to the level of hidden land under the tongue's full mist without a wall (world units). */
@@ -275,30 +303,57 @@ export function signedBorderDistance(map: Pick<GameMap, 'cols' | 'rows'>, shown:
   return own ? best : -best;
 }
 
-/** A separable Gaussian blur of a grid of numbers (edges held), in place. */
-function blur(values: Float32Array, nx: number, nz: number, sigma: number): void {
+/** A window of the grid: columns i0 to i1 and rows j0 to j1, both included. */
+interface Win {
+  readonly i0: number;
+  readonly i1: number;
+  readonly j0: number;
+  readonly j1: number;
+}
+
+/** The whole grid as a window. */
+const wholeOf = (nx: number, nz: number): Win => ({ i0: 0, i1: nx - 1, j0: 0, j1: nz - 1 });
+
+/** The blur's kernel and radius in grid points for a sigma. */
+function kernelOf(sigma: number): { kernel: Float32Array; radius: number } {
   const s = sigma * FIELD_RES;
   const radius = Math.ceil(3 * s);
   const kernel = new Float32Array(2 * radius + 1);
   let sum = 0;
   for (let k = -radius; k <= radius; k++) sum += kernel[k + radius] = Math.exp(-(k * k) / (2 * s * s));
   for (let k = 0; k < kernel.length; k++) kernel[k] = (kernel[k] as number) / sum;
-  const tmp = new Float32Array(values.length);
-  for (let j = 0; j < nz; j++) {
+  return { kernel, radius };
+}
+
+/**
+ * A separable Gaussian blur of a grid of numbers (edges held), where the values in window `w` changed:
+ * the first pass (`tmp`, along the rows) again over the window widened along the rows by the radius,
+ * the second (`out`, along the columns) over that widened along the columns too; every value worked out
+ * as the whole blur works it out (the same sums in the same order), the rest kept. Returns the window of
+ * `out` that was worked out.
+ */
+function blurIn(values: Float32Array, tmp: Float32Array, out: Float32Array, nx: number, nz: number, sigma: number, w: Win): Win {
+  const { kernel, radius } = kernelOf(sigma);
+  const i0 = Math.max(0, w.i0 - radius);
+  const i1 = Math.min(nx - 1, w.i1 + radius);
+  for (let j = w.j0; j <= w.j1; j++) {
     const row = j * nx;
-    for (let i = 0; i < nx; i++) {
+    for (let i = i0; i <= i1; i++) {
       let acc = 0;
       for (let k = -radius; k <= radius; k++) acc += (kernel[k + radius] as number) * (values[row + Math.min(nx - 1, Math.max(0, i + k))] as number);
       tmp[row + i] = acc;
     }
   }
-  for (let j = 0; j < nz; j++) {
-    for (let i = 0; i < nx; i++) {
+  const j0 = Math.max(0, w.j0 - radius);
+  const j1 = Math.min(nz - 1, w.j1 + radius);
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
       let acc = 0;
       for (let k = -radius; k <= radius; k++) acc += (kernel[k + radius] as number) * (tmp[Math.min(nz - 1, Math.max(0, j + k)) * nx + i] as number);
-      values[j * nx + i] = acc;
+      out[j * nx + i] = acc;
     }
   }
+  return { i0, i1, j0, j1 };
 }
 
 /** A smooth noise in [−1, 1] at a world point, `cells` lattice cells per world unit, its lattice turned off the map's axes. */
@@ -420,8 +475,28 @@ export function decodeMist(b: number): number {
  * steps lie on the same side are held at once (most of the map).
  */
 export function blurredBorder(map: Pick<GameMap, 'cols' | 'rows'>, inSet: (hex: number) => boolean, sigma: number): Float32Array {
+  return borderWork(map, inSet, sigma, null, null).out;
+}
+
+/** A blurred border's grids: before the blur, after its first pass, and blurred. */
+interface BorderWork {
+  readonly raw: Float32Array;
+  readonly tmp: Float32Array;
+  readonly out: Float32Array;
+}
+
+/**
+ * `blurredBorder` with its grids; with the grids of the set as it was (`before`) and the window of the
+ * grid whose hexes may have changed sides (`w`), only what that can move is worked out again: every
+ * value as `blurredBorder` works it out, the rest taken from `before`. Returns the grids, and the
+ * window of `out` that was worked out.
+ */
+function borderWork(map: Pick<GameMap, 'cols' | 'rows'>, inSet: (hex: number) => boolean, sigma: number, before: BorderWork | null, w: Win | null): BorderWork & { readonly done: Win } {
   const { rect, nx, nz } = fieldGrid(map);
-  const out = new Float32Array(nx * nz);
+  const raw = before ? before.raw.slice() : new Float32Array(nx * nz);
+  const tmp = before ? before.tmp.slice() : new Float32Array(nx * nz);
+  const out = before ? before.out.slice() : new Float32Array(nx * nz);
+  const win = before && w ? w : wholeOf(nx, nz);
   const flags = new Map<number, boolean>();
   const has = (hex: number): boolean => {
     let s = flags.get(hex);
@@ -444,23 +519,70 @@ export function blurredBorder(map: Pick<GameMap, 'cols' | 'rows'>, inSet: (hex: 
     }
     return u;
   };
-  for (let j = 0; j < nz; j++) {
+  for (let j = win.j0; j <= win.j1; j++) {
     const z = rect.z0 + (j + 0.5) / FIELD_RES;
-    for (let i = 0; i < nx; i++) {
+    for (let i = win.i0; i <= win.i1; i++) {
       const x = rect.x0 + (i + 0.5) / FIELD_RES;
       const { col, row } = hexAtWorld(x, z);
-      out[j * nx + i] = isUniform(col, row) ? (has(sideIndex(map, col, row)) ? MIST_REACH : -MIST_REACH) : signedBorderDistance(map, has, x, z);
+      raw[j * nx + i] = isUniform(col, row) ? (has(sideIndex(map, col, row)) ? MIST_REACH : -MIST_REACH) : signedBorderDistance(map, has, x, z);
     }
   }
-  blur(out, nx, nz, sigma);
-  return out;
+  const done = blurIn(raw, tmp, out, nx, nz, sigma, win);
+  return { raw, tmp, out, done };
 }
+
+/**
+ * The window of the grid whose points may read hex `hex` (its own hex or one within two steps, and
+ * beyond the rim the rim hex they continue): its centre ± 3 world units, to the grid's edge on the
+ * side of the rim the hex lies on.
+ */
+function windowOfHex(map: Pick<GameMap, 'cols' | 'rows'>, hex: number): Win {
+  const { rect, nx, nz } = fieldGrid(map);
+  const col = hex % map.cols;
+  const row = Math.floor(hex / map.cols);
+  const c = worldCentre(col, row);
+  const at = (v: number, v0: number): number => Math.floor((v - v0) * FIELD_RES - 0.5);
+  return {
+    i0: col === 0 ? 0 : Math.max(0, at(c.x - 3, rect.x0)),
+    i1: col === map.cols - 1 ? nx - 1 : Math.min(nx - 1, at(c.x + 3, rect.x0) + 1),
+    j0: row === 0 ? 0 : Math.max(0, at(c.y - 3, rect.z0)),
+    j1: row === map.rows - 1 ? nz - 1 : Math.min(nz - 1, at(c.y + 3, rect.z0) + 1),
+  };
+}
+
+/** The smallest window holding two (either may be null). */
+const join = (a: Win | null, b: Win | null): Win | null => (!a ? b : !b ? a : { i0: Math.min(a.i0, b.i0), i1: Math.max(a.i1, b.i1), j0: Math.min(a.j0, b.j0), j1: Math.max(a.j1, b.j1) });
 
 /** The fields for a map and its flags. */
 export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldInput): GroundFields {
+  return groundFieldsWork(map, input, null).fields;
+}
+
+/** A field picture with the grids it was made with and its flags per hex ('.' hidden, else 's', 't' or 'u'), for the next. */
+export interface FieldsWork {
+  readonly flags: string;
+  readonly fields: GroundFields;
+  readonly mist: BorderWork;
+  readonly threat: BorderWork | null;
+  readonly unsafe: BorderWork | null;
+  /** The land of either wash, where both lie. */
+  readonly either: BorderWork | null;
+  /** Whether it was made from another (for the tests). */
+  readonly fromBefore: boolean;
+}
+
+/** At most this many hexes changed for a field picture to be made from the one before. */
+const FROM_BEFORE_MOST = 24;
+
+/**
+ * `groundFields` with its grids; given the picture made before for other flags of the same map (and
+ * the same rivers, with the tongue's own shape), only what the hexes that changed can move is worked
+ * out again (step 25b, round 2: when land opens while the clock runs), byte for byte the picture
+ * `groundFields` makes.
+ */
+export function groundFieldsWork(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldInput, before: FieldsWork | null): FieldsWork {
   const { rect, nx, nz } = fieldGrid(map);
   const n = nx * nz;
-  const mist = blurredBorder(map, input.shown, MIST_SIGMA);
   // Only shown land is washed: nothing is told of a region's land under the mist.
   const states = new Map<number, 'safe' | 'threatened' | 'unsafe'>();
   const state = (hex: number): 'safe' | 'threatened' | 'unsafe' => {
@@ -470,17 +592,51 @@ export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldIn
   };
   let anyThreat = false;
   let anyUnsafe = false;
+  let flags = '';
   for (let h = 0; h < map.cols * map.rows; h++) {
     const s = state(h);
     if (s === 'threatened') anyThreat = true;
     else if (s === 'unsafe') anyUnsafe = true;
+    flags += input.shown(h) ? s[0] : '.';
   }
-  const threat = anyThreat ? blurredBorder(map, (h) => state(h) === 'threatened', WASH_SIGMA) : null;
-  const unsafe = anyUnsafe ? blurredBorder(map, (h) => state(h) === 'unsafe', WASH_SIGMA) : null;
+  // From the picture before: only where few hexes changed, and the washes there still are or are not.
+  let from = before && !input.tongue && before.flags.length === flags.length && (before.threat !== null) === anyThreat && (before.unsafe !== null) === anyUnsafe ? before : null;
+  let wMist: Win | null = null;
+  let wThreat: Win | null = null;
+  let wUnsafe: Win | null = null;
+  let wEither: Win | null = null;
+  if (from) {
+    let changed = 0;
+    const washed = (c: string): boolean => c === 't' || c === 'u';
+    for (let h = 0; h < flags.length; h++) {
+      const a = from.flags[h] as string;
+      const b = flags[h] as string;
+      if (a === b) continue;
+      changed++;
+      const w = windowOfHex(map, h);
+      if ((a === '.') !== (b === '.')) wMist = join(wMist, w);
+      if ((a === 't') !== (b === 't')) wThreat = join(wThreat, w);
+      if ((a === 'u') !== (b === 'u')) wUnsafe = join(wUnsafe, w);
+      if (washed(a) !== washed(b)) wEither = join(wEither, w);
+    }
+    if (changed > FROM_BEFORE_MOST) from = null;
+  }
+  const part = (inSet: (hex: number) => boolean, sigma: number, was: BorderWork | null, w: Win | null): BorderWork & { done: Win | null } => {
+    if (from && was && !w) return { ...was, done: null };
+    return borderWork(map, inSet, sigma, from ? was : null, w);
+  };
+  const mistW = part(input.shown, MIST_SIGMA, from?.mist ?? null, wMist);
+  const threatW = anyThreat ? part((h) => state(h) === 'threatened', WASH_SIGMA, from?.threat ?? null, wThreat) : null;
+  const unsafeW = anyUnsafe ? part((h) => state(h) === 'unsafe', WASH_SIGMA, from?.unsafe ?? null, wUnsafe) : null;
   // Where both lie, the land of either: where they meet the threatened wash is what the unsafe one
   // leaves (so the two together cover the land with no seam and no unwashed wedge where they meet safe
   // land), and towards safe land each has its own edge.
-  const either = threat && unsafe ? blurredBorder(map, (h) => state(h) !== 'safe', WASH_SIGMA) : null;
+  const eitherW = threatW && unsafeW ? part((h) => state(h) !== 'safe', WASH_SIGMA, from?.either ?? null, wEither) : null;
+  const mist = mistW.out;
+  const threat = threatW ? threatW.out : null;
+  const unsafe = unsafeW ? unsafeW.out : null;
+  const either = eitherW ? eitherW.out : null;
+  // The washes' bend and looks are worked out over the whole grid each time (only near an outline).
   const look = threatLook();
   // Where a wash may lie (near a region's outline, or within it), and how near hidden land is there.
   const near = new Uint8Array(n);
@@ -493,18 +649,24 @@ export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldIn
     }
   }
   const [bt, bu, bw] = bentFields([threat, unsafe, either], rect, nx, nz, near, towardsHidden);
-  const data = new Uint8Array(n * 4);
+  const data = from ? from.fields.data.slice() : new Uint8Array(n * 4);
   const crossings = riverCrossings(map, input.shown, input.rivers);
   const T: TongueShape = { ...TONGUE, ...input.tongue };
   const reach = 3 * Math.max(T.sigma, T.sigmaAcross) + T.inset;
   const hidden = new Uint8Array(map.cols * map.rows);
   for (let h = 0; h < hidden.length; h++) hidden[h] = input.shown(h) ? 0 : 255;
+  // The mist where it was worked out again (all of it when made afresh); the washes and the tongue everywhere.
+  const win = from ? mistW.done : wholeOf(nx, nz);
   for (let j = 0; j < nz; j++) {
     const z = rect.z0 + (j + 0.5) / FIELD_RES;
+    const rowIn = win !== null && j >= win.j0 && j <= win.j1;
     for (let i = 0; i < nx; i++) {
       const x = rect.x0 + (i + 0.5) / FIELD_RES;
       const k = j * nx + i;
-      data[k * 4] = encodeMist((mist[k] as number) + mistWobble(x, z));
+      // The mist where it was worked out again (all of it when made afresh).
+      if (rowIn && win && i >= win.i0 && i <= win.i1) data[k * 4] = encodeMist((mist[k] as number) + mistWobble(x, z));
+      data[k * 4 + 1] = 0;
+      data[k * 4 + 2] = 0;
       if (near[k]) {
         // Read where the bend puts the point (bentFields); how far a wash spills: little between shown
         // regions, more where hidden land lies (the mist's own field, blurred: no step where they meet).
@@ -537,7 +699,16 @@ export function groundFields(map: Pick<GameMap, 'cols' | 'rows'>, input: FieldIn
     }
   }
   const rivers = (input.rivers ?? []).map((r) => r.map((p) => ({ x: p.x, y: p.y, half: p.width / 2 })));
-  return { rect, nx, nz, data, cols: map.cols, rows: map.rows, hidden, rivers };
+  const strip = (b: BorderWork & { done: Win | null }): BorderWork => ({ raw: b.raw, tmp: b.tmp, out: b.out });
+  return {
+    flags,
+    fields: { rect, nx, nz, data, cols: map.cols, rows: map.rows, hidden, rivers },
+    mist: strip(mistW),
+    threat: threatW ? strip(threatW) : null,
+    unsafe: unsafeW ? strip(unsafeW) : null,
+    either: eitherW ? strip(eitherW) : null,
+    fromBefore: from !== null,
+  };
 }
 
 /** Whether a world point lies on hidden land (the side rule: off the map, the nearest rim hex). */
@@ -597,9 +768,30 @@ export function mistValue(f: GroundFields, x: number, z: number): number {
   return frontierValue(f, x, z) - tongueAt(f, x, z) * TONGUE_SCALE;
 }
 
-/** How much the mist covers at a mist value (1 full, 0 none), as the shader draws it. */
-export function mistCover(value: number): number {
-  return 1 - smoothstep(MIST_FULL, MIST_CLEAR, value);
+/**
+ * The exponent on the mist's cover (shaders.ts `mistExponent`, written from the same constants): `shape`
+ * is where the edge's soft patches stand at this point (shaders.ts `mistEdge`, 0 to 1, from the point and
+ * the mist's clock), `tongue` the field's A there. From 1 / MIST_EDGE_SPREAD (shape 0) through 1 (shape
+ * 1/2) to MIST_EDGE_SPREAD (shape 1), and 1 under a tongue.
+ */
+export function mistEdgeExponent(shape: number, tongue: number): number {
+  return 2 ** ((2 * shape - 1) * Math.log2(MIST_EDGE_SPREAD) * (1 - smoothstep(0, MIST_EDGE_TONGUE, tongue)));
+}
+
+/**
+ * How much the mist covers at a mist value (1 full, 0 none), as the shader draws it (shaders.ts
+ * `mistCoverAt`): its plain cover raised to the edge's exponent at `shape` and `tongue`
+ * (`mistEdgeExponent`). The shape is unknown on the CPU (it drifts with the clock); the default, 1/2,
+ * is the plain cover. None and full are none and full at every shape, so whatever only asks whether a
+ * point is clear (`clearOfMist`) or fully covered holds for every shape.
+ */
+export function mistCover(value: number, shape = 0.5, tongue = 0): number {
+  return (1 - smoothstep(MIST_FULL, MIST_CLEAR, value)) ** mistEdgeExponent(shape, tongue);
+}
+
+/** The mist's cover at a world point, lifted by `lift` (the drift's phase) and at an edge `shape`, as the shader draws it. */
+export function mistCoverOf(f: GroundFields, x: number, z: number, lift: number, shape = 0.5): number {
+  return mistCover(mistValue(f, x, z) + lift, shape, tongueAt(f, x, z));
 }
 
 /** How plain the ground is at a frontier value (1 the plain tone of hidden land, 0 the land's own), as the shader draws it. */

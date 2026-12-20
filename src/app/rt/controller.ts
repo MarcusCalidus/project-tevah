@@ -1,4 +1,4 @@
-import { fixtureCampaign, rt, rtEngine, rtSaves, serializeCampaign } from '../../sim/index.ts';
+import { fixtureText, rt, rtEngine, rtSaves } from '../../sim/index.ts';
 import type { FixtureName, RtAction, RtCampaign, RtEvent, RtRestorePoint, RtView, SectionId } from '../../sim/index.ts';
 import { STORAGE_TIMEOUT_MS, createSlot, tokenOf } from '../controller/slot.ts';
 import { memorySaveStores } from '../controller/store.ts';
@@ -11,6 +11,10 @@ import type { ClockState, Speed } from './clock.ts';
 import { formatOf, keepingStores, limitedKeptStore, memoryKeptStore } from './kept.ts';
 import type { KeptStore } from './kept.ts';
 import { eventPauses, pauseRuleOf } from './pauses.ts';
+import { createStayAsker } from './stay-asker.ts';
+import type { StayAsker } from './stay-asker.ts';
+import { questionKey } from './stay-work.ts';
+import type { StayQuestion } from './stay-work.ts';
 import { CONTROLLER_ACTION_TYPES, RT_OPTIONS, SIM_ACTION_TYPES } from './types.ts';
 import type {
   ClockView,
@@ -25,6 +29,7 @@ import type {
   RtOption,
   RtRefusal,
   RtSavingStatus,
+  RtStayAnswer,
   RtStatus,
   RtStored,
   SeasonEvents,
@@ -68,7 +73,10 @@ export interface RtControllerDeps {
   readonly newSeed: () => number;
   /** `?seed=`: the seed of the next new campaign that names none, once. */
   readonly seed?: number;
-  /** `?fixture=`: a campaign of the season engine carried over, on a slot in memory of its own; the player's save is neither read nor written. */
+  /**
+   * `?fixture=`: a fixture's recorded campaign of the season engine (`fixtureText`, step 32a) carried over, on a slot in memory of its
+   * own; the player's save is neither read nor written. Its record is loaded as the controller starts.
+   */
   readonly fixture?: FixtureName;
   /**
    * Tests only, never the page: starts from this campaign, paused (`start`), and licenses whatever text is
@@ -78,6 +86,11 @@ export interface RtControllerDeps {
   readonly testCampaignOverStoredText?: RtCampaign;
   /** How long one storage operation may take (as in the turn-based controller). */
   readonly storageTimeoutMs?: number;
+  /**
+   * Step 22k: where the answers of decision 204 are worked out (`stay-asker.ts`): the page hands in one with the worker it made when it
+   * started. Default: on the main thread, each in a task of its own. The controller owns it from here on (`dispose` stops it).
+   */
+  readonly stay?: StayAsker;
   /** Gets the error of a listener that throws. Default: thrown again in a microtask. */
   readonly onListenerError?: (error: unknown) => void;
 }
@@ -156,9 +169,12 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
   const stores = keepingStores(fixtureRun ? memorySaveStores() : deps.stores, keptStore, rtFormatVersion(), (outcome) => {
     // Any write that gets past the copy (none was needed, or it was made) clears the name: a later failure is storage's own.
     keepFailed = outcome === 'failed';
-    // A copy that was made is listed: the player may delete it.
-    if (outcome === 'copied') void readKept();
+    // A copy that was made is listed: the player may delete it. A list that could not be read (it ran out of its time limit, as on a
+    // slow device whose main thread is busy while the map is built) is read again at the next write, so that the menu comes to list the
+    // kept games without a reload (step 32c).
+    if (outcome === 'copied' || kept === null) void readKept();
   });
+  let disposed = false;
   const slot = createSlot(
     stores,
     () => {
@@ -167,7 +183,9 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     },
     deps.storageTimeoutMs ?? STORAGE_TIMEOUT_MS,
     () => {
-      // A write answered after its time limit: the game held is saved again (the write reads first).
+      // A write answered or failed after its time limit: the game held is saved again (the write reads first); not once the
+      // controller is disposed (step 28b).
+      if (disposed) return;
       if (campaign) slot.schedule({ campaign: rtSaves.serializeRtCampaign(campaign) });
       else slot.settle();
     },
@@ -651,7 +669,7 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     if (read.ok) loadStored();
     let start: RtCampaign | undefined = deps.testCampaignOverStoredText;
     if (deps.fixture !== undefined) {
-      const loaded = rtSaves.loadRtCampaign(serializeCampaign(fixtureCampaign(deps.fixture)));
+      const loaded = rtSaves.loadRtCampaign(await fixtureText(deps.fixture));
       if (loaded.ok) start = loaded.campaign;
     }
     if (start) {
@@ -682,6 +700,33 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
   });
 
   let viewCache: { readonly state: RtCampaign['current']; readonly view: RtView } | null = null;
+  /**
+   * Decision 204: the answers of what a stay costs, kept for the state they were asked on (each takes some tenths of a second; step 22k:
+   * worked out by `stay`, off the main thread where it can). An ask of the same question on the same state gets the same promise; the
+   * answers of a state that is no longer current go with it. An answer `dropped` (a newer ask of the question came first) is not kept.
+   */
+  const stay = deps.stay ?? createStayAsker();
+  let stayCache: { readonly state: RtCampaign['current']; readonly answers: Map<string, Promise<RtStayAnswer>> } | null = null;
+  const stayCost = (question: StayQuestion): Promise<RtStayAnswer> => {
+    if (!campaign) return Promise.resolve(null);
+    const state = campaign.current;
+    if (stayCache?.state !== state) stayCache = { state, answers: new Map() };
+    const answers = stayCache.answers;
+    const key = questionKey(question);
+    const known = answers.get(key);
+    if (known !== undefined) return known;
+    const answer = stay.ask(state, question);
+    answers.set(key, answer);
+    void answer.then(
+      (given) => {
+        if (given === 'dropped' && answers.get(key) === answer) answers.delete(key);
+      },
+      () => {
+        if (answers.get(key) === answer) answers.delete(key);
+      },
+    );
+    return answer;
+  };
 
   const controller: RtController = {
     view(): RtView | null {
@@ -711,6 +756,9 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     checkOrder: (member, order) => (campaign ? rtEngine.checkOrder(campaign.current, member, order) : null),
     checkRole: (member, role, zone) => (campaign ? rtEngine.checkRole(campaign.current, member, role, zone) : null),
     outlook: (member, role, zone) => (campaign ? rtEngine.outlook(campaign.current, member, role, zone) : null),
+    eveningCost: (rotation) => stayCost({ kind: 'evening', rotation }),
+    comfortCost: () => stayCost({ kind: 'comfort' }),
+    restCost: () => stayCost({ kind: 'rest' }),
     subscribe(listener) {
       changeListeners.add(listener);
       return () => changeListeners.delete(listener);
@@ -726,8 +774,10 @@ export async function createRtController(deps: RtControllerDeps): Promise<RtCont
     dispatch,
     flush: () => slot.flush(),
     dispose() {
+      disposed = true;
       halt();
       stopVisibility();
+      stay.dispose();
     },
     step,
   };

@@ -19,18 +19,16 @@ interface Made {
   dispose(): void;
 }
 interface CompassModule {
-  compassFor(port: CompassPort & { readonly canTurn: boolean }): Made | null;
   compassPlace(layout: Layout): 'tracker' | 'head';
   createCompass(port: CompassPort): Made;
   needleDegrees(yaw: number): number;
 }
 const MODULE = '../../../src/ui/play/compass.ts';
-let compassFor: CompassModule['compassFor'];
 let compassPlace: CompassModule['compassPlace'];
 let createCompass: CompassModule['createCompass'];
 let needleDegrees: CompassModule['needleDegrees'];
 beforeAll(async () => {
-  ({ compassFor, compassPlace, createCompass, needleDegrees } = (await import(/* @vite-ignore */ MODULE)) as CompassModule);
+  ({ compassPlace, createCompass, needleDegrees } = (await import(/* @vite-ignore */ MODULE)) as CompassModule);
 });
 
 /*
@@ -133,14 +131,13 @@ afterEach(() => {
 });
 
 describe('where the compass is', () => {
-  it('there is none where the view cannot turn, and one where it can', () => {
+  it('is made for every map (the view turns wherever the player moves it: step 26k), listens to its camera once, and lets go when disposed', () => {
     const port = portAt(0);
-    expect(compassFor({ ...port, canTurn: false, onCameraChanged: port.onCameraChanged })).toBeNull();
-    // Not even a listener on the camera is left behind.
-    expect(port.subscribers.size).toBe(0);
-    const made = compassFor({ ...port, canTurn: true, onCameraChanged: port.onCameraChanged });
-    expect(made).not.toBeNull();
+    const made = createCompass(port);
+    expect(made.node).not.toBeNull();
     expect(port.subscribers.size).toBe(1);
+    made.dispose();
+    expect(port.subscribers.size).toBe(0);
   });
 
   it('every layout has its place: beside the tracker in the landscape ones, in the head in the upright ones', () => {
@@ -182,14 +179,6 @@ describe('the button', () => {
     expect(node.all().map((n) => n.textContent)).toEqual(node.all().map(() => ''));
     // The only words on the button are its name and its tooltip, and both are the looked-up line; the picture inside carries none.
     for (const n of node.all().slice(1)) for (const name of ['aria-label', 'aria-labelledby', 'title', 'alt']) expect(n.getAttribute(name), `${name} of a <${n.tag}>`).toBeNull();
-  });
-
-  it('is one shape in one piece: exactly one polygon inside the needle, no second colour, no seam, no dot (CONTRIBUTING section 3)', () => {
-    const { node, needle } = compassOf(portAt(0));
-    expect(needle.children.map((n) => `${n.tag}.${n.className}`)).toEqual(['polygon.compass-kite']);
-    // Nothing else in the picture: no circle for a pivot, no line, no second polygon.
-    expect(node.all().filter((n) => !['button', 'svg', 'g', 'polygon'].includes(n.tag))).toEqual([]);
-    expect(node.all().filter((n) => n.tag === 'polygon')).toHaveLength(1);
   });
 
   it('the polygon is a kite that tells north by its shape alone: the tip on top, long towards north, widest clearly below the middle, a short tail', () => {

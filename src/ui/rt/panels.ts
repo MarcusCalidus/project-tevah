@@ -9,6 +9,7 @@
  * drawn as the one to take.
  */
 import type { ClockView, HeldFailure, Pause, TickedEvent } from '../../app/rt-interface.ts';
+import { setWordsWhole } from '../text.ts';
 import { t } from '../../i18n/index.ts';
 import { describeFailure, FAILURE_HEADLINE_KEY, lineText, seasonKey } from '../../i18n/keys.ts';
 import { rtEventTitleKey } from '../../i18n/rt-keys.ts';
@@ -171,8 +172,7 @@ export function syncPanelTime(root: { querySelector(selector: string): Element |
   const pause = latestPause(clock);
   if (why instanceof HTMLElement) {
     why.hidden = pause === null;
-    const text = pause ? say(pauseLine(pause)) : '';
-    if (why.textContent !== text) why.textContent = text;
+    setWordsWhole(why, pause ? say(pauseLine(pause)) : '');
   }
   if (note instanceof HTMLElement) note.hidden = clock.running;
   if (toggle instanceof HTMLElement) {
@@ -268,15 +268,16 @@ export function buildPanel(ctx: RtCtx, panel: Panel, done: () => void): PanelPar
       // they can be taken; beside Close, as equals.
       const offer = eventOffer(event, ctx.host.view());
       const close = button(t('ui.rt.panel.close'), done, { className: offer ? 'btn' : 'btn btn-primary', focus: 'panel-close' });
-      const buttons = offer
-        ? [
-            button(t(offer.label), () => {
-              done();
-              void ctx.act({ type: offer.action });
-            }, { className: 'btn rt-offer', focus: `offer:${offer.action}` }),
-            close,
-          ]
-        : [close];
+      const offerButton = offer
+        ? button(t(offer.label), () => {
+            done();
+            void ctx.act({ type: offer.action });
+          }, { className: 'btn rt-offer', focus: `offer:${offer.action}` })
+        : null;
+      // Decision 204: where comfort is offered, what its stay would keep the family from, directly above its button, read before the choice
+      // (stay.ts): it comes in once when the answer is there, and the game stands while the panel does, so it does not change after that.
+      const stayNode = offer?.action === 'comfort' && offerButton ? ctx.stay?.line('comfort', [offerButton]) : undefined;
+      const buttons: Node[] = offerButton ? [...(stayNode ? [stayNode] : []), offerButton, close] : [close];
       const title = isTextEvent(event) ? t('ui.play.dialog') : t(rtEventTitleKey(event.id));
       return { nodes: [head(title), sheet(body), foot(...buttons)], focus: 'panel-close', escape: done };
     }

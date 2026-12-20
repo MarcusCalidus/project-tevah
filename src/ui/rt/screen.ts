@@ -15,12 +15,15 @@ import type { MemberId, RegionId, RtView, SectionId } from '../../sim/index.ts';
 import { h, redraw } from '../dom.ts';
 import { layoutFor } from '../play/logic.ts';
 import type { Layout } from '../play/logic.ts';
+import { createCompass } from '../play/compass.ts';
 import { noMap } from './ctx.ts';
 import type { RtCtx, RtMapPort, RtUiState } from './ctx.ts';
 import { buildDrawer, drawerKey } from './drawer.ts';
 import { rtControllerRefusalKey, said, say } from './keys.ts';
 import type { Said } from './keys.ts';
+import { foodLines, foodNotice, seasonId } from './food.ts';
 import { eventLine, pauseLine } from './logic.ts';
+import { MAP_FREE_GRID_PX, MAP_FREE_SETTLE_MS, mapFreeEnough, mapFreeOf } from './map-free.ts';
 import { buildMemberPanel, memberPanelKey } from './member.ts';
 import { buildNotices, eventNoticeId, eventNotices, EVENT_NOTICES } from './notices.ts';
 import type { NoticeAction, NoticeModel } from './notices.ts';
@@ -29,6 +32,7 @@ import { buildRoster } from './roster.ts';
 import { buildSide } from './side.ts';
 import { orderStroke, panelTexts } from './sound.ts';
 import { buildStrip } from './strip.ts';
+import { stayLines } from './stay.ts';
 import { buildTimeBar } from './timebar.ts';
 import type { RtScreenName } from './shell-logic.ts';
 
@@ -57,8 +61,19 @@ export interface RtScreen {
   setActive(active: boolean): void;
   /** The closing's panels stand over the screen (`data-closing`): the stage stays and the interface steps back (play.css). */
   setClosing(closing: boolean): void;
+  /**
+   * Puts the camera on the whole finished ark in the part of the map that `panel` (the closing's) leaves free, or below the strip without
+   * one (step 32b, as the published game's closing), at the yaw the view has. `data-ark-framed` is "0" until the map has drawn it, then "1".
+   */
+  frameArk(panel: HTMLElement | null): void;
   /** The content ids of the texts its panel shows now, for the sound (`sound.ts`). */
   texts(): readonly string[];
+  /**
+   * Says the pauses that stand again to the screen reader (step 33): forgets the pauses said so far and says those that hold now. The shell
+   * calls it when a play screen made while the title waited for the map can be reached, since the line it queued as it was made went into
+   * a region that was out of reach.
+   */
+  sayPauses(): void;
   dispose(): void;
 }
 
@@ -106,6 +121,21 @@ function controlTakes(target: EventTarget | null, key: string): boolean {
   return false;
 }
 
+/** Resolves after `n` animation frames (a timer where the document draws none). */
+function afterNextFrames(n: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame !== 'function') {
+      setTimeout(resolve, 0);
+      return;
+    }
+    const step = (left: number): void => {
+      if (left <= 0) resolve();
+      else requestAnimationFrame(() => step(left - 1));
+    };
+    step(n);
+  });
+}
+
 export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   const { controller } = deps;
   const map = deps.map ?? noMap();
@@ -113,7 +143,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
 
   const root = h('main', 'screen map-screen play-screen rt-play');
   const stage = h('div', 'rt-stage');
-  stage.setAttribute('aria-hidden', 'true');
+  // The stage is not hidden from assistive technology: the map in it is a named group (`nameMap`), and what the canvas draws is told by the
+  // interface's own parts.
   const hud = h('div', 'hud rt-hud');
   const overlay = h('div', 'overlay rt-overlay');
   overlay.hidden = true;
@@ -129,6 +160,11 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   live.dataset['live'] = 'rt';
   root.append(stage, hud, overlay, live);
   host.append(root);
+  // The map lies in the stage, under the interface (step 29b); the compass stands over it, as the view turns wherever the player moves
+  // and zooms the map (decision 162). It is the interface's last part, and lies under every other one (rt.css). A screen with no map
+  // (`noMap`) has none.
+  map.mount?.(stage);
+  const compass = deps.map ? createCompass(map) : null;
 
   const ui: RtUiState = {
     side: null,
@@ -139,6 +175,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     failureSeen: null,
     closed: new Set(),
     dismissed: new Set(),
+    foodDismissed: null,
+    foodDismissedAt: 0,
     events: controller.seasonEvents().running.filter((e) => EVENT_NOTICES.has(e.event.id)),
     commissionStep: 0,
     reading: null,
@@ -162,8 +200,10 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   /** The list of places that stood at the last full update: whatever closes it ends a picking on the map that it started (step 29b). */
   let listShown = '';
 
+  const stay = stayLines(controller);
   const ctx: RtCtx = {
     host: controller,
+    stay,
     map,
     ui,
     layout: () => layout,
@@ -175,7 +215,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       if (result.ok && orderStroke(action, before)) deps.sound?.('sound.order_given');
       if (!result.ok) {
         ui.refusal = refusalText(action, result.reason);
-        announce(say(ui.refusal), 'refusal');
+        spokenRefusal = say(ui.refusal);
+        announce(spokenRefusal, 'refusal');
       } else if (action.type === 'return_to') {
         announceWhere();
       }
@@ -220,8 +261,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     head.append(strip.node);
     const dock = h('div', 'rt-dock');
     dock.append(roster.node, side.node);
-    // In the order of the screen: the strip, the family and the side card, the notices at the right edge, the time bar.
-    hud.replaceChildren(head, dock, notices.node, timebar.node);
+    // In the order of the screen: the strip, the family and the side card, the notices at the right edge, the time bar, the compass.
+    hud.replaceChildren(head, dock, notices.node, timebar.node, ...(compass ? [compass.node] : []));
     return { strip, roster, notices, side, timebar, head };
   }
   let { strip, roster, notices, side, timebar, head } = buildParts();
@@ -255,7 +296,13 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
         return;
       case 'dismiss':
         if (notice.kind === 'carried') void ctx.act({ type: 'dismiss', notice: 'carried_over' });
-        else ui.dismissed.add(notice.id);
+        else if (notice.kind === 'food') {
+          const now = controller.view();
+          if (now) {
+            ui.foodDismissed = seasonId(now);
+            ui.foodDismissedAt = now.tick;
+          }
+        } else ui.dismissed.add(notice.id);
         update(true);
         focusOn('time-toggle');
         return;
@@ -287,6 +334,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       panelEscape = null;
       if (closing) {
         const back = openers.pop();
+        // The map is a tab stop again now that the panel is gone: in step before the focus goes back to it.
+        holdMap();
         if (!focusOn(back)) focusOn('time-toggle');
       }
       return;
@@ -327,6 +376,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   type Spoken = 'event' | 'refusal' | 'pause' | 'state';
   const ORDER: Readonly<Record<Spoken, number>> = { event: 0, refusal: 1, pause: 2, state: 3 };
   let pending: { readonly text: string; readonly kind: Spoken }[] = [];
+  /** The words of the refusal last said, while it stands. */
+  let spokenRefusal: string | null = null;
   function announce(text: string, kind: Spoken): void {
     if (pending.length === 0) {
       queueMicrotask(() => {
@@ -369,8 +420,15 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     return active.closest<HTMLElement>('[data-notice]')?.dataset['notice'] ?? null;
   }
 
+  /** Whether the notice for food that will not last stood at the last update: a screen reader hears it once when it comes, not on every refresh. */
+  let foodStood = false;
   function noticeInputs(view: RtView) {
     if (view.focus !== null) ui.dismissed.delete('focus');
+    // The notice for food that will not last: the dismissal is forgotten as `foodNotice` says, and the notice is said when it comes.
+    const food = foodNotice(view, ui.foodDismissed);
+    ui.foodDismissed = food.dismissed;
+    if (food.stands && !foodStood) for (const line of foodLines(view.food)) announce(say(line), 'event');
+    foodStood = food.stands;
     const held = controller.failure();
     const inputs = {
       view,
@@ -378,6 +436,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       carriedPause: controller.options().pause_at_season_end,
       events: ui.events,
       dismissed: ui.dismissed,
+      foodDismissed: ui.foodDismissed,
       failureSeen: held && ui.failureSeen === failureId(held, controller.clock()) ? held : null,
       focused: focusedNotice(),
       opened: ui.opened,
@@ -404,7 +463,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
    * (each named with its tick), the failure seen, how far the commission was read, the events a notice tells, a text being read and a
    * question. A notice or a pause that comes again comes with the same name, and must not stay hidden:
    * - another game drops all of it;
-   * - when the game goes back to tick T, what lies after T goes: an event is named by the tick it was told in, the tick that leads from
+   * - when the game goes back to tick T, what lies after T goes (a dismissal of the food notice too): an event is named by the tick it was told in, the tick that leads from
    *   it to the next, so one told at T or later comes again; a pause is named by the tick after it, so one at T came before T and does
    *   not come again. What lies before T stays, unopened notices too.
    * (The failure seen goes once no failure is held: `update`.)
@@ -419,12 +478,15 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       ui.opened.clear();
       ui.closed.clear();
       ui.dismissed.clear();
+      ui.foodDismissed = null;
+      foodStood = false;
       ui.failureSeen = null;
       ui.commissionStep = 0;
       ui.reading = null;
       ui.question = null;
       ui.refusal = null;
       spokenPauses = new Set();
+      stay.forget();
       return;
     }
     if (tick >= lastTick) return;
@@ -432,6 +494,8 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     const at = (name: string): number => Number(name.split(':')[1]);
     const eventLater = (name: string): boolean => name.startsWith('event:') && at(name) >= tick;
     ui.events = ui.events.filter((e) => e.tick < tick);
+    // A dismissal of the food notice made at this tick or later lies in what the game has gone back over: the notice stands again.
+    if (ui.foodDismissed !== null && ui.foodDismissedAt >= tick) ui.foodDismissed = null;
     if (ui.reading && ui.reading.tick >= tick) ui.reading = null;
     for (const name of [...ui.opened]) if (eventLater(name)) ui.opened.delete(name);
     for (const name of [...ui.dismissed]) if (eventLater(name)) ui.dismissed.delete(name);
@@ -457,7 +521,12 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     if (full) {
       // A list that closes, by whatever way (its own buttons, Escape, another tile, the drawer, a notice), ends a picking it started.
       const list = ui.side?.kind === 'member' && ui.side.list ? JSON.stringify([ui.side.member, ui.side.list]) : '';
-      if (listShown !== '' && list !== listShown) map.cancelPick();
+      if (listShown !== '' && list !== listShown) {
+        map.cancelPick();
+        // Its marks go with it (a list that opens sets its own).
+        map.markAim(null);
+        map.markZone(null);
+      }
       listShown = list;
     }
     // The member whose panel was opened last, by whatever way (a tile, a notice, the keyboard, a list): the worn tools' notice opens
@@ -468,12 +537,20 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     root.dataset['tick'] = String(view.tick);
     // Once the ark is complete and only looked at, the strip keeps the way back to the closing, the notes and the menu (rt.css).
     root.dataset['complete'] = String(view.complete);
+    nameMap(view.complete);
     strip.update(view);
     timebar.update(view);
     roster.update(view);
     side.update(view, full);
     notices.update(noticeInputs(view), ui.refusal);
+    // A refusal taken away takes its words out of the live region with it, as on the turn page: the region holds no refusal that no longer stands.
+    if (ui.refusal === null && spokenRefusal !== null) {
+      if (live.textContent === spokenRefusal) live.textContent = '';
+      spokenRefusal = null;
+    }
     renderPanel();
+    // Under a panel, the closing or another screen the map is a picture behind something: the player's input does not turn it.
+    holdMap();
     // A panel that holds the game closes the strip's cards: under it one would look pressable and take no click (step 29c).
     if (panelShown !== '' && ui.popover !== null) {
       ui.popover = null;
@@ -482,7 +559,110 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
     }
     if (panelShown !== '') syncPanelTime(dialog, controller.clock());
     if (full) announceClock();
+    if (full) measureMapFree(false);
+    stay.update(view);
     deps.onUpdate?.();
+  }
+
+  /**
+   * The map's name and role (step 32b), on the map's container, the stage's one child. The map is a tab stop while it is free (`syncMapStop`): its
+   * keys are the renderer's input on the window, which rests while a button has the focus. The name tells the keys of the state it is in: in play
+   * the arrows move the view or, while a place is being chosen, that place; at "Look at the ark" they move the view only.
+   */
+  function nameMap(looking: boolean): void {
+    const node = stage.firstElementChild;
+    if (!node) return;
+    syncMapStop(node);
+    if (node.getAttribute('role') !== 'group') node.setAttribute('role', 'group');
+    const label = t(looking ? 'ui.map.label_look' : 'ui.rt.map.label');
+    if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
+  }
+
+  /** The map is a tab stop while it is free, so that a keyboard player can reach the renderer's keys (they rest while a button has the focus). */
+  function syncMapStop(node: Element): void {
+    if (covered()) {
+      if (node.hasAttribute('tabindex')) node.removeAttribute('tabindex');
+      if (node.getAttribute('data-focus') === 'map') node.removeAttribute('data-focus');
+    } else {
+      if (node.getAttribute('tabindex') !== '0') node.setAttribute('tabindex', '0');
+      if (node.getAttribute('data-focus') !== 'map') node.setAttribute('data-focus', 'map');
+    }
+  }
+
+  /** What covers the map changed: the port holds the turn, and the container is a tab stop or is not. */
+  function holdMap(): void {
+    map.holdTurn(covered());
+    const node = stage.firstElementChild;
+    if (node) syncMapStop(node);
+  }
+
+  /** Something covers the screen: another screen, the closing, or a panel over the game. The map takes no tap and no key under it. */
+  function covered(): boolean {
+    return !active || underClosing || panelShown !== '';
+  }
+
+  // ---- Whether the map is free beside an open list of places (step 29b, map-free.ts): measured when such a list opens and when the
+  // window changes, never while something covers the screen. Where it is not, the list offers no choosing on the map (rt.css), and a
+  // picking under way ends.
+  let freeMeasured = '';
+  function measureMapFree(again: boolean): void {
+    const open = ui.side?.kind === 'member' ? ui.side.list : null;
+    if (!map.canPick || !open || (open.kind !== 'role' && open.order !== 'explore')) {
+      freeMeasured = '';
+      delete root.dataset['mapFree'];
+      delete root.dataset['mapFreeSide'];
+      delete root.dataset['mapFreeShare'];
+      return;
+    }
+    if (typeof document.elementFromPoint !== 'function') return;
+    // Under a panel nothing is measured (it covers the map): a change asked for then is measured once the panel has gone.
+    if (covered()) {
+      if (again) freeMeasured = '';
+      return;
+    }
+    // Once for each list that opens; again when the window changes (`onResize`) or the language does (`refresh`).
+    if (!again && listShown === freeMeasured) return;
+    freeMeasured = listShown;
+    // Measured with the list as it is drawn with its button, so that the answer does not depend on the one before.
+    const was = root.dataset['mapFree'];
+    delete root.dataset['mapFree'];
+    const box = stage.getBoundingClientRect();
+    const cell = MAP_FREE_GRID_PX;
+    const cols = Math.floor(box.width / cell);
+    const rows = Math.floor(box.height / cell);
+    const free: boolean[] = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const hit = document.elementFromPoint(box.left + (c + 0.5) * cell, box.top + (r + 0.5) * cell);
+        free.push(hit !== null && hit !== stage && stage.contains(hit));
+      }
+    }
+    const measured = mapFreeOf(free, cols, rows, cell);
+    const enough = mapFreeEnough(measured);
+    root.dataset['mapFree'] = enough ? '1' : '0';
+    // What was measured, for tests and reports: the side of the largest free square and the share free.
+    root.dataset['mapFreeSide'] = String(measured.side);
+    root.dataset['mapFreeShare'] = measured.share.toFixed(3);
+    if (!enough && was === '1') {
+      // A picking under way (its line is shown) ends, and the player hears why, once.
+      const picking = root.querySelector('.rt-pick-hint:not([hidden])') !== null;
+      map.cancelPick();
+      if (picking) announce(t('ui.rt.pick.ended'), 'state');
+    }
+  }
+  /**
+   * The measure after a change of the window, once it has settled: MAP_FREE_SETTLE_MS after the last resize event, and only while a list
+   * of places is open (a drag of the window's edge sends many events, and each measure tries thousands of points).
+   */
+  let freeAfterResize: ReturnType<typeof setTimeout> | null = null;
+  function measureMapFreeSoon(): void {
+    if (freeAfterResize !== null) clearTimeout(freeAfterResize);
+    freeAfterResize = null;
+    if (!(ui.side?.kind === 'member' && ui.side.list)) return;
+    freeAfterResize = setTimeout(() => {
+      freeAfterResize = null;
+      measureMapFree(true);
+    }, MAP_FREE_SETTLE_MS);
   }
 
   // ---- Keys: Space pauses and resumes, 1, 2 and 3 choose a speed, Escape closes what is open.
@@ -550,6 +730,7 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   const onResize = (): void => {
     update(true);
     fitUnderStrip();
+    measureMapFreeSoon();
   };
   window.addEventListener('resize', onResize);
 
@@ -569,6 +750,12 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   stripWatch?.observe(head);
 
   const stops = [
+    // A tap on one of the eight on the map opens that member's panel, as a tap on their tile does (never while something covers the screen).
+    map.onMemberTapped?.((member) => {
+      if (covered() || (ui.side?.kind === 'member' && ui.side.member === member)) return;
+      ctx.open(() => (ui.side = { kind: 'member', member, list: null }));
+    }) ?? (() => undefined),
+    map.coveredBy?.(covered) ?? (() => undefined),
     controller.subscribe(() => update(true)),
     controller.subscribeTime(() => update(false)),
     controller.subscribeEvents((events: readonly TickedEvent[]) => {
@@ -593,10 +780,38 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
   let active = true;
   /** The closing stands over the screen (the shell's): its keys do nothing under it either. */
   let underClosing = false;
+
+  /** The newest request to frame the ark: an older one that is still waiting neither asks the port nor writes the mark. */
+  let framingGen = 0;
+  /** The closing frames the ark (the map's port does it, once the map has drawn its first frame). */
+  function frameArk(panel: HTMLElement | null): void {
+    if (!map.frameArk) return;
+    const gen = ++framingGen;
+    root.dataset['arkFramed'] = '0';
+    // The closing shows again over a map that was hidden (the menu was over it): hidden, the map has no size, and it measures its container
+    // again only in the frame after it is shown. A framing asked before that is measured on a map without a size and ends at the farthest
+    // zoom, away from the ark. So the ark is framed after that frame, not before.
+    void afterNextFrames(2)
+      .then((): Promise<boolean> | false =>
+        gen !== framingGen ? false : map.frameArk!((frame) => {
+        if (panel && !panel.isConnected) return null;
+        // Below the strip, beside or above the panel while it stands. Unlike the turn page's, the strip stays over the map under the
+        // closing too (its way back, the notes and the menu), so the ark is kept below it then as well (step 32b).
+        const top = Math.max(0, head.getBoundingClientRect().bottom - frame.top);
+        const r = panel?.getBoundingClientRect();
+        return { top, panel: r ? { left: r.left - frame.left, top: r.top - frame.top, right: r.right - frame.left, bottom: r.bottom - frame.top } : null };
+        }),
+      )
+      .then((framed) => {
+        if (framed && gen === framingGen) root.dataset['arkFramed'] = '1';
+      });
+  }
   update(true);
   root.dataset['layout'] = layout;
   fitUnderStrip();
   root.dataset['ready'] = '1';
+  // The screen stands: the map's port hears that it can be seen (the shell hides a screen it builds under another one in the same step).
+  map.visible?.(true);
 
   return {
     root,
@@ -607,15 +822,19 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       stripWatch?.unobserve(head);
       ({ strip, roster, notices, side, timebar, head } = buildParts());
       stripWatch?.observe(head);
+      compass?.refresh();
       panelShown = '';
       update(true);
       fitUnderStrip();
+      measureMapFree(true);
       focusOn(focused);
     },
     setActive: (next) => {
       if (next === active) return;
       active = next;
       root.hidden = !next;
+      map.visible?.(next);
+      holdMap();
       if (!next) return;
       // A panel that stood while the screen was hidden is drawn again, so that it takes the focus now that it can be seen.
       panelShown = '';
@@ -624,16 +843,29 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       fitUnderStrip();
     },
     setClosing: (next) => {
+      const was = underClosing;
       underClosing = next;
       root.dataset['closing'] = String(next);
+      holdMap();
+      // The closing's panels are gone and the ark is looked at: it is framed once more, in the whole map below the strip. Nothing moves the
+      // camera after that.
+      if (was && !next && controller.status().kind === 'complete') frameArk(null);
     },
+    frameArk,
     texts: () => shownTexts,
+    sayPauses: () => {
+      spokenPauses = new Set();
+      announceClock();
+    },
     dispose: () => {
+      stay.dispose();
       for (const stop of stops) stop();
+      compass?.dispose();
       stripWatch?.disconnect();
       document.removeEventListener('keydown', holdOnce, true);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
+      if (freeAfterResize !== null) clearTimeout(freeAfterResize);
       map.dispose();
       root.remove();
     },

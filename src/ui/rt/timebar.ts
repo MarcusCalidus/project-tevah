@@ -16,6 +16,7 @@ import { rtGlyph } from './glyphs.ts';
 import { say } from './keys.ts';
 import { timeModel } from './logic.ts';
 import { setText } from './strip.ts';
+import { setWordsWhole } from '../text.ts';
 
 const SPEED_KEYS = {
   1: { label: 'ui.rt.time.speed_1', name: 'ui.rt.time.speed_1_name' },
@@ -99,7 +100,7 @@ export function buildTimeBar(ctx: RtCtx): TimeBar {
     setText(season, t(seasonKey(model.season)));
     setText(spoken, say(model.calendar));
     why.hidden = model.paused === null;
-    setText(why, model.paused ? say(model.paused) : '');
+    setWordsWhole(why, model.paused ? say(model.paused) : '');
   }
 
   return { node: bar, update };

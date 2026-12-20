@@ -4,10 +4,9 @@ import { DESIGN_SECTIONS } from '../../../src/sim/ids.ts';
 import type { SectionId, StageId } from '../../../src/sim/ids.ts';
 import { getMap } from '../../../src/sim/mapgen.ts';
 import { draw } from '../../../src/sim/random.ts';
-import { resolveSeason } from '../../../src/sim/resolve.ts';
 import { newGame } from '../../../src/sim/newgame.ts';
 import type { MemberId, SkillId } from '../../../src/sim/ids.ts';
-import type { GameState, Order, SeasonPlan, SeasonResult } from '../../../src/sim/types.ts';
+import type { GameState, Order, SeasonPlan } from '../../../src/sim/types.ts';
 import { DISAGREEMENT_CHANCE } from '../../../src/sim/data/unity.ts';
 
 export const map = getMap();
@@ -71,16 +70,6 @@ export function quietSeed(turn = 0, from = 1): number {
 /** A fresh, quiet game: no disagreement in its first season. */
 export function quietGame(): GameState {
   return newGame(quietSeed());
-}
-
-/** Resolves and asserts success. */
-export function ok(result: SeasonResult): Extract<SeasonResult, { ok: true }> {
-  if (!result.ok) throw new Error(`season failed: ${JSON.stringify(result.failure)}`);
-  return result;
-}
-
-export function resolveOk(state: GameState, p: SeasonPlan): Extract<SeasonResult, { ok: true }> {
-  return ok(resolveSeason(state, p));
 }
 
 /** Deep-freezes plain data so that any change to it throws. */

@@ -66,6 +66,288 @@
       "sha256": "0246c7ba780a8c831398fa0bbc236513238f5730f9b856fe9e63f8586128e7d4"
     },
     {
+      "path": "assets/audio/music/clearing.aac",
+      "kind": "music",
+      "title": "Clearing, the piece music.clearing, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "04-clearing.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "8a0b100ddc23da3f53078e85a6bd0be3a55754ff1b43c5b8cfd6a3536a8dfcfa"
+    },
+    {
+      "path": "assets/audio/music/coating.aac",
+      "kind": "music",
+      "title": "Coating, the piece music.coating, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "14-coating.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "44e3915c08e2d199caaf17df3a7a836e3301a85582e143740b8c14d146236d55"
+    },
+    {
+      "path": "assets/audio/music/compartments.aac",
+      "kind": "music",
+      "title": "Compartments, the piece music.compartments, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "12-compartments.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "272b61a7647c4d7d4e6624c76a39a611ca25f5956b44e0db87c18fcec628aae4"
+    },
+    {
+      "path": "assets/audio/music/danger.aac",
+      "kind": "music",
+      "title": "Danger, the piece music.danger, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "11-danger.wav",
+      "builtOn": [
+        {
+          "name": "Scale of Huzzam Makam",
+          "author": "ajaysm",
+          "page": "https://freesound.org/s/194637/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        },
+        {
+          "name": "ney.wav",
+          "author": "xserra",
+          "page": "https://freesound.org/s/115398/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). Its ney come from an instrument library that holds Freesound recordings, cut, cleaned, tuned and looped by the library's maker; those under CC BY 4.0 are listed under \"builtOn\" and credited, all of them modified; the others need no credit.",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "f7c88f36497ad758eb160294ddaa913b86f96ac9e6e4eea814ab635f1f4e1ebe"
+    },
+    {
+      "path": "assets/audio/music/decks.aac",
+      "kind": "music",
+      "title": "Decks, the piece music.decks, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "10-decks.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "638562ee3d1d8ccc728403c5cdf03823b643d30a9a35a491460bebd987e79e1e"
+    },
+    {
+      "path": "assets/audio/music/finished_ark.aac",
+      "kind": "music",
+      "title": "Finished ark, the piece music.finished_ark, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "18-finished-ark.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "81eb48433bcd5ed92d3b84242d85f9b8364114cae07b023777547f06344e3eac"
+    },
+    {
+      "path": "assets/audio/music/frame.aac",
+      "kind": "music",
+      "title": "Frame, the piece music.frame, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "06-frame.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "d4c711806375cf245272d06bb6a7ee2be5c716beb572f96a77ca2bc5ba79573b"
+    },
+    {
+      "path": "assets/audio/music/intro.aac",
+      "kind": "music",
+      "title": "Intro, the piece music.intro, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "02-intro.wav",
+      "builtOn": [
+        {
+          "name": "Scale of Huzzam Makam",
+          "author": "ajaysm",
+          "page": "https://freesound.org/s/194637/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        },
+        {
+          "name": "ney.wav",
+          "author": "xserra",
+          "page": "https://freesound.org/s/115398/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        },
+        {
+          "name": "Rebab",
+          "author": "redafs",
+          "page": "https://freesound.org/s/348175/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). Its ney and rababah come from an instrument library that holds Freesound recordings, cut, cleaned, tuned and looped by the library's maker; those under CC BY 4.0 are listed under \"builtOn\" and credited, all of them modified; the others need no credit.",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "b5be54882e97750c42187aaf5efd75ac387b09d9970409d2b5ecf8ac341e97a9"
+    },
+    {
+      "path": "assets/audio/music/market.aac",
+      "kind": "music",
+      "title": "Market, the piece music.market, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "07-market.wav",
+      "builtOn": [
+        {
+          "name": "zurna_0001_[turkish]_4_shots_mono.flac",
+          "author": "cdrk",
+          "page": "https://freesound.org/s/18661/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). Its mizmar come from an instrument library that holds Freesound recordings, cut, cleaned, tuned and looped by the library's maker; those under CC BY 4.0 are listed under \"builtOn\" and credited, all of them modified; the others need no credit.",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "8317ae3c5947a26900fc1dcb8d3a4d53e16f8f9bb8ecd97d0d8d2beb9bf49a67"
+    },
+    {
+      "path": "assets/audio/music/mourning.aac",
+      "kind": "music",
+      "title": "Mourning, the piece music.mourning, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "13-mourning.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "1cc9ca7667ea1951ea037dcdf28efaa24ab81fafaa287c83bb4947d3d362cdd3"
+    },
+    {
+      "path": "assets/audio/music/not_yet.aac",
+      "kind": "music",
+      "title": "Not yet, the piece music.not_yet, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "15-not-yet.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "026eb5c7e9950b1a091b529f56e1864580c15f77177c6f130105ac6c2ecae5ed"
+    },
+    {
+      "path": "assets/audio/music/opening.aac",
+      "kind": "music",
+      "title": "Opening, the piece music.opening, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "03-opening.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "0dd0bab05692ecef0c9f84c7241a30e6929f53c424bd4fb7946d7be82e665360"
+    },
+    {
+      "path": "assets/audio/music/seasons.aac",
+      "kind": "music",
+      "title": "Seasons, the piece music.seasons, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "05-seasons.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "8506c8ab810905a7601891e185ce7329085675fcf6975ec476315eb13929cc13"
+    },
+    {
+      "path": "assets/audio/music/stores.aac",
+      "kind": "music",
+      "title": "Stores, the piece music.stores, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "17-stores.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "6de2c9c49956e19151856097662f6bb183d04608cee18757e81264d778b3ced9"
+    },
+    {
+      "path": "assets/audio/music/title_theme.aac",
+      "kind": "music",
+      "title": "Title theme, the piece music.title_theme, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "01-title-theme.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "f807f6a8b26ea1c0653644af98e6ecf53c3592efc9b74372978ee6e3a22c025a"
+    },
+    {
+      "path": "assets/audio/music/warning.aac",
+      "kind": "music",
+      "title": "Warning, the piece music.warning, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "08-warning.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "4b09c2dccaa54f7f667b6ee0c1a2289c2f3e4259b5deb1171fa47a368ca11a1a"
+    },
+    {
+      "path": "assets/audio/music/window.aac",
+      "kind": "music",
+      "title": "Window, the piece music.window, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "16-window.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "98d910a267d21985c5bb06d5639eaa2f2c24cfdd23e28cbd33b4d6f14136ad3e"
+    },
+    {
+      "path": "assets/audio/music/worship_evening.aac",
+      "kind": "music",
+      "title": "Worship evening, the piece music.worship_evening, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "09-worship-evening.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "8a5e2e58cc9e97a263495388f3b9dbd8bd03bba694ac67df8111059cd6979e92"
+    },
+    {
       "path": "assets/fonts/literata/Literata-VF.woff2",
       "kind": "font",
       "title": "Literata: variable text serif (weight 200 to 900, optical size 7 to 72), upright; the interface's text face: headings, event, report and instruction texts, notes, closing",
@@ -98,8 +380,8 @@
       "source": "tools/blender/models_ark.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-07",
-      "sha256": "d3341a4028b709870c3468a38488c591eeb4b80dd54278fb919c6d297d709464"
+      "date": "2026-12-14",
+      "sha256": "b59ea4e71c6725d21d1e8fe060c438247587fdc552b362d5202b56a40f16b118"
     },
     {
       "path": "assets/models/ark_bay_end_lod1.glb",
@@ -108,8 +390,8 @@
       "source": "tools/blender/models_ark_lod.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-07",
-      "sha256": "3fa8b4548dc11450a2dcb04278a1a55ed1075455d960c2591e58a04421f383b2"
+      "date": "2026-12-14",
+      "sha256": "d6027475baeb8d065aaac4551889437884383aed163bc152bdadeba58c9bd293"
     },
     {
       "path": "assets/models/ark_bay_mid.glb",
@@ -118,8 +400,8 @@
       "source": "tools/blender/models_ark.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "8c9ef00f5241a01eac0046db859f02fea4ad74ffa80166266f9db9bb6bdaa908"
+      "date": "2026-12-14",
+      "sha256": "be5df2a42dba29ebb909b20340f03b37eb21127e8e4e62045ba1a1fa8a2577b7"
     },
     {
       "path": "assets/models/ark_bay_mid_lod1.glb",
@@ -128,8 +410,8 @@
       "source": "tools/blender/models_ark_lod.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "006ae7ee6c7b64ccebfdac1917c642272fe24b67cc351ff9857945fdfe55823a"
+      "date": "2026-12-14",
+      "sha256": "0ac81031be21851e7ced2492ff2e532ebe0a81da89f785fd931322b6e4ecfb22"
     },
     {
       "path": "assets/models/ark_beam_stack.glb",
@@ -144,12 +426,12 @@
     {
       "path": "assets/models/ark_chips.glb",
       "kind": "model",
-      "title": "A heap of chips from hewing",
+      "title": "Chips from hewing, scattered flat on the ground",
       "source": "tools/blender/models_ark_gear.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "889a164125c8581107cd40b5d3bf9357562a6c558953f5989b544ad5907e89b7"
+      "date": "2026-12-14",
+      "sha256": "640430bc9a1c41e511a18aa1c112a9b9053ca3b111b62404c0ccaa2096b8c36b"
     },
     {
       "path": "assets/models/ark_climb_pole.glb",
@@ -168,18 +450,18 @@
       "source": "tools/blender/models_ark_lod.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "2f30ecb6d5ded45da8b870200a4cd89d0cca6c6645b5b2564a23c5116317e9ba"
+      "date": "2026-12-14",
+      "sha256": "1e143d3080d1d2e13ed3a43ba40cebbafc3ac31492d8493a89dbba7d523c3b02"
     },
     {
       "path": "assets/models/ark_hewing.glb",
       "kind": "model",
-      "title": "A log on two trestles, half hewn square, chips beneath",
+      "title": "A log lying low on the ground, hewn square, chips scattered beside it",
       "source": "tools/blender/models_ark_gear.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "baeed3b06f054104f8adf8cc033fa29d7dc69592a714d5e03ce220fb528f65a8"
+      "date": "2026-12-14",
+      "sha256": "ff8219f6626b91ec9d0850401a34128bafc88650d188fcc5c868d05d888bd564"
     },
     {
       "path": "assets/models/ark_plank_stack.glb",
@@ -234,12 +516,12 @@
     {
       "path": "assets/models/ark_tar_pot.glb",
       "kind": "model",
-      "title": "A pot of tar over a fire pit with a stirring pole leaning in it",
+      "title": "A pot of tar over a fire pit",
       "source": "tools/blender/models_ark_gear.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "f6cb5cd12e674d2f37a57468de4cf84dbe208bfd87dfe6b8f4121e9f7d726c67"
+      "date": "2026-12-14",
+      "sha256": "262f0683fed0cb94013ee7eff5008fe3c628b644ec03299a16857466fecf93b8"
     },
     {
       "path": "assets/models/beam_stack.glb",
@@ -598,8 +880,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "82760c90e65093f555803e153451f9716c65940d8ff672fa1246d587e1443c9f"
+      "date": "2026-12-14",
+      "sha256": "0e527717d35610e37d14e967357d363e4fe8c8c1397860896b2925c01e08c8e8"
     },
     {
       "path": "assets/models/dwelling_b_lod1.glb",
@@ -608,8 +890,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "f055e468b7c335f54dba552fac4ac7f9c4e186ea1b9e0635dc8aa6191b6b13a0"
+      "date": "2026-12-14",
+      "sha256": "c098408057f79a588adc4017c01c3aeaf078ef9eb324f9b026ff393a67f4465b"
     },
     {
       "path": "assets/models/dwelling_c.glb",
@@ -618,8 +900,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "de5fcaf54e402a2f784c8d513988a68350cc51340f2dfb330fd25a1045c3ba64"
+      "date": "2026-12-14",
+      "sha256": "9da3cc8a4133a3de0dd07c01a2210e5d8c4daa34e61f6a81fc80037e7ec735b5"
     },
     {
       "path": "assets/models/dwelling_c_lod1.glb",
@@ -628,8 +910,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "143cfd2f182f1f2f32e6c07ad6e39511aa10f4ac60b5b9d22a034254c6d6a1fb"
+      "date": "2026-12-14",
+      "sha256": "a997310ec405ab235e64c7806e68a677e4874b18f368a9a38c77e958d910d48a"
     },
     {
       "path": "assets/models/dwelling_d.glb",
@@ -658,8 +940,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "651d20a6962027645f00f51043ca350bc7fccb7dc71905e1c328f47520a423f4"
+      "date": "2026-12-14",
+      "sha256": "afdb3b4878ed96f943cc67d3140877d466a219b9f12642f3b4982852a3352849"
     },
     {
       "path": "assets/models/fern_a.glb",
@@ -778,7 +1060,7 @@
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; two more joints for the long hair down the back (hair, hair_low), which the moves turn so that it lies on the back; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "builtOn": [
         {
           "name": "Human Basemeshes (the body)",
@@ -796,7 +1078,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "beabdb111b213e08a658a351070c29b88f65304979c0a3992f00828751020760"
+      "sha256": "f02642349c01642ef0a2c2cdeeb7373c779b52958e6a78a65b557a4974a1cfd9"
     },
     {
       "path": "assets/models/figure_ham_wife_lod1.glb",
@@ -807,7 +1089,7 @@
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; two more joints for the long hair down the back (hair, hair_low), which the moves turn so that it lies on the back; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "builtOn": [
         {
           "name": "Human Basemeshes (the body)",
@@ -825,7 +1107,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "07c2d90601fb52e09c156a8157f771470f2194a253a33264e35f62feccaab15a"
+      "sha256": "aaa0276f8a913eec52913af37c238623c2b25ffad42de26897bf17108ff22e75"
     },
     {
       "path": "assets/models/figure_japheth.glb",
@@ -894,7 +1176,7 @@
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; two more joints for the long hair down the back (hair, hair_low), which the moves turn so that it lies on the back; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "builtOn": [
         {
           "name": "Human Basemeshes (the body)",
@@ -912,7 +1194,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d4cf6477462da4474771b637e9b7a53dad567f21bb2d43c9b68e238c9b64e6bc"
+      "sha256": "cd6337a6a09c7fadf5285ab04e5feaf8c2f4a64d785ca36fdca7d68f4a4a2971"
     },
     {
       "path": "assets/models/figure_japheth_wife_lod1.glb",
@@ -923,7 +1205,7 @@
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; two more joints for the long hair down the back (hair, hair_low), which the moves turn so that it lies on the back; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "builtOn": [
         {
           "name": "Human Basemeshes (the body)",
@@ -941,7 +1223,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "fd0bb85a843a3aa3871894db9d95778db793f49c0bb75181a0d66670216689c4"
+      "sha256": "f9fd29424fe0cabcc3041623fbadd0c93c1cb4312dffdac13d33006603dd9fdf"
     },
     {
       "path": "assets/models/figure_moves.glb",
@@ -950,8 +1232,8 @@
       "source": "tools/blender/figures_moves.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "7176a912bbda05bacd4af1e27ca7f4232b3ce5fedca64f9dce9ebfded6fcf359"
+      "date": "2026-12-15",
+      "sha256": "774188a68bc7ae31bb7edf009e2c41ab111989f0da5471d5051d560a7a9cf2ac"
     },
     {
       "path": "assets/models/figure_noah.glb",
@@ -1202,8 +1484,8 @@
       "source": "tools/blender/models_plants.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "ba8bc4f3a305691e71e43ab24602c556cfcf39d018c1b347c85b750d82f8183f"
+      "date": "2026-12-14",
+      "sha256": "b494405e80d7889a27d43b9c915d998289d512f6dad180a9b440e3c0c93e34e8"
     },
     {
       "path": "assets/models/grass_patch_b.glb",
@@ -1212,8 +1494,8 @@
       "source": "tools/blender/models_plants.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "2fd857e84df87b9399509ed2f41b9c3e9cc0d11da22c79c95e1cd2e1759fcfad"
+      "date": "2026-12-14",
+      "sha256": "6c07b015c080876872d72d26d05b285a72e1e1a0935c607638a720aa8ddecc29"
     },
     {
       "path": "assets/models/grass_patch_c.glb",
@@ -1222,8 +1504,8 @@
       "source": "tools/blender/models_plants.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "2438b131a4f8fad299a66c002c3a0df0b0bb0000740685a62afab3ef03d8dbfa"
+      "date": "2026-12-14",
+      "sha256": "fdaa711326155ab4254f02bd93d7edb5363e60a7e821c755f3d29228fa32000b"
     },
     {
       "path": "assets/models/herd_billy.glb",
@@ -1243,8 +1525,8 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "date": "2026-12-06",
-      "sha256": "070323a5f3af72df9bbd7741e91dfbdea0e266aa96ae9544a1fd44550f093b15"
+      "date": "2026-12-14",
+      "sha256": "13b3c53005811b3678b9f0c3f1d39810ec924f4dfc8fe883c73965a6b854aa82"
     },
     {
       "path": "assets/models/herd_billy_lod1.glb",
@@ -1264,19 +1546,19 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "date": "2026-12-06",
-      "sha256": "e38806ccfe49066124c984f9a2d57b5c2baf1abfc3073f46eb379ffa6964b0e6"
+      "date": "2026-12-14",
+      "sha256": "8ea1d9eb845b292d53e512d41fe77c3dce26852aa2942a4781fbb8cd043f6043"
     },
     {
       "path": "assets/models/herd_bull.glb",
       "kind": "model",
       "title": "Bull: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
       "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "author": "Quaternius; horns, colours, reduction and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
       "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
-      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's bull mesh (glTF/Bull.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.31 from the pack's units to metres; ambient occlusion baked into the colours",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's bull mesh (glTF/Bull.gltf) without its horns, its ears hanging down beside the cheeks, reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; the horns are our own script's (models_animals.py CATTLE_HORNS: swept up and back from the poll); scaled 0.31 from the pack's units to metres; ambient occlusion baked into the colours",
       "builtOn": [
         {
           "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
@@ -1287,18 +1569,18 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "c6f319db946a7bee75bb9336937ac57a69c4dac857b07f9667b1cf6e33883be8"
+      "sha256": "096158a1d27dd8eaeb41913081fac825f5da0162ea67e687b522297e8dc68a42"
     },
     {
       "path": "assets/models/herd_bull_lod1.glb",
       "kind": "model",
       "title": "Bull: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
       "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "author": "Quaternius; horns, colours, reduction and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
       "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
-      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's bull mesh (glTF/Bull.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.31 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's bull mesh (glTF/Bull.gltf) without its horns, its ears hanging down beside the cheeks, reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; the horns are our own script's (models_animals.py CATTLE_HORNS: swept up and back from the poll); scaled 0.31 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
       "builtOn": [
         {
           "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
@@ -1309,18 +1591,18 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "cea882e9b8e690253ec2916b80ef60f637c25981b4c7c23c954c58be7f5d2920"
+      "sha256": "3a2a74152f2258c21e9abd5882b6cc7131a907871445aada8c106f1fab699114"
     },
     {
       "path": "assets/models/herd_cow.glb",
       "kind": "model",
       "title": "Cow: a herd animal, skinned on the shared skeleton of the herd, in the rest pose",
       "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "author": "Quaternius; horns, colours, reduction and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
       "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
-      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) without its horns, its ears hanging down beside the cheeks, reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; the horns are our own script's (models_animals.py CATTLE_HORNS: swept up and back from the poll); scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours",
       "builtOn": [
         {
           "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
@@ -1331,18 +1613,18 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "5a42706be28b57ff2eeb0c1531dfde1421655f34efaf3a8c7cec0dfb68abc237"
+      "sha256": "b6248bbccc89d679e802e65535ac114e3f27ffd256e8ccafdf437aeadce1aac8"
     },
     {
       "path": "assets/models/herd_cow_lod1.glb",
       "kind": "model",
       "title": "Cow: a herd animal, skinned on the shared skeleton of the herd, in the rest pose (low detail for distance)",
       "source": "https://quaternius.com/packs/ultimateanimatedanimals.html",
-      "author": "Quaternius; colours, reduction and conversion: Project Tevah",
+      "author": "Quaternius; horns, colours, reduction and conversion: Project Tevah",
       "licence": "CC0-1.0",
       "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/",
       "note": "Licence as read on 2026-12-06: the pack's own page gives CC0 and links the CC0 deed; the License.txt in the pack's download folder (sha256 83d8959f9fc56353ed571fbe2dc52e4bcd64508e2399501cd45ac2ce3df0bf8c) says CC0 1.0 Universal. The author's site-wide licence text (quaternius.com/license.html, Quaternius Asset License v1.0, updated 28 Aug 2026) is stricter than the pack's own CC0 statement: it forbids passing the assets on as assets. The maintainer decided on 2026-12-06 that the pack's own statement counts (decision 105). Files of the pack used, through the build input tools/blender/base/quaternius_animals.json: glTF/Cow.gltf (sha256 b04af067688d9fadf1395b4456dbf3117c2f760fb49e704ee5c8b6391fc8adb5) and glTF/Bull.gltf (sha256 535da2992eb125d517725159a2eddeb520b72595bcb3021985fc43d2c84bff76), downloaded 2026-12-06.",
-      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
+      "conversion": "tools/blender/models_animals.py and animals_build.py: the pack's cow mesh (glTF/Cow.gltf) without its horns, its ears hanging down beside the cheeks, reduced by edge collapse, recoloured to the palette (the eyes dark), weights kept; the horns are our own script's (models_animals.py CATTLE_HORNS: swept up and back from the poll); scaled 0.3 from the pack's units to metres; ambient occlusion baked into the colours; reduced to at most 300 triangles",
       "builtOn": [
         {
           "name": "Ultimate Animated Animal Pack (skeleton, weights and clips; the cow's and the bull's meshes)",
@@ -1353,7 +1635,7 @@
         }
       ],
       "date": "2026-12-06",
-      "sha256": "e7827ff086b8881e7e772d56efc87c2fc696305c1b846c846e62d1f70ca12af1"
+      "sha256": "d3f4d426845e62fffd0a78aae1e6a0645538709c10cc7be453340ce3943d11d6"
     },
     {
       "path": "assets/models/herd_ewe.glb",
@@ -1479,8 +1761,8 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "date": "2026-12-06",
-      "sha256": "d59d78e7d686a2b35ad834c5eab61905c4b6bc0d0cfc58fef762a2c5dd4a932b"
+      "date": "2026-12-14",
+      "sha256": "b17d93db691df2c3059a8d550548775ab05c4cfd1c534c6921bfcc9104b41c98"
     },
     {
       "path": "assets/models/herd_nanny_lod1.glb",
@@ -1500,8 +1782,8 @@
           "licencePage": "https://creativecommons.org/publicdomain/zero/1.0/"
         }
       ],
-      "date": "2026-12-06",
-      "sha256": "201acad00bae52916f8990bf78c844beaa09e2101ba5d81ab951c66049895537"
+      "date": "2026-12-14",
+      "sha256": "4ecb3422d20e7ce39a360494285416c44a328cd5d4a308d389569aff189f3a7c"
     },
     {
       "path": "assets/models/home_courtyard.glb",
@@ -1510,8 +1792,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "74403b4d39ccfa4bad1a378a83a8d5546d5cb54a8a988eedc40893fe1e74fbaa"
+      "date": "2026-12-14",
+      "sha256": "b9066bbf11cbed1c83591a1071ae9bda0827f7ec95c3b6e57d50c8bbabe55431"
     },
     {
       "path": "assets/models/home_courtyard_lod1.glb",
@@ -1520,8 +1802,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "deee3e3b7b13414d78b561dd2a43138cec1d894ccbfbf2d44820895cf481773e"
+      "date": "2026-12-14",
+      "sha256": "34cd3053c42a60fc80a9d4753ae6e17f3ade6c18ae521f5b4c1fb4888b1fc198"
     },
     {
       "path": "assets/models/log_pile.glb",
@@ -1536,32 +1818,32 @@
     {
       "path": "assets/models/market_stall_a.glb",
       "kind": "model",
-      "title": "Market stall: an undyed cloth awning sagging between four corner poles, pots, bowls and a basket on a low board and on the ground",
+      "title": "Market stall: an undyed cloth awning sagging between four corner poles, square baskets on a low board and on the ground, clay pots under the awning",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "5f523d991ad55f3e494a404be08d023fc2f6c5fb00ef0bd7b041030e646b3f47"
+      "date": "2026-12-14",
+      "sha256": "df7137d4e842c549a7a498cc8071d3b7db51e4ae19423b39ba44f497004b272a"
     },
     {
       "path": "assets/models/market_stall_b.glb",
       "kind": "model",
-      "title": "Market stall: an ochre cloth awning on four corner poles, baskets and bowls on a low board and on the ground",
+      "title": "Market stall: an ochre cloth awning on four corner poles, square baskets on a low board and on the ground, clay pots under the awning",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "1ac373cd0a255d69f5673bed6f83695ea2276784d0e509062f8735bc6573ce3e"
+      "date": "2026-12-14",
+      "sha256": "85b906e66842e81d818f0db5ea1babc20abf6b34d1e6fc32541dcbfbff146fb2"
     },
     {
       "path": "assets/models/market_stall_c.glb",
       "kind": "model",
-      "title": "Market stall: a sage cloth awning on four corner poles, jars and bowls on a low board and on the ground",
+      "title": "Market stall: a sage cloth awning on four corner poles, square baskets on a low board and on the ground, clay pots under the awning",
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "1a705b08615c70dd64da6ab8c9f52b89cafa11bdb45e3854ae06169827513323"
+      "date": "2026-12-14",
+      "sha256": "37130e3c640b86084ebb2c9999a0abdf17c579f5cfa0d73ba10218362f83542e"
     },
     {
       "path": "assets/models/nephilim_a.glb",
@@ -1590,7 +1872,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "da7778b01375337e9dae3499c18f2bcda9e0f2eab1ec13885c67fd9d63f5fd99"
+      "sha256": "d50efed2cb4403401869d1d40a245ee3fe4e627888d940a736028e751fb6682f"
     },
     {
       "path": "assets/models/nephilim_a_lod1.glb",
@@ -1619,7 +1901,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "44549768e97c60d19229b584ffb22e90c340e7417b80c490fac6152b4328a9de"
+      "sha256": "8cad461dc5ccf385722c43802ff232a784a20669f168a1875e9b9d89976f6fef"
     },
     {
       "path": "assets/models/nephilim_b.glb",
@@ -1648,7 +1930,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "d0423c2b821ca3cebcdf37cbb59efd448ffa9d55cea3ac56c71d1f3e0a1565a9"
+      "sha256": "49a1aded1031348f100f9a2f462be9a34a0912eb542389f7891f9e6aa503e12e"
     },
     {
       "path": "assets/models/nephilim_b_lod1.glb",
@@ -1677,7 +1959,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "50b93b643998467e02d4e86d812a1f7c8fcf523ad218f561a3e3112a240ed4a6"
+      "sha256": "1855f23b927072dddeef5696b90a3bc40baee55e553894dba7b06907f80193b5"
     },
     {
       "path": "assets/models/nephilim_c.glb",
@@ -1706,7 +1988,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "a418b0cfc5cea1b54321a135d84d5fe1454401f09fa7b0c36c0c0458690e279b"
+      "sha256": "3d9bebf6bcac6ca4bfa93d9de52dae61c75634efdfcc0cd093c3dcb39a9bf628"
     },
     {
       "path": "assets/models/nephilim_c_lod1.glb",
@@ -1735,7 +2017,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "416a3f43f6e6b9397123f26cc268cdab0da7a96ec20d0d6f2f463208fda563b7"
+      "sha256": "19d1a45b3ddfe7cd418e768acdfc45e98bb251ae6ac79a0997ffbba82f21648b"
     },
     {
       "path": "assets/models/pebbles_a.glb",
@@ -1774,8 +2056,8 @@
       "source": "tools/blender/models_camp.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "f7c81716c736e43ba48eafcc97ac75d590919b2c1e4fde27513562ef04e8e4ae"
+      "date": "2026-12-14",
+      "sha256": "478c299c9d0083e23478347ed357a35233970100320f2f3a9e6d3870576a46b2"
     },
     {
       "path": "assets/models/plank_stack.glb",
@@ -1794,8 +2076,8 @@
       "source": "tools/blender/models_plants.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "f2ed42a6634a6bd694c71f467d0064876e9b7d57491bffbae0bf655e93582f51"
+      "date": "2026-12-14",
+      "sha256": "d3948d454bb43bb4e7bd9373f82e308f0b0a8a3b441fa47c289f1276591b8f9a"
     },
     {
       "path": "assets/models/reeds_b.glb",
@@ -1804,8 +2086,8 @@
       "source": "tools/blender/models_plants.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "9b55ba58668641dbaa56c7430308ae68ba59231ffd628e875ae7008b872c6d20"
+      "date": "2026-12-14",
+      "sha256": "6d867afd9222864935f2188e9edca511de89425fa89cf3c80cbfb4d49b77a408"
     },
     {
       "path": "assets/models/rock_boulder_a.glb",
@@ -1924,8 +2206,8 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "dc594c4e225017004e6b094910d0b0f1c7a40f072e700db4d4401e2a98f5021d"
+      "date": "2026-12-14",
+      "sha256": "9815f1eab1de9f9a8c34d972267bff6018ae2e92ea7219350305e2549ef98ac8"
     },
     {
       "path": "assets/models/settlement_cluster_b.glb",
@@ -1934,28 +2216,28 @@
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "8a35523c388c752e6a5ca986fd87b85fa501cce91e6c4101533974748d0dd7df"
+      "date": "2026-12-14",
+      "sha256": "818d5bba029bddbe07e2a339ee3d3a45c9b44122878567f26f981b99c7a4cf71"
     },
     {
       "path": "assets/models/smith_wares_weapons.glb",
       "kind": "model",
-      "title": "Smith's wares: spearheads and blades without guards on a bench, spears leaning on a wall stub (optional, set beside the smithy)",
+      "title": "Smith's wares: spears lying along a long bench, spearheads and blades without guards along a small one (optional, set beside the smithy)",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "dd06e8fb0058c6b20d1149700406eae69eeaee3cb363e88d9f9dbbc704e9aa01"
+      "date": "2026-12-14",
+      "sha256": "adb2d695156ba96b28aa18cb9cb43ff35bb6dca5ad5aaea17af28f62122dd6cf"
     },
     {
       "path": "assets/models/smithy.glb",
       "kind": "model",
-      "title": "Smith's open-fronted mud shelter with hearth, bellows, anvil stone, charcoal, bench and tools",
+      "title": "Smith's open-fronted mud shelter with hearth, bellows, anvil stone, charcoal, a bench and a low wall with tool heads",
       "source": "tools/blender/models_buildings.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "ab25d24a4e8bdcb7f50f298571cc6b2fdf34c29d59de460562376b783db6a46d"
+      "date": "2026-12-14",
+      "sha256": "38940404cd1fc45fb208ad3004da5089b3f84aa484654e379922e185977b4254"
     },
     {
       "path": "assets/models/store_home.glb",
@@ -1994,8 +2276,8 @@
       "source": "tools/blender/models_props.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-05",
-      "sha256": "de121aed9572c5d7b7b152fbd1a55723e885483e607831d92d977334743ec7f8"
+      "date": "2026-12-14",
+      "sha256": "34a8601d088184ea035466c30ce6d6def4e477e82ac1189bfb1f3e31603898c5"
     },
     {
       "path": "assets/models/tar_seep.glb",
@@ -2394,8 +2676,8 @@
       "source": "tools/blender/figures_moves.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "1b8b174db6cd263c52abfa936e3e999a1081f33e9f0eccb0fc1b9d0b876e0be3"
+      "date": "2026-12-15",
+      "sha256": "9a42ff4679900aa48a1d0a09fdea52e24e64523bbab33fb8b402cce4a8a668e8"
     },
     {
       "path": "assets/models/villager_smith.glb",
@@ -2522,7 +2804,7 @@
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; two more joints for the long hair down the back (hair, hair_low), which the moves turn so that it lies on the back; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body",
       "builtOn": [
         {
           "name": "Human Basemeshes (the body)",
@@ -2540,7 +2822,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "e5623f7cb61da6f91fb53885f8b55ca71134cf50f5a6186ba57edd38377e219d"
+      "sha256": "51965aa56989c98408713901e5b0043a362cc5c6cf6a8d218dc74ab720634a6a"
     },
     {
       "path": "assets/models/villager_woman_b_lod1.glb",
@@ -2551,7 +2833,7 @@
       "licence": "CC0-1.0",
       "licencePage": "https://opengameart.org/content/human-basemeshes",
       "note": "The licence is stated in the licence field of the source page (CC0, linking creativecommons.org/publicdomain/zero/1.0); the same holds for the head's page named in the conversion.",
-      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
+      "conversion": "tools/blender/models_figures.py: base body re-posed to a relaxed stance with the arms down, scaled to the figure's height and build; the parts a garment covers deleted; hands and feet simplified, the head smoothed once; the rig reduced to 25 joints with identity rest rotations; garments, sash, hair, beard, a headband for some men, and sandals built by our own script and weighted to that skeleton; ambient occlusion baked into the colours; two more joints for the long hair down the back (hair, hair_low), which the moves turn so that it lies on the back; head: '2 Human Head Basemeshes' by pistachio (OpenGameArt, CC0), https://opengameart.org/content/2-human-head-basemeshes, cut below the neck and scaled with the body, then reduced by edge collapse to at most 300 triangles",
       "builtOn": [
         {
           "name": "Human Basemeshes (the body)",
@@ -2569,7 +2851,7 @@
         }
       ],
       "date": "2026-12-05",
-      "sha256": "e0fbcaa2fa83442757e0c2eb7b2f42bcd2bc46b6d5a9dab1b6e221551e87d949"
+      "sha256": "61f514bedae8205c27e111a4331d83cc31063c523173a0f729e700d5e5981a91"
     },
     {
       "path": "assets/models/villager_woman_c.glb",
@@ -2954,8 +3236,8 @@
       "source": "tools/blender/textures.py",
       "author": "Project Tevah (own Blender script)",
       "licence": "own",
-      "date": "2026-12-06",
-      "sha256": "954b1a23ec04226291d7809e5cd6d36a74420ad3747a7bd1aa4f12fca93cea62"
+      "date": "2026-12-14",
+      "sha256": "5405ddd4c4ea799da26abb8632d3de5569872c20531a8188dbb6426c38ac990e"
     },
     {
       "path": "assets/textures/plant_cards/scrub_sprig.png",
@@ -3562,6 +3844,26 @@
       "page": "https://freesound.org/people/swiftoid/sounds/182508/",
       "work": "Sheep Herd",
       "by": "swiftoid"
+    },
+    {
+      "page": "https://freesound.org/s/115398/",
+      "work": "ney.wav",
+      "by": "xserra"
+    },
+    {
+      "page": "https://freesound.org/s/18661/",
+      "work": "zurna_0001_[turkish]_4_shots_mono.flac",
+      "by": "cdrk"
+    },
+    {
+      "page": "https://freesound.org/s/194637/",
+      "work": "Scale of Huzzam Makam",
+      "by": "ajaysm"
+    },
+    {
+      "page": "https://freesound.org/s/348175/",
+      "work": "Rebab",
+      "by": "redafs"
     },
     {
       "page": "https://github.com/adobe-fonts/source-sans/releases/tag/3.052R",

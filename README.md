@@ -1,12 +1,12 @@
 # Noah's Ark: Cubit by Cubit
 
-Codename Project Tevah. A single-player, turn-based builder game for the browser, on a hex map. You direct Noah's household of eight through the decades between the commission and the Flood: they gather timber and tar, build the ark stage by stage as commanded, store food, and warn a violent world.
+Codename Project Tevah. A single-player builder game for the browser, on a 3D map, in real time with pause: time runs while the household works, and you can pause it at any moment to give orders. You direct Noah's household of eight through the decades between the commission and the Flood: they gather timber and tar, build the ark stage by stage as commanded, store food, and warn a violent world.
 
 **Status: unfinished prototype (tier 1, the construction phase). Its content has not yet been checked.**
 
 It is a game about resources, distance and time, not a 4X game: there are no rival nations, no expansion, no combat and no conversion. The lesson its rules carry is obedience in detail over a long time (Genesis 6:22).
 
-The map is true 3D. Its models are built by the project's own Blender scripts or come from free packs, and every asset is listed with its source and licence in `assets/manifest.json`. Sound is played with the Web Audio API: effects and the interface's sounds are synthesized, while music may use recorded instrument and choir notes, and ambient sound may use recordings (birds, animals, a market's murmur), all under CC0 or CC BY 4.0 and each file on record in `assets/manifest.json`; the CC BY ones are credited in `docs/assets.md`. Narration, if it comes, is pre-made speech clips. No other audio file is shipped. The game plays in English and German, on desktop, tablet and a phone held sideways.
+The map is true 3D. Its models are built by the project's own Blender scripts or come from free packs, and every asset is listed with its source and licence in `assets/manifest.json`. Sound is played with the Web Audio API: effects and the interface's sounds are synthesized. On desktop and tablet the music is the maintainer's own recordings of the game's pieces, from his album "Noah's Ark: Cubit by Cubit — Symphonic Album"; on a phone, and where memory is scarce, it is played from the game's scores in code. Ambient sound may use recordings (birds, animals, a market's murmur) under CC0 or CC BY 4.0. Every file is on record in `assets/manifest.json`, and the CC BY works are credited in `docs/assets.md`. Narration, if it comes, is pre-made speech clips. No other audio file is shipped. The game plays in English and German, on desktop, tablet and a phone held sideways.
 
 ## Play
 
@@ -33,7 +33,7 @@ The account leaves many details open: where the ark was built, with which tools,
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) first; its rules bind every change. How the code is laid out is in [docs/development.md](docs/development.md), and the game's rules are in [docs/tier1-rules.md](docs/tier1-rules.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first; its rules bind every change. How the code is laid out is in [docs/development.md](docs/development.md), and the game's rules are in [docs/rtwp-rules.md](docs/rtwp-rules.md) (they build on [docs/tier1-rules.md](docs/tier1-rules.md)).
 
 ## Credits
 

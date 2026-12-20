@@ -6,7 +6,7 @@ import type { SectionId } from '../../../src/sim/index.ts';
 import { rt } from '../../../src/sim/index.ts';
 import { RT_SCREENS, covers, hashOf, rtScreenFor } from '../../../src/ui/rt/shell-logic.ts';
 import type { RtScreenName } from '../../../src/ui/rt/shell-logic.ts';
-import { carried, harness, started, stepThrough } from '../app/rt/helpers.ts';
+import { carried, fixtureRecord, harness, started, stepThrough } from '../app/rt/helpers.ts';
 import type { Harness } from '../app/rt/helpers.ts';
 import { fakeDocument, installFakeDom, pressKey, removeFakeDom } from './fake-dom.ts';
 import type { FakeElement } from './fake-dom.ts';
@@ -396,6 +396,36 @@ describe('the focus, Escape and the live region', () => {
     await settle();
     expect(controller.status().kind).toBe('failed');
     expect(liveRegion.textContent).toBe('');
+  });
+
+  it('"Continue" on the title over a complete game that was loaded opens its closing (step 32c: before, the button did nothing)', async () => {
+    const loaded = mount(recorded(await started(harness({ campaignText: fixtureRecord('complete') }))), { titleFirst: true });
+    await settle();
+    expect(loaded.shell.shown()).toBe('menu');
+    one(loaded.host, '[data-role="continue"]').click();
+    await settle();
+    expect(loaded.shell.shown()).toBe('complete');
+    expect(one(loaded.host, '[data-page]').dataset['page']).toBe('event');
+  });
+
+  it('back from the menu opened by "To the title" reopens the closing on its second panel with the focus on "To the title" (step 32b, phase 7)', async () => {
+    const h = harness({ testCampaignOverStoredText: carried('complete') });
+    const controller = await started(h);
+    const { shell, host } = mount(recorded(controller));
+    await settle();
+    expect(shell.shown()).toBe('complete');
+    expect(one(host, '[data-page]').dataset['page']).toBe('event');
+    one(host, '[data-role="next"]').click();
+    expect(one(host, '[data-page]').dataset['page']).toBe('did_so');
+    one(host, '[data-role="title"]').focus();
+    one(host, '[data-role="title"]').click();
+    await settle();
+    expect(shell.shown()).toBe('menu');
+    pressKey('Escape');
+    await settle();
+    expect(shell.shown()).toBe('complete');
+    expect(one(host, '[data-page]').dataset['page']).toBe('did_so');
+    expect(fakeDocument.activeElement === one(host, '[data-role="title"]')).toBe(true);
   });
 
   it('under the closing the play screen’s keys do nothing: "3" sets no speed, Space does not resume', async () => {

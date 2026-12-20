@@ -750,6 +750,15 @@ export const contentItems: readonly ContentItem[] = [
     textKeys: ['note.assumption.roof_window.title', 'note.assumption.roof_window.body'],
     references: ['Genesis 6:16'],
   },
+  // Decision 237: the fodder troughs with hay and the tether posts drawn in the open holds (`open_holds` in
+  // `tools/blender/models_ark.py`). Genesis 6:14, 19-21 is cited, not told again; the open holds themselves are
+  // labelled by `note.assumption.design_options`.
+  {
+    id: 'note.assumption.hold_fittings',
+    kind: 'note',
+    textKeys: ['note.assumption.hold_fittings.title', 'note.assumption.hold_fittings.body'],
+    references: ['Genesis 6:14, 19-21'],
+  },
   // CONTRIBUTING section 4 (no rudder or sail: the lead's reading of docs/history-notes.md, B1);
   // decision 17 (no keel, no pointed bow). Genesis 6:14-16 is cited, not told again.
   {
@@ -812,6 +821,15 @@ export const contentItems: readonly ContentItem[] = [
     kind: 'note',
     textKeys: ['note.assumption.tents.title', 'note.assumption.tents.body'],
     references: ['Genesis 4:20'],
+  },
+  // Decision 102 and step 26e: the settlements' stone pens with sheep and goats, and the cattle and a billy goat
+  // grazing beside them near the herder (art/herds.ts, art/cattle.ts). Genesis 4:2, 20 is cited, not told again:
+  // Abel's work is told in `worship.topic.abel`, Genesis 4:20 in `note.assumption.tents`, to which the entry points.
+  {
+    id: 'note.assumption.pens_herds',
+    kind: 'note',
+    textKeys: ['note.assumption.pens_herds.title', 'note.assumption.pens_herds.body'],
+    references: ['Genesis 4:2, 20'],
   },
   // Decision 120; docs/history-notes.md, C5 (Jubal, Genesis 4:21). The other instruments are the game's choice.
   {

@@ -1,5 +1,6 @@
 import { PRODUCED_MIN } from '../data/household.ts';
-import { CROP_LOAD, FELL_MIN_LOGS, SEASON_TICKS } from '../data/rt.ts';
+import { STORES_TARGET } from '../data/food.ts';
+import { CROP_LOAD, FELL_MIN_LOGS, SEASON_TICKS, STORE_RESERVE, STORE_SLACK_TICKS } from '../data/rt.ts';
 import { FIELD_CARE_FACTOR } from '../data/skills.ts';
 import type { Cargo, MemberId, OutlookResource, RoleId, RoleRefusal, StageId, TaskId } from '../ids.ts';
 import { MEMBERS } from '../ids.ts';
@@ -12,14 +13,14 @@ import { smithPrices } from './food.ts';
 import type { Point } from './geometry.ts';
 import { loadSize, workPerTick, yieldOf } from './labour.ts';
 import type { WorkFactors } from './labour.ts';
-import { cargoOrder, coatBlocked, cropLeft, fieldRoom, haulStep, joinBlocked, nearestWithTicks, stageRoom, storeAllowed, storeBlocked, storeRoom, straightLand, straightTicks } from './loops.ts';
+import { cargoOrder, coatBlocked, cropLeft, fieldRoom, foodOnTheWay, haulStep, joinBlocked, nearestWithTicks, stageRoom, storeAllowed, storeAlone, storeRoom, storesLoad, straightLand, straightTicks } from './loops.ts';
 import type { WorkDoing } from './loops.ts';
 import { wayBetween } from './network.ts';
 import { seenState } from './seen.ts';
 import { currentOf } from './stages.ts';
 import { seasonOfTick } from './time.ts';
 import type { RtField, RtState } from './types.ts';
-import { networkFor, openFor, ticksAlong } from './walk.ts';
+import { networkFor, openFor, ticksAlong, ticksTo } from './walk.ts';
 import { hexOfMember, knownZoneLand, zoneKindOf } from './zones.ts';
 
 /*
@@ -274,6 +275,16 @@ function building(c: Ctx, doing: 'join' | 'coat', stage: StageId, material: 'bea
   return partOf([doing], [gives], [takes], [draw([KEY.stage], n, [{ amt: gives, per: 1 }, { amt: takes, per: 1 }])]);
 }
 
+/**
+ * Whether the loop could store as the outlook takes the household up (decision 203): allowed, and food
+ * to take and room for it, with the food on its way to the stores counted as still in the larder
+ * (`poolsOf`). The loop's own test (`storeBlocked`) counts that food as in the stores.
+ */
+function storable(w: Working): boolean {
+  if (!storeAllowed(w)) return false;
+  return w.stock.stores < STORES_TARGET - PRODUCED_MIN && w.stock.larder + foodOnTheWay(w.members) > STORE_RESERVE + PRODUCED_MIN;
+}
+
 /** Storing `n` from the larder into the stores, drawing on the larder beyond its reserve and the stores' room at once. */
 function storing(n: number): { gives: Amt; takes: Amt; draw: Draw } {
   const gives = amountOf('stores', n);
@@ -288,9 +299,60 @@ function pitchWorker(c: Ctx): Part {
   return building(c, 'coat', stage, 'pitch');
 }
 
-/** `storekeeper`: food from the larder into the ark's stores, a season's work drawing on the larder beyond its reserve and the stores' room (`storing`). */
-function storekeeper(c: Ctx): Part {
-  const s = storing(perTick(c, 'store', 'store') * S);
+/**
+ * Decision 203: what the loop of storing lays into the stores in `ticks` ticks (loops.ts `storeStep` and
+ * `storeLoadStep`), from `from`: the walk home, a load taken from the larder, the walk to the ark at the
+ * loaded pace, the load laid in at `perTick`, the walk home for the next, and so on. Each load is
+ * CROP_LOAD, or with `back` (the ticks from the ark to where the member must be when the `ticks` are
+ * over: a farmer's fields; 0 in `harvest`) what the member can lay in alone before then, as the loop
+ * sizes it; without `back` the loop goes on to the end of the ticks, and what is laid in by then counts.
+ * How much the larder and the stores hold is not counted here: the shares cap it (`storing`). With
+ * `inHand`, a storekeeper's load already on its way: first the rest of its walk to the ark (`ticks`)
+ * and its storing, then the loop from the ark.
+ */
+function storeTrips(c: Ctx, from: number, ticks: number, perTick: number, back: number | null, inHand: { readonly amount: number; readonly ticks: number } | null = null): number {
+  const map = getMap();
+  const toHome = walk(c, from, map.home, false);
+  const carry = walk(c, map.home, map.ark, true);
+  const homeAgain = walk(c, map.ark, map.home, false);
+  if (toHome === null || carry === null || homeAgain === null || perTick <= 0) return 0;
+  const alone = storeAlone(c.w, c.m);
+  let stored = 0;
+  let t = toHome;
+  if (inHand) {
+    t = inHand.ticks;
+    const need = inHand.amount / perTick;
+    if (t + need >= ticks) return Math.max(0, ticks - t) * perTick;
+    stored = inHand.amount;
+    t += Math.ceil(need) + homeAgain;
+  }
+  for (let guard = 0; guard < 1000 && t < ticks; guard++) {
+    // The slack of the loop (STORE_SLACK_TICKS): the tick of arrival and the last tick of a load.
+    const load = back === null ? CROP_LOAD : Math.min(CROP_LOAD, alone * (ticks - t - carry - back - STORE_SLACK_TICKS));
+    if (load <= PRODUCED_MIN) break;
+    t += carry + 1;
+    if (t >= ticks) break;
+    const need = load / perTick;
+    if (t + need >= ticks) {
+      stored += (ticks - t) * perTick;
+      break;
+    }
+    stored += load;
+    t += Math.ceil(need) + homeAgain;
+  }
+  return stored;
+}
+
+/**
+ * `storekeeper` (decision 203): food from the larder carried to the ark and laid into the stores, load
+ * after load, for a season from where the member stands (`storeTrips`, a load in hand first; it is
+ * counted as still in the larder), drawing on the larder beyond its reserve and the stores' room (`storing`).
+ */
+function storekeeper(c: Ctx, member: WorkingMember): Part {
+  // A load on its way to the stores is stored from where the member is (counted in the larder's pool all the same).
+  const ticks = member.load && storesLoad(member) ? ticksTo(c.w, member, getMap().ark, true) : null;
+  const inHand = member.load && ticks !== null ? { amount: member.load.amount, ticks } : null;
+  const s = storing(storeTrips(c, hexOfMember(c.m), S, perTick(c, 'store', 'store'), null, inHand));
   return partOf(['store'], [s.gives], [s.takes], [s.draw]);
 }
 
@@ -406,7 +468,7 @@ function hauling(c: Ctx, within: readonly number[] | null, piles: ReadonlyMap<st
   };
   let found: { hex: number; cargo: Cargo; time: number } | null = null;
   const step = haulStep(c.w, c.m, site, within, null);
-  if (step?.kind === 'go' && step.claim) {
+  if (step?.kind === 'go' && step.claim && step.claim.cargo !== 'food') {
     const time = trip(step.claim.hex);
     if (time !== null && time > 0) found = { hex: step.claim.hex, cargo: step.claim.cargo, time };
   }
@@ -440,7 +502,7 @@ function hauling(c: Ctx, within: readonly number[] | null, piles: ReadonlyMap<st
  * - `harvest`: reaps the nearest field that still has crop until a load lies bundled, carries it home,
  *   comes back; at the end carries in what is left; it takes `crop` and gives the food home (`larder`).
  * - `fallow`: carries in what lies bundled.
- * - When the fields need nothing: stores at home if that can be done, otherwise hews at the building
+ * - When the fields need nothing: stores (loads carried to the ark) if that can be done, otherwise hews at the building
  *   ground (logs at hand: waiting for them is not counted), only for the ticks the walk there and, outside
  *   `harvest`, back to the fields leaves.
  */
@@ -581,7 +643,7 @@ function farmer(c: Ctx): Part | null {
  * of the team at a tick, in turn, fetches a load from a field where a full load (CROP_LOAD) lies bundled,
  * or else reaps where crop is left (walking to the nearest such field the walk to which fits the season),
  * or else fetches what lies bundled, a load carried home at the loaded pace; with nothing of that left,
- * goes to store at home if that can be done, otherwise to hew at the building ground. The members
+ * goes to store (from home, loads to the ark) if that can be done, otherwise to hew at the building ground. The members
  * reaping at a field, and those storing or hewing at the place together with the members who do that
  * work there all season (`atWork`), are a team as the tick counts it. A fetch is taken from the field when
  * the member sets out for it, so that two never go for one load. Gives the team's totals: what was
@@ -599,13 +661,17 @@ function harvest(
   const reaped = new Map<number, number>();
   const home = new Map<number, number>();
   const add = (tally: Map<number, number>, h: number, x: number) => tally.set(h, (tally.get(h) ?? 0) + x);
-  const store = storeAllowed(c.w) && storeBlocked(c.w) === null;
+  const store = storable(c.w);
   const place = store ? map.home : map.ark;
   const doing = store ? 'store' : 'hew';
   const others = atWork(c.w, c.m, doing);
   const team = Array.from({ length: c.team }, () => ({ here: start, busy: 0, load: 0, from: -1, reaping: false, second: false }));
   let second = 0;
   let seconds = 0;
+  // Decision 203: storing is a loop of loads carried to the ark, each one the farmer can lay in before
+  // the harvest ends (`storeTrips`); the team is the farmers who have turned to it and the members
+  // who store all season.
+  let storedByTrips = 0;
   for (let t = 0; t < S; t++) {
     for (const m of team) {
       m.reaping = false;
@@ -648,6 +714,11 @@ function harvest(
         continue;
       }
       seconds++;
+      if (store) {
+        storedByTrips += storeTrips(c, m.here, S - t, perTick(c, 'store', 'store', seconds + others), 0);
+        Object.assign(m, { here: place, busy: S, second: true });
+        continue;
+      }
       Object.assign(m, { here: place, busy: t + there, second: true });
     }
     // The work of the tick: reaping by the team at each field, the second line at its place.
@@ -661,13 +732,14 @@ function harvest(
       }
     }
     const working = team.filter((m) => m.second && m.busy <= t).length;
-    if (working > 0) second += working * perTick(c, doing, doing === 'store' ? 'store' : 'hew', working + others);
+    if (working > 0 && !store) second += working * perTick(c, 'hew', 'hew', working + others);
   }
-  return { reaped, home, second: seconds > 0 ? { doing, amount: second } : null };
+  if (store) second = storedByTrips;
+  return { reaped, home, second: seconds > 0 && (!store || second > PRODUCED_MIN) ? { doing, amount: second } : null };
 }
 
 /**
- * The farmer's line for when the fields need nothing (rules section 5): store at home if that can be
+ * The farmer's line for when the fields need nothing (rules section 5): store (decision 203) if that can be
  * done, otherwise hew at the building ground, from `here` with `left` ticks of the season, for the ticks
  * the walk there and back to the fields (`back`; null in `harvest`, which `fallow` follows) leaves. The
  * team there is the tick's (the review's F3): the farmer's own team, who come to it together, and the
@@ -675,26 +747,28 @@ function harvest(
  */
 function secondLine(c: Ctx, part: Part, here: number, left: number, back: ((from: number) => number | null) | null): void {
   const map = getMap();
-  const store = storeAllowed(c.w) && storeBlocked(c.w) === null;
-  const place = store ? map.home : map.ark;
-  const there = walk(c, here, place, false);
-  const after = back === null ? 0 : back(place);
+  if (storable(c.w)) {
+    // Decision 203: loads carried to the ark, each one the farmer can lay in and still be back at the
+    // fields when the next season begins (in `harvest`, before it ends); where none fits, the loop hews.
+    const after = back === null ? 0 : back(map.ark);
+    const n = after === null ? 0 : storeTrips(c, here, left, perTick(c, 'store', 'store', c.team + atWork(c.w, c.m, 'store')), after);
+    if (n > PRODUCED_MIN) {
+      const s = storing(n);
+      part.tasks.push('store');
+      part.gives.push(s.gives);
+      part.takes.push(s.takes);
+      part.draws.push(s.draw);
+      return;
+    }
+  }
+  const there = walk(c, here, map.ark, false);
+  const after = back === null ? 0 : back(map.ark);
   if (there === null || after === null || there + after >= left) return;
   const ticks = left - there - after;
-  const doing = store ? 'store' : 'hew';
-  const team = c.team + atWork(c.w, c.m, doing);
-  if (store) {
-    const s = storing(perTick(c, 'store', 'store', team) * ticks);
-    part.tasks.push('store');
-    part.gives.push(s.gives);
-    part.takes.push(s.takes);
-    part.draws.push(s.draw);
-  } else {
-    const n = perTick(c, 'hew', 'hew', team) * ticks;
-    part.tasks.push('hew');
-    part.gives.push(amountOf('beams', n));
-    part.takes.push(amountOf('logs', n));
-  }
+  const n = perTick(c, 'hew', 'hew', c.team + atWork(c.w, c.m, 'hew')) * ticks;
+  part.tasks.push('hew');
+  part.gives.push(amountOf('beams', n));
+  part.takes.push(amountOf('logs', n));
 }
 
 /** The part of a member's role before the shares (`hauling` comes after), the member as their role takes them up (no errand, no recall, nothing carried). */
@@ -717,7 +791,7 @@ function roleOf(w: Working, member: WorkingMember): { readonly c: Ctx; readonly 
     case 'farmer':
       return { c, part: farmer(c) };
     case 'storekeeper':
-      return { c, part: storekeeper(c) };
+      return { c, part: storekeeper(c, member) };
   }
 }
 
@@ -755,7 +829,10 @@ function poolsOf(w: Working): Map<string, number> {
   const prices = smithPrices(w)
     .flat()
     .reduce((a, b) => a + b, 0);
-  pools.set(KEY.larder, Math.max(0, room.larder - prices));
+  // Decision 203: food on its way from the larder to the stores is counted as if it were still in the
+  // larder (the outlook takes members up as their role does, with nothing carried: `roleOf`), so that what
+  // a storekeeper is told does not change as a load is taken up and carried.
+  pools.set(KEY.larder, Math.max(0, room.larder + foodOnTheWay(w.members) - prices));
   pools.set(KEY.stores, Math.max(0, room.stores));
   pools.set(KEY.stage, stageRoom(w, currentOf(w.base)));
   const harvest = seasonOfTick(w.base.tick) === 'harvest';

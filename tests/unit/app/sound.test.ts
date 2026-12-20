@@ -6,10 +6,10 @@ import type { AmbientFiles, Engine } from '../../../src/app/sound/engine.ts';
 import { PENDING_MS, ROTATION_PAUSE_MS, createSound, keyWakes, QUIET_KEYS, SCENE_EVERY_MS, SWITCH_HOOK } from '../../../src/app/sound/index.ts';
 import type { SoundHost, SoundOptions } from '../../../src/app/sound/index.ts';
 import { sceneOfMap } from '../../../src/app/sound/scene.ts';
-import { createSeam } from '../../../src/app/sound/recorded.ts';
+import { FETCH_ORDER, LITTLE_MEMORY_GB, MUSIC_INDEX, createMusicFiles, createSeam, musicSource, readMusicIndex } from '../../../src/app/sound/recorded.ts';
+import { MUSIC_IN_BUILD } from '../../../src/app/sound/music-build.ts';
 import { VOLUME_SETTLED_S } from '../../../src/app/sound/engine.ts';
 import { VOLUME_TIME_CONSTANT } from '../../../src/audio/engine/volume.ts';
-import { seasonEndSound } from '../../../src/ui/play/logic.ts';
 import { PHASE_OF_STAGE, begun, phaseOf, pieceOfPhase } from '../../../src/app/sound/stages.ts';
 import { BUILD_PHASES, CATALOG } from '../../../src/audio/catalog.ts';
 import { STAGES } from '../../../src/sim/index.ts';
@@ -33,10 +33,13 @@ function stand(): { readonly audio: Engine; readonly calls: string[]; recordedSt
     playSound: note('playSound'),
     playInterlude: note('playInterlude'),
     endInterlude: note('endInterlude'),
+    interludeMs: () => undefined,
     setScene: note('setScene'),
     hold: note('hold'),
     release: note('release'),
     prepare: note('prepare'),
+    useRecorded: (files) => void calls.push(files ? `useRecorded ${files.pieces.map((piece) => piece.id).join(' ')}` : 'useRecorded none'),
+    expectRecordings: () => void calls.push('expectRecordings'),
     recorded: () => state.recordedState,
     useAmbience: (recordings) => void calls.push(recordings ? 'useAmbience' : 'useAmbience none'),
     setVolume: note('setVolume'),
@@ -696,11 +699,36 @@ describe('the ambient files', () => {
   });
 });
 
-describe('the seam for recorded instruments', () => {
-  it('fetches nothing and hands nothing in: starting it asks nothing of the engine', () => {
+/** One segment that holds a whole recording of 26 s (1 248 000 samples) after a priming of 2112. */
+const SEGMENTS_26 = [{ from: 0, to: 2, frames: 1221, lead: 2112, length: 1_248_000 }];
+/** A music index of format 2 with these pieces, each 26 s with 20 s of music, as `npm run music:import` writes it. */
+const musicIndex = (ids: readonly string[], extra: Record<string, unknown> = {}) => ({
+  format: 2,
+  made: '2026-12-14',
+  encoder: 'x',
+  kbps: 160,
+  pieces: Object.fromEntries(ids.map((id) => [id, { file: `${id.slice(6)}.aac`, bytes: 2, sha256: '0'.repeat(64), seconds: 26, music: 20, lufs: -16, peak: -1, gain: 1, bars: [0, 4, 8], segments: SEGMENTS_26, ...extra }])),
+});
+const asBytes = (value: unknown): ArrayBuffer => new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer;
+const settled = async (): Promise<void> => {
+  for (let round = 0; round < 20; round++) await Promise.resolve();
+};
+
+describe('the seam for the album\'s recordings', () => {
+  it('fetches nothing and hands nothing in without a source: a build without music asks for nothing', () => {
     const t = stand();
     createSeam(t.audio).start();
     expect(t.calls).toEqual([]);
+    // The unit tests are not built: the constant says what a build without a music index says.
+    expect(MUSIC_IN_BUILD).toBe(false);
+    expect(musicSource(false, 16, () => Promise.reject(new Error('never')))).toBeUndefined();
+  });
+
+  it('is no source on a device that reports little memory, and is one where a device reports enough or nothing', () => {
+    const load = () => Promise.reject(new Error('never'));
+    expect(musicSource(true, LITTLE_MEMORY_GB / 2, load)).toBeUndefined();
+    expect(musicSource(true, LITTLE_MEMORY_GB, load)).toEqual({ load });
+    expect(musicSource(true, undefined, load)).toEqual({ load });
   });
 
   it('names what the buttons of a screen lead to, and reads whether recordings are in use', () => {
@@ -717,6 +745,108 @@ describe('the seam for recorded instruments', () => {
   it('is what the sound exposes for a switch', () => {
     const t = make();
     expect(t.sound.recorded()).toBe('off');
+  });
+
+  it('fetches the index first, hands it in at once, and then fetches the recordings one at a time, the title\'s first', async () => {
+    const t = stand();
+    const asked: string[] = [];
+    const answers = new Map<string, (bytes: ArrayBuffer) => void>();
+    const load = (address: string): Promise<ArrayBuffer> => {
+      asked.push(address);
+      return address === MUSIC_INDEX ? Promise.resolve(asBytes(musicIndex(['music.window', 'music.seasons', 'music.title_theme', 'music.opening', 'music.lullaby']))) : new Promise((resolve) => answers.set(address, resolve));
+    };
+    const seam = createSeam(t.audio, { load });
+    // Said at once, before any fetch and any tap: the game's context is to be made at the recordings' rate.
+    expect(t.calls).toEqual(['expectRecordings']);
+    seam.start();
+    expect(asked).toEqual([MUSIC_INDEX]);
+    await settled();
+    // A piece the game has no music for (`music.lullaby`) is not handed in, and never fetched.
+    expect(t.calls).toEqual(['expectRecordings', 'useRecorded music.title_theme music.opening music.seasons music.window']);
+    expect(asked).toEqual([MUSIC_INDEX, './audio/music/title_theme.aac']);
+    answers.get('./audio/music/title_theme.aac')?.(new ArrayBuffer(2));
+    await settled();
+    expect(asked.at(-1)).toBe('./audio/music/opening.aac');
+    for (const name of ['opening', 'seasons', 'window']) {
+      answers.get(`./audio/music/${name}.aac`)?.(new ArrayBuffer(2));
+      await settled();
+    }
+    expect(asked.slice(1)).toEqual(['./audio/music/title_theme.aac', './audio/music/opening.aac', './audio/music/seasons.aac', './audio/music/window.aac']);
+    expect(asked.every((address) => address.startsWith('./audio/music/'))).toBe(true);
+  });
+
+  it('stays synthesized where the index cannot be had or read: nothing is handed in', async () => {
+    for (const load of [() => Promise.reject(new Error('404')), () => Promise.resolve(new TextEncoder().encode('not json').buffer as ArrayBuffer), () => Promise.resolve(asBytes({ format: 2, pieces: {} })), () => Promise.resolve(asBytes({ ...musicIndex(['music.seasons']), format: 1 }))]) {
+      const t = stand();
+      createSeam(t.audio, { load }).start();
+      await settled();
+      expect(t.calls).toEqual(['expectRecordings']);
+    }
+  });
+
+  it('is given no source on a phone, which fetches nothing', () => {
+    const asked: string[] = [];
+    const phone = make({ phone: true, music: { load: (address) => (asked.push(address), Promise.reject(new Error('never'))) } });
+    expect(asked).toEqual([]);
+    // Nor is its context made at the recordings' rate: a phone's sound is as it was (decision 113).
+    expect(phone.calls).not.toContain('expectRecordings');
+    const tablet = make({ music: { load: (address) => (asked.push(address), Promise.reject(new Error('never'))) } });
+    expect(asked).toEqual([MUSIC_INDEX]);
+    expect(tablet.calls).toContain('expectRecordings');
+  });
+});
+
+describe('the music index, as the game reads it', () => {
+  it('fetches in the order the game needs: the title, the opening, the building music and the first stage, the pieces in between, then the rest', () => {
+    expect(FETCH_ORDER.slice(0, 4)).toEqual(['music.title_theme', 'music.opening', 'music.seasons', 'music.clearing']);
+    expect(FETCH_ORDER.slice(4, 9)).toEqual(['music.worship_evening', 'music.warning', 'music.market', 'music.danger', 'music.mourning']);
+    expect(FETCH_ORDER.at(-1)).toBe('music.intro');
+    const ids = new Set(CATALOG.map((entry) => entry.id));
+    expect(FETCH_ORDER.filter((id) => !ids.has(id))).toEqual([]);
+    expect(new Set(FETCH_ORDER).size).toBe(18);
+  });
+
+  it('passes over a piece that is not as expected, and keeps its bars only where they are a rising list inside its music', () => {
+    const index = musicIndex(['music.seasons', 'music.window']);
+    const pieces = index.pieces as Record<string, Record<string, unknown>>;
+    pieces['music.window'] = { ...pieces['music.window'], file: '../window.aac' };
+    pieces['sound.order_given'] = { ...pieces['music.seasons'], file: 'order.aac' };
+    const loopSegments = [{ from: 0, to: 2, frames: 846, lead: 2112, length: 864_000 }];
+    pieces['music.danger'] = { ...pieces['music.seasons'], file: 'danger.aac', bars: [0, 30], loop: { file: 'danger.loop.aac', bytes: 2, sha256: 'x', seconds: 18, segments: loopSegments } };
+    // Segments that are not the recording, or that a segment's frames cannot hold, or none: passed over.
+    pieces['music.market'] = { ...pieces['music.seasons'], file: 'market.aac', segments: [{ ...SEGMENTS_26[0], length: 1_247_999 }] };
+    pieces['music.warning'] = { ...pieces['music.seasons'], file: 'warning.aac', segments: [{ ...SEGMENTS_26[0], frames: 1000 }] };
+    pieces['music.decks'] = { ...pieces['music.seasons'], file: 'decks.aac', segments: [] };
+    pieces['music.frame'] = { ...pieces['music.seasons'], file: 'frame.m4a' };
+    // An id the game has no piece of music for: it could never play, so it is passed over and never fetched.
+    pieces['music.lullaby'] = { ...pieces['music.seasons'], file: 'lullaby.aac' };
+    expect(readMusicIndex(index)).toEqual([
+      { piece: { id: 'music.seasons', seconds: 26, music: 20, gain: 1, bars: [0, 4, 8], segments: SEGMENTS_26 }, file: 'seasons.aac' },
+      { piece: { id: 'music.danger', seconds: 26, music: 20, gain: 1, segments: SEGMENTS_26, loop: { seconds: 18, segments: loopSegments } }, file: 'danger.aac', loopFile: 'danger.loop.aac' },
+    ]);
+    expect(readMusicIndex({ format: 2, pieces: {} })).toEqual([]);
+    expect(readMusicIndex({ ...index, format: 1 })).toEqual([]);
+    expect(readMusicIndex('index')).toEqual([]);
+  });
+
+  it('answers a read from what has arrived, a buffer of its own each time, and fails a piece whose file cannot be had', async () => {
+    const files = createMusicFiles(readMusicIndex(musicIndex(['music.seasons', 'music.window'])), (address) =>
+      address.includes('window') ? Promise.reject(new Error('gone')) : Promise.resolve(new Uint8Array([7, 8]).buffer as ArrayBuffer),
+    );
+    await files.fetched;
+    expect(files.has('music.seasons')).toBe(true);
+    const first = await files.read('music.seasons', 'whole', 0, 2);
+    const second = await files.read('music.seasons', 'whole', 0, 2);
+    expect(first).not.toBe(second);
+    expect([...new Uint8Array(first)]).toEqual([7, 8]);
+    // Some bytes of it, as a segment is read; none beyond it.
+    expect([...new Uint8Array(await files.read('music.seasons', 'whole', 1, 2))]).toEqual([8]);
+    await expect(files.read('music.seasons', 'whole', 1, 3)).rejects.toThrow();
+    await expect(files.read('music.seasons', 'whole', 1, 1)).rejects.toThrow();
+    await expect(files.read('music.seasons', 'loop', 0, 2)).rejects.toThrow();
+    expect(files.has('music.window')).toBe(false);
+    await expect(files.arrived('music.window')).rejects.toThrow('gone');
+    await expect(files.arrived('music.other')).rejects.toThrow();
   });
 });
 
@@ -1055,17 +1185,6 @@ describe('the stage pieces', () => {
     expect(cueOf(lines(['event.lamech_death'], 'region_threatened', 'warned')).interlude).toBe(PIECES.mourning);
     // Without Lamech's death the danger piece still comes first.
     expect(cueOf(lines(['worship.prayer'], 'region_unsafe')).interlude).toBe(PIECES.danger);
-  });
-});
-
-describe('the short sounds of the interface', () => {
-  it('has a season\'s-end sound for a season that was resolved, and none for a failed one', () => {
-    expect(seasonEndSound('playing')).toBe('sound.season_end');
-    expect(seasonEndSound('complete')).toBe('sound.season_end');
-    expect(seasonEndSound('failed')).toBeNull();
-    // The play screen asks through it.
-    expect(readFileSync('src/ui/play/screen.ts', 'utf8')).toMatch(/seasonEndSound\(host\.status\(\)\.kind\)/);
-    expect(readFileSync('src/ui/play/screen.ts', 'utf8')).not.toContain("options.sound?.('sound.season_end')");
   });
 });
 

@@ -1,27 +1,34 @@
 import { entryOf } from './catalog.ts';
 import type { CatalogEntry } from './catalog.ts';
+import { createAlbum } from './engine/album.ts';
+import type { Album, MusicFiles } from './engine/album.ts';
 import { createAmbience } from './engine/ambience.ts';
 import type { AmbientRecordings, AmbientState, RecordedAmbience } from './engine/ambience.ts';
+import { cutSegment, playTape } from './engine/deck.ts';
+import { decode } from './engine/decode.ts';
+import { waitFor } from './engine/defer.ts';
+import type { Begin } from './engine/defer.ts';
 import { createMixer } from './engine/mixer.ts';
 import type { Mixer } from './engine/mixer.ts';
 import { play } from './engine/player.ts';
-import type { Instruments } from './engine/player.ts';
 import { HOLD_FADE, createProgram } from './engine/program.ts';
 import { createReadiness } from './engine/recorded.ts';
-import type { RecordedState, Recordings } from './engine/recorded.ts';
+import type { RecordedState } from './engine/recorded.ts';
 import type { Scene, Strike, StrikeOptions } from './engine/scene.ts';
 import type { Start } from './engine/program.ts';
 import { createSounds } from './engine/sounds.ts';
+import type { Tape } from './engine/tape.ts';
 import type { PlayOptions, Playback } from './engine/transport.ts';
 import type { PartId } from './music/score.ts';
-import { buildTimeline, sameBars } from './music/timeline.ts';
+import { buildTimeline } from './music/timeline.ts';
 import type { Timeline } from './music/timeline.ts';
 
 /**
  * The game's sound, made with the Web Audio API when the game runs. The music, the short sounds, the wind, the
- * tar and the tools are synthesized (CONTRIBUTING section 4, decision 30). Recorded instruments may play the
- * music in the place of the synthesized ones where the controller hands them in (`useRecorded`, decisions 110
- * to 115); without them, and wherever they are not ready in time, the synthesized instruments play. The leaves,
+ * tar and the tools are synthesized (CONTRIBUTING section 4, decision 30). The album's recordings of the pieces may
+ * play the music in the place of the synthesized scores where the controller hands them in (`useRecorded`, step 33;
+ * decisions 112 to 115 for when they are fetched and what happens when memory is scarce); without them, and wherever
+ * a recording is not ready in time, the synthesized score plays. The leaves,
  * running water, birds, a herd and a market are recordings that the controller hands in (`useAmbience`,
  * decisions 110 and 138); without them these are not heard. Nothing in here loads a file: what is recorded
  * arrives as bytes, and one file unpacks them (`engine/decode.ts`).
@@ -40,16 +47,17 @@ import type { Timeline } from './music/timeline.ts';
  */
 export { BUILD_PHASES, CATALOG } from './catalog.ts';
 export type { BuildPhase, CatalogEntry } from './catalog.ts';
-export type { Instruments } from './engine/player.ts';
+export type { MusicFiles } from './engine/album.ts';
 export type { Prepared, RecordedState, Recordings } from './engine/recorded.ts';
+export type { TapePiece } from './engine/tape.ts';
 export type { AmbientRecordings, AmbientState } from './engine/ambience.ts';
 export type { Recording, Scene, Strike, StrikeOptions, Work } from './engine/scene.ts';
 
 /**
- * The recorded instruments, as the controller hands them in: made from the files it has fetched, by the part of
- * the engine that unpacks them. Nothing in `src/audio` makes a request.
+ * The album's recordings, as the controller hands them in: what is known of each, and the bytes of each as they
+ * arrive. Nothing in `src/audio` makes a request; the engine unpacks the bytes (`engine/decode.ts`).
  */
-export type Recorded = Recordings<Instruments>;
+export type Recorded = MusicFiles;
 
 export interface Audio {
   /**
@@ -90,6 +98,13 @@ export interface Audio {
    */
   playInterlude(id: string, options?: { readonly loop?: boolean }): void;
   endInterlude(): void;
+  /**
+   * Milliseconds from the top to the end of the piece in between `id` as it was last begun, its tail rung out: the
+   * length of what plays it, its recording or its score. Nothing if it was never begun, or while it waits to know what
+   * plays it (up to the wait for its recording). For the controller of the game in real time, which plays one piece in
+   * between at a time and plays it through.
+   */
+  interludeMs(id: string): number | undefined;
   /**
    * Stops all music. `fadeMs` is the length of the fade, ten seconds at most; without it the music is gone
    * within a quarter of a second.
@@ -144,34 +159,50 @@ export interface Audio {
    */
   release(): void;
   /**
-   * Recorded instruments play the music from now on, or with nothing handed in, the synthesized ones again. To
-   * be called when the recordings have arrived whole (decision 112); it may be called before the unlock. What
-   * plays is not touched: the next piece that begins is the first one the recorded instruments play. Only the
-   * notes of the pieces that play or come next are unpacked, and they are given back afterwards (decision 115).
-   * A piece whose recorded instruments are not ready when it is to begin waits a moment for them, and is then
-   * played by the synthesized ones, to its end. A piece that the recorded instruments play goes on with them
-   * after a piece in between or a silence, unless its notes are not there by then (the recordings were taken
-   * away or given up meanwhile, or the notes were lost and do not stand again in time): then the synthesized
-   * ones take it from that bar. The short sounds are always synthesized.
+   * The album's recordings play the music from now on, or with nothing handed in, the synthesized scores again. To
+   * be called as soon as the music index has arrived (decision 112): the bytes of each piece arrive afterwards, and
+   * `read` waits for them. It may be called before the unlock: what the title expects is then unpacked ahead, on a
+   * context that makes no sound, and nothing is heard before the unlock. What plays is not
+   * touched: the next piece that begins is the first one that may be recorded. Only the pieces that play or come
+   * next are unpacked, a segment of some fifteen seconds at a time, and what is no longer needed is let go at once
+   * (decision 115; `engine/album.ts`). A piece whose recording is not unpacked when
+   * it is to begin waits a moment for it, and is otherwise played by its synthesized score, to its end: one playing
+   * of a piece never changes from one to the other. A piece that its recording plays goes on with it after a piece
+   * in between or a silence; only if the recording is not there by then (given up meanwhile, or let go and not
+   * unpacked again in time) does the synthesized score take it, from its top, since its bars do not lie where the
+   * recording's do. A piece the album has no recording of, the cue and the short sounds are always synthesized.
    *
    * Handing them in again, after nothing, begins anew for recordings that were given up (`recorded()`).
    */
   useRecorded(recordings: Recorded | undefined): void;
   /**
-   * The pieces that this screen may ask for soon, by id: what its buttons lead to. Their recorded instruments
-   * are made ready ahead, so that such a piece begins without a wait. The list takes the place of the one
-   * before, and an empty one takes it back; an id that names no piece of music is passed over. What plays, what
-   * waits behind a piece in between and what comes next in a rotation need not be named: that is known here.
-   * Every piece that is named costs memory while it is: name few. Without recorded instruments the list is only
-   * remembered: it is made ready when they are handed in.
+   * Says, before the first tap, that this build and device have recordings to play (a source of them exists: not on a
+   * phone, nor on a device with little memory, nor in a build without music). Only then is the game's context asked for
+   * at the recordings' rate; without this call it is made exactly as it always was.
+   */
+  expectRecordings(): void;
+  /**
+   * The pieces that this screen may ask for soon, by id: what its buttons lead to. Their recordings are unpacked
+   * ahead, so that such a piece begins without a wait. The list takes the place of the one before, and an empty
+   * one takes it back; an id that names no piece of music is passed over. What plays, what waits behind a piece in
+   * between and what comes next in a rotation need not be named: that is known here. Every piece that is named
+   * costs memory while it is: name few. Without recordings the list is only remembered: it is made ready when they
+   * are handed in.
    */
   prepare(ids: readonly string[]): void;
   /**
-   * Whether recorded instruments are in use: `off`, none were handed in; `on`; `stopped`, they were handed in
-   * and given up in this session, because three different pieces in a row could not be made ready, or not in
-   * time. From then on the synthesized instruments play, and nothing is unpacked any more.
+   * Whether recordings are in use: `off`, none were handed in; `on`; `stopped`, they were handed in and given up in
+   * this session, because three different pieces in a row could not be unpacked, or not in time. From then on the
+   * synthesized scores play, and nothing is unpacked any more.
    */
   recorded(): RecordedState;
+  /**
+   * How often a segment of a recording was not unpacked by the time it was to be heard, so that the music fell silent
+   * there for a moment, since the sound was made: none is expected. For measuring.
+   */
+  lateJoins(): number;
+  /** What of the album's recordings is unpacked now, a segment each (`id whole 3`): for measuring. */
+  unpacked(): readonly string[];
   /**
    * The recorded layers of the ambience from now on (leaves, running water, birds, a herd, a market), or with
    * nothing handed in, none of them: there is no synthesized one to take their place. It may be called before
@@ -195,18 +226,58 @@ export interface Audio {
   resume(): Promise<void>;
 }
 
+/** The rate of the album's recordings (`tools/music/import.ts`): what they are always unpacked to, before the unlock and after. */
+const RECORDED_RATE = 48_000;
+
+/**
+ * The game's context. Where recordings are to be played (`expectRecordings`), it is asked for at their rate: the segments
+ * of a recording then join at their own rate, sample for sample, and the device resamples the finished mix once on its way
+ * out (the spike of round 2: a segment that the context resamples by itself does not join exactly in every browser). A
+ * browser that refuses that rate as not supported gets its own, and the recordings are then not played (`unlock`).
+ * Without recordings to play it is made as it always was, with no rate asked for.
+ */
+function liveContext(atRecordedRate: boolean): AudioContext {
+  if (!atRecordedRate) return new AudioContext();
+  try {
+    return new AudioContext({ sampleRate: RECORDED_RATE });
+  } catch (error) {
+    // A rate the browser does not run a context at is refused so; anything else is no matter of the rate.
+    if (error instanceof Error && error.name === 'NotSupportedError') return new AudioContext();
+    throw error;
+  }
+}
+
 /** No ambience was made yet: nothing was asked for. */
 const NOT_ASKED: AmbientState = { leaves: 'idle', water: 'idle', birds: 'idle', herd: 'idle', market: 'idle' };
+
+/** For rendering the game's sound ahead of time (the audition page, to measure it); the game itself gives none. */
+export interface AudioOptions {
+  /**
+   * The context to play on, made at the unlock in the place of the game's own: an offline one, which renders ahead of
+   * time and is never woken or put to sleep here.
+   */
+  readonly context?: () => BaseAudioContext;
+  /** Seconds from any beginning, by which it is measured how long recordings were asked for; the page's own clock without it. */
+  readonly clock?: () => number;
+  /** Unpacks the album's recordings in the place of `decode`, to know when that is done; it must unpack as `decode` does. */
+  readonly unpack?: (context: BaseAudioContext, bytes: ArrayBuffer) => Promise<AudioBuffer | undefined>;
+  /** Called with every piece of music that begins, and with what plays it: for measuring. */
+  readonly begun?: (id: string, by: 'recording' | 'score') => void;
+  /** Called with the mixer once the unlock has made it: for reading the limiter while it renders. */
+  readonly mixed?: (mixer: Mixer) => void;
+}
 
 /**
  * The sound of the game. It plays through an AudioContext only: no audio element and no audio session setting,
  * so an iPhone or iPad in Silent Mode stays silent (CONTRIBUTING section 4).
  */
-export function createAudio(): Audio {
+export function createAudio(setup: AudioOptions = {}): Audio {
   // Not only 'suspended': Safari on iPhone and iPad calls it 'interrupted' after a call or an alarm.
   const asleep = (context: AudioContext): boolean => context.state !== 'running' && context.state !== 'closed';
 
-  let context: AudioContext | undefined;
+  /** The game's own context, which is woken and put to sleep; none where another was handed in. */
+  let live: AudioContext | undefined;
+  let context: BaseAudioContext | undefined;
   let mixer: Mixer | undefined;
   let ambience: RecordedAmbience | undefined;
   let ambient: AmbientRecordings | undefined;
@@ -215,59 +286,92 @@ export function createAudio(): Audio {
   let holds = 0;
   let volume = 1;
   const timelines = new Map<string, Timeline>();
-  const fuller = new Map<string, Timeline>();
   const timelineOf = (entry: CatalogEntry): Timeline => {
     const timeline = timelines.get(entry.id) ?? buildTimeline(entry.piece);
     timelines.set(entry.id, timeline);
     return timeline;
   };
-  /**
-   * The notes that recorded instruments play: those of the fuller arrangement, if the piece has one. The player
-   * keeps time by the piece as written, so an arrangement that does not keep that time bar for bar is not played.
-   */
-  const recordedOf = (entry: CatalogEntry): Timeline => {
-    const written = timelineOf(entry);
-    if (!entry.fuller) return written;
-    const built = fuller.get(entry.id) ?? buildTimeline(entry.fuller);
-    fuller.set(entry.id, built);
-    return sameBars(written, built) ? built : written;
-  };
-  /** The music among these ids, as recorded instruments play it. A short sound is none. */
+  /** The music among these ids, by the timelines of their scores. A short sound is none. */
   const musicOf = (ids: readonly string[]): Timeline[] =>
     ids.flatMap((id) => {
       const entry = entryOf(id);
-      return entry && entry.kind !== 'sound' ? [recordedOf(entry)] : [];
+      return entry && entry.kind !== 'sound' ? [timelineOf(entry)] : [];
     });
   // How long recordings have been asked for is measured by the page's own clock: the audio clock stands still
   // before the unlock, and the unpacking does not. If the unpacking is slowed while the page is hidden, a piece
   // may count against the recordings once too often; it takes three different pieces in a row to give them up.
   // What the program plays or is about to play goes before what a screen may ask for.
-  const readiness = createReadiness<Instruments>(() => performance.now() / 1000, ['program', 'screen']);
+  const readiness = createReadiness<Tape<AudioBuffer>>(setup.clock ?? (() => performance.now() / 1000), ['program', 'screen']);
   const program = createProgram({ expect: (ids) => readiness.expect('program', musicOf(ids)) });
   const sounds = createSounds();
+  /** The album's recordings that were handed in, if any. */
+  let album: Album<AudioBuffer> | undefined;
+  /** Whether this build and device have recordings to play: the context is then asked for at their rate. */
+  let expected = false;
+  /**
+   * Whether the recordings can be played on the context: not before the unlock (they are made ready ahead), and after it
+   * only at their own rate. On a context at another rate their joins would not be exact, so the scores play.
+   */
+  const playable = (): boolean => !context || context.sampleRate === RECORDED_RATE;
+  /**
+   * The recordings are unpacked on a context that renders nothing and makes no sound, at the recordings' own rate, before
+   * the unlock (there is no other context then, and what the title expects should be ready at the first tap) and after
+   * it: a segment unpacked at another rate would be resampled by itself, and its joins would no longer be exact. A
+   * buffer plays on any context. Made once, when it is first needed.
+   */
+  let offline: BaseAudioContext | undefined;
+  const early = (): BaseAudioContext => (offline ??= new OfflineAudioContext({ numberOfChannels: 2, length: 1, sampleRate: RECORDED_RATE }));
+  /** What played each piece in its turn, or in its last: its recording, or its score. */
+  const kinds = new Map<string, 'tape' | 'score'>();
+  /** Joins at which a segment was late. */
+  const joins = { late: 0 };
 
   const begin = (entry: CatalogEntry, options: PlayOptions): Playback | undefined => {
     if (!mixer) return undefined;
+    const to = mixer;
     const timeline = timelineOf(entry);
     // A short sound is no music: it goes with the single sounds, and the synthesized instruments play it.
-    if (entry.kind === 'sound') return play(mixer, timeline, options, { bus: 'sound' });
-    const recorded = recordedOf(entry);
-    const turn = readiness.begin(recorded, (options.from ?? 0) > 0);
-    // Where no recorded instruments are in use, or none can come for this piece, it is set up as it always was.
-    if (turn.settle(false) === 'synthesized') return play(mixer, timeline, options, { bus: 'music' });
-    return play(
-      mixer,
-      timeline,
-      { ...options, patience: turn.wait },
-      {
-        bus: 'music',
-        settle: (now) => {
-          const answer = turn.settle(now);
-          return answer === undefined || answer === 'synthesized' ? answer : { timeline: recorded, instruments: answer };
-        },
-        failed: turn.broke,
-      },
-    );
+    if (entry.kind === 'sound') return play(to, timeline, options, { bus: 'sound' });
+    const id = entry.id;
+    const goesOn = (options.from ?? 0) > 0;
+    // A piece the album has no recording of (the cue among them) is its score, as it always was; and a piece that its
+    // score began goes on with it, also if its recording has come meanwhile.
+    if (!album?.knows(id) || (goesOn && kinds.get(id) === 'score')) {
+      kinds.set(id, 'score');
+      setup.begun?.(id, 'score');
+      return play(to, timeline, options, { bus: 'music' });
+    }
+    // The segment it begins with is the one to have ready.
+    album.cue(id, options.from ?? 0);
+    const turn = readiness.begin(timeline, goesOn);
+    const score: Begin = (asked) => {
+      // A piece its recording began goes on from its top: the score's bars are not where the recording's were.
+      const from = goesOn && kinds.get(id) === 'tape' ? { from: 0, rise: 0 } : {};
+      kinds.set(id, 'score');
+      setup.begun?.(id, 'score');
+      return play(to, timeline, { ...asked, ...from }, { bus: 'music' });
+    };
+    const chosen = (answer: Tape<AudioBuffer> | 'synthesized'): Begin =>
+      answer === 'synthesized'
+        ? score
+        : (asked) => {
+            try {
+              const playback = playTape(to, answer, entry.piece, asked, joins);
+              kinds.set(id, 'tape');
+              setup.begun?.(id, 'recording');
+              return playback;
+            } catch {
+              // It could not be set up: the score plays it, and that counts against the recordings.
+              turn.broke();
+              return score(asked);
+            }
+          };
+    const now = turn.settle(false);
+    if (now !== undefined) return chosen(now)(options);
+    return waitFor(to.context, turn.wait, (last) => {
+      const answer = turn.settle(last);
+      return answer === undefined ? undefined : chosen(answer);
+    }, timeline, options);
   };
   /** For the music: a piece or a cue. A short sound is no music and is not begun as such. */
   const start: Start = (id, options) => {
@@ -300,8 +404,16 @@ export function createAudio(): Audio {
   return {
     async unlock() {
       if (!context) {
-        context = new AudioContext();
+        // The game's own context, or the one handed in for rendering ahead of time.
+        live = setup.context ? undefined : liveContext(expected);
+        context = live ?? (setup.context as () => BaseAudioContext)();
+        // A context at another rate than the recordings': the scores play, and the recordings are let go.
+        if (!playable() && album) {
+          album = undefined;
+          readiness.use(undefined);
+        }
         mixer = createMixer(context);
+        setup.mixed?.(mixer);
         mixer.setVolume(volume);
         // The music is begun before the context is awake: it goes by the context's clock and waits with it. If
         // the browser does not wake the context now, the next gesture does, and the music is there.
@@ -309,12 +421,16 @@ export function createAudio(): Audio {
         sounds.open(startSound);
         hear();
       }
-      if (asleep(context)) await context.resume();
+      if (live && asleep(live)) await live.resume();
     },
     playMusic: program.playMusic,
     playRotation: program.playRotation,
     playInterlude: program.playInterlude,
     endInterlude: program.endInterlude,
+    interludeMs(id) {
+      const seconds = program.interludeLength(id);
+      return seconds === undefined ? undefined : Math.ceil(seconds * 1000);
+    },
     stopMusic: program.stopMusic,
     setPart: program.setPart,
     playSound: sounds.play,
@@ -341,11 +457,25 @@ export function createAudio(): Audio {
       sounds.release();
       hear();
     },
-    useRecorded: readiness.use,
+    useRecorded(recordings) {
+      const unpack = setup.unpack ?? decode;
+      album = recordings && playable()
+        ? createAlbum(recordings, async (bytes, segment, k, count) => {
+            const decoded = await unpack(early(), bytes);
+            return decoded && cutSegment(decoded, segment, k, count);
+          })
+        : undefined;
+      readiness.use(album);
+    },
+    expectRecordings() {
+      expected = true;
+    },
     prepare(ids) {
       readiness.expect('screen', musicOf(ids));
     },
     recorded: readiness.state,
+    lateJoins: () => joins.late,
+    unpacked: () => album?.unpacked() ?? [],
     useAmbience(recordings) {
       ambient = recordings;
       ambience?.use(recordings);
@@ -356,10 +486,10 @@ export function createAudio(): Audio {
       mixer?.setVolume(value);
     },
     async pause() {
-      if (context?.state === 'running') await context.suspend();
+      if (live?.state === 'running') await live.suspend();
     },
     async resume() {
-      if (context && asleep(context)) await context.resume();
+      if (live && asleep(live)) await live.resume();
     },
   };
 }

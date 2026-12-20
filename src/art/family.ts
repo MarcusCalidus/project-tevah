@@ -38,12 +38,13 @@ import { hexAtWorld, worldCentre } from './hex.ts';
 import type { Point } from './hex.ts';
 import { hexSteps, villageLayout } from './people.ts';
 import { atFrontEdge, homeLayout, onFieldEdge, pileLayout, settlementLayout, standAt, timberLevel } from './placement.ts';
-import { gearBlocks, siteWork, STATIONS } from './ark.ts';
+import { arkKeepOut, gearBlocks, siteWork, STATIONS } from './ark.ts';
 import { cattleAt } from './cattle.ts';
 import { bodyRadius } from './herds.ts';
 import { groundThing, roundBehindHead, roundThingsAt } from './rounds.ts';
 import type { RoundThing } from './rounds.ts';
 import type { SiteBusy, SiteWork, WorkSpot } from './ark.ts';
+import type { GroundView } from './ground-view.ts';
 
 /** The movements of the figures' file (tools/blender/figures_moves.py). */
 export const MOVES = ['stand', 'walk', 'carry', 'fell', 'hew', 'stoop', 'sit_a', 'sit_b'] as const;
@@ -142,7 +143,7 @@ export function eveningShown(map: GameMap, view: PlayerView, plan: PlannedOrders
 }
 
 /** Whether the things of a hex are drawn for a view (render/explored.ts `shownHex`: explored, home or the footprint). */
-function hexShown(map: GameMap, view: PlayerView, hex: number): boolean {
+function hexShown(map: GameMap, view: GroundView, hex: number): boolean {
   return hex === map.home || hex === map.ark || (map.arkFootprint ?? []).includes(hex) || (view.explored[hex] ?? 0) > 0;
 }
 
@@ -171,6 +172,14 @@ function doings(view: PlayerView): Map<string, Doing> {
 
 /** Least distance between two figures, and from a figure to a building's footprint edge (world units; a hex is 20 m). */
 const APART = 0.045;
+/** At a settlement: how far every one of its people stays from a member of the family (4 m), and within what distance none is turned to the member (7 m), world units. */
+export const PEOPLE_APART = 0.2;
+export const PEOPLE_FACING = 0.35;
+/** Whether a person at `q`, looking along (sin rotation, cos rotation), is turned to the point (x, y) within PEOPLE_FACING (less than 60 degrees off). */
+export function facesPoint(q: { x: number; y: number; rotation: number }, x: number, y: number): boolean {
+  const d = Math.hypot(x - q.x, y - q.y);
+  return d < PEOPLE_FACING && (Math.sin(q.rotation) * (x - q.x) + Math.cos(q.rotation) * (y - q.y)) / (d || 1) > 0.5;
+}
 /** A member at work on a field stands this far out from its piece's outline, on the grass (world units). */
 const FARM_OUT = 0.035;
 /** On the bound: at least this far in from the outline, and this far clear of a bank (world units). */
@@ -245,7 +254,9 @@ interface Taken {
 /** What every placing on a view shares. */
 interface Env {
   readonly map: GameMap;
-  readonly view: PlayerView;
+  readonly view: GroundView;
+  /** The members in the household's order: the order in which their places are worked out. */
+  readonly members: readonly MemberId[];
   readonly site: SiteWork;
   readonly siteRounds: readonly RoundThing[];
   readonly shown: ((x: number, y: number) => boolean) | undefined;
@@ -293,6 +304,7 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
   const onSite = onFootprint(map, hex);
   const rounds = onSite ? [...roundThingsAt(map, hex), ...env.siteRounds] : [...roundThingsAt(map, hex)];
   // With a plan, the seep's crusted rim (tar_seep.glb, an arc as high as a hip) is a round thing: no part of it behind a head.
+  // The map no longer draws that model (step 26l: render/objects.ts); the rule stays, so that the places stay as they were.
   if (planned && h.terrain === 'tarpit') {
     const sx = c.x + SEEP.x;
     const sy = c.y + SEEP.y;
@@ -307,14 +319,27 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
   if (heap) rounds.push(groundThing(map, heap.x, heap.y, 0.3, 1.2));
   const ground = buildingGround(map);
   const hull = site.hull;
+  // The hull with its blocks, corner timbers and ramp, and the staging, each grown by half a body (ark.ts arkKeepOut).
+  const keepOut = hull ? arkKeepOut(map, view, site) : [];
+  const inArk = (x: number, y: number): boolean => keepOut.some((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1);
   const { placed, walked } = taken;
+  // At a settlement, with a plan or without: nobody of the settlement stands within PEOPLE_APART of the
+  // member (their places and every point of their walks), and nobody within PEOPLE_FACING turns to the
+  // member: the people go on with their day and do not listen (CONTRIBUTING section 4). The one who
+  // visits the smith deals with him (section 2): the smith at his anvil is left out for that member.
+  const people = h.terrain === 'settlement' ? villageLayout(map, hex).filter((q) => doing !== 'visit_smith' || q.move !== 'smith') : [];
+  // The smith's customer keeps from them where the smithy leaves room; at a crowded smithy (187, step 26l) he stands as before.
+  let keepFromPeople = true;
+  const amongPeople = (x: number, y: number): boolean => people.some((q) => Math.hypot(x - q.x, y - q.y) < PEOPLE_APART || (q.route ?? []).some((r) => Math.hypot(x - r.x, y - r.y) < PEOPLE_APART) || facesPoint(q, x, y));
   /** `bound`: a member at work on a field may stand on its piece's bound, off its banks. */
   const clear = (x: number, y: number, keep = APART, bound = false): boolean => {
+    // (Kept off the settlement's people, a member also keeps out of the hex's far corners, within 9.6 m of its middle.)
+    if (keepFromPeople && people.length > 0 && (amongPeople(x, y) || Math.hypot(x - c.x, y - c.y) > 0.48)) return false;
     // The footprint is one place (tier1-rules section 2): a member there may stand anywhere on the building ground, never inside the hull.
     if (onSite && ground) {
       if (!onBuildingGround(ground, x, y)) return false;
-      if (hull && x > hull.x0 - 0.02 && x < hull.x1 + 0.02 && y > hull.y0 - 0.02 && y < hull.y1 + 0.02) return false;
     } else if (hexDistance(x - c.x, y - c.y) > 0.46 && !(doing === 'farm' && pieceSigned(map, hex, x, y) > -FARM_OUT * 2)) return false;
+    if (inArk(x, y)) return false;
     if (shown && !shown(x, y)) return false;
     sampleGround(model, x, y, 64, sample);
     // On a field's hex a member may stand on its piece's edge (the piece fills the hex): its bound or
@@ -361,17 +386,37 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
         if (clear(x, y)) return { x, y };
       }
     }
-    // With a plan, on the building ground: anywhere on it, south of the hull first (the hex's middle lies in the hull).
-    if (planned && onSite && ground) {
+    // Without a plan, on the building ground (step 26l: a member stood at the hex's middle, inside the
+    // hull): at the foot of the hull's south wall, where the work is set out, nearest the hex's middle.
+    if (!planned && onSite && ground && hull) {
+      for (let d = 0.025; d < 0.076; d += 0.005) {
+        for (let k = 0; k <= 16; k++) {
+          const x = c.x + (k % 2 === 0 ? k / 2 : -(k + 1) / 2) * 0.025;
+          if (clear(x, hull.y1 + d)) return { x, y: hull.y1 + d };
+        }
+      }
+    }
+    // On the building ground: anywhere on it, south of the hull first (the hex's middle lies in the hull),
+    // nearest the hex's middle (step 26l: since the ark's corner timbers keep a member off the end wall,
+    // the eight staying at the east end's hex went to the ground's west end, 130 m off, the first clear
+    // point of this grid).
+    if (onSite && ground) {
       const nx = 41;
       const ny = 13;
+      let best: Point | null = null;
+      let bestD = Infinity;
       for (let j = ny - 1; j >= 0; j--) {
         for (let i = 0; i < nx; i++) {
           const x = ground.x0 + 0.05 + ((ground.x1 - ground.x0 - 0.1) * i) / (nx - 1);
           const y = ground.y0 + 0.05 + ((ground.y1 - ground.y0 - 0.1) * j) / (ny - 1);
-          if (clear(x, y)) return { x, y };
+          const d = Math.hypot(x - c.x, y - c.y) + (hull && y < hull.y1 ? 10 : 0);
+          if (d < bestD && clear(x, y)) {
+            best = { x, y };
+            bestD = d;
+          }
         }
       }
+      if (best) return best;
     }
     // With a plan, where no place keeps every rule: the place that breaks the fewest and least
     // important ones (`brokenRules`), never on another member, in water or tar, in the hull or off the place.
@@ -401,8 +446,8 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
   const brokenRules = (x: number, y: number): number => {
     if (onSite && ground) {
       if (!onBuildingGround(ground, x, y)) return Infinity;
-      if (hull && x > hull.x0 - 0.02 && x < hull.x1 + 0.02 && y > hull.y0 - 0.02 && y < hull.y1 + 0.02) return Infinity;
     } else if (hexDistance(x - c.x, y - c.y) > 0.46) return Infinity;
+    if (inArk(x, y)) return Infinity;
     if (placed.some((p) => Math.hypot(x - p.x, y - p.y) < APART)) return Infinity;
     sampleGround(model, x, y, 64, sample);
     const edge = h.terrain === 'field' && (sample.mat === MAT.bank || sample.mat === MAT.soil) && onFieldEdge(map, x, y);
@@ -437,7 +482,13 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
       // With a plan: beside the smithy, on its south side, looking at it (the smith goes on at his anvil).
       const smithy = planned && h.terrain === 'settlement' ? settlementLayout(map, hex).smithy : null;
       // Never behind it, where the shed would hide the member from the camera.
-      const p = smithy ? (around(smithy.x, smithy.y, 0.26 * smithy.scale, 0.34 * smithy.scale, true, 64) ?? around(smithy.x, smithy.y, 0.3 * smithy.scale, 0.55 * smithy.scale, true, 160) ?? around(smithy.x, smithy.y, 0.5 * smithy.scale, 0.8 * smithy.scale, true, 160)) : null;
+      const find = (): Point | null => (smithy ? (around(smithy.x, smithy.y, 0.26 * smithy.scale, 0.34 * smithy.scale, true, 64) ?? around(smithy.x, smithy.y, 0.3 * smithy.scale, 0.55 * smithy.scale, true, 160) ?? around(smithy.x, smithy.y, 0.5 * smithy.scale, 0.8 * smithy.scale, true, 160)) : null);
+      let p = find();
+      if (smithy && !p) {
+        keepFromPeople = false;
+        p = find();
+        keepFromPeople = true;
+      }
       if (smithy && p) return put('visit_smith', 'stand', p.x, p.y, face(p.x, p.y, smithy.x, smithy.y));
       return standAround('visit_smith', c.x, c.y, h.terrain === 'settlement' ? 0.22 : 0.12, h.terrain === 'settlement' ? 0.34 : 0.3);
     }
@@ -598,12 +649,7 @@ function placeOne(env: Env, mi: number, member: MemberId, want: Want, variant: n
         // With a plan: apart, at the settlement's edge, looking in. Nobody of the settlement stands
         // within a few metres, and nobody within 7 m faces the member: the people go on
         // with their day and do not listen (CONTRIBUTING section 4), and no group seems to.
-        const people = villageLayout(map, hex);
-        const facesMe = (q: { x: number; y: number; rotation: number }, x: number, y: number): boolean => {
-          const d = Math.hypot(x - q.x, y - q.y);
-          return d < 0.35 && (Math.sin(q.rotation) * (x - q.x) + Math.cos(q.rotation) * (y - q.y)) / (d || 1) > 0.5;
-        };
-        const apart = (x: number, y: number): boolean => people.every((q) => Math.hypot(x - q.x, y - q.y) >= 0.2 && !facesMe(q, x, y) && (q.route ?? []).every((r) => Math.hypot(x - r.x, y - r.y) >= 0.2));
+        const apart = (x: number, y: number): boolean => !amongPeople(x, y);
         for (let k = 0; k < 160; k++) {
           const a = k < 96 ? v.range(0.25, Math.PI - 0.25) : v.range(0, Math.PI * 2);
           const r = v.range(0.3, 0.42);
@@ -661,7 +707,7 @@ function wantOf(map: GameMap, view: PlayerView, plan: PlannedOrders, m: PlayerVi
 }
 
 /** The kinds of work that can be shown at a hex, each with its key (the same for every plan). */
-function kindsAt(map: GameMap, view: PlayerView, hex: number): Want[] {
+function kindsAt(map: GameMap, view: GroundView, hex: number): Want[] {
   const h = map.hexes[hex];
   if (!h) return [];
   const out: Want[] = [];
@@ -700,12 +746,12 @@ const keyOf = (w: Want): string => `${w.doing}>${w.target}`;
  * view and the hex alone, so the places are the same whoever has which order, and no two members'
  * places (or a carrier's stretch) meet.
  */
-function planTable(env: Env, hex: number): Map<string, FigurePlace>[] {
+function planTable(env: Env, hex: number, only: readonly Doing[] | null = null): Map<string, FigurePlace>[] {
   const taken: Taken = { placed: [], walked: [], routes: [] };
   // Every member's place at the building ground's work is fixed (art/ark.ts): nobody else stands there.
   if (onFootprint(env.map, hex)) for (const p of env.site.spots) if (!p.legacy) taken.placed.push({ x: p.x, y: p.y });
-  const kinds = kindsAt(env.map, env.view, hex);
-  return env.view.members.map((m, mi) => {
+  const kinds = only ? only.map((doing): Want => ({ hex, doing, target: -1 })) : kindsAt(env.map, env.view, hex);
+  return env.members.map((id, mi) => {
     const mine = new Map<string, FigurePlace>();
     const own: Point[] = [];
     const ownWalk: Point[] = [];
@@ -715,7 +761,7 @@ function planTable(env: Env, hex: number): Map<string, FigurePlace>[] {
       // At home, standing is on the middle of one's own stretch, facing along it.
       const store = w.doing === 'stay' && hex === env.map.home ? mine.get(keyOf({ hex, doing: 'store', target: -1 })) : undefined;
       const warn = w.doing === 'stay' && env.map.hexes[hex]?.terrain === 'settlement' ? mine.get(keyOf({ hex, doing: 'warn', target: -1 })) : undefined;
-      const p = stay ? { ...stay, doing: 'explore' as const } : store && store.route ? { ...store, doing: 'stay' as const, move: 'stand' as const, route: null } : warn ? { ...warn, doing: 'stay' as const } : placeOne(env, mi, m.id, w, k + 1, taken);
+      const p = stay ? { ...stay, doing: 'explore' as const } : store && store.route ? { ...store, doing: 'stay' as const, move: 'stand' as const, route: null } : warn ? { ...warn, doing: 'stay' as const } : placeOne(env, mi, id, w, k + 1, taken);
       if (!p) return;
       mine.set(keyOf(w), p);
       own.push({ x: p.x, y: p.y });
@@ -777,7 +823,7 @@ export function familyLayout(map: GameMap, view: PlayerView, phase: Phase = 'aut
   // With a plan the places are worked out on the ground as it is with no station in use: every
   // station's room is kept clear anyway, so the places are the same whoever works where.
   const site = siteWork(map, view);
-  const env: Env = { map, view, site, siteRounds: siteRoundThings(map, site, plan !== null), shown: options.shown, planned: plan !== null, model: groundModel(map), sample: newSample() };
+  const env: Env = { map, view, members: view.members.map((m) => m.id), site, siteRounds: siteRoundThings(map, site, plan !== null), shown: options.shown, planned: plan !== null, model: groundModel(map), sample: newSample() };
   const out: FigurePlace[] = [];
   const seat = (m: PlayerView['members'][number], mi: number): FigurePlace | null => {
     if (!evening || m.position !== map.home) return null;
@@ -891,4 +937,43 @@ function length(run: readonly Point[]): number {
   let s = 0;
   for (let i = 1; i < run.length; i++) s += Math.hypot((run[i] as Point).x - (run[i - 1] as Point).x, (run[i] as Point).y - (run[i - 1] as Point).y);
   return s;
+}
+
+// ----- The game in real time (step 25b) -----
+
+/**
+ * The game in real time: each member's own place at `hex` for each kind of work in `kinds`, by the
+ * same rules and with the same spots as `planTable` (member by member in the household's order, each
+ * clear of every place of the members before, the building ground's places from art/ark.ts). It
+ * depends on the map, the ground, the members' order, the kinds asked for and the mist's rule only,
+ * never on who works where, so that one member's change never moves another. Keyed by the kind
+ * (`Doing`); a kind that has no place at this hex is missing.
+ */
+export function placesAt(map: GameMap, ground: GroundView, members: readonly MemberId[], hex: number, kinds: readonly Doing[], shown?: (x: number, y: number) => boolean): Map<Doing, FigurePlace>[] {
+  const site = siteWork(map, ground);
+  const env: Env = { map, view: ground, members, site, siteRounds: siteRoundThings(map, site, true), shown, planned: true, model: groundModel(map), sample: newSample() };
+  return planTable(env, hex, kinds).map((table) => {
+    const out = new Map<Doing, FigurePlace>();
+    for (const d of kinds) {
+      const p = table.get(keyOf({ hex, doing: d, target: -1 }));
+      if (p) out.set(d, p);
+    }
+    return out;
+  });
+}
+
+/**
+ * The seat of a member at home among `n` sitting together in the yard (the evening's ring, south of
+ * the house): `seat` is the member's place among them, in the household's order.
+ */
+export function homeSeat(map: GameMap, member: MemberId, mi: number, seat: number, n: number): FigurePlace {
+  return seatOf(map, member, mi, seat, n);
+}
+
+/**
+ * Everything a figure keeps clear of on a hex (houses, tents, the smithy, the pen, the building
+ * ground's gear, logs and tar), as rounds in world units: what `placeOne` keeps its places clear of.
+ */
+export function figureBlocks(map: GameMap, hex: number, site: SiteWork): readonly { readonly x: number; readonly y: number; readonly r: number }[] {
+  return blocks(map, hex, site);
 }

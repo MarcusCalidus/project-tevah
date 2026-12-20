@@ -9,8 +9,9 @@
  * - the right mouse button dragged sideways, two fingers twisted, and Q and E turn the view round its
  *   ground point (gesture.ts): Q to the left (the heading from north towards west), E to the right
  *   (from north towards east), steadily while the key is held; for reduced motion each press turns
- *   it by KEY_TURN_STEP at once, and a held key's repeats do nothing. All of it only where the view
- *   may turn (`InputTarget.canTurn`, the page's `?turn=1`): otherwise those buttons and keys do nothing.
+ *   it by KEY_TURN_STEP at once, and a held key's repeats do nothing. While something covers the map
+ *   (`InputTarget.turnHeld`) those buttons and keys do nothing.
+ * The map's keys do nothing while a field, a button or anything inside a dialog has the focus.
  * A steady turn never outlives its key (decision 127: the map never moves by itself). Browsers send
  * no keyup for a letter let go while Cmd is down, nor while the page is hidden or has lost the focus,
  * so the turn also stops on any key event that carries a modifier or is one (Meta, Control, Alt), on
@@ -49,6 +50,9 @@ export class MapInput {
   /** The turning keys held down now (Q, E). */
   private readonly held = new Set<string>();
   private readonly off: (() => void)[] = [];
+  /** The listener that keeps a finger's tap from making a click, while it is set (`cancelTouchClicks`). */
+  private touchClicks: ((e: Event) => void) | null = null;
+  private disposed = false;
 
   constructor(el: HTMLElement, target: InputTarget) {
     this.el = el;
@@ -82,6 +86,26 @@ export class MapInput {
     }
   }
 
+  /**
+   * Keeps a finger's tap on the map from making a click, or lets it make one again (step 29b). Set where the page reads the map's taps
+   * itself (`MapView.onTap`, the game in real time): the click a browser makes after a tap is aimed at whatever lies under the finger by
+   * then, such as a button that the tap itself brought there. Without it (the turn-based page) the map has no touchend listener at all,
+   * as before.
+   */
+  cancelTouchClicks(on: boolean): void {
+    // After dispose nothing is listened to again (a tap handler let go late must not put a listener back on a dead canvas).
+    if (on === (this.touchClicks !== null) || (on && this.disposed)) return;
+    if (on) {
+      this.touchClicks = (e) => {
+        if (e.cancelable) e.preventDefault();
+      };
+      this.el.addEventListener('touchend', this.touchClicks, { passive: false });
+    } else if (this.touchClicks) {
+      this.el.removeEventListener('touchend', this.touchClicks);
+      this.touchClicks = null;
+    }
+  }
+
   private readonly onVisibility = (): void => {
     if (document.visibilityState === 'hidden') this.stopSpin(performance.now());
   };
@@ -103,8 +127,8 @@ export class MapInput {
   }
 
   private down(e: PointerEvent): void {
-    // The main button drags and taps, the right one turns the view where it may turn; the others do nothing on the map.
-    if (e.pointerType === 'mouse' && e.button !== 0 && !(e.button === 2 && this.target.canTurn === true)) return;
+    // The main button drags and taps, the right one turns the view unless something covers the map; the others do nothing on the map.
+    if (e.pointerType === 'mouse' && e.button !== 0 && !(e.button === 2 && this.target.turnHeld?.() !== true)) return;
     try {
       this.el.setPointerCapture(e.pointerId);
     } catch {
@@ -149,11 +173,14 @@ export class MapInput {
     }
     const t = e.target as HTMLElement | null;
     if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(t.tagName))) return;
+    // A dialog (a panel over the game) keeps its keys: the map behind it neither moves nor turns.
+    if (t && typeof t.closest === 'function' && t.closest('[role="dialog"], dialog, [aria-modal="true"]') !== null) return;
     if (!this.el.isConnected) return;
     const rig = this.target.rig;
     const s = this.target.state();
     const { width, height } = rig.size;
-    const turn = this.target.canTurn === true ? TURN_KEYS[e.key.toLowerCase()] : undefined;
+    // While something covers the map Q and E do nothing, and are not taken from the page.
+    const turn = this.target.turnHeld?.() === true ? undefined : TURN_KEYS[e.key.toLowerCase()];
     if (turn !== undefined) {
       e.preventDefault();
       if (this.target.reduced()) {
@@ -219,7 +246,9 @@ export class MapInput {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.stopSpin(performance.now());
+    this.cancelTouchClicks(false);
     for (const f of this.off) f();
     this.off.length = 0;
   }

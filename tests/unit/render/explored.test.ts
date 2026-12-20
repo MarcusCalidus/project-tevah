@@ -10,7 +10,8 @@ import type { ModelKind } from '../../../src/render/models.ts';
 import { ObjectLayer } from '../../../src/render/objects.ts';
 import { QUALITIES } from '../../../src/render/quality.ts';
 import { mapRect } from '../../../src/render/coords.ts';
-import { FIXTURES, fixtureState, getMap, playerView } from '../../../src/sim/index.ts';
+import { FIXTURES, getMap, playerView } from '../../../src/sim/index.ts';
+import { fixtureState } from '../../../src/sim/fixtures.ts';
 
 const map = getMap();
 

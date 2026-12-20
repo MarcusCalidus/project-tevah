@@ -28,9 +28,10 @@
  */
 
 import type { GameMap, TerrainId } from '../sim/index.ts';
-import { features, nearest, newNear } from './features.ts';
-import type { Features, Near } from './features.ts';
-import { hexAtWorld, worldCentre } from './hex.ts';
+import { features, nearest, neighbourList, newNear, RIVER_END_WIDTH, riverEndEase, toldFeatures } from './features.ts';
+import type { Bump, Features, Near } from './features.ts';
+import { hashInts, SALT, Variation } from './hash.ts';
+import { HEX_RADIUS, hexAtWorld, worldCentre } from './hex.ts';
 import { fbm, hash2, NOISE } from './noise.ts';
 import { boundProfile, BOUND_RISE, newPlotPoint, plotAt, ROWS_EASE, ROWS_FROM } from './plots.ts';
 import type { PlotPoint } from './plots.ts';
@@ -114,8 +115,13 @@ const PATH_SINK = 0.005;
 /** Tar seep: centre offset from the hex centre (below and right, away from a figure's head), radii, hollow. */
 export const SEEP = { x: 0.06, y: 0.15, rx: 0.27, ry: 0.15, depth: 0.035 } as const;
 export const SEEP_SMALL = { x: 0.26, y: -0.14, rx: 0.08, ry: 0.05 } as const;
+/** The least roughness of a seep's tar (roughnessOf): a dull sheen that throws no white glint of the sun from any side. */
+export const TAR_ROUGHNESS = 0.6;
 /** The stain round a seep, as a share of the seep's radii beyond it. */
 const STAIN = 0.55;
+/** How far a tar pool's skin (the palette's tar over its deepest tone) lightens it at most, and how dark the hollow's earth is spotted with tar at the pool's edge (step 26l: the pool tar black, the hollow earth). */
+export const TAR_SKIN = 0.6;
+export const STAIN_TAR = 0.15;
 /** Stones as flecks: cell size of their grid, the share of cells that hold one, their radius. */
 const STONE_CELL = 0.045;
 const STONE_SHARE = 0.1;
@@ -144,13 +150,26 @@ export interface GroundModel {
   readonly f: Features;
 }
 
-const models = new WeakMap<GameMap, GroundModel>();
+const models = new WeakMap<Features, GroundModel>();
+const terrains = new WeakMap<GameMap, readonly TerrainId[]>();
 
+/** The ground of a map as its layers last showed it (features.ts `features`: the land as told). */
 export function groundModel(map: GameMap): GroundModel {
-  const cached = models.get(map);
-  if (cached) return cached;
-  const model: GroundModel = { map, terrain: map.hexes.map((h) => h.terrain), f: features(map) };
-  models.set(map, model);
+  return modelOf(map, features(map));
+}
+
+/** The ground of a map with the hexes `told` says may be told (every hex without it), whatever its layers showed last (the painter's). */
+export function toldGround(map: GameMap, told?: (index: number) => boolean): GroundModel {
+  return modelOf(map, toldFeatures(map, told));
+}
+
+function modelOf(map: GameMap, f: Features): GroundModel {
+  const cached = models.get(f);
+  if (cached && cached.map === map) return cached;
+  let terrain = terrains.get(map);
+  if (!terrain) terrains.set(map, (terrain = map.hexes.map((h) => h.terrain)));
+  const model: GroundModel = { map, terrain, f };
+  models.set(f, model);
   return model;
 }
 
@@ -195,17 +214,30 @@ function seepAt(lx: number, ly: number, wx: number, wy: number): { d: number; bi
   return big <= small ? { d: big, big: true } : { d: small, big: false };
 }
 
-/** How much of a ford there is at the nearest river point (0–1), measured along the river. */
-function fordAt(f: Features, n: Near): number {
+/**
+ * How much of a ford there is at the nearest river point (0–1), by its distance from the ford hex's
+ * middle: by place, not along the river, so that a ford's reach stays where it is when the told river's
+ * course beyond it changes (step 26i, round 3).
+ */
+function fordAt(f: RiverSet, n: Near): number {
   let ford = 0;
-  for (const fd of f.fords) if (fd.curve === n.curve) ford = Math.max(ford, 1 - Math.abs(n.s - fd.s) / FORD_REACH);
+  for (const fd of f.fords) if (fd.curve === n.curve) ford = Math.max(ford, 1 - Math.hypot(n.px - fd.x, n.py - fd.y) / FORD_REACH);
   return smoothstep(0, 0.6, ford);
 }
 
-/** Half the river's width at arc length `s` of river `curve`, with a ford's widening. */
-export function riverHalfWidth(f: Features, curve: number, s: number): number {
-  const n: Near = { d: 0, side: 1, s, k: 0, curve };
-  return WATER_HALF * (1 + fbm(s * 1.3, curve * 7.3, NOISE.water, 2) * WATER_HALF_VARY) + FORD_WIDEN * fordAt(f, n);
+/** A river's course as the ground reads it: its curves, the segments near each hex, its fords. */
+export type RiverSet = Pick<Features, 'river' | 'riverNear' | 'fords' | 'riverEnds'>;
+
+/**
+ * Half the river's width at the point (x, y) of river `curve`, arc length `s` along it, with a ford's
+ * widening. The width varies with the point's place on the map, never with how far along its curve it
+ * lies: a curve of the told river begins where the told land does (features.ts), and the river on told
+ * land keeps its width however much more of it is told (step 26i; it varied with `s` before).
+ */
+export function riverHalfWidth(f: RiverSet, curve: number, s: number, x: number, y: number): number {
+  const n: Near = { d: 0, side: 1, s, k: 0, curve, px: x, py: y };
+  const end = riverEndEase(f, curve, s);
+  return (WATER_HALF * (1 + fbm(x * 1.3, y * 1.3, NOISE.water, 2) * WATER_HALF_VARY) + FORD_WIDEN * fordAt(f, n)) * (RIVER_END_WIDTH + (1 - RIVER_END_WIDTH) * end);
 }
 
 const near: Near = newNear();
@@ -219,7 +251,12 @@ const plotHere: PlotPoint = newPlotPoint();
  * the tar seeps sit in hollows, the building ground, the yards and the plots are levelled.
  */
 export function heightAt(map: GameMap, wx: number, wy: number): number {
-  const model = groundModel(map);
+  return heightOf(groundModel(map), wx, wy);
+}
+
+/** `heightAt` for a ground model (the land as told by it). */
+export function heightOf(model: GroundModel, wx: number, wy: number): number {
+  const map = model.map;
   const f = model.f;
   const own = clampIndex(model, wx, wy);
   const terrain = model.terrain[own] as TerrainId;
@@ -272,13 +309,15 @@ export function heightAt(map: GameMap, wx: number, wy: number): number {
   const river = f.riverNear[own] ?? [];
   if (river.length > 0) {
     nearest(f.river, river, wx, wy, near);
-    const half = riverHalfWidth(f, near.curve, near.s);
+    const half = riverHalfWidth(f, near.curve, near.s, near.px, near.py);
     // The land falls over the bank into the bed; the channel is deepest towards the outside of a bend.
     const low = smoothstep(half + BANK + 0.1, half * 0.7, near.d);
     const x = (near.side * near.d) / half;
     const centre = -Math.max(-1, Math.min(1, near.k * 0.35)) * 0.4;
     const channel = Math.max(0, 1 - Math.abs(x - centre) / (1 + Math.abs(centre)));
-    h = h * (1 - low) - RIVER_DEPTH * low - CHANNEL_DEPTH * channel * (1 - fordAt(f, near) * 0.7);
+    // Where the told river runs on into hidden land its bed rises to the land's level (features.ts riverEndEase).
+    const deep = riverEndEase(f, near.curve, near.s);
+    h = h * (1 - low * deep) - (RIVER_DEPTH * low + CHANNEL_DEPTH * channel * (1 - fordAt(f, near) * 0.7)) * deep;
   }
   return h;
 }
@@ -683,7 +722,7 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
   if (river.length > 0) {
     nearest(f.river, river, wx, wy, near);
     const ford = fordAt(f, near);
-    const half = riverHalfWidth(f, near.curve, near.s);
+    const half = riverHalfWidth(f, near.curve, near.s, near.px, near.py);
     const d = near.d + fbm(wx * 7, wy * 7, NOISE.water + 1, 2, minWave) * 0.012;
     if (d < half) {
       // Across the river (−1 to 1): the channel swings to the outside of a bend, sand lies on the inside.
@@ -694,7 +733,8 @@ export function sampleGround(model: GroundModel, wx: number, wy: number, scale: 
       s.mat = MAT.bed;
       s.aux = Math.max(0, 1 - Math.abs(x - centre) / (1 + Math.abs(centre))) * (1 - ford * 0.6);
       s.shoal = ford;
-      const sand = fbm(near.s * 2.5, x * 2, NOISE.ripple + 5, 3);
+      // Along the river by the place (not by the arc length, as the width: riverHalfWidth), across it by x.
+      const sand = fbm(near.px * 2.5 + x * 2, near.py * 2.5, NOISE.ripple + 5, 3);
       s.bar = Math.max(smoothstep(0.35, 0.75, inner + sand * 0.2) * 0.9, ford * smoothstep(0.55, 0.15, s.aux) * smoothstep(0.0, 0.3, sand));
       s.wear = 0;
     } else if (d < half + WET_EDGE) {
@@ -764,7 +804,7 @@ const C = {
   sandLight: tone('sand', 'light'),
   wet: tone('sand', 'deep'),
   tar: tone('tar'),
-  tarSkin: tone('tar', 'light'),
+  tarDeep: tone('tar', 'deep'),
   stain: tone('earth', 'shade'),
   track: tone('earth', 'shade'),
   chipLight: tone('wood', 'light'),
@@ -999,14 +1039,18 @@ export function colourOf(s: Sample, wx: number, wy: number, scale: number, field
       mixInto(col, col, C.wet, Math.max(0, s.aux) ** 1.5 * (0.55 + 0.2 * grain));
       break;
     case MAT.tar:
-      // A skin with wrinkles at close detail; the dull gloss comes from the roughness map and the light.
-      mixInto(col, C.tar, C.tarSkin, smoothstep(0.4, 0.9, Math.abs(fbm(wx * 22, wy * 9, NOISE.tar + 2, 2, minWave))) * 0.6 * s.aux);
+      // Tar black (the palette's deepest tar, nearly neutral), with faint wrinkles of its skin in its
+      // base tone at close detail; the dull sheen comes from the roughness map and the light. Darker
+      // and more neutral than the earth of the hollow round it (step 26l).
+      mixInto(col, C.tarDeep, C.tar, smoothstep(0.4, 0.9, Math.abs(fbm(wx * 22, wy * 9, NOISE.tar + 2, 2, minWave))) * TAR_SKIN * s.aux);
       break;
     case MAT.stain: {
+      // The hollow's bare earth round the pool, a margin that eases out into the grass: earth in full
+      // at the pool's edge, with a few dark spots of tar, so the pool's own outline stays clear.
       const blot = smoothstep(-0.1, 0.4, fbm(wx * 6, wy * 6, NOISE.tar + 3, 3, minWave));
       step = meadowInto(col, wx, wy, scale, minWave);
-      mixInto(col, col, C.stain, s.aux * (0.4 + blot * 0.6));
-      mixInto(col, col, C.tar, s.aux * s.aux * blot * 0.5);
+      mixInto(col, col, C.stain, smoothstep(0, 0.6, s.aux) * (0.55 + blot * 0.45));
+      mixInto(col, col, C.tar, s.aux * s.aux * blot * STAIN_TAR);
       break;
     }
   }
@@ -1030,13 +1074,14 @@ export function colourOf(s: Sample, wx: number, wy: number, scale: number, field
   out[o + 3] = 255;
 }
 
-/** Roughness for the 3D material, 0 (shiny) to 1 (matt): water-bed and tar shiny, wet edges a little, the rest matt. */
+/** Roughness for the 3D material, 0 (shiny) to 1 (matt): the water-bed shiny, tar and wet edges a little, the rest matt. */
 export function roughnessOf(s: Sample, wx: number, wy: number): number {
   switch (s.mat) {
     case MAT.bed:
       return 0.08 + s.bar * 0.5;
     case MAT.tar:
-      return 0.18 + smoothstep(0.3, 0.8, fbm(wx * 4, wy * 10, NOISE.tar + 1, 2)) * 0.15;
+      // A dull sheen, never a glint: smoother, it threw the sun back white from the south-east (step 26l).
+      return TAR_ROUGHNESS + smoothstep(0.3, 0.8, fbm(wx * 4, wy * 10, NOISE.tar + 1, 2)) * 0.1;
     case MAT.wet:
       return 0.45;
     case MAT.sand:
@@ -1075,6 +1120,11 @@ export function planningColourOf(s: Sample, field: (index: number) => FieldLook,
     case MAT.tar:
       mixInto(col, C.tar, C.tar, 0);
       break;
+    case MAT.stain:
+      // A tar pit's stained ground: the earth of the stain round a seep, darkened with tar, so it is
+      // told from a field's soil and the pools on it (painter.ts) still read.
+      mixInto(col, C.stain, C.tar, PLANNING_STAIN);
+      break;
     default:
       mixInto(col, C.meadow, C.meadow, 0);
   }
@@ -1091,15 +1141,163 @@ const PLANNING_SITE_SWAY = 2.5;
 /** The building ground's edge in the planning view drops the wander's octaves finer than this (in each noise's own units). */
 const PLANNING_SITE_WAVE = 0.5;
 
+/** How far a tar pit's stained ground (the stain's earth) is darkened towards tar in the planning view. */
+const PLANNING_STAIN = 0.22;
+
 /** The planning picture's alpha on the river (255 elsewhere). */
 export const PLANNING_WATER_ALPHA = 128;
 
 /**
- * The planning view's own sampling: flat fills, the river as a flat band. Woods and hills are the
- * land's own masses, as the 3D ground has them (sampleGround), with their uneven edges: no fill
- * follows a hex's outline (decision 156).
+ * The planning view's masses are read this far off each point (world units, at most), by a still
+ * warp of two waves of noise: the land's masses are one round bump per hex, and read flat from above
+ * their outline would scallop at a hex's spacing (step 26h); bent a little, no lump recalls a hex.
  */
-export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sample): void {
+export const PLANNING_WARP = 0.11;
+/** The warp's noise: cells per world unit of its broad and its fine wave. */
+const PLANNING_WARP_FREQ = [1.3, 3.1] as const;
+/** The planning view's finest noise wave (world units): the planning picture's scale is about 56 pixels a hex, as sampleGround's `4 / scale`. */
+export const PLANNING_MIN_WAVE = 4 / 56;
+/** A tar pit's stained ground in the planning view: one soft mass per tar pit hex, joined with its neighbours' (radius in world units, how far off its middle), and where it counts as stained. */
+const TAR_MASS = { r: 0.8, off: [0.06, 0.16] as readonly [number, number], floor: 0.36 } as const;
+
+/** The hex a mass's bump belongs to: its middle lies inside it (it is set at most 0.18 off). */
+const bumpOwners = new WeakMap<Bump, number>();
+function ownerOf(model: GroundModel, b: Bump): number {
+  let o = bumpOwners.get(b);
+  if (o === undefined) {
+    o = clampIndex(model, b.x, b.y);
+    bumpOwners.set(b, o);
+  }
+  return o;
+}
+
+/** As massAt, for the bumps of hexes that may be told only. */
+function shownMassAt(model: GroundModel, bumps: readonly Bump[], wx: number, wy: number, weighted: boolean, shown: ((index: number) => boolean) | undefined): number {
+  if (!shown) return massAt(bumps, wx, wy, weighted);
+  let sum = 0;
+  for (const b of bumps) {
+    const dx = (wx - b.x) / b.r;
+    const dy = (wy - b.y) / b.r;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < 1 && shown(ownerOf(model, b))) {
+      const k = 1 - d2;
+      sum += k * k * (weighted ? b.h : 1);
+    }
+  }
+  return sum;
+}
+
+const tarBumpsOf = new WeakMap<GameMap, Bump[][]>();
+/** The tar pits' masses for the planning view, as features.ts makes the woods' and the hills': per hex its own bump and its neighbours'. */
+function tarBumps(model: GroundModel): Bump[][] {
+  const map = model.map;
+  let out = tarBumpsOf.get(map);
+  if (out) return out;
+  const own: (Bump | null)[] = map.hexes.map((h) => {
+    if (h.terrain !== 'tarpit') return null;
+    const v = new Variation(hashInts(h.col, h.row, SALT.tar, 26));
+    const c = worldCentre(h.col, h.row);
+    const a = v.range(0, Math.PI * 2);
+    const off = v.range(TAR_MASS.off[0], TAR_MASS.off[1]);
+    return { x: c.x + Math.cos(a) * off, y: c.y + Math.sin(a) * off, r: TAR_MASS.r * v.range(0.9, 1.1), h: 1 };
+  });
+  out = map.hexes.map((h) => {
+    const list: Bump[] = [];
+    for (const j of [h.index, ...neighbourList(map, h.index)]) {
+      const b = own[j];
+      if (b) list.push(b);
+    }
+    return list;
+  });
+  tarBumpsOf.set(map, out);
+  return out;
+}
+
+/** Where the planning view reads the masses for a point: the point moved by the still warp (PLANNING_WARP), into `out`. */
+export function planningWarp(wx: number, wy: number, out: [number, number] = [0, 0]): [number, number] {
+  const [a, b] = PLANNING_WARP_FREQ;
+  const dx = fbm(wx * a, wy * a, NOISE.edge + 21, 1) * 0.7 + fbm(wx * b, wy * b, NOISE.edge + 22, 1) * 0.3;
+  const dy = fbm(wx * a, wy * a, NOISE.edge + 23, 1) * 0.7 + fbm(wx * b, wy * b, NOISE.edge + 24, 1) * 0.3;
+  out[0] = wx + Math.max(-1, Math.min(1, dx)) * PLANNING_WARP;
+  out[1] = wy + Math.max(-1, Math.min(1, dy)) * PLANNING_WARP;
+  return out;
+}
+const warped: [number, number] = [0, 0];
+
+/** The height of the hills' masses at a point as the planning view reads it (shown hexes' only), for the slope its marks follow. */
+export function planningHillHeight(model: GroundModel, wx: number, wy: number, shown?: (index: number) => boolean): number {
+  const own = clampIndex(model, wx, wy);
+  planningWarp(wx, wy, warped);
+  return shownMassAt(model, model.f.hills[own] ?? [], warped[0], warped[1], true, shown);
+}
+
+/** Distance from a point to a segment. */
+function segmentDistance(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const ex = bx - ax;
+  const ey = by - ay;
+  const t = Math.min(1, Math.max(0, ((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey)));
+  return Math.hypot(px - ax - ex * t, py - ay - ey * t);
+}
+
+/** Distance from a point to a pointy-top hex of width 1 centred at (cx, cy): 0 inside. Folded into one quarter: its east edge and its north-east edge. */
+export function hexEdgeDistance(px: number, py: number, cx: number, cy: number): number {
+  const x = Math.abs(px - cx);
+  const y = Math.abs(py - cy);
+  if (x <= 0.5 && x * 0.5 + y * 0.8660254037844386 <= 0.5) return 0;
+  return Math.min(segmentDistance(x, y, 0.5, 0, 0.5, HEX_RADIUS / 2), segmentDistance(x, y, 0.5, HEX_RADIUS / 2, 0, HEX_RADIUS));
+}
+
+/** How far a point lies off the map's hexes (0 on the map): in the notches between the rows' ends and beyond the rim. */
+export function offMapDistance(map: Pick<GameMap, 'cols' | 'rows'>, x: number, y: number): number {
+  const { col, row } = hexAtWorld(x, y);
+  if (col >= 0 && row >= 0 && col < map.cols && row < map.rows) return 0;
+  let best = Infinity;
+  for (let dr = -1; dr <= 1; dr++) {
+    const r = Math.min(map.rows - 1, Math.max(0, row)) + dr;
+    if (r < 0 || r >= map.rows) continue;
+    const c0 = Math.min(map.cols - 1, Math.max(0, col));
+    for (let c = c0 - 1; c <= c0 + 1; c++) {
+      if (c < 0 || c >= map.cols) continue;
+      const w = worldCentre(c, r);
+      best = Math.min(best, hexEdgeDistance(x, y, w.x, w.y));
+    }
+  }
+  return best;
+}
+
+/**
+ * Off the map's hexes the planning picture is the ground's plain colour: no field, yard or building
+ * ground, and a mass of a hex at the rim ends within about this far off its hex (its floor raised
+ * by the distance off, times this): the notches between the rows' ends hold no mass and no mark.
+ */
+const PLANNING_OFF_TAPER = 4;
+
+/**
+ * The river as the planning view draws it with `told`: from the told hexes of water and fords only,
+ * so that nothing of it on told land depends on hidden land (step 26h). It is the very course the 3D
+ * ground, the water and the mist's tongue follow (features.ts `toldFeatures`, step 26i).
+ */
+export function shownRiver(map: GameMap, told: (index: number) => boolean): RiverSet {
+  const quick = shownRiverOf.get(told);
+  if (quick && quick.map === map) return quick.set;
+  const set = toldFeatures(map, told);
+  shownRiverOf.set(told, { map, set });
+  return set;
+}
+
+/** shownRiver per `told` function, for the painter's every pixel (as step 26h had it: the told set's key is not made again per pixel). */
+const shownRiverOf = new WeakMap<object, { map: GameMap; set: RiverSet }>();
+
+/**
+ * The planning view's own sampling: flat fills, the river as a flat band. Woods and hills are the
+ * land's own masses, as the 3D ground has them (sampleGround), read through a still warp
+ * (planningWarp), so that their outlines follow no hex and no lump of them recalls one; a tar pit's
+ * ground is a stained mass of the same kind; the yards keep the land's own ragged outline. With
+ * `shown`, only the masses of hexes that may be told are read: a hidden wood or hill reaches into
+ * no shown land (the painter lays hidden hexes in the one plain tone itself). No fill follows a
+ * hex's outline (decision 156).
+ */
+export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sample, shown?: (index: number) => boolean): void {
   const f = model.f;
   const own = clampIndex(model, wx, wy);
   const terrain = model.terrain[own] as TerrainId;
@@ -1111,35 +1309,52 @@ export function samplePlanning(model: GroundModel, wx: number, wy: number, s: Sa
   s.shoal = 0;
   s.field = -1;
   const hills = f.hills[own] ?? [];
-  if (hills.length > 0 && massAt(hills, wx, wy, false) + fbm(wx * 3, wy * 3, NOISE.edge, 2) * 0.18 > HILL_FOOT) s.mat = MAT.hill;
   const woods = f.woods[own] ?? [];
-  if (woods.length > 0 && massAt(woods, wx, wy, false) + fbm(wx * 3.2, wy * 3.2, NOISE.edge + 1, 2) * 0.2 > WOOD_FLOOR) s.mat = MAT.forest;
+  const tar = tarBumps(model)[own] ?? [];
+  // Off the map's hexes (in the notches between the rows' ends, and beyond): ground only.
+  const off = offMapDistance(model.map, wx, wy);
+  const raise = off * PLANNING_OFF_TAPER;
+  if (hills.length > 0 || woods.length > 0 || tar.length > 0) {
+    planningWarp(wx, wy, warped);
+    const mx = warped[0];
+    const my = warped[1];
+    if (hills.length > 0 && shownMassAt(model, hills, mx, my, false, shown) + fbm(wx * 3, wy * 3, NOISE.edge, 2) * 0.18 > HILL_FOOT + raise) s.mat = MAT.hill;
+    if (woods.length > 0 && shownMassAt(model, woods, mx, my, false, shown) + fbm(wx * 3.2, wy * 3.2, NOISE.edge + 1, 2) * 0.2 > WOOD_FLOOR + raise) s.mat = MAT.forest;
+    if (tar.length > 0 && shownMassAt(model, tar, mx, my, false, shown) + fbm(wx * 3.6, wy * 3.6, NOISE.tar + 7, 2) * 0.2 > TAR_MASS.floor + raise) s.mat = MAT.stain;
+  }
+  if (off > 0) {
+    riverAt(model, rv(model, shown), own, wx, wy, s);
+    return;
+  }
   // The same pieces as on the land, as flat fills; their bounds stay grass, so each piece reads.
   if (plotAt(model.map, wx, wy, plotHere) && plotHere.edge >= plotHere.bound) {
     s.mat = MAT.soil;
     s.field = plotHere.owner;
   }
-  switch (terrain) {
-    case 'settlement':
-    case 'home':
-      if (Math.hypot(lx, ly * 1.1) < YARD_RADIUS[terrain]) s.mat = MAT.clay;
-      break;
-    case 'tarpit':
-      if (seepAt(lx, ly, wx, wy).d < 1) s.mat = MAT.tar;
-      break;
-    default:
-      break;
+  if (terrain === 'settlement' || terrain === 'home') {
+    // The yard's own ragged outline, as sampleGround draws it.
+    const r = YARD_RADIUS[terrain] * (1 + fbm(wx * 2.6, wy * 2.6, NOISE.soil + 1, 3, PLANNING_MIN_WAVE) * 0.32);
+    if (Math.hypot(lx, ly * 1.1) < r) s.mat = MAT.clay;
   }
   // The building ground on whatever hex it reaches, as on the land (sampleGround), with the land's
   // wandering edge without its finest wander: no straight end and no corner of a hex.
   const g = buildingGround(model.map);
   if (g && (s.mat === MAT.meadow || s.mat === MAT.forest || s.mat === MAT.hill) && nearGround(g, wx, wy) && planningSiteEdge(g, wx, wy) < 0) s.mat = MAT.site;
-  const river = f.riverNear[own] ?? [];
-  if (river.length > 0) {
-    nearest(f.river, river, wx, wy, near);
-    if (near.d < riverHalfWidth(f, near.curve, near.s)) {
-      s.mat = MAT.bed;
-      s.shoal = fordAt(f, near);
-    }
+  riverAt(model, rv(model, shown), own, wx, wy, s);
+}
+
+/** The river from told hexes only (shownRiver), or the land's own where everything may be told. */
+function rv(model: GroundModel, shown: ((index: number) => boolean) | undefined): RiverSet {
+  return shown ? shownRiver(model.map, shown) : model.f;
+}
+
+/** The river's bed at a point, if it lies in it. */
+function riverAt(model: GroundModel, set: RiverSet, own: number, wx: number, wy: number, s: Sample): void {
+  const river = set.riverNear[own] ?? [];
+  if (river.length === 0) return;
+  nearest(set.river, river, wx, wy, near);
+  if (near.d < riverHalfWidth(set, near.curve, near.s, near.px, near.py)) {
+    s.mat = MAT.bed;
+    s.shoal = fordAt(set, near);
   }
 }

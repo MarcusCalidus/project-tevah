@@ -34,12 +34,24 @@
  *   view.screenOfPoint(point)   as screenOf, for a ground point in millimetres.
  *   view.onGroundTapped(fn)     fn({ point, hex }) after a short tap or click on the map's land, beside
  *                               onHexTapped (which still gets the hex, and the nearest hex just off the rim).
+ *   view.onTap(fn)              fn({ x, y, touch, ground }) after every short tap or click on the map (step
+ *                               29b): where in the container, whether a finger or a pen made it, and the
+ *                               ground under it (null off the land).
+ *   view.figureAt(x, y, touch)  the figure of the game in real time whose body lies under a point of the
+ *                               container, or nearest it within 22 CSS px for a finger (rt-tap.ts): a
+ *                               member's id, `neph:...` for one of the Nephilim, or null.
+ *   view.followMemberMark(key)  the selected member's diamond follows the figure of that member as it is
+ *                               drawn, eased between ticks, frame by frame; null takes it away.
  *   view.moveTo(hex, opts?)     moves the camera to a hex (eased unless reduced motion), optionally to
  *                               a zoom from 0 (closest) to 1 (farthest, the planning view). The view
  *                               keeps facing the way the player turned it.
- *   view.canTurn                whether the view may turn at all (MapOptions.turn, the page's
- *                               `?turn=1`): the interface shows its compass only then. Without it
- *                               the yaw stays 0 and turnNorth does nothing.
+ *   view.holdTurn(held)         while held, something covers the map (a panel over the game, the
+ *                               closing's panels, another screen): the player's input does not turn
+ *                               the view (the right button, Q and E, two fingers twisted do nothing
+ *                               on it) and a turn held by a key stops. The view stays as it was;
+ *                               turnNorth still works. Not held at first. Everywhere else the view
+ *                               turns (decision 162, opened in step 26k) and the interface shows its
+ *                               compass.
  *   view.yaw                    which way the view faces now, radians in [0, 2π): 0 north, a quarter
  *                               turn east (clockwise seen from above). North on screen points
  *                               `-yaw` from straight up, that is, a compass needle drawn for north is
@@ -75,8 +87,9 @@
  * triangles drawn, 0 without an ark), `data-ark-detail` ('near', 'low' or 'far': which of the kit's
  * levels of detail shows), `data-shadow-texel` (the sun's shadow map texel on the land, world units),
  * `data-sun` (where the sun's light comes from as drawn, east, up, south, two decimals),
- * `data-herds` (the herd animals standing on the map) and `data-herds-moving` (how many moved in the
- * last frame drawn: 0 while they hold still).
+ * `data-herds` (the herd animals standing on the map), `data-herds-moving` (how many moved in the
+ * last frame drawn: 0 while they hold still) and `data-drawn-all` ('1' once everything in the scene has
+ * been drawn once in a quiet moment, so that the first turn of the view does not stall).
  *
  * With MapOptions.marks (the page's `?marks=`, for pictures and tests only, marks-demo.ts) the new
  * marks are set at fixed places and the container also carries `data-member-mark`, `data-aim-mark`
@@ -88,15 +101,33 @@
  */
 
 import { AmbientLight, Color, DirectionalLight, Fog, Frustum, Group, MathUtils, Matrix4, HemisphereLight, NeutralToneMapping, OrthographicCamera, PCFShadowMap, Scene, Sphere, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import type { Object3D } from 'three';
 import type { FieldLook } from '../art/ground.ts';
-import { MIST } from '../art/palette.ts';
+import { warmSiteGround } from '../art/ark.ts';
+import { MIST, MIST_CROWN, MIST_HOLLOW } from '../art/palette.ts';
 import { HIDDEN_GROUND } from '../art/painter.ts';
 import { plainOf } from './fields.ts';
+import type { GroundFields } from './fields.ts';
 import { THREAT_WASH, UNSAFE_WASH } from '../art/washes.ts';
-import { getMap } from '../sim/index.ts';
-import type { GameMap, PlayerView } from '../sim/index.ts';
+import { getMap, MEMBERS } from '../sim/index.ts';
+import type { GameMap, PlayerView, RtView } from '../sim/index.ts';
+import type { GroundView } from '../art/ground-view.ts';
+import { RtSync } from './rt-view.ts';
+import type { RtCounts } from './rt-view.ts';
+import { RtPoses } from './rt-poses.ts';
+import { FamilyMotion } from './rt-motion.ts';
+import type { MotionTime } from './rt-motion.ts';
+import { NephilimMotion } from './rt-nephilim.ts';
+import { TimberLoads } from './rt-loads.ts';
+import type { TowShown } from './rt-loads.ts';
+import { RtLoadsLayer } from './rt-loads-draw.ts';
+import { Trunks } from './rt-trunks.ts';
+import { arkInputOf } from './ark.ts';
+import { mmOfScene } from './coords.ts';
+import type { Driven } from './figures.ts';
 import type { MeshStandardMaterial, Texture } from 'three';
 import { CameraDriver, CameraRig, facesNorth, OpeningView } from './camera.ts';
+import type { HullBox } from './camera.ts';
 import { hexCentre, mapRect, sceneOfMm, unitsOfMm } from './coords.ts';
 import type { MmPoint } from './coords.ts';
 import { HeightGrid } from './heights.ts';
@@ -109,32 +140,39 @@ import { standInLibrary } from './models.ts';
 import { grassFade, ObjectLayer } from './objects.ts';
 import { Overlay } from './overlay.ts';
 import { PaintQueue } from './painting.ts';
+import type { PaintTag } from './painting.ts';
 import { groundHit, pickGround, pickHex } from './pick.ts';
 import type { GroundPick } from './pick.ts';
-import { GroundMarks, wornWays, zoneGround, zoneSeed } from './groundmarks.ts';
+import type { MarksReading } from './groundmarks.ts';
+import { GroundMarks, readMarks, wornWays, zoneGround, zoneSeed } from './groundmarks.ts';
 import { demoMarks } from './marks-demo.ts';
 import type { MarksDemo } from './marks-demo.ts';
 import { familyOf } from './figures.ts';
-import { Planning } from './planning.ts';
+import { Planning, PLANNING_RIM } from './planning.ts';
 import { deviceFacts } from './device.ts';
 import { guessQuality, isQualityName, QUALITIES, softwareRenderer } from './quality.ts';
 import type { QualityName } from './quality.ts';
+import { skirtMesh, skirtRect } from './skirt.ts';
 import { patchObject, shared } from './shaders.ts';
-import { ENV, HEMI, LightFader, lightFor, Ramp, shadowTuning, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN } from './lighting.ts';
+import { ENV, exposureFor, HEMI, LightFader, lightFor, Ramp, SHADOW_INTENSITY, shadowTuning, SHADOW_SOFT_FAR, SKY_FILL, strength, SUN } from './lighting.ts';
 import { tone } from './standins.ts';
 import { SHADOW_LAYER, Terrain } from './terrain.ts';
 import { Figures } from './figures.ts';
 import { Herds } from './herds.ts';
 import { ArkLayer } from './ark.ts';
 import type { ArkInput } from './ark.ts';
-import { fieldsFor, shownAt, shownHex } from './explored.ts';
-import { BOUNCE_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
+import { fieldsFor, shownAt, shownAtFor, shownHex } from './explored.ts';
+import { BOUNCE_TONE, SKY_FILL_TONE, SKY_SHADE_TONE, SUN_FROM, SUN_TONE } from '../art/light.ts';
 import { setContactLevel } from './contact.ts';
 import { riverCourse } from '../art/placement.ts';
+import { showPlots } from '../art/plots.ts';
 import { plannedOrders } from '../art/family.ts';
 import type { Phase, PlannedOrders } from '../art/family.ts';
 import { riverGeometry, riverMesh, skyEnvironment } from './water.ts';
-import { sceneReport, sightsOf } from './inview.ts';
+import { rtSightsOf, sceneReport, sightsOf } from './inview.ts';
+import { figureNearest, MOUSE_SLOP_PX, TOUCH_SLOP_PX } from './rt-tap.ts';
+import type { ScreenFigure } from './rt-tap.ts';
+import { DOING_PICTURES } from '../art/rt-family.ts';
 import type { SceneReport, Sights } from './inview.ts';
 
 export type { QualityName } from './quality.ts';
@@ -145,6 +183,7 @@ export type { SceneReport, WorkKind } from './inview.ts';
 export type { MmPoint } from './coords.ts';
 export type { GroundPick } from './pick.ts';
 export type { MarksDemo } from './marks-demo.ts';
+export { MOUSE_SLOP_PX, TOUCH_SLOP_PX } from './rt-tap.ts';
 export { MARKS_DEMOS, isMarksDemo } from './marks-demo.ts';
 export type { ArkInput } from './ark.ts';
 export { arkInputOf } from './ark.ts';
@@ -158,12 +197,6 @@ export interface MapOptions {
   readonly quality?: QualityName | 'auto';
   /** No animation at all and every picture painted before the first frame (for screenshots). */
   readonly still?: boolean;
-  /**
-   * Whether the view may turn round its ground point (the page's `?turn=1`; default false). Until
-   * step 26 has made the models and the art rules right from every side, the camera faces north and
-   * behaves as it did before it could turn, unless this is set.
-   */
-  readonly turn?: boolean;
   /** Load the model set, textures and sky that assets/manifest.json lists (default true); false keeps the stand-ins. */
   readonly assets?: boolean;
   /**
@@ -171,8 +204,8 @@ export interface MapOptions {
    * (marks-demo.ts), and the container's data attributes that say what they hold. Off by default.
    */
   readonly marks?: MarksDemo;
-  /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest). */
-  readonly start?: { readonly hex?: number; readonly zoom?: number; readonly toward?: number };
+  /** The hex the camera first looks at (home by default) and the first zoom (0 closest to 1 farthest); `yaw` (radians, as `view.yaw`) is the way it first faces (north by default). */
+  readonly start?: { readonly hex?: number; readonly zoom?: number; readonly toward?: number; readonly yaw?: number };
 }
 
 export interface CameraInfo {
@@ -204,6 +237,97 @@ export interface RenderStats {
   readonly groundMarks: number;
 }
 
+/** The parts of a `setRtView` call that are timed (RtStats.parts). */
+export type RtPart = 'keys' | 'ground' | 'land' | 'fields' | 'cover' | 'people' | 'ark' | 'eight';
+
+/** The game's time as the map is told it with each view of the game in real time. */
+export interface RtTime {
+  readonly running: boolean;
+  readonly speed: 1 | 2 | 4;
+}
+
+/** A figure of the game in real time as the map draws it (for tests). */
+export interface RtFigure {
+  /** The member's id, or `neph:<region>:<n>` for a figure of the Nephilim. */
+  readonly key: string;
+  readonly body: string;
+  /** Where it is drawn, millimetres (as the view's points). */
+  readonly x: number;
+  readonly y: number;
+  /** Which way it faces (it looks along (sin, cos) in x and y). */
+  readonly rotation: number;
+  readonly move: string;
+  /** Whether it holds the calm frame of its movement (the game is paused, or nothing may move). */
+  readonly calm: boolean;
+  /** 0 to 1: how far it is faded in. */
+  readonly alpha: number;
+}
+
+/** What one of the eight pulls (MapView.rtLoads, step 25c). */
+export interface RtLoad {
+  readonly key: string;
+  readonly prop: 'log' | 'sledge' | null;
+  readonly alpha: number;
+  readonly laden: number;
+  readonly front: MmPoint;
+  readonly back: MmPoint;
+  readonly pulling: boolean;
+}
+
+/** The counters of the game in real time (MapView.rtStats). */
+export interface RtStats extends RtCounts {
+  /** How often the places of a hex were worked out (rt-poses.ts). */
+  readonly places: number;
+  /** How often the building ground's gear was laid again. */
+  readonly gear: number;
+  /** How often the ark placed or took away a piece. */
+  readonly arkChanged: number;
+  /** How often the village people were placed. */
+  readonly villagerBuilds: number;
+  /** How often the mist's points were laid (only where the land shown changed). */
+  readonly mistBuilds: number;
+  /** The most each part of a `setRtView` call took, milliseconds: the keys, the ground the figures walk round, the land (mist and washes), the fields, the objects, the village people, herds and Nephilim, the ark and its gear, the eight. */
+  readonly parts: Readonly<Record<RtPart, number>>;
+  /** Figures placed at once: on the first view, a return or a load; while paused; under reduced motion. */
+  readonly placedAtOnce: { readonly reset: number; readonly paused: number; readonly reduced: number };
+  /** The Nephilim: places changed by walking, fadings away, comings back, and figures cut at once (never wanted). */
+  readonly nephilim: { readonly gaveWay: number; readonly faded: number; readonly came: number; readonly cut: number };
+  /** What the last `setRtView` took, and the most any took, milliseconds. */
+  readonly lastMs: number;
+  /** The map's own timers waiting now (work ahead, the figures', the mist's and the water's frames, a frame soon): none once it is disposed. */
+  readonly timers: number;
+  readonly mostMs: number;
+  /** Every `setRtView` call since the last restart that took more than `RT_SLOW_MS` (the latest 200): its tick, what was due, its parts. */
+  readonly slow: readonly RtSlow[];
+  /** The ground's painter since the map was mounted: jobs queued and milliseconds painted, by what asked (painting.ts `PaintTag`). */
+  readonly painter: Readonly<Record<PaintTag, { readonly jobs: number; readonly ms: number }>>;
+}
+
+/** A `setRtView` call over `RT_SLOW_MS` (RtStats.slow). */
+export interface RtSlow {
+  readonly tick: number;
+  readonly ms: number;
+  /** The layers that were due (rt-view.ts `RtDue`), and whether the ark's current stage changed. */
+  readonly due: readonly string[];
+  readonly parts: Readonly<Record<RtPart, number>>;
+  /** Where the land was due: its parts (the fields, the reveal, the terrain's reshape, the river, the shown hexes painted, the marks, the overlay). */
+  readonly land?: Readonly<Record<string, number>>;
+}
+
+/** A `setRtView` call longer than this is kept in RtStats.slow, milliseconds (the aim of step 25b). */
+export const RT_SLOW_MS = 8;
+
+/** A short tap or click on the map (MapView.onTap). */
+export interface MapTap {
+  /** Where, CSS pixels of the map's container. */
+  readonly x: number;
+  readonly y: number;
+  /** Whether a finger or a pen made it (not a mouse). */
+  readonly touch: boolean;
+  /** The ground under it, or null off the map's land. */
+  readonly ground: GroundPick | null;
+}
+
 /** A work zone's outline as the map takes it: the zone's point and its reach, in millimetres. */
 export interface ZoneMark {
   readonly centre: MmPoint;
@@ -216,6 +340,22 @@ export interface MapView {
    * whole state: its ark wins over an earlier `setArk`, also when its stages are older.
    */
   setView(view: PlayerView, plan?: PlannedOrders | null): void;
+  /**
+   * The game in real time (step 25b): the view of the engine in ticks and the game's time, up to 40
+   * times a second. Everything on the map follows it: the land and the mist, the washes, the fields
+   * and crops, standing timber, piles, the ark and its gear, the herds, the village people, the
+   * Nephilim (who keep more than two hexes from every member at every tick) and the eight, who walk
+   * the ways and work at their places, eased between ticks. Each layer is keyed by what it reads, so a
+   * call in which only the members moved does no work beyond them (`rtStats`). `setView` stays for the
+   * turn-based game; a map is fed by one or the other.
+   */
+  setRtView(view: RtView, time: RtTime): void;
+  /** For tests: where each figure of the game in real time is drawn (millimetres) and what it plays: the eight, then the Nephilim. */
+  rtFigures(): readonly RtFigure[];
+  /** For tests: what each of the eight pulls (step 25c: a log or a sledge, how far faded in, its front and back ends in millimetres). */
+  rtLoads(): readonly RtLoad[];
+  /** For tests and the numbers: how often each layer was due, what the last `setRtView` cost, and the Nephilim's giving way. With `restart` the most any call and each part took start again from 0 after they are read. */
+  rtStats(restart?: boolean): RtStats;
   /**
    * Only the ark, from what is built (the design and the stages' progress: `arkInputOf` makes it of
    * either engine's view); the gear and everything else stay as the last view set them. Only the
@@ -240,9 +380,9 @@ export interface MapView {
   /** Where a ground point (millimetres) is on screen, in CSS pixels of the container, and whether it is in view. */
   screenOfPoint(point: MmPoint): { x: number; y: number; visible: boolean } | null;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
-  /** Whether the view may turn at all (MapOptions.turn): the compass is shown only then. */
-  readonly canTurn: boolean;
-  /** Which way the view faces now, radians in [0, 2π): 0 north, a quarter turn east (clockwise seen from above). Always 0 where the view may not turn. */
+  /** Something covers the map (held) or not: while held the player's input does not turn the view, and a turn held by a key stops. */
+  holdTurn(held: boolean): void;
+  /** Which way the view faces now, radians in [0, 2π): 0 north, a quarter turn east (clockwise seen from above). */
   readonly yaw: number;
   /** Whether the view faces north (within half a degree). */
   readonly facingNorth: boolean;
@@ -267,6 +407,19 @@ export interface MapView {
   onHexTapped(fn: (hex: number) => void): () => void;
   /** fn({ point, hex }) after a short tap or click on the map's land (never after a drag). */
   onGroundTapped(fn: (pick: GroundPick) => void): () => void;
+  /** fn after every short tap or click on the map (never after a drag), on the land or off it: where, by what, and the ground under it. */
+  onTap(fn: (tap: MapTap) => void): () => void;
+  /**
+   * The game in real time: the figure (one of the eight, or of the Nephilim as `neph:...`) whose body, as drawn now, lies under a point
+   * of the container (CSS pixels), or with a finger or a pen (`touch`) nearest it within TOUCH_SLOP_PX (22, CONTRIBUTING section 4), with
+   * a mouse within MOUSE_SLOP_PX (rt-tap.ts); where two do, the nearer to the point. Null where none does, and in the planning view, where
+   * no figure is drawn.
+   */
+  figureAt(x: number, y: number, touch: boolean): string | null;
+  /** The selected member's diamond at the feet of that member's figure as it is drawn, following it frame by frame; null: none. */
+  followMemberMark(key: string | null): void;
+  /** For tests: where the marks of the game in real time stand now, millimetres (the member's where its figure was last drawn), and the figure the member's follows, with how far each mark has come up (levels, 0 to 1) and the strokes of the zone's outline (zoneStrokes, 0 without a zone). */
+  marksNow(): { readonly member: MmPoint | null; readonly follows: string | null; readonly zone: ZoneMark | null; readonly aim: MmPoint | null } & MarksReading;
   onCameraChanged(fn: (info: CameraInfo) => void): () => void;
   stats(): RenderStats;
   dispose(): void;
@@ -310,6 +463,11 @@ function sunUp(yaw: number, out: Vector3): Vector3 {
 const START_ZOOM = 0.53;
 const FAR_TREES_FROM = 0.68;
 const SMALL_SHADOWS_UNTIL = 0.62;
+/** More ticks than one frame of the controller runs (src/app/rt/clock.ts MAX_TICKS_PER_FRAME): a view that far on while the game runs is a loaded game. */
+const MAX_TICKS_AT_ONCE = 8;
+/** The work done ahead between frames (the building ground's ground, the lines of the ways): milliseconds in one slice, and between slices. */
+const WARM_SLICE_MS = 3;
+const WARM_EVERY_MS = 20;
 /** Frames a second while a figure moves: on most devices, and at the low level. */
 const FIGURE_FPS = 30;
 const FIGURE_FPS_LOW = 20;
@@ -317,6 +475,12 @@ const FIGURE_FPS_LOW = 20;
 const PAINT_FRAME_MS = 300;
 /** Interval of the water's shimmer frames, milliseconds. */
 const SHIMMER_MS = 90;
+/** Metres to scene units, and the figures' height and half breadth in metres as a tap reads them (rt-tap.ts): the eight, and the Nephilim, drawn a head taller and much broader. */
+const FIGURE_M = 1 / 20;
+const MEMBER_TALL_M = 1.75;
+const MEMBER_HALF_M = 0.3;
+const NEPHILIM_TALL_M = 2.05;
+const NEPHILIM_HALF_M = 0.45;
 /** Interval of the frames that only move the mist's slow drift (where the level draws them), milliseconds. */
 const MIST_MS = 200;
 
@@ -351,7 +515,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const renderer = new WebGLRenderer({ canvas: glCanvas, antialias: quality.antialias, powerPreference: 'high-performance', preserveDrawingBuffer: still });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NeutralToneMapping;
-  renderer.toneMappingExposure = 0.88;
+  renderer.toneMappingExposure = exposureFor(quality.name);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.info.autoReset = true;
@@ -363,6 +527,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   scene.fog = new Fog(haze, 10, 60);
   // Low mist: the palette's fog tone mixed towards the sky's haze, so it reads as cloud, never as snow.
   shared.uMist.value.set(MIST);
+  shared.uMistCrown.value.set(MIST_CROWN);
+  shared.uMistHollow.value.set(MIST_HOLLOW);
   // The one plain tone of hidden land, toward which the ground turns at the frontier (fields.ts).
   shared.uPlain.value.set(HIDDEN_GROUND);
   // The region washes (art/washes.ts).
@@ -378,24 +544,26 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = SHADOW_SOFT_FAR;
-  // Shadows are deep but never black: the sky lights them, and a little of the sun's own light stays.
-  sun.shadow.intensity = 0.8;
+  // A cast shadow is lit by the sky, as a face turned from the sun is (lighting.ts SHADOW_INTENSITY).
+  sun.shadow.intensity = SHADOW_INTENSITY;
   // The sun's shadow camera also sees the land's coarse shadow caster (terrain.ts), which the view does not draw.
   sun.shadow.camera.layers.enable(SHADOW_LAYER);
   scene.add(sun, sun.target);
   const sky = new HemisphereLight(new Color(SKY_SHADE_TONE), new Color(BOUNCE_TONE), HEMI);
-  /** Where the sky's environment does not light the scene (the low level, and the others until it has loaded): an even light in its tone instead. */
-  // Nearly neutral, as the sky picture is mostly cloud, and a touch cool, as sky light in the shade: the palette's pale sky a quarter of the way to its paper.
-  const skyFill = new AmbientLight(tone('sky', 'pale').lerp(tone('paper', 'base'), 0.25), SKY_FILL);
+  /** Where the sky's environment does not light the scene (the low level, and the others until it has loaded): an even light in its tone instead (art/light.ts SKY_FILL_TONE). */
+  const skyFill = new AmbientLight(new Color(SKY_FILL_TONE), SKY_FILL);
   scene.add(sky, skyFill);
   // The map is lit in its final strength from the first frame (lighting.ts); the sky's picture, when it
   // comes, takes the fill's place over a fade.
   let skyPicture: Texture | null = null;
   const lights = new LightFader(lightFor(quality.name, false));
   const groundDetail = new Ramp(0);
+  /** The tone mapping's exposure: the low level's own, faded as the lights are (lighting.ts EXPOSURE_LOW). */
+  const exposure = new Ramp(exposureFor(quality.name));
   const RIVER_ENV = 1;
   const applyLights = (): void => {
     const l = lights.current;
+    renderer.toneMappingExposure = exposure.value;
     sun.intensity = l.sun;
     sky.intensity = l.hemi;
     skyFill.intensity = l.fill;
@@ -405,10 +573,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     ark.setSkyLit(share);
     container.dataset['light'] = strength(l).toFixed(4);
     container.dataset['lightSky'] = share.toFixed(3);
+    container.dataset['exposure'] = exposure.value.toFixed(4);
   };
   /** Where the lights go for the level as it is now (a still picture goes there at once). */
   const settleLights = (instant = still): void => {
     lights.to(lightFor(quality.name, skyPicture !== null), instant);
+    exposure.to(exposureFor(quality.name), instant);
     if (instant) applyLights();
     invalidate();
   };
@@ -453,18 +623,40 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   });
   const ground = new Group();
   const groundRect = { x0: rect.x0 - MARGIN, z0: rect.z0 - MARGIN, x1: rect.x1 + MARGIN, z1: rect.z1 + MARGIN };
+  // Hidden land lies level under the mist (heights.ts reveal): before any view, all but home and the building ground.
+  let shownNow = (hex: number): boolean => shownHex(map, null, hex);
+  // The land's features as told (art/features.ts, step 26i), before the land is sampled from them.
+  showPlots(map, shownNow);
   let heights = HeightGrid.forMap(map, groundRect, quality.meshStep);
   const level = heights.smoothed();
   const overlay = new Overlay(map, invalidate);
   overlay.set(fieldsFor(map, null), true);
-  // Hidden land lies level under the mist (heights.ts reveal): before any view, all but home and the building ground.
-  let shownNow = (hex: number): boolean => shownHex(map, null, hex);
   heights.reveal(map, shownNow, plainOf(fieldsFor(map, null)));
   const terrain = new Terrain(map, heights, quality, queue, overlay.rect, invalidateSoon);
   terrain.setShown(shownNow, []);
   terrain.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   terrain.build();
   ground.add(terrain.group);
+  // The land's skirt (skirt.ts): the margin's tone carried on out of the view, so that no corner of it shows the ground's end. A little
+  // under the lowest ground of the margin's outer band, so that it never shows through the land.
+  {
+    let low = Infinity;
+    const { hole } = skirtRect(groundRect);
+    for (let t = 0; t <= 1.0001; t += 1 / 400) {
+      for (const [x, z] of [
+        [groundRect.x0 + (groundRect.x1 - groundRect.x0) * t, groundRect.z0],
+        [groundRect.x0 + (groundRect.x1 - groundRect.x0) * t, groundRect.z1],
+        [groundRect.x0, groundRect.z0 + (groundRect.z1 - groundRect.z0) * t],
+        [groundRect.x1, groundRect.z0 + (groundRect.z1 - groundRect.z0) * t],
+        [hole.x0 + (hole.x1 - hole.x0) * t, hole.z0],
+        [hole.x0 + (hole.x1 - hole.x0) * t, hole.z1],
+        [hole.x0, hole.z0 + (hole.z1 - hole.z0) * t],
+        [hole.x1, hole.z0 + (hole.z1 - hole.z0) * t],
+      ] as const)
+        low = Math.min(low, heights.at(x, z));
+    }
+    ground.add(skirtMesh(groundRect, (Number.isFinite(low) ? low : 0) - 0.02));
+  }
   const env = skyEnvironment(renderer);
   const river = riverMesh(map, heights, env);
   ground.add(river);
@@ -481,15 +673,28 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const herds = new Herds(map, heights, quality);
   herds.setStill(still);
   ground.add(herds.group);
+  // Timber moved by hand in the game in real time (step 25c): the logs and sledges pulled, and their
+  // ropes. Made at the first view of the game in real time (`loadsNow`), never on a map without one.
+  let loadsLayer: RtLoadsLayer | null = null;
+  const loadsNow = (): RtLoadsLayer => {
+    if (loadsLayer) return loadsLayer;
+    const made = new RtLoadsLayer(heights, quality);
+    made.useLog(library, MEMBERS);
+    ground.add(made.group);
+    container.dataset['loadsBuilt'] = String(made.counts.builds);
+    loadsLayer = made;
+    return made;
+  };
   scene.add(ground);
-  // The planning picture reaches a little beyond the map's rim, as the view has always shown it.
-  const planning = new Planning(map, { x0: rect.x0 - 0.25, z0: rect.z0 - 0.25, x1: rect.x1 + 0.25, z1: rect.z1 + 0.25 }, quality.name === 'low' ? 40 : 56, queue, invalidate);
+  // The planning picture reaches a little beyond the map's rim, where the rim's mist closes over it (planning.ts PLANNING_RIM).
+  const planning = new Planning(map, { x0: rect.x0 - PLANNING_RIM, z0: rect.z0 - PLANNING_RIM, x1: rect.x1 + PLANNING_RIM, z1: rect.z1 + PLANNING_RIM }, quality.name === 'low' ? 40 : 56, queue, invalidate);
   planning.setShown(shownNow, []);
   planning.paint(30);
   scene.add(planning.mesh);
   const marks = new Marks(map, heights, 0);
   // The marks of the game in real time, beside the old ones (groundmarks.ts); nothing is drawn until one is set.
-  const groundMarks = new GroundMarks(heights, 0, zoneGround(map, null), wornWays(map).beside);
+  // The worn paths as the land is told at each moment (art/features.ts).
+  const groundMarks = new GroundMarks(heights, 0, zoneGround(map, null), (x, z, tx, tz) => wornWays(map).beside(x, z, tx, tz));
   scene.add(groundMarks.group);
   /** The page's `?marks=` hook (marks-demo.ts): only then are the marks' data attributes written. */
   const marksHook = options.marks;
@@ -511,13 +716,14 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   const validMm = (p: MmPoint | null): MmPoint | null => (p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null);
   const crops = new Crops(map, heights);
   ground.add(crops.mesh);
-  const exploredOf = (view: PlayerView) => (hex: number): boolean => (view.explored[hex] ?? 0) > 0;
+  const exploredOf = (view: GroundView) => (hex: number): boolean => (view.explored[hex] ?? 0) > 0;
   scene.add(marks.group);
 
   // ----- Camera and input -----
   // The camera looks at the smoothed relief and stays clear of the land as drawn (camera.ts CLEARANCE).
-  const turnable = options.turn === true;
-  const rig = new CameraRig(rect, (x, z) => level.at(x, z), { land: (x, z) => heights.at(x, z), landRect: groundRect, turns: turnable });
+  const rig = new CameraRig(rect, (x, z) => level.at(x, z), { land: (x, z) => heights.at(x, z), landRect: groundRect });
+  /** Something covers the map (MapView.holdTurn): the player's input does not turn the view. */
+  let turnHeld = false;
   const startHex = options.start?.hex ?? map.home;
   const startAt = hexCentre(map, startHex);
   // Part of the way towards another hex, to frame two places at once (home and the building ground).
@@ -526,10 +732,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     startAt.x += (t.x - startAt.x) * 0.6;
     startAt.z += (t.z - startAt.z) * 0.6;
   }
-  const opening = new OpeningView(rig, { x: startAt.x, z: startAt.z, zoom: options.start?.zoom ?? START_ZOOM });
+  const opening = new OpeningView(rig, { x: startAt.x, z: startAt.z, zoom: options.start?.zoom ?? START_ZOOM, yaw: options.start?.yaw ?? 0 });
   // The camera's state and what is under way (camera.ts): the yaw changes only by the player's input and the turn to north the player asks for.
-  const driver = new CameraDriver(rig, { x: startAt.x, z: startAt.z, dist: 10, yaw: 0 });
+  const driver = new CameraDriver(rig, { x: startAt.x, z: startAt.z, dist: 10, yaw: options.start?.yaw ?? 0 });
   let lastCam = '';
+  /** The hull the camera has not taken on yet (arkToPlanning), or undefined while it has the latest. */
+  let pendingHull: HullBox | null | undefined;
   let width = 1;
   let height = 1;
   const resize = (): void => {
@@ -558,6 +766,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
 
   const tapped = new Set<(hex: number) => void>();
   const groundTapped = new Set<(pick: GroundPick) => void>();
+  const tappedAt = new Set<(tap: MapTap) => void>();
   const groundAt = (px: number, py: number): GroundPick | null => pickGround(map, rig.ray(driver.state, px, py), heightAtPoint, planningAmount() > 0.5 ? 0 : null);
   const moved = new Set<(info: CameraInfo) => void>();
   const input = new MapInput(glCanvas, {
@@ -573,21 +782,24 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       driver.glide(s, reduced());
       invalidate();
     },
-    canTurn: turnable,
+    turnHeld: () => turnHeld,
     reduced,
     spin: (dir, t) => {
+      // Under a cover no steady turn starts (a key let go there may leave the other one held).
+      if (dir !== 0 && turnHeld) return;
       if (dir !== 0) opening.release();
       driver.spin(dir, t);
       invalidate();
     },
     // The land under the pointer, so the very point grabbed stays under it (the level picture in the planning view).
     anchor: (px, py) => (planningAmount() > 0.5 ? rig.onPlane(driver.state, px, py, 0) : (groundHit(rig.ray(driver.state, px, py), heightAtPoint) ?? rig.onPlane(driver.state, px, py, 0))),
-    tap: (px, py) => {
-      const ground = groundTapped.size > 0 || marksHook ? groundAt(px, py) : null;
+    tap: (px, py, type) => {
+      const ground = groundTapped.size > 0 || tappedAt.size > 0 || marksHook ? groundAt(px, py) : null;
       if (ground) {
         if (marksHook) container.dataset['groundTap'] = mmText(ground.point);
         for (const fn of groundTapped) fn(ground);
       }
+      for (const fn of tappedAt) fn({ x: px, y: py, touch: type !== undefined && type !== 'mouse', ground });
       const hex = pickAt(px, py);
       if (hex < 0) return;
       for (const fn of tapped) fn(hex);
@@ -597,7 +809,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   // ----- Shimmer and frames -----
   let shimmerTimer = 0;
   // The shimmer is drawn only while explored water is in view (and the page is shown and motion allowed).
-  const waterPoints = riverCourse(map).rivers.flat().map((p) => new Vector3(p.x, heights.at(p.x, p.y), p.y));
+  // The river as told (art/features.ts): found again when land is told (landFrom).
+  const riverPoints = (): Vector3[] => riverCourse(map).rivers.flat().map((p) => new Vector3(p.x, heights.at(p.x, p.y), p.y));
+  let waterPoints = riverPoints();
   const viewFrustum = new Frustum();
   const viewMatrix = new Matrix4();
   let waterInView = false;
@@ -615,7 +829,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
   };
   const startShimmer = (): void => {
-    if (!shimmerTimer && shimmerWanted()) shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
+    if (!disposed && !shimmerTimer && shimmerWanted()) shimmerTimer = window.setTimeout(shimmer, SHIMMER_MS);
   };
   if (still) shared.uTime.value = 12.3;
 
@@ -625,8 +839,28 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
   // stands still. Where the level allows (quality.mistFrames) and mist is in view, a few frames a
   // second keep it drifting; elsewhere it drifts only in frames drawn for something else.
   let mistTimer = 0;
+  /**
+   * Work done ahead, in slices of a few milliseconds between frames: the building ground's layout
+   * samples the ground of the rooms its search may try next (art/ark.ts `warmSiteGround`), so that the
+   * layout made when the trees near the site are felled finds it known; and the lines of the stretches
+   * the family is likely to walk next are sought (rt-poses.ts `warm`), so that a view seldom seeks one.
+   */
+  let warmTimer = 0;
+  /** The last view of the game in real time, for the lines sought ahead. */
+  let rtViewNow: RtView | null = null;
+  const warmSite = (): void => {
+    warmTimer = 0;
+    if (disposed) return;
+    const start = performance.now();
+    const siteDone = warmSiteGround(map, WARM_SLICE_MS);
+    const left = WARM_SLICE_MS - (performance.now() - start);
+    const waysDone = rtViewNow === null || (left > 0 && poses.warm(rtViewNow, left));
+    if (!siteDone || !waysDone) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
+  };
   let mistInView = false;
   let mistPoints: Vector3[] = [];
+  /** How often the mist's points were laid (rtStats). */
+  let mistBuilds = 0;
   const mistSphere = new Sphere(new Vector3(), 1);
   const findMist = (): void => {
     mistInView = mistPoints.some((p) => viewFrustum.intersectsSphere(mistSphere.set(p, 1.1)));
@@ -639,7 +873,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     mistTimer = window.setTimeout(mistFrame, MIST_MS);
   };
   const startMist = (): void => {
-    if (!mistTimer && mistWanted()) mistTimer = window.setTimeout(mistFrame, MIST_MS);
+    if (!disposed && !mistTimer && mistWanted()) mistTimer = window.setTimeout(mistFrame, MIST_MS);
   };
   const onMotion = (): void => {
     startShimmer();
@@ -736,6 +970,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (groundMarks.step(dt, reduced())) moving = true;
     // The lights change by a fade (never a step), also for reduced motion: a change of light is not movement.
     if (lights.step(dt)) moving = true;
+    if (exposure.step(dt)) moving = true;
     if (groundDetail.step(dt)) moving = true;
     // A change of the mist and the washes eases in (overlay.ts); the mist's clock runs while motion is allowed.
     if (overlay.step(dt, reduced())) moving = true;
@@ -743,6 +978,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     shared.uGOn.value = groundDetail.value;
     shared.uGNormalOn.value = groundDetail.value;
     applyLights();
+    // A hull that changed is taken on as the view moves, never by itself (arkToPlanning).
+    if (pendingHull !== undefined && `${cam.x.toFixed(4)},${cam.z.toFixed(4)},${cam.dist.toFixed(4)},${driver.yaw.toFixed(5)}` !== lastCam) takeHull();
     rig.place(cam);
     findWater();
     findMist();
@@ -783,11 +1020,29 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (ark.step(dt)) moving = true;
     const allowMotion = !reduced() && document.visibilityState === 'visible' && plan < 1 && width > 1 && height > 1;
     const figuresMoving = figures.tick(dt, rig.camera, allowMotion);
+    // The game in real time: the eight move on between the ticks, the Nephilim keep their distance
+    // from where the eight are drawn, and both are drawn where they are now.
+    let drivenMoving = false;
+    if (rtMode) {
+      motion.setReduced(reduced() || !figuresMove);
+      nephilim.setReduced(reduced() || !figuresMove);
+      if (motion.advance(dt)) moving = true;
+      followMark();
+      const fam = motion.drawn();
+      if (nephilim.advance(dt, fam)) moving = true;
+      // What each pulls follows the figure as drawn, and a figure pulls only while it holds a rope (step 25c).
+      timber.advance(dt, fam, (key, length, step) => motion.behind(key, length, step), reduced() || !figuresMove);
+      if (timber.busy) moving = true;
+      const list: Driven[] = fam.map((d) => ({ key: d.key, body: `figure_${d.key}`, x: d.x, y: d.y, rotation: d.rotation, move: timber.moveOf(d), rate: d.rate, calm: d.calm, alpha: d.alpha, phase: d.phase }));
+      for (const d of nephilim.drawn()) list.push({ key: d.key, body: d.body, x: d.x, y: d.y, rotation: d.rotation, move: d.move, rate: d.rate, calm: false, alpha: d.alpha, phase: d.phase });
+      drivenMoving = figures.setDriven(list, dt, rig.camera, allowMotion);
+      loadsNow().frame(timber.shown(), figures, rig.pxPerUnit(cam.dist));
+    }
     herds.setStill(reduced() || !figuresMove);
     herds.setNear(cam.x, cam.z, zoom < FAR_TREES_FROM ? Math.max(1.2, cam.dist * 1.8) : -1);
     const herdsMoving = herds.tick(dt, rig.camera, allowMotion);
     container.dataset['herdsMoving'] = String(herds.moving);
-    const animating = figuresMoving || herdsMoving;
+    const animating = figuresMoving || herdsMoving || drivenMoving;
     terrain.setFocus(cam.x, cam.z, zoom);
     if (still && queue.busy) queue.flush();
     renderer.render(scene, rig.camera);
@@ -803,7 +1058,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (key !== lastCam) {
       lastCam = key;
       container.dataset['zoom'] = zoom.toFixed(3);
-      container.dataset['yaw'] = MathUtils.radToDeg(yaw).toFixed(1);
+      // In tenths of a degree, a yaw a hair short of a whole turn reads as north (0.0), not 360.0.
+      container.dataset['yaw'] = ((Math.round(MathUtils.radToDeg(yaw) * 10) % 3600) / 10).toFixed(1);
       container.dataset['centreHex'] = String(pickAt(width / 2, height / 2));
       const info = { x: cam.x, z: cam.z, zoom, planning: plan, yaw, north: facesNorth(yaw) };
       for (const fn of moved) fn(info);
@@ -865,24 +1121,38 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     const store = new TextureStore(catalog, q.name === 'high', Math.min(8, renderer.capabilities.getMaxAnisotropy()));
     loadedTextures.push(store);
     const herdsDone = herds.load(catalog).then(() => {
-      if (lastView) herds.update(lastView);
+      if (lastGround) herds.update(lastGround);
       container.dataset['herds'] = String(herds.count);
       invalidate();
     });
     const figuresDone = figures.load(catalog).then(() => {
       if (lastView) figures.update(lastView, lastPlan);
-      container.dataset['figures'] = String(figures.count);
+      const speeds = figures.walkSpeeds;
+      if (speeds) {
+        motion.setClipSpeeds(speeds);
+        nephilim.setClipSpeed(speeds['walk_heavy'] ?? 0);
+      }
+      container.dataset['figures'] = String(rtMode ? motion.count : figures.count);
+      container.dataset['dragMs'] = figures.dragMs.toFixed(2);
       invalidate();
     });
     const arkDone = ark.load(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, 0, mean)).then(() => {
       // The kit built the newest ark it was given (a setArk after the last view included); the gear follows the last view.
       if (lastView) ark.updateGear(lastView, lastPlan);
+      // The hull as it stands, at once: this is the page opening, not the view moving by itself.
+      arkToPlanning();
+      takeHull();
       invalidate();
     });
     const skyPromise = q.name === 'low' ? Promise.resolve(null) : loadSky(catalog, renderer);
     skyLoading = skyPromise;
     const [models, layers, skyEnv] = await Promise.all([
-      loadModels(catalog, store, (m, mean) => patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean)),
+      loadModels(catalog, store, (m, mean) => {
+        // The conifers' crowns and bark take more of the sky's light (shaders.ts TEVAH_FOLIAGE, lighting.ts FOLIAGE_SKY); the ground's plant cards do not.
+        // The bark takes it in the needles' tone, as light that came through them (shaders.ts TEVAH_FOLIAGE_UNDER).
+        const crown = m.name === 'needles' || m.name === 'needle_card' || m.name === 'cypress_card';
+        patchObject(m, `file-${m.name}`, m.name === 'needles' || m.name.endsWith('_card') ? 0.25 : 0, mean, false, crown ? 'crown' : m.name === 'bark_conifer' ? 'under' : null);
+      }),
       q.name === 'low' ? Promise.resolve(null) : groundLayers(catalog, q.name === 'high' ? 1024 : 512),
       skyPromise,
     ]);
@@ -899,11 +1169,16 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     if (skyEnv) useSky(skyEnv);
     if (models.loaded.length > 0) {
       library.useFiles(models.loaded, models.materials);
+      // The dragged log is the piles' log of the model set (rt-loads-draw.ts `logFrom`), once there is a layer for it.
+      if (loadsLayer) {
+        loadsLayer.useLog(library, MEMBERS);
+        container.dataset['loadsBuilt'] = String(loadsLayer.counts.builds);
+      }
       objectsRef.current.dispose();
       ground.remove(objectsRef.current.group);
       const fresh = new ObjectLayer(map, library, heights, quality);
       fresh.buildStatic();
-      if (lastView) fresh.update(lastView, prevLooks);
+      if (lastGround) fresh.update(lastGround, prevLooks);
       ground.add(fresh.group);
       objectsRef.current = fresh;
     }
@@ -912,9 +1187,43 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     await arkDone.catch(() => undefined);
     invalidate();
   };
+  /**
+   * One draw of everything in the scene, in a quiet moment once the models are in and the ground is painted (step 26k, round 2). The
+   * renderer leaves out what lies outside the view, and a thing's first draw costs the GPU far more than the next ones: the first turn
+   * of the view, which brings the land round the view into it at once, stalled for one to two seconds on the slow phone, and opening at
+   * another yaw did not. Drawn with nothing left out and drawn again at once as it is, in one task: the screen only ever shows the
+   * second picture, and no frame is counted.
+   */
+  let drawAllTimer = 0;
+  let drawnAll = false;
+  const drawAllSoon = (): void => {
+    if (drawAllTimer || drawnAll || disposed) return;
+    drawAllTimer = window.setTimeout(() => {
+      drawAllTimer = 0;
+      if (disposed || drawnAll) return;
+      // Not while anything moves or is still being painted: then try again a little later.
+      if (pending || driver.busy || !terrain.refined) {
+        drawAllSoon();
+        return;
+      }
+      drawnAll = true;
+      const culled: Object3D[] = [];
+      scene.traverse((o) => {
+        if (o.frustumCulled) {
+          culled.push(o);
+          o.frustumCulled = false;
+        }
+      });
+      renderer.render(scene, rig.camera);
+      for (const o of culled) o.frustumCulled = true;
+      renderer.render(scene, rig.camera);
+      container.dataset['drawnAll'] = '1';
+    }, 400);
+  };
   const assetsDone = (options.assets === false ? Promise.resolve() : loadAssets()).catch(() => undefined).then(() => {
     container.dataset['assets'] = '1';
     invalidate();
+    drawAllSoon();
   });
   void assetsDone;
 
@@ -922,13 +1231,50 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
 
   // ----- The interface -----
   let lastView: PlayerView | null = null;
+  /** The ground of the last view of either engine (the turn-based view is one too). */
+  let lastGround: GroundView | null = null;
+  // ----- The game in real time (step 25b) -----
+  const sync = new RtSync(map);
+  const poses = new RtPoses(map);
+  const motion = new FamilyMotion(poses.motionGround);
+  figures.setLift(poses.lift);
+  const timber = new TimberLoads(poses.motionGround);
+  // The trunks the map draws at the quality level in use, which what is pulled keeps off (rt-trunks.ts),
+  // read with the trees; made at the first view of the game in real time, never on a map without one.
+  let trunks: Trunks | null = null;
+  const nephilim = new NephilimMotion(map);
+  /** Whether the map is fed by the engine in ticks (setRtView): the eight and the Nephilim are then placed every frame. */
+  let rtMode = false;
+  /** The member whose figure the selected member's diamond follows (followMemberMark), and where it was put last (scene units). */
+  let markFollows: string | null = null;
+  let markFollowAt: { x: number; z: number } | null = null;
+  /** Puts the followed member's diamond at the feet of the figure as it is drawn now (nothing where it did not move). */
+  const followMark = (): void => {
+    if (!markFollows) return;
+    const d = motion.drawn().find((m) => m.key === markFollows);
+    const at = d ? { x: d.x, z: d.y } : null;
+    if (at === null ? markFollowAt === null : markFollowAt !== null && at.x === markFollowAt.x && at.z === markFollowAt.z) return;
+    markFollowAt = at;
+    groundMarks.setMember(at);
+  };
+  let rtTime: MotionTime = { running: false, speed: 1 };
+  let rtLastTick = -1;
+  let rtStandNext = false;
+  let rtArkChanged = 0;
+  let rtLastMs = 0;
+  let rtMostMs = 0;
+  const rtSlow: RtSlow[] = [];
+  let rtStage: string | null | undefined;
+  const rtParts: Record<RtPart, number> = { keys: 0, ground: 0, land: 0, fields: 0, cover: 0, people: 0, ark: 0, eight: 0 };
+  const busyNow = { hew: [] as boolean[], boil: [] as boolean[] };
+  const busyLast = { hew: [] as boolean[], boil: [] as boolean[] };
   /** The orders of the season's plan the map shows (setPlan), only their tasks and hexes. */
   let lastPlan: PlannedOrders | null = null;
   /** What the family is shown doing (setPhase), for the report of what is in view. */
   let phase: Phase = 'auto';
   /** The things the report looks for, made once per view, plan and phase, on the first report that needs them. */
   let sights: { view: PlayerView | null; plan: PlannedOrders | null; phase: Phase; sights: Sights } | null = null;
-  const fieldLooks = (view: PlayerView): Map<number, FieldLook> => {
+  const fieldLooks = (view: GroundView): Map<number, FieldLook> => {
     const out = new Map<number, FieldLook>();
     const season = view.season;
     const seasonal: FieldLook = season === 'sowing' ? 'sown' : season === 'growing' ? 'growing' : season === 'harvest' ? 'ripe' : 'bare';
@@ -946,43 +1292,89 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     planning.setArk(arkBox);
     // The flat diamonds stand clear of that outline and of the line where its fill ends.
     groundMarks.setOutline(arkBox ? { ...arkBox, fill: arkBox.built > 0 && arkBox.built < 1 ? arkBox.x0 + (arkBox.x1 - arkBox.x0) * arkBox.built : null } : null);
+    // The hull the camera keeps clear of (camera.ts hullPitch, hullFloor), as it stands. The camera never moves by itself: a hull that
+    // grows (or a new design) is taken on with the next move of the view (frame), at once only while the page opens (the kit's arrival).
+    pendingHull = ark.hullBox();
+  };
+  const takeHull = (): void => {
+    if (pendingHull === undefined) return;
+    if (rig.setHull(pendingHull)) invalidate();
+    pendingHull = undefined;
+  };
+  /** The explored land and the regions: the land's shape, its pictures, the mist and the washes (both engines' views). */
+  /** The mist's picture the land was last revealed with (heights.ts `reveal`: what changed since). */
+  let landFields: GroundFields | null = fieldsFor(map, null);
+  /** What the last `landFrom` took, by part, milliseconds (RtSlow.land). */
+  const landParts: Record<string, number> = {};
+  const landFrom = (view: GroundView, first: boolean): void => {
+    let mark = performance.now();
+    const lap = (name: string): void => {
+      const now = performance.now();
+      landParts[name] = now - mark;
+      mark = now;
+    };
+    for (const k of Object.keys(landParts)) delete landParts[k];
+    const before = shownNow;
+    const next = (hex: number): boolean => shownHex(map, view, hex);
+    const opened = map.hexes.filter((h) => before(h.index) !== next(h.index)).map((h) => h.index);
+    shownNow = next;
+    let reshaped = false;
+    if (opened.length > 0) {
+      const fieldsNow = fieldsFor(map, view);
+      const plain = plainOf(fieldsNow);
+      lap('fields');
+      // Only within reach of the hexes that changed and of where the mist's picture changed (heights.ts).
+      reshaped = heights.reveal(map, next, plain, first ? undefined : { hexes: opened, before: landFields, now: fieldsNow });
+      landFields = fieldsNow;
+      lap('reveal');
+      if (reshaped) {
+        terrain.reshape(first ? null : heights.lastWindow);
+        lap('reshape');
+      }
+      // The water lies in its channel on the land as now shown, along the river as told (water.ts,
+      // art/features.ts): laid again whenever land is told (a few thousand points, well under a millisecond).
+      river.geometry.dispose();
+      river.geometry = riverGeometry(map, heights);
+      waterPoints = riverPoints();
+      lap('river');
+      terrain.setShown(next, opened);
+      planning.setShown(next, opened);
+      lap('shown');
+    }
+    // Where a zone's outline may lie follows what is shown; the marks lie on the land as it is now.
+    groundMarks.refresh(zoneGround(map, view), reshaped);
+    lap('marks');
+    overlay.set(fieldsFor(map, view), first || reduced());
+    lap('overlay');
+    // The mist's points change only where a hex was opened (or hidden again on a return to an earlier year).
+    if (first || opened.length > 0) {
+      mistPoints = map.hexes.filter((h) => !next(h.index)).map((h) => {
+        const c = hexCentre(map, h.index);
+        return new Vector3(c.x, 0, c.z);
+      });
+      mistBuilds++;
+    }
+  };
+  /** The fields' looks: the ground's fields, the crops and the planning view's fields. */
+  const fieldsFrom = (view: GroundView): Map<number, FieldLook> => {
+    const looks = fieldLooks(view);
+    const changed = [...looks].filter(([hex, look]) => (prevLooks.get(hex) ?? 'bare') !== look).map(([hex]) => hex);
+    prevLooks = looks;
+    terrain.setFields(looks);
+    crops.set(looks, exploredOf(view), quality.groundScale);
+    planning.setFields(looks, changed);
+    return looks;
   };
   const viewApi: MapView = {
     setView(view: PlayerView, orders?: PlannedOrders | null): void {
       // The first view is drawn as it is; later changes of the mist and the washes ease in.
       const first = lastView === null;
       lastView = view;
+      lastGround = view;
       if (orders !== undefined) lastPlan = orders ? plannedOrders(orders) : null;
       // Exploration first: the land's shape and pictures, before anything is placed on it.
-      const before = shownNow;
-      const next = (hex: number): boolean => shownHex(map, view, hex);
-      const opened = map.hexes.filter((h) => before(h.index) !== next(h.index)).map((h) => h.index);
-      shownNow = next;
-      let reshaped = false;
-      if (opened.length > 0) {
-        reshaped = heights.reveal(map, next, plainOf(fieldsFor(map, view)));
-        if (reshaped) {
-          terrain.reshape();
-          // The water lies in its channel on the land as now shown (water.ts).
-          river.geometry.dispose();
-          river.geometry = riverGeometry(map, heights);
-        }
-        terrain.setShown(next, opened);
-        planning.setShown(next, opened);
-      }
-      // Where a zone's outline may lie follows what is shown; the marks lie on the land as it is now.
-      groundMarks.refresh(zoneGround(map, view), reshaped);
-      overlay.set(fieldsFor(map, view), first || reduced());
-      mistPoints = map.hexes.filter((h) => !next(h.index)).map((h) => {
-        const c = hexCentre(map, h.index);
-        return new Vector3(c.x, 0, c.z);
-      });
-      const looks = fieldLooks(view);
-      const changed = [...looks].filter(([hex, look]) => (prevLooks.get(hex) ?? 'bare') !== look).map(([hex]) => hex);
-      prevLooks = looks;
-      terrain.setFields(looks);
-      crops.set(looks, exploredOf(view), quality.groundScale);
-      planning.setFields(looks, changed);
+      landFrom(view, first);
+      const looks = fieldsFrom(view);
       objectsRef.current.update(view, looks);
       figures.update(view, lastPlan);
       herds.update(view);
@@ -995,14 +1387,141 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       if (still) queue.flush();
       invalidate();
     },
+    setRtView(view: RtView, time: RtTime): void {
+      // A view that arrives after the map is gone (the play screen left) touches nothing and starts no timer.
+      if (disposed) return;
+      const started = performance.now();
+      if (!trunks) {
+        trunks = new Trunks(map, quality.treeShare);
+        timber.useTrunks(trunks);
+      }
+      // A return to an earlier tick, more ticks than one frame runs while the game runs (a loaded game),
+      // the first view and `arkStandsNext` place everyone at once.
+      const reset = rtStandNext || rtLastTick < 0 || view.tick < rtLastTick || (time.running && view.tick - rtLastTick > MAX_TICKS_AT_ONCE);
+      if (reset && rtLastTick >= 0) {
+        sync.forget();
+        // What the figures kept of the last world (where a walk off a line began, each member's last point) goes with it.
+        poses.forget();
+        timber.forget();
+      }
+      rtLastTick = view.tick;
+      rtStandNext = false;
+      rtTime = { running: time.running, speed: time.speed };
+      let mark = started;
+      const callParts: Record<RtPart, number> = { keys: 0, ground: 0, land: 0, fields: 0, cover: 0, people: 0, ark: 0, eight: 0 };
+      const part = (name: RtPart): void => {
+        const now = performance.now();
+        callParts[name] = now - mark;
+        rtParts[name] = Math.max(rtParts[name], now - mark);
+        mark = now;
+      };
+      const due = sync.next(view);
+      const ground = sync.ground as GroundView;
+      part('keys');
+      // The land first: it tells the fields' plots which land is shown (art/plots.ts showPlots), which the figures' places and ways read.
+      if (due.mist || due.washes) landFrom(ground, due.first);
+      part('land');
+      if (due.ground) {
+        lastGround = ground;
+        // What a figure walks round changed (the hull rose, the gear moved, land opened): the lines there are sought again.
+        if (poses.setGround(ground)) motion.reroute((path) => poses.pathChanged(path));
+      }
+      part('ground');
+      if (due.fields) fieldsFrom(ground);
+      part('fields');
+      if (due.cover) {
+        objectsRef.current.update(ground, prevLooks);
+        trunks.setView(ground);
+        container.dataset['trunkStands'] = String(trunks.counts.stands);
+      }
+      part('cover');
+      if (due.mist) {
+        herds.update(ground);
+        container.dataset['herds'] = String(herds.count);
+        figures.setVillagers(ground);
+      }
+      if (due.mist || due.washes) nephilim.setRegions({ regions: view.regions, shown: shownAtFor(map, ground) });
+      part('people');
+      if (due.ark) {
+        if (ark.grow(arkInputOf(view))) rtArkChanged++;
+        arkToPlanning();
+      }
+      // The gear at the building ground follows who works there.
+      const busy = poses.busy(view, busyNow);
+      if (due.site || busy.hew.some((b, i) => b !== busyLast.hew[i]) || busy.boil.some((b, i) => b !== busyLast.boil[i])) {
+        busyLast.hew = [...busy.hew];
+        busyLast.boil = [...busy.boil];
+        ark.setGear(ground, busy);
+      }
+      part('ark');
+      // Between views, work is done ahead: the building ground's rooms, the lines of the ways.
+      rtViewNow = view;
+      if (!warmTimer && !disposed) warmTimer = window.setTimeout(warmSite, WARM_EVERY_MS);
+      // The eight.
+      rtMode = true;
+      loadsNow();
+      motion.setReduced(reduced() || !figuresMove);
+      motion.setTargets(poses.targets(view), rtTime, reset);
+      timber.setView(view, reset);
+      nephilim.setTime(rtTime);
+      nephilim.setReduced(reduced() || !figuresMove);
+      container.dataset['figures'] = String(motion.count);
+      part('eight');
+      rtLastMs = performance.now() - started;
+      rtMostMs = Math.max(rtMostMs, rtLastMs);
+      const stageNow = view.currentStage;
+      if (rtLastMs > RT_SLOW_MS) {
+        const flags: string[] = (Object.keys(due) as (keyof typeof due)[]).filter((k) => due[k] === true);
+        if (stageNow !== rtStage) flags.push('stage');
+        rtSlow.push({ tick: view.tick, ms: rtLastMs, due: flags, parts: callParts, ...(due.mist || due.washes ? { land: { ...landParts } } : {}) });
+        if (rtSlow.length > 200) rtSlow.shift();
+      }
+      rtStage = stageNow;
+      if (still) queue.flush();
+      invalidate();
+    },
+    rtFigures(): readonly RtFigure[] {
+      if (disposed) return [];
+      const out: RtFigure[] = [];
+      for (const d of motion.drawn()) {
+        const p = mmOfScene(d.x, d.y);
+        out.push({ key: d.key, body: `figure_${d.key}`, x: p.x, y: p.y, rotation: d.rotation, move: d.move, calm: d.calm, alpha: d.alpha });
+      }
+      for (const d of nephilim.drawn()) {
+        const p = mmOfScene(d.x, d.y);
+        out.push({ key: d.key, body: d.body, x: p.x, y: p.y, rotation: d.rotation, move: d.move, calm: !rtTime.running, alpha: d.alpha });
+      }
+      return out;
+    },
+    rtLoads(): readonly RtLoad[] {
+      if (disposed) return [];
+      return timber.shown().map((t: TowShown) => {
+        const f = mmOfScene(t.fx, t.fy);
+        const b = mmOfScene(t.bx, t.by);
+        return { key: t.key, prop: t.prop, alpha: t.alpha, laden: t.laden, front: f, back: b, pulling: t.pulling };
+      });
+    },
+    rtStats(restart = false): RtStats {
+      const stats: RtStats = { ...sync.counts, places: poses.counts.tables, gear: ark.gearBuilds, arkChanged: rtArkChanged, villagerBuilds: figures.villagerBuilds, mistBuilds, parts: { ...rtParts }, slow: [...rtSlow], painter: JSON.parse(JSON.stringify(queue.counts)) as RtStats['painter'], placedAtOnce: { ...motion.placed }, nephilim: { ...nephilim.counts }, lastMs: rtLastMs, mostMs: rtMostMs, timers: [soonTimer, shimmerTimer, mistTimer, warmTimer, figureTimer].filter((t) => t !== 0).length };
+      if (restart) {
+        rtMostMs = 0;
+        rtSlow.length = 0;
+        for (const k of Object.keys(rtParts) as RtPart[]) rtParts[k] = 0;
+      }
+      return stats;
+    },
     setArk(input: ArkInput): void {
+      if (disposed) return;
       // A frame only when a piece changed, or the planning view shows how much is built.
       const changed = ark.grow(input);
       arkToPlanning();
       if (changed || planningAmount() > 0) invalidate();
     },
     arkStandsNext(): void {
+      if (disposed) return;
       ark.standNext();
+      // The game in real time: the figures of the next view stand at once too (a loaded game, a new campaign, a return).
+      rtStandNext = true;
     },
     setPlan(orders: PlannedOrders | null): void {
       lastPlan = orders ? plannedOrders(orders) : null;
@@ -1027,6 +1546,9 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     },
     setMemberMark(point: MmPoint | null): void {
+      if (disposed) return;
+      markFollows = null;
+      markFollowAt = null;
       const p = validMm(point);
       marksGiven.member = p;
       groundMarks.setMember(p ? sceneOfMm(p) : null);
@@ -1035,6 +1557,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     },
     setZoneMark(zone: ZoneMark | null): void {
+      if (disposed) return;
       const c = zone ? validMm(zone.centre) : null;
       const z = c && zone && Number.isFinite(zone.reachMm) && zone.reachMm > 0 ? { centre: c, reachMm: zone.reachMm } : null;
       marksGiven.zone = z;
@@ -1044,6 +1567,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       invalidate();
     },
     setAimMark(point: MmPoint | null): void {
+      if (disposed) return;
       const p = validMm(point);
       marksGiven.aim = p;
       groundMarks.setAim(p ? sceneOfMm(p) : null);
@@ -1051,11 +1575,43 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       reportMarks();
       invalidate();
     },
+    followMemberMark(key: string | null): void {
+      if (disposed || key === markFollows) return;
+      markFollows = key;
+      markFollowAt = null;
+      if (key === null) groundMarks.setMember(null);
+      else followMark();
+      if (reduced()) groundMarks.step(1, true);
+      invalidate();
+    },
+    marksNow() {
+      const member = markFollows ? (markFollowAt ? mmOfScene(markFollowAt.x, markFollowAt.z) : null) : marksGiven.member;
+      return { member, follows: markFollows, zone: marksGiven.zone, aim: marksGiven.aim, ...readMarks(groundMarks.state) };
+    },
+    figureAt(x: number, y: number, touch: boolean): string | null {
+      if (disposed || !rtMode || planningAmount() >= 1) return null;
+      rig.place(driver.state);
+      const eye = rig.camera.position;
+      const seen: ScreenFigure[] = [];
+      const add = (key: string, sx: number, sz: number, tall: number, half: number): void => {
+        const feet = new Vector3(sx, heights.at(sx, sz), sz);
+        const a = rig.project(feet);
+        const b = rig.project(new Vector3(sx, feet.y + tall * FIGURE_M, sz));
+        if (!a.inFront || !b.inFront) return;
+        const length = Math.hypot(b.x - a.x, b.y - a.y);
+        seen.push({ key, feet: a, head: b, halfWidth: (length * half) / tall, depth: eye.distanceTo(feet) });
+      };
+      for (const d of motion.drawn()) if (d.alpha > 0.5) add(d.key, d.x, d.y, MEMBER_TALL_M, MEMBER_HALF_M);
+      for (const d of nephilim.drawn()) if (d.alpha > 0.5) add(d.key, d.x, d.y, NEPHILIM_TALL_M, NEPHILIM_HALF_M);
+      return figureNearest(seen, x, y, touch ? TOUCH_SLOP_PX : MOUSE_SLOP_PX);
+    },
     pickPoint(clientX: number, clientY: number): GroundPick | null {
+      if (disposed) return null;
       const r = glCanvas.getBoundingClientRect();
       return groundAt(clientX - r.left, clientY - r.top);
     },
     screenOfPoint(point: MmPoint): { x: number; y: number; visible: boolean } | null {
+      if (disposed) return null;
       const p = validMm(point);
       if (!p) return null;
       const c = sceneOfMm(p);
@@ -1069,11 +1625,17 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       opening.release();
       const c = hexCentre(map, hex);
       // The view keeps facing the way the player turned it.
-      driver.glide({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distOf(opts.zoom) : driver.state.dist, yaw: driver.yaw }, opts?.instant === true || reduced());
+      driver.glide({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distAt(opts.zoom, driver.yaw) : driver.state.dist, yaw: driver.yaw }, opts?.instant === true || reduced());
       invalidate();
     },
-    get canTurn(): boolean {
-      return turnable;
+    holdTurn(held: boolean): void {
+      if (held === turnHeld) return;
+      turnHeld = held;
+      // A turn held by a key stops with the cover (no key-up may reach the map under it); nothing else moves.
+      if (held && driver.busy) {
+        driver.spin(0, performance.now());
+        invalidate();
+      }
     },
     get yaw(): number {
       return driver.yaw;
@@ -1096,6 +1658,23 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       return { x: p.x, y: p.y, visible: p.inFront && p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height };
     },
     sceneInView(): SceneReport {
+      // The game in real time: the ground of its last view, and the work of the eight where they are drawn at a place.
+      if (rtMode && lastGround && rtViewNow) {
+        const doing = new Map(rtViewNow.members.map((m) => [m.id as string, m.doing]));
+        const work = motion.drawn().flatMap((d) => {
+          const picture = DOING_PICTURES[doing.get(d.key) ?? 'idle'];
+          return picture.way || picture.place.kind !== 'work' || d.calm ? [] : [{ x: d.x, z: d.y, show: picture.place.show }];
+        });
+        return sceneReport({
+          map,
+          view: lastGround,
+          rig,
+          cam: driver.state,
+          heightAt: heightAtPoint,
+          sights: rtSightsOf(map, lastGround, work),
+          drawn: { figures: motion.count > 0, herds: herds.count > 0, smithy: library.fromFile('smithy'), stalls: library.fromFile('stall') },
+        });
+      }
       if (!sights || sights.view !== lastView || sights.plan !== lastPlan || sights.phase !== phase) sights = { view: lastView, plan: lastPlan, phase, sights: sightsOf(map, lastView, phase, lastPlan) };
       return sceneReport({
         map,
@@ -1117,10 +1696,12 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       renderer.setSize(width, height, false);
         terrain.setQuality(quality);
       figures.setQuality(quality);
+      loadsLayer?.setQuality(quality);
+      trunks?.setShare(quality.treeShare);
       herds.setQuality(quality);
       ark.setQuality(quality);
-      objectsRef.current.setQuality(quality, lastView);
-      if (lastView) crops.set(prevLooks, exploredOf(lastView), quality.groundScale);
+      objectsRef.current.setQuality(quality, lastGround);
+      if (lastGround) crops.set(prevLooks, exploredOf(lastGround), quality.groundScale);
       // The light a fresh start at this level has, by a fade; a level that uses the sky loads it first.
       settleLights();
       if (quality.name !== 'low') fetchSky();
@@ -1154,7 +1735,18 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       tapped.add(fn);
       return () => tapped.delete(fn);
     },
+    onTap(fn: (tap: MapTap) => void): () => void {
+      if (disposed) return () => undefined;
+      tappedAt.add(fn);
+      // Where the page reads the map's taps itself, a finger's tap makes no click after it (input.ts); the turn-based page has none.
+      input.cancelTouchClicks(true);
+      return () => {
+        tappedAt.delete(fn);
+        input.cancelTouchClicks(tappedAt.size > 0);
+      };
+    },
     onGroundTapped(fn: (pick: GroundPick) => void): () => void {
+      if (disposed) return () => undefined;
       groundTapped.add(fn);
       return () => groundTapped.delete(fn);
     },
@@ -1189,11 +1781,20 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       disposed = true;
       if (shimmerTimer) window.clearTimeout(shimmerTimer);
       if (mistTimer) window.clearTimeout(mistTimer);
+      if (warmTimer) window.clearTimeout(warmTimer);
+      if (drawAllTimer) window.clearTimeout(drawAllTimer);
       if (figureTimer) window.clearTimeout(figureTimer);
+      shimmerTimer = 0;
+      mistTimer = 0;
+      warmTimer = 0;
+      drawAllTimer = 0;
+      figureTimer = 0;
       figures.dispose();
+      loadsLayer?.dispose();
       herds.dispose();
       ark.dispose();
       if (soonTimer) window.clearTimeout(soonTimer);
+      soonTimer = 0;
       queue.stop();
       ro.disconnect();
       input.dispose();
