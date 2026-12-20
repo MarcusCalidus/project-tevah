@@ -5,7 +5,7 @@
  * Mode `start` stands on the title's picture (`backdrop.ts`): a plaque of plaster and reed on the picture's free left part holds the
  * name, the prototype notice, the saved game's line and the choices, and the language and sound switches stand at the top right, over
  * the sky. Mode `menu` (over a running game) has the same plaque on the screens' calm ground and no picture. From either, the credits
- * (`../credits/screen.ts`) open in the title's place and close back to it.
+ * (`../credits/screen.ts`) and "How to play" (`../howto/screen.ts`) open in the title's place and close back to it.
  */
 import { allChecked } from '../../content/index.ts';
 import { raisedNoticeKey, savingKey } from '../controller-keys.ts';
@@ -18,6 +18,8 @@ import type { AnyRefusal } from '../refusal.ts';
 import { button, el, externalLink, mountRoot } from '../panels/base.ts';
 import { mountCredits } from '../credits/screen.ts';
 import type { Credits } from '../credits/screen.ts';
+import { mountHowToPlay } from '../howto/screen.ts';
+import type { HowToPlay } from '../howto/screen.ts';
 import { mountBackdrop } from './backdrop.ts';
 import { PROJECT_PAGE } from './links.ts';
 import type { Mounted } from '../panels/base.ts';
@@ -110,6 +112,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
   let sound = deps.sound;
   let busy = false;
   let credits: Credits | null = null;
+  let howto: HowToPlay | null = null;
   /** Step 33: the button that was pressed to go to the game while the map is not whole; set at the press, cleared on a refusal or a release. */
   let waiting: GoingRole | null = null;
 
@@ -122,6 +125,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
   };
   const mounted = mountRoot(host, 'title', () => {
     if (credits) closeCredits();
+    else if (howto) closeHowTo();
     else if (asking) cancelAsk();
     else if (deps.mode === 'menu') deps.onBack?.();
   });
@@ -210,6 +214,24 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
     switches.hidden = false;
     delete root.dataset['credits'];
     root.querySelector<HTMLElement>('[data-role="credits"]')?.focus();
+  }
+
+  function openHowTo(): void {
+    if (howto || credits || waiting !== null) return;
+    stage.hidden = true;
+    switches.hidden = true;
+    root.dataset['howto'] = 'open';
+    howto = mountHowToPlay(root, { onBack: closeHowTo });
+  }
+
+  function closeHowTo(): void {
+    if (!howto) return;
+    howto.dispose();
+    howto = null;
+    stage.hidden = false;
+    switches.hidden = false;
+    delete root.dataset['howto'];
+    root.querySelector<HTMLElement>('[data-role="how_to_play"]')?.focus();
   }
 
   function askPanel(step: Extract<NewGameStep, { step: 'ask' }>): HTMLElement {
@@ -323,7 +345,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
       restore.dataset['role'] = 'restore';
       actions.append(restore);
     }
-    // The notes and the credits side by side where both fit, one under the other where they do not (the row wraps).
+    // The notes, the credits and "How to play" side by side where they fit, in a second line where they do not (the row wraps).
     const pair = el('div', 'aside-actions is-pair');
     const notes = button('aside-button', 'ui.title.notes', () => {
       if (waiting === null) deps.onNotes();
@@ -331,7 +353,9 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
     notes.dataset['role'] = 'notes';
     const creditsButton = button('aside-button', 'ui.title.credits', openCredits);
     creditsButton.dataset['role'] = 'credits';
-    pair.append(notes, creditsButton);
+    const howToButton = button('aside-button', 'ui.title.how_to_play', openHowTo);
+    howToButton.dataset['role'] = 'how_to_play';
+    pair.append(howToButton, notes, creditsButton);
     actions.append(pair);
     box.append(actions);
     if (deps.extra) box.append(deps.extra);
@@ -419,6 +443,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
     dispose(): void {
       stop?.();
       credits?.dispose();
+      howto?.dispose();
       backdrop?.dispose();
       mounted.dispose();
     },

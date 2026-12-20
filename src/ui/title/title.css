@@ -75,7 +75,8 @@
   pointer-events: none;
 }
 
-.aside-title[data-credits='open'] .title-backdrop::after {
+.aside-title[data-credits='open'] .title-backdrop::after,
+.aside-title[data-howto='open'] .title-backdrop::after {
   opacity: 1;
 }
 
@@ -266,7 +267,7 @@
   font-size: 1.08em;
 }
 
-/* The notes and the credits: side by side where both fit, else one under the other. Never a second such row: no four corners meet. */
+/* "How to play", the notes and the credits: side by side where they fit, else in a second line. Never a second such row: no four corners meet. */
 .aside-title .aside-actions.is-pair {
   flex-direction: row;
   flex-wrap: wrap;
