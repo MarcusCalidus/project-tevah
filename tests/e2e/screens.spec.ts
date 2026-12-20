@@ -880,6 +880,20 @@ for (const lang of languages) {
       ).flat();
     expect(await broken()).toEqual([]);
     expect(await withWideFont(page, broken), 'with a wide font').toEqual([]);
+    // A work's title that is a file name ("zurna_0001_[turkish]_4_shots_mono.flac") is one word that no narrow line holds, in the wide
+    // font least of all. It may break after an underscore it holds (step 34, the lead's reading: U103), and the screen gives it those
+    // break places and no other: every one stands in a work's title, right after text that ends in an underscore. The pieces between
+    // them are judged above as words, each whole on its line.
+    const breakPlaces = await page.locator('.title-credits wbr').evaluateAll((nodes) =>
+      nodes.map((node) => ({ inTitle: node.parentElement?.matches('.credits-row:not(.is-own):not([data-kind="library"]) > .credits-what:first-child') === true, before: node.previousSibling?.nodeType === Node.TEXT_NODE ? (node.previousSibling.textContent ?? '') : '' })),
+    );
+    for (const place of breakPlaces) {
+      expect(place.inTitle, "a break place stands in a work's title").toBe(true);
+      expect(place.before.replace(/⟧$/, ''), 'a break place follows an underscore').toMatch(/_$/);
+    }
+    const titles = await page.locator('.title-credits .credits-row:not(.is-own):not([data-kind="library"]) > .credits-what:first-child').evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ''));
+    expect(breakPlaces.length).toBe(titles.reduce((count, title) => count + (title.match(/_+(?=[^_])/g)?.length ?? 0), 0));
+    expect(breakPlaces.length, 'the music brings one such title').toBeGreaterThan(0);
   });
 }
 
@@ -1002,11 +1016,28 @@ test.describe('the credits', () => {
     const shown = await page.locator('.title-credits').innerText();
     const english = JSON.parse(readFileSync('src/lang/en/ui.json', 'utf8')) as Record<string, string>;
     const german = JSON.parse(readFileSync('src/lang/de/ui.json', 'utf8')) as Record<string, [string, string]>;
+    // The album's title is a name. The music's line gives it as the album has it, in German too (the credit is decision 253; that its
+    // title stays as it is in the German line is the lead's reading, U103), and it holds the game's English title. Only that title,
+    // between the quotation marks of that one line, is left out of what is judged below; the rest of the line, and the game's English
+    // title anywhere else on the screen, are judged as every other line is.
+    const album = "Noah's Ark: Cubit by Cubit — Symphonic Album";
+    const music = german['ui.credits.own_music']?.[0] ?? '';
+    expect(music.split(`„${album}“`)).toHaveLength(2);
+    expect(english['ui.credits.own_music']).toContain(`"${album}"`);
+    expect(shown.split(music)).toHaveLength(2);
+    const judged = shown.replace(music, music.replace(`„${album}“`, '„“'));
     // A line of ours whose German differs: its English must not stand on the German screen (the literal parts of a template too).
+    const excused: string[] = [];
     for (const [key, line] of Object.entries(english)) {
       if (german[key]?.[0] === line) continue;
-      for (const part of line.split(/\{[a-z_]+\}/)) if (part.trim().length >= 12) expect(shown, `${key}: "${part.trim()}"`).not.toContain(part.trim());
+      for (const part of line.split(/\{[a-z_]+\}/)) {
+        if (part.trim().length < 12) continue;
+        expect(judged, `${key}: "${part.trim()}"`).not.toContain(part.trim());
+        if (shown.includes(part.trim())) excused.push(key);
+      }
     }
+    // The one line the album's title excuses is the game's own title.
+    expect(excused).toEqual(['ui.game_title']);
     // What the manifest says of a file in our words (its title, what was done to it, a note) stays on docs/assets.md.
     const manifest = JSON.parse(readFileSync('assets/manifest.json', 'utf8')) as { files: Record<string, unknown>[] };
     for (const entry of manifest.files) {

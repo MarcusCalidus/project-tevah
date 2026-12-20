@@ -86,10 +86,10 @@ describe('the credits from the real data', () => {
     const kinds = root.querySelectorAll('.credits-section').map((s) => s.dataset['kind'] ?? 'own');
     const used = CREDIT_KINDS.filter((kind) => CREDITS.works.some((w) => w.kind === kind));
     expect(kinds).toEqual(['own', ...used, ...(CREDITS.libraries.length > 0 ? ['library'] : [])]);
-    // Today: models, surfaces, typefaces and sound recordings, and three.js.
-    expect(kinds).toEqual(['own', 'model', 'texture', 'font', 'ambience', 'library']);
+    // Today: models, surfaces, typefaces, the instrument recordings in the music (step 34) and sound recordings, and three.js.
+    expect(kinds).toEqual(['own', 'model', 'texture', 'font', 'sample', 'ambience', 'library']);
     const headings = root.querySelectorAll('.credits-section h2').map((h) => h.textContent);
-    expect(headings).toEqual([t('ui.credits.own_heading'), t('ui.credits.kind_model'), t('ui.credits.kind_texture'), t('ui.credits.kind_font'), t('ui.credits.kind_ambience'), t('ui.credits.libraries_heading')]);
+    expect(headings).toEqual([t('ui.credits.own_heading'), t('ui.credits.kind_model'), t('ui.credits.kind_texture'), t('ui.credits.kind_font'), t('ui.credits.kind_sample'), t('ui.credits.kind_ambience'), t('ui.credits.libraries_heading')]);
   });
 
   it('end with the line on the full list and its link to docs/assets.md, and the project page', () => {
@@ -140,6 +140,15 @@ describe('the credits from data of the tests\' own', () => {
     expect(texts(root, '.credits-section[data-kind="library"] .credits-what')).toEqual(['liba', 'libb']);
     expect(texts(root, '.credits-section[data-kind="library"] pre')).toEqual(['MIT License\n\nCopyright A', 'ISC License\n\nCopyright B']);
   });
+
+  it('let a title that is a file name break after its underscores and nowhere else; the title stays as written (step 34)', () => {
+    const root = render(own({ works: [work({ work: 'zurna_0001_[turkish]_4_shots_mono.flac' }), work({ work: 'Scale of Huzzam Makam' })], libraries: [] }));
+    const [long, plain] = root.querySelectorAll('.credits-what') as [FakeElement, FakeElement];
+    expect(long.textContent).toBe('zurna_0001_[turkish]_4_shots_mono.flac');
+    // Text, a break place, text, and so on: every break place stands right after a piece that ends in an underscore.
+    expect(long.childNodes.map((n) => (n.nodeType === 3 ? n.textContent : (n as FakeElement).tagName))).toEqual(['zurna_', 'WBR', '0001_', 'WBR', '[turkish]_', 'WBR', '4_', 'WBR', 'shots_', 'WBR', 'mono.flac']);
+    expect(plain.childNodes.map((n) => (n.nodeType === 3 ? n.textContent : (n as FakeElement).tagName))).toEqual(['Scale of Huzzam Makam']);
+  });
 });
 
 describe('the credits in the pseudo-language', () => {
@@ -161,7 +170,8 @@ describe('the credits in the pseudo-language', () => {
         libraries: CREDITS.libraries,
       }),
     );
-    expect(texts(root, '.credits-changed')).toHaveLength(1);
+    // The work made up here, and every real one that was changed under a licence that asks for credit (the music's four, step 34).
+    expect(texts(root, '.credits-changed')).toHaveLength(1 + CREDITS.works.filter((w) => w.attribution && w.changed).length);
     expect(texts(root, '.credits-legal')).toHaveLength(1);
     const all = textsOf(root);
     expect(all.length).toBeGreaterThan(50);
@@ -177,7 +187,18 @@ describe('the lines on what the project made itself', () => {
     const english = JSON.parse(readFileSync(new URL('../../../src/lang/en/ui.json', import.meta.url), 'utf8')) as Record<string, string>;
     const scoresOnly = "The music is Project Tevah's own, written as scores in code.";
     // A recorded instrument note (kind "sample") makes the line untrue: it must be rewritten (its German follows) before one is added.
-    if (manifest.files.some((file) => file.kind === 'sample')) expect(english['ui.credits.own_music'], 'ui.credits.own_music still says the music is all scores in code').not.toBe(scoresOnly);
+    // A recording of the music (kind "music", step 34) makes it untrue as well.
+    if (manifest.files.some((file) => file.kind === 'sample' || file.kind === 'music')) expect(english['ui.credits.own_music'], 'ui.credits.own_music still says the music is all scores in code').not.toBe(scoresOnly);
     else expect(english['ui.credits.own_music']).toBe(scoresOnly);
+  });
+
+  it('credit the album\'s recordings as the maintainer asked, while they are on record (step 34)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const manifest = JSON.parse(readFileSync(new URL('../../../assets/manifest.json', import.meta.url), 'utf8')) as { files: { kind: string }[] };
+    const english = JSON.parse(readFileSync(new URL('../../../src/lang/en/ui.json', import.meta.url), 'utf8')) as Record<string, string>;
+    const german = JSON.parse(readFileSync(new URL('../../../src/lang/de/ui.json', import.meta.url), 'utf8')) as Record<string, [string, string]>;
+    expect(manifest.files.some((file) => file.kind === 'music')).toBe(true);
+    expect(english['ui.credits.own_music']).toMatch(/^Music: "Noah's Ark: Cubit by Cubit — Symphonic Album" by Marco Warm\. /);
+    expect(german['ui.credits.own_music']?.[0]).toMatch(/^Musik: „Noah's Ark: Cubit by Cubit — Symphonic Album“ von Marco Warm\. /);
   });
 });

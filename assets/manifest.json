@@ -66,6 +66,288 @@
       "sha256": "0246c7ba780a8c831398fa0bbc236513238f5730f9b856fe9e63f8586128e7d4"
     },
     {
+      "path": "assets/audio/music/clearing.aac",
+      "kind": "music",
+      "title": "Clearing, the piece music.clearing, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "04-clearing.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "8a0b100ddc23da3f53078e85a6bd0be3a55754ff1b43c5b8cfd6a3536a8dfcfa"
+    },
+    {
+      "path": "assets/audio/music/coating.aac",
+      "kind": "music",
+      "title": "Coating, the piece music.coating, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "14-coating.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "44e3915c08e2d199caaf17df3a7a836e3301a85582e143740b8c14d146236d55"
+    },
+    {
+      "path": "assets/audio/music/compartments.aac",
+      "kind": "music",
+      "title": "Compartments, the piece music.compartments, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "12-compartments.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "272b61a7647c4d7d4e6624c76a39a611ca25f5956b44e0db87c18fcec628aae4"
+    },
+    {
+      "path": "assets/audio/music/danger.aac",
+      "kind": "music",
+      "title": "Danger, the piece music.danger, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "11-danger.wav",
+      "builtOn": [
+        {
+          "name": "Scale of Huzzam Makam",
+          "author": "ajaysm",
+          "page": "https://freesound.org/s/194637/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        },
+        {
+          "name": "ney.wav",
+          "author": "xserra",
+          "page": "https://freesound.org/s/115398/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). Its ney come from an instrument library that holds Freesound recordings, cut, cleaned, tuned and looped by the library's maker; those under CC BY 4.0 are listed under \"builtOn\" and credited, all of them modified; the others need no credit.",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "f7c88f36497ad758eb160294ddaa913b86f96ac9e6e4eea814ab635f1f4e1ebe"
+    },
+    {
+      "path": "assets/audio/music/decks.aac",
+      "kind": "music",
+      "title": "Decks, the piece music.decks, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "10-decks.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "638562ee3d1d8ccc728403c5cdf03823b643d30a9a35a491460bebd987e79e1e"
+    },
+    {
+      "path": "assets/audio/music/finished_ark.aac",
+      "kind": "music",
+      "title": "Finished ark, the piece music.finished_ark, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "18-finished-ark.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "81eb48433bcd5ed92d3b84242d85f9b8364114cae07b023777547f06344e3eac"
+    },
+    {
+      "path": "assets/audio/music/frame.aac",
+      "kind": "music",
+      "title": "Frame, the piece music.frame, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "06-frame.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "d4c711806375cf245272d06bb6a7ee2be5c716beb572f96a77ca2bc5ba79573b"
+    },
+    {
+      "path": "assets/audio/music/intro.aac",
+      "kind": "music",
+      "title": "Intro, the piece music.intro, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "02-intro.wav",
+      "builtOn": [
+        {
+          "name": "Scale of Huzzam Makam",
+          "author": "ajaysm",
+          "page": "https://freesound.org/s/194637/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        },
+        {
+          "name": "ney.wav",
+          "author": "xserra",
+          "page": "https://freesound.org/s/115398/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        },
+        {
+          "name": "Rebab",
+          "author": "redafs",
+          "page": "https://freesound.org/s/348175/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). Its ney and rababah come from an instrument library that holds Freesound recordings, cut, cleaned, tuned and looped by the library's maker; those under CC BY 4.0 are listed under \"builtOn\" and credited, all of them modified; the others need no credit.",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "b5be54882e97750c42187aaf5efd75ac387b09d9970409d2b5ecf8ac341e97a9"
+    },
+    {
+      "path": "assets/audio/music/market.aac",
+      "kind": "music",
+      "title": "Market, the piece music.market, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "07-market.wav",
+      "builtOn": [
+        {
+          "name": "zurna_0001_[turkish]_4_shots_mono.flac",
+          "author": "cdrk",
+          "page": "https://freesound.org/s/18661/",
+          "licence": "CC-BY-4.0",
+          "licencePage": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231). Its mizmar come from an instrument library that holds Freesound recordings, cut, cleaned, tuned and looped by the library's maker; those under CC BY 4.0 are listed under \"builtOn\" and credited, all of them modified; the others need no credit.",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "8317ae3c5947a26900fc1dcb8d3a4d53e16f8f9bb8ecd97d0d8d2beb9bf49a67"
+    },
+    {
+      "path": "assets/audio/music/mourning.aac",
+      "kind": "music",
+      "title": "Mourning, the piece music.mourning, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "13-mourning.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "1cc9ca7667ea1951ea037dcdf28efaa24ab81fafaa287c83bb4947d3d362cdd3"
+    },
+    {
+      "path": "assets/audio/music/not_yet.aac",
+      "kind": "music",
+      "title": "Not yet, the piece music.not_yet, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "15-not-yet.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "026eb5c7e9950b1a091b529f56e1864580c15f77177c6f130105ac6c2ecae5ed"
+    },
+    {
+      "path": "assets/audio/music/opening.aac",
+      "kind": "music",
+      "title": "Opening, the piece music.opening, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "03-opening.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "0dd0bab05692ecef0c9f84c7241a30e6929f53c424bd4fb7946d7be82e665360"
+    },
+    {
+      "path": "assets/audio/music/seasons.aac",
+      "kind": "music",
+      "title": "Seasons, the piece music.seasons, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "05-seasons.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "8506c8ab810905a7601891e185ce7329085675fcf6975ec476315eb13929cc13"
+    },
+    {
+      "path": "assets/audio/music/stores.aac",
+      "kind": "music",
+      "title": "Stores, the piece music.stores, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "17-stores.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "6de2c9c49956e19151856097662f6bb183d04608cee18757e81264d778b3ced9"
+    },
+    {
+      "path": "assets/audio/music/title_theme.aac",
+      "kind": "music",
+      "title": "Title theme, the piece music.title_theme, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "01-title-theme.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "f807f6a8b26ea1c0653644af98e6ecf53c3592efc9b74372978ee6e3a22c025a"
+    },
+    {
+      "path": "assets/audio/music/warning.aac",
+      "kind": "music",
+      "title": "Warning, the piece music.warning, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "08-warning.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "4b09c2dccaa54f7f667b6ee0c1a2289c2f3e4259b5deb1171fa47a368ca11a1a"
+    },
+    {
+      "path": "assets/audio/music/window.aac",
+      "kind": "music",
+      "title": "Window, the piece music.window, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "16-window.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "98d910a267d21985c5bb06d5639eaa2f2c24cfdd23e28cbd33b4d6f14136ad3e"
+    },
+    {
+      "path": "assets/audio/music/worship_evening.aac",
+      "kind": "music",
+      "title": "Worship evening, the piece music.worship_evening, from the album \"Noah's Ark: Cubit by Cubit — Symphonic Album\"",
+      "source": "tools/music/import.ts",
+      "author": "Marco Warm",
+      "licence": "own",
+      "master": "09-worship-evening.wav",
+      "note": "The maintainer's own recording of the game's own score, a whole mix (never a stem or a single instrument), from the album's final release (decisions 229 to 231).",
+      "conversion": "Apple AAC-LC by afconvert (constrained VBR, quality 127, 160 kbit/s, from the 24-bit master), copied by ffmpeg 9.0.2 into ADTS without metadata; stereo, 48 kHz; 160 kbit/s; made by tools/music/import.ts from the master, with the music index assets/audio/music/index.json",
+      "date": "2026-12-19",
+      "sha256": "8a5e2e58cc9e97a263495388f3b9dbd8bd03bba694ac67df8111059cd6979e92"
+    },
+    {
       "path": "assets/fonts/literata/Literata-VF.woff2",
       "kind": "font",
       "title": "Literata: variable text serif (weight 200 to 900, optical size 7 to 72), upright; the interface's text face: headings, event, report and instruction texts, notes, closing",
@@ -3562,6 +3844,26 @@
       "page": "https://freesound.org/people/swiftoid/sounds/182508/",
       "work": "Sheep Herd",
       "by": "swiftoid"
+    },
+    {
+      "page": "https://freesound.org/s/115398/",
+      "work": "ney.wav",
+      "by": "xserra"
+    },
+    {
+      "page": "https://freesound.org/s/18661/",
+      "work": "zurna_0001_[turkish]_4_shots_mono.flac",
+      "by": "cdrk"
+    },
+    {
+      "page": "https://freesound.org/s/194637/",
+      "work": "Scale of Huzzam Makam",
+      "by": "ajaysm"
+    },
+    {
+      "page": "https://freesound.org/s/348175/",
+      "work": "Rebab",
+      "by": "redafs"
     },
     {
       "page": "https://github.com/adobe-fonts/source-sans/releases/tag/3.052R",

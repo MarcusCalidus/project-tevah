@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { rt } from '../../src/sim/index.ts';
 import type { RtSoundHooks } from '../../src/app/rt/page.ts';
-import { expect, test, text } from './fixtures.ts';
+import { expect, reportMemory, test, text } from './fixtures.ts';
 import { LEAVING_TITLE, SEED, leftTitle, closeEvents, dispatch, expectSaved, newGameFromTitle, openFromStrip, openRt, panel, readCommission, screen, side, stepToAlert, stepUntil, tile } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
@@ -296,9 +296,13 @@ test('nothing at a season\'s end: no short sound, and the music is not asked aga
   expect(await since(page, at)).toEqual([]);
 });
 
-test('the ambience is fetched from the start except on a phone, and the narration fetches nothing', async ({ page }, info) => {
+// Step 34: the album's recordings are in every build, and the fixture blocks them (tests/e2e/fixtures.ts): here a desktop or a tablet asks
+// for the music's index from the start, gets no answer and asks for nothing more of the music. music.spec.ts lets them arrive.
+test('the ambience and the music\'s index are asked for from the start except on a phone, and the narration fetches nothing', async ({ page }, info) => {
   const asked: string[] = [];
   const answered: string[] = [];
+  // Enough memory for the recordings wherever the test runs (decision 115): the index is asked for on a desktop or a tablet.
+  await reportMemory(page, 8);
   page.on('request', (request) => {
     if (request.url().includes('/audio/')) asked.push(request.url());
   });
@@ -314,7 +318,8 @@ test('the ambience is fetched from the start except on a phone, and the narratio
     expect(files).toEqual([]);
     expect(answered).toEqual([]);
   } else {
-    expect([...files].sort()).toEqual(AMBIENCE.map((file) => `ambience/${file}`).sort());
+    expect([...files].sort()).toEqual([...AMBIENCE.map((file) => `ambience/${file}`), 'music/index.json'].sort());
+    // The index was blocked by the fixture: it has no answer, and the ambience's answers are all there is.
     await expect.poll(() => answered.length, { timeout: 15_000 }).toBe(AMBIENCE.length);
     expect([...answered].sort()).toEqual(AMBIENCE.map((file) => `200 /audio/ambience/${file}`).sort());
   }
