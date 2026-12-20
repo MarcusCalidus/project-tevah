@@ -4,7 +4,7 @@ Every text in the game that tells or refers to scripture or history, for Marco t
 
 **How to clear an item:** check the English and the German text against the reference on wol.jw.org, then change `[ ]` to `[x]` on its line. Leave the rest of the line as it is. If the text changes later, `npm run content:sync` sets the item back to `[ ]`.
 
-**What an agent may do here:** add items, and add what it read under "Looked up". An agent never sets `[x]`.
+**What an agent may do here:** add items, and add what it read under "Looked up". An agent never sets `[x]`. (On 2026-12-07 and on 2026-12-20 the lead set the marks at Marco's own word that he had checked every item: decisions 151 and 260.)
 
 Line format: `- [ ] \`id\` · kind · references · en:fingerprint · de:fingerprint`
 
@@ -47,6 +47,8 @@ These are points an agent could not settle. They are not content items. The page
 
 **Still open:** nothing of the questions above.
 
+**Cleared on 2026-12-20** (decision 260). Marco said, first hand: "also remove all aproval tags on the texts. all manually verified and approved". The lead set every item of the list to `[x]` on that word. The questions below were not put to him then and stay open, as on 2026-12-07, when he cleared every item and asked to see the questions as a list first (decision 151): the lines they are about are cleared as they stand, and a line that changes on his answer is `needs-check` again.
+
 **Open since 2026-12-08** (the notes for the game in real time, step 31a, `content` agent):
 
 - 32. **Chapters named for what the account does not say.** The ten new entries that set the game against the account say "Genesis 6 and 7 don't …" / „1. Mose 6 und 7 … nicht …“ and link both chapters, because those are the chapters that were read for them; the cleared entries say "The account doesn't …" with no reference. The narrower form says only what was checked, but it may read as if another passage did say it. Where a new entry and a cleared one make the same claim, the two forms now stand side by side: `.standing_roles` says "Genesis 6 and 7 don't say who did which work", the cleared `.all_work` "The account doesn't say who did which work"; `.work_zones` says Genesis 6 and 7 don't say where the wood and the tar came from, the cleared `.forest` that the account doesn't say where the wood came from; `.standing_routine` says Genesis 6 and 7 don't say how the household rested, `.rest_comfort` (changed in this step, its second sentence as cleared) that the account doesn't. Keep the chapters, or use the cleared form?
@@ -85,7 +87,7 @@ These are points an agent could not settle. They are not content items. The page
 - [x] `instruction.did_so` · instruction · Genesis 6:22 · en:f6bd0e95 · de:bb275cb9
 - [x] `failure.headline` · failure · Genesis 6:22 · en:611752bc · de:41df5df6
 - [x] `failure.food_out` · failure · Genesis 6:21 · en:05ad0e11 · de:036bacaa
-- [ ] `failure.member_in_danger` · failure · Genesis 6:11; 1 Peter 3:20 · en:fadc6087 · de:1b26cc54
+- [x] `failure.member_in_danger` · failure · Genesis 6:11; 1 Peter 3:20 · en:fadc6087 · de:1b26cc54
 - [x] `failure.design_mismatch` · failure · Genesis 6:14-16, 22 · en:a5248e70 · de:0d018e42
 - [x] `failure.unity_lost` · failure · - · en:f2e34b9f · de:5b6e77e7
 - [x] `event.nephilim_event_1` · event · Genesis 6:11 · en:68e12b7a · de:6e1a7867
@@ -95,7 +97,7 @@ These are points an agent could not settle. They are not content items. The page
 - [x] `event.lamech_death` · event · Genesis 5:28-31 · en:75ad29b6 · de:c0ea1654
 - [x] `event.warn_reminder` · event · 2 Peter 2:5 · en:e8fa949f · de:db5edde2
 - [x] `event.settlement_ridicule` · event · - · en:857877e3 · de:60003555
-- [ ] `event.disagreement` · event · - · en:0b61ef99 · de:62b39071
+- [x] `event.disagreement` · event · - · en:0b61ef99 · de:62b39071
 - [x] `event.disagreement_resolved` · event · - · en:3855a037 · de:e87d4081
 - [x] `event.complete` · event · - · en:f12d6a22 · de:f62f5642
 - [x] `event.smith_offer` · event · - · en:bcc065af · de:87e9d2bb
@@ -119,13 +121,13 @@ These are points an agent could not settle. They are not content items. The page
 - [x] `note.account.materials` · note · Genesis 6:14 · en:7f26e63e · de:12cdfcc0
 - [x] `note.account.decks_window_door` · note · Genesis 6:16 · en:1af498fb · de:d27676a7
 - [x] `note.account.food` · note · Genesis 6:21 · en:a55d0abd · de:51e3f1a3
-- [ ] `note.account.animals` · note · Genesis 6:19, 20; Genesis 7:1, 4, 10; Genesis 7:2, 3 · en:7d72878b · de:0e6694a2
+- [x] `note.account.animals` · note · Genesis 6:19, 20; Genesis 7:1, 4, 10; Genesis 7:2, 3 · en:7d72878b · de:0e6694a2
 - [x] `note.account.preacher` · note · 2 Peter 2:5; Hebrews 11:7 · en:a7797947 · de:bc170161
 - [x] `note.account.eight` · note · 1 Peter 3:20; Genesis 7:13 · en:b2833a35 · de:a1b2567f
 - [x] `note.assumption.map` · note · - · en:bca451f2 · de:fb236f3b
 - [x] `note.assumption.exploring` · note · - · en:4c4a4489 · de:02771051
 - [x] `note.assumption.settlement_fields` · note · - · en:0b7173db · de:778490f8
-- [ ] `note.assumption.seasons` · note · - · en:37225521 · de:f00506be
+- [x] `note.assumption.seasons` · note · - · en:37225521 · de:f00506be
 - [x] `note.assumption.tasks` · note · - · en:cfeaa60c · de:9dde1d2d
 - [x] `note.assumption.all_work` · note · - · en:6036381a · de:8c3c4b2e
 - [x] `note.assumption.skills` · note · - · en:bfd4b10e · de:368149c9
@@ -144,45 +146,45 @@ These are points an agent could not settle. They are not content items. The page
 - [x] `note.assumption.warning_shown` · note · 2 Peter 2:5 · en:d9d2c66d · de:82db84d2
 - [x] `note.assumption.warning_reminder` · note · - · en:099afae0 · de:4713d234
 - [x] `note.assumption.unity` · note · - · en:2de77d6d · de:2e618c60
-- [ ] `note.assumption.rest_comfort` · note · - · en:90bed5be · de:4d22144e
+- [x] `note.assumption.rest_comfort` · note · - · en:90bed5be · de:4d22144e
 - [x] `note.assumption.family_worship` · note · - · en:d0f37767 · de:a18e44c9
 - [x] `note.assumption.prepared` · note · - · en:de2d1356 · de:e51ccc5c
 - [x] `note.assumption.accounts_known` · note · - · en:05741eb4 · de:42b4a44b
-- [ ] `note.assumption.disagreements` · note · - · en:84372e73 · de:ede9707a
+- [x] `note.assumption.disagreements` · note · - · en:84372e73 · de:ede9707a
 - [x] `note.assumption.lamech_timing` · note · Genesis 5:31 · en:365b1087 · de:2ab8daef
-- [ ] `note.assumption.restart` · note · - · en:d5938505 · de:c7bb5d7f
+- [x] `note.assumption.restart` · note · - · en:d5938505 · de:c7bb5d7f
 - [x] `note.assumption.tar_boiled` · note · Genesis 6:14 · en:f227e045 · de:f4b55a2a
 - [x] `note.assumption.tools` · note · Genesis 4:22 · en:b739afd0 · de:75fe4b6f
 - [x] `note.assumption.family_look` · note · - · en:a87254d0 · de:b2de381d
 - [x] `note.assumption.clothing` · note · - · en:55b85a3d · de:fb8a7a9f
 - [x] `note.assumption.houses` · note · - · en:6b15016d · de:4060b1a5
-- [ ] `note.assumption.title_picture` · note · - · en:c7227aa0 · de:8c2663ce
+- [x] `note.assumption.title_picture` · note · - · en:c7227aa0 · de:8c2663ce
 - [x] `note.assumption.tree` · note · Genesis 6:14 · en:6401a7b2 · de:8f5b68ef
 - [x] `note.assumption.roof_window` · note · Genesis 6:16 · en:e7cbc2c5 · de:78a510f0
-- [ ] `note.assumption.hold_fittings` · note · Genesis 6:14, 19-21 · en:5614f585 · de:3ef9ed1c
+- [x] `note.assumption.hold_fittings` · note · Genesis 6:14, 19-21 · en:5614f585 · de:3ef9ed1c
 - [x] `note.assumption.ark_shape` · note · Genesis 6:14-16 · en:b27181ef · de:b1e1d0a1
 - [x] `note.assumption.entrance` · note · Genesis 6:16; Genesis 7:16 · en:67f9d925 · de:91a7b6d2
 - [x] `note.assumption.ark_details` · note · Genesis 6:14-16 · en:4574a90a · de:b2c2dcac
 - [x] `note.assumption.building_time` · note · - · en:e6d74bf4 · de:05869e8b
 - [x] `note.assumption.trade` · note · Matthew 24:38, 39; Luke 17:27, 28 · en:879410e4 · de:239d47b9
 - [x] `note.assumption.smith` · note · Genesis 4:22 · en:0ffbd366 · de:f3562a3a
-- [ ] `note.assumption.weapons` · note · Genesis 4:22 · en:19dc46bd · de:5ca398ae
+- [x] `note.assumption.weapons` · note · Genesis 4:22 · en:19dc46bd · de:5ca398ae
 - [x] `note.assumption.tool_wear` · note · - · en:12f0fe4a · de:7423aead
-- [ ] `note.assumption.tents` · note · Genesis 4:20 · en:078a336e · de:76099f2d
-- [ ] `note.assumption.pens_herds` · note · Genesis 4:2, 20 · en:6a5e12e5 · de:8addae24
-- [ ] `note.assumption.music` · note · Genesis 4:21 · en:56d11449 · de:044e5ace
+- [x] `note.assumption.tents` · note · Genesis 4:20 · en:078a336e · de:76099f2d
+- [x] `note.assumption.pens_herds` · note · Genesis 4:2, 20 · en:6a5e12e5 · de:8addae24
+- [x] `note.assumption.music` · note · Genesis 4:21 · en:56d11449 · de:044e5ace
 - [x] `note.assumption.stores_water` · note · Genesis 6:21 · en:8307ad46 · de:ae2aaa84
 - [x] `note.assumption.storing_late` · note · - · en:5c1b3776 · de:92cf9e40
-- [ ] `note.assumption.time_lapse` · note · Genesis 6; Genesis 7 · en:985e4e1c · de:abfeac45
-- [ ] `note.assumption.standing_roles` · note · Genesis 6; Genesis 7 · en:16f19d26 · de:fc68281a
-- [ ] `note.assumption.work_zones` · note · Genesis 6; Genesis 7 · en:12d05083 · de:8ad9e5bf
-- [ ] `note.assumption.walking` · note · Genesis 6; Genesis 7 · en:b40980cf · de:4f59f890
-- [ ] `note.assumption.errands` · note · - · en:7e473f58 · de:4a37db90
-- [ ] `note.assumption.standing_routine` · note · Genesis 6; Genesis 7 · en:576b66dd · de:97748efc
-- [ ] `note.assumption.alert_and_recall` · note · Genesis 6; Genesis 7 · en:79048679 · de:3bfe4aa7
-- [ ] `note.assumption.pause_and_speed` · note · - · en:9e8e9737 · de:8922090c
-- [ ] `note.assumption.landscape` · note · Genesis 6; Genesis 7 · en:d6445d2a · de:a573d83d
-- [ ] `note.assumption.title_picture_sheep` · note · Genesis 6; Genesis 7 · en:bbd66b94 · de:5711a38e
+- [x] `note.assumption.time_lapse` · note · Genesis 6; Genesis 7 · en:985e4e1c · de:abfeac45
+- [x] `note.assumption.standing_roles` · note · Genesis 6; Genesis 7 · en:16f19d26 · de:fc68281a
+- [x] `note.assumption.work_zones` · note · Genesis 6; Genesis 7 · en:12d05083 · de:8ad9e5bf
+- [x] `note.assumption.walking` · note · Genesis 6; Genesis 7 · en:b40980cf · de:4f59f890
+- [x] `note.assumption.errands` · note · - · en:7e473f58 · de:4a37db90
+- [x] `note.assumption.standing_routine` · note · Genesis 6; Genesis 7 · en:576b66dd · de:97748efc
+- [x] `note.assumption.alert_and_recall` · note · Genesis 6; Genesis 7 · en:79048679 · de:3bfe4aa7
+- [x] `note.assumption.pause_and_speed` · note · - · en:9e8e9737 · de:8922090c
+- [x] `note.assumption.landscape` · note · Genesis 6; Genesis 7 · en:d6445d2a · de:a573d83d
+- [x] `note.assumption.title_picture_sheep` · note · Genesis 6; Genesis 7 · en:bbd66b94 · de:5711a38e
 
 ## Looked up
 

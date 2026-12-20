@@ -44,7 +44,7 @@ const CASTER_STEP = 0.15;
 const CASTER_SINK = 0.012;
 
 /** A rectangle of map pixels (art/hex.ts) and the world rectangle it covers. */
-interface PixelRect {
+export interface PixelRect {
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -58,6 +58,21 @@ function pixelRect(rect: Rect, scale: number): PixelRect {
   const x1 = Math.ceil((rect.x1 + 0.5) * scale);
   const y1 = Math.ceil((rect.z1 + HEX_RADIUS) * scale);
   return { x, y, width: x1 - x, height: y1 - y, world: { x0: x / scale - 0.5, z0: y / scale - HEX_RADIUS, x1: x1 / scale - 0.5, z1: y1 / scale - HEX_RADIUS } };
+}
+
+/**
+ * The pixels of the close picture round a view at (x, z), and the world rectangle they really cover: always the same width and height,
+ * the least that covers DETAIL_SIZE round (x, z) wherever it stands (by the conventions of `pixelRect`). Step 36: `pixelRect` of the
+ * wanted square gave 1383 or 1384 pixels a side, by where the view stood; the texture keeps the size of its first upload on the graphics
+ * card (three.js allocates immutable storage once), and a later, larger picture was refused there: the card kept the empty first
+ * picture (a dark square round the view) or the picture of the place before, shown at the new place.
+ */
+export function detailPixels(x: number, z: number, size = DETAIL_SIZE, scale = DETAIL_SCALE): PixelRect {
+  // floor() puts the first pixel less than one pixel before the wanted edge, so one pixel more than the wanted span always reaches its far edge.
+  const n = Math.ceil(size * scale) + 1;
+  const px = Math.floor((x - size / 2 + 0.5) * scale);
+  const py = Math.floor((z - size / 2 + HEX_RADIUS) * scale);
+  return { x: px, y: py, width: n, height: n, world: { x0: px / scale - 0.5, z0: py / scale - HEX_RADIUS, x1: (px + n) / scale - 0.5, z1: (py + n) / scale - HEX_RADIUS } };
 }
 
 /** Sets a texture's transform so that a tile's own uv (0–1 over `tile`) reads the texture over `tex`. */
@@ -175,7 +190,7 @@ export class Terrain {
   private readonly tiles: Tile[] = [];
   private readonly looks = new Map<number, FieldLook>();
   private coarse: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; texture: CanvasTexture; px: PixelRect } | null = null;
-  private detail: { canvas: HTMLCanvasElement; back: HTMLCanvasElement; texture: CanvasTexture; rect: Rect | null; px: PixelRect | null; pending: Rect | null; pendingAt: { x: number; z: number } | null; cancel: (() => void) | null } | null = null;
+  private detail: { canvas: HTMLCanvasElement; back: HTMLCanvasElement; texture: CanvasTexture; rect: Rect | null; px: PixelRect | null; pending: Rect | null; pendingAt: { x: number; z: number } | null; cancel: (() => void) | null; picture: number } | null = null;
   private focus: { x: number; z: number } = { x: 0, z: 0 };
   private anisotropy = 4;
   private readonly changed: () => void;
@@ -469,13 +484,13 @@ export class Terrain {
   }
 
   private paintDetail(x: number, z: number): void {
-    const want: Rect = { x0: x - DETAIL_SIZE / 2, z0: z - DETAIL_SIZE / 2, x1: x + DETAIL_SIZE / 2, z1: z + DETAIL_SIZE / 2 };
-    const px = pixelRect(want, DETAIL_SCALE);
+    // One size at every place (detailPixels): the canvas of a texture that is already on the graphics card never changes size.
+    const px = detailPixels(x, z);
     if (!this.detail) {
       const canvas = makeCanvas(px.width, px.height);
       const back = makeCanvas(px.width, px.height);
       const texture = canvasTexture(canvas, true, this.anisotropy);
-      this.detail = { canvas, back, texture, rect: null, px: null, pending: null, pendingAt: null, cancel: null };
+      this.detail = { canvas, back, texture, rect: null, px: null, pending: null, pendingAt: null, cancel: null, picture: 0 };
       shared.uDetail.value = texture;
     }
     const d = this.detail;
@@ -486,20 +501,13 @@ export class Terrain {
     };
     d.pending = px.world;
     d.pendingAt = { x, z };
-    if (d.back.width !== px.width || d.back.height !== px.height) {
-      d.back.width = px.width;
-      d.back.height = px.height;
-    }
     const job = stripJob(PAINTERS.colour, this.base(DETAIL_SCALE), px, context2d(d.back), 0, 0, () => 5, () => {
       if (cancelled) return;
-      if (d.canvas.width !== px.width || d.canvas.height !== px.height) {
-        d.canvas.width = px.width;
-        d.canvas.height = px.height;
-      }
       context2d(d.canvas).drawImage(d.back, 0, 0);
       d.texture.needsUpdate = true;
       d.rect = px.world;
       d.px = px;
+      d.picture++;
       d.pending = null;
       d.pendingAt = null;
       d.cancel = null;
@@ -523,7 +531,7 @@ export class Terrain {
   /** Paints a field's hex again (its crop changed), with the margin its piece may reach past it. */
   private repaintHex(index: number, reach = 0): void {
     const { col, row } = cellOf(this.map, index);
-    const targets: { ctx: CanvasRenderingContext2D; px: PixelRect; scale: number; texture: CanvasTexture }[] = [];
+    const targets: { ctx: CanvasRenderingContext2D; px: PixelRect; scale: number; texture: CanvasTexture; live?: () => boolean }[] = [];
     if (this.coarse) targets.push({ ...this.coarse, scale: COARSE_SCALE });
     for (const t of this.tiles) if (t.colour) targets.push({ ctx: t.colour.ctx, px: t.colour.px, texture: t.colour.texture, scale: this.quality.groundScale });
     // The close picture: the hex's part of it painted again (step 25b, round 2: it was painted again
@@ -531,7 +539,13 @@ export class Terrain {
     // one being painted for a new place of the camera starts again, so that it shows the crop as it is.
     const d = this.detail;
     if (d?.pendingAt) this.paintDetail(d.pendingAt.x, d.pendingAt.z);
-    else if (d?.rect && d.px) targets.push({ ctx: context2d(d.canvas), px: d.px, texture: d.texture, scale: DETAIL_SCALE });
+    else if (d?.rect && d.px) {
+      // Only into the picture it was queued for (step 36): a close picture for another place that lands first is painted from the
+      // looks as they are now, and this job's offsets belong to the one before. Today the hex jobs (priority 0) always end before a
+      // close picture (priority 5) can land; this keeps it so if the priorities change.
+      const picture = d.picture;
+      targets.push({ ctx: context2d(d.canvas), px: d.px, texture: d.texture, scale: DETAIL_SCALE, live: () => this.detail === d && d.picture === picture });
+    }
     const box = this.map.hexes[index]?.terrain === 'field' ? pieceBox(this.map, index) : null;
     for (const target of targets) {
       // A field's piece may reach a little past its hex (art/plots.ts): its crop is painted there too.
@@ -558,15 +572,14 @@ export class Terrain {
       const x1 = Math.min(r.x + r.width, target.px.x + target.px.width);
       const y1 = Math.min(r.y + r.height, target.px.y + target.px.height);
       if (x1 <= x0 || y1 <= y0) continue;
-      this.queue.add(
-        stripJob(PAINTERS.colour, this.base(target.scale), { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, target.ctx, x0 - target.px.x, y0 - target.px.y, () => 0, () => {
-          target.texture.needsUpdate = true;
-          // Tiles that still show the coarse picture read it through their own copy of the texture.
-          if (this.coarse && target.texture === this.coarse.texture) for (const t of this.tiles) if (!t.colour && t.material.map) t.material.map.needsUpdate = true;
-          this.changed();
-        }),
-        'hex',
-      );
+      const job = stripJob(PAINTERS.colour, this.base(target.scale), { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, target.ctx, x0 - target.px.x, y0 - target.px.y, () => 0, () => {
+        target.texture.needsUpdate = true;
+        // Tiles that still show the coarse picture read it through their own copy of the texture.
+        if (this.coarse && target.texture === this.coarse.texture) for (const t of this.tiles) if (!t.colour && t.material.map) t.material.map.needsUpdate = true;
+        this.changed();
+      });
+      const live = target.live;
+      this.queue.add(live ? { priority: job.priority, step: () => !live() || job.step() } : job, 'hex');
     }
   }
 

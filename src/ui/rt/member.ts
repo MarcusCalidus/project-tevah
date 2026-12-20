@@ -106,6 +106,11 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
   const close = button(t('ui.rt.panel.close'), () => ctx.close(() => (ctx.ui.side = null)), { className: 'btn rt-close', focus: 'side-close' });
   head.append(face, title, close);
   nodes.push(head);
+  // "Show on the map" (decision 258): right under the name and the portrait, in every state of the panel; one press moves the view once.
+  if (ctx.showMember) {
+    const show = button(t('ui.rt.member.show_on_map'), () => ctx.showMember?.(member), { className: 'btn rt-show-on-map', focus: 'member-show' });
+    nodes.push(show);
+  }
 
   const body = h('div', 'rt-side-body');
   body.dataset['scroll'] = `member:${member}:${list ? list.kind : 'main'}`;

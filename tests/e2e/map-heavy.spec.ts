@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, openGame, test } from './fixtures.ts';
 import { data, map, mapAtRest, openRtFixtureShown } from './map-helpers.ts';
 
@@ -191,4 +193,135 @@ test('the herds stand in their pens on the map and hold still for reduced motion
   await page.waitForTimeout(1500);
   expect(Number(await data(page, 'frames'))).toBe(frames);
   expect(await data(page, 'herds-moving')).toBe('0');
+});
+
+/**
+ * Step 36 (the dark square of the playtest of 2026-12-20): close up at the medium level a sharp picture of the ground is painted round the
+ * view, into one canvas with one texture. Its first upload fixes the texture's size on the graphics card (three.js allocates immutable
+ * storage once), and a later picture that is larger by a pixel was refused there (GL_INVALID_VALUE): the card kept the empty first
+ * picture or the one of the place before. Here the view is moved to places of several rows of hexes (whose picture had 1383 or 1384
+ * pixels a side), and every upload of the close picture (a canvas of about 1384 pixels square, the only one that size) is watched
+ * for a GL error, as is the storage the card allocated for it.
+ */
+test('close up at the medium level, the sharp picture round the view is taken by the graphics card at every place the view moves to', async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => {
+    type Seen = { kind: string; width: number; height: number; error: number };
+    const seen: Seen[] = [];
+    (window as unknown as { __closeUploads: Seen[] }).__closeUploads = seen;
+    const near = (n: unknown): boolean => typeof n === 'number' && n > 1300 && n < 1400;
+    const P = WebGL2RenderingContext.prototype;
+    const storage = P.texStorage2D;
+    P.texStorage2D = function (this: WebGL2RenderingContext, ...args: Parameters<typeof storage>) {
+      const [, , , width, height] = args;
+      if (!near(width) || !near(height)) return storage.apply(this, args);
+      while (this.getError() !== this.NO_ERROR);
+      storage.apply(this, args);
+      seen.push({ kind: 'storage', width, height, error: this.getError() });
+    } as typeof storage;
+    for (const name of ['texSubImage2D', 'texImage2D'] as const) {
+      const upload = P[name] as (this: WebGL2RenderingContext, ...args: unknown[]) => void;
+      (P as unknown as Record<string, unknown>)[name] = function (this: WebGL2RenderingContext, ...args: unknown[]) {
+        const source = args[args.length - 1] as { width?: unknown; height?: unknown } | null;
+        if (!source || !near(source.width) || !near(source.height)) return upload.apply(this, args);
+        while (this.getError() !== this.NO_ERROR);
+        upload.apply(this, args);
+        seen.push({ kind: name, width: source.width as number, height: source.height as number, error: this.getError() });
+      };
+    }
+  });
+  const uploads = () => page.evaluate(() => (window as unknown as { __closeUploads: { kind: string; width: number; height: number; error: number }[] }).__closeUploads.filter((s) => s.kind !== 'storage'));
+  // Rows 5 to 10 of the map (24 hexes to a row), each place more than a hex from the one before, so that each gets a picture of its own.
+  const places = [126, 152, 201, 227, 181, 254];
+  await openRtFixtureShown(page, testInfo, `fixture=midgame&quality=medium&still=1&hex=${places[0]}&zoom=0.2`);
+  await expect.poll(async () => (await uploads()).length, { timeout: 120_000 }).toBeGreaterThan(0);
+  for (const hex of places.slice(1)) {
+    const before = (await uploads()).length;
+    await page.evaluate((at) => (window as unknown as { __tevahMap: { moveTo(hex: number, options: { zoom: number; instant: boolean }): void } }).__tevahMap.moveTo(at, { zoom: 0.2, instant: true }), hex);
+    await expect(map(page)).toHaveAttribute('data-centre-hex', String(hex));
+    await expect.poll(async () => (await uploads()).length, { message: `a close picture for hex ${hex}`, timeout: 60_000 }).toBeGreaterThan(before);
+  }
+  const seen = await page.evaluate(() => (window as unknown as { __closeUploads: { kind: string; width: number; height: number; error: number }[] }).__closeUploads);
+  // Every upload and the storage taken without an error, and all of one size: the size the card holds.
+  expect(seen.filter((s) => s.error !== 0)).toEqual([]);
+  expect(new Set(seen.map((s) => `${s.width}x${s.height}`)).size, JSON.stringify(seen)).toBe(1);
+  expect((await uploads()).length).toBeGreaterThanOrEqual(places.length);
+});
+
+/**
+ * Step 36: after "Continue" over a game under way, with motion on (no `still`), the map never held still (figures at work), so
+ * the one draw of everything, which waited for a quiet moment, never ran, and the title (which stands until the map shows whole,
+ * step 33) went only when its limit of 20 s had passed. Now that draw waits for a quiet moment for a short, bounded time only.
+ *
+ * The order of events is read in the page (a MutationObserver from before the press): the title's wait must end with the map whole,
+ * that is with `data-drawn-all` already set. A slow runner whose map is not even painted when the shell's limit passes lets the title
+ * go by that limit, which is no fault of the map: then the wait ended before `data-assets` and `data-painted` were both set, or within
+ * the draw's own bound after they were (`DRAW_ALL_QUIET_MS` and the 400 ms between its tries in src/render/index.ts, with room for a
+ * late timer), and `data-drawn-all` must follow. Before the cure the wait ended at the limit, 12 s after both marks in this test's browser (about 15 s
+ * on a graphics chip, as the lead measured it), and `data-drawn-all` never came. One project is enough (the renderer's rule does not depend on the window's size): this one, which runs
+ * the heavy map tests one at a time.
+ */
+test('after "Continue" over a game under way, with motion on, the map is drawn whole and the title goes because it is', async ({ page }) => {
+  test.setTimeout(240_000);
+  const campaign = readFileSync(resolve('src', 'sim', 'fixture-records', 'midgame.json'), 'utf8');
+  await openGame(page, 'lang=en');
+  await page.evaluate(async (text) => {
+    const db = await new Promise<IDBDatabase>((done, fail) => {
+      const request = indexedDB.open('tevah-game', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('tevah-saves');
+      request.onsuccess = () => done(request.result);
+      request.onerror = () => fail(request.error);
+    });
+    const tx = db.transaction('tevah-saves', 'readwrite');
+    tx.objectStore('tevah-saves').put(text, 'campaign');
+    await new Promise<void>((done, fail) => {
+      tx.oncomplete = () => done();
+      tx.onerror = () => fail(tx.error);
+    });
+    db.close();
+  }, campaign);
+  // The saving page, at the low level, with motion on. The family moves only where the renderer is not a software one (render/quality.ts
+  // `softwareRenderer`: the figures hold still there, and so would the whole map here and on CI): the page is told of a graphics chip, as
+  // a player's device has one. This changes nothing of the drawing, only that the figures move.
+  await page.addInitScript(() => {
+    const read = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function (this: WebGL2RenderingContext, name: number) {
+      // UNMASKED_RENDERER_WEBGL of WEBGL_debug_renderer_info.
+      return name === 0x9246 ? 'a graphics chip (stand-in of the browser test)' : read.call(this, name);
+    } as typeof read;
+  });
+  await page.goto('/?lang=en&quality=low');
+  await page.locator('html[data-ready="1"]').waitFor({ state: 'attached' });
+  const title = page.locator('.aside-screen[data-screen="title"]');
+  await expect(title.locator('[data-role="continue"]')).toBeVisible();
+  await page.evaluate(() => {
+    const events: { what: string; at: number }[] = [];
+    (window as unknown as { __events: typeof events }).__events = events;
+    document.addEventListener('click', () => events.push({ what: 'press', at: performance.now() }), { capture: true, once: true });
+    new MutationObserver((records) => {
+      for (const r of records) {
+        const node = r.target as HTMLElement;
+        const name = r.attributeName ?? '';
+        const value = node.getAttribute(name);
+        if (name === 'data-rt-wait' && node.classList.contains('rt-screen')) events.push({ what: value === '1' ? 'wait' : 'waited', at: performance.now() });
+        else if (node.classList.contains('map-view') && value === '1' && r.oldValue !== '1') events.push({ what: name, at: performance.now() });
+      }
+    }).observe(document.body, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['data-rt-wait', 'data-assets', 'data-painted', 'data-drawn-all'] });
+  });
+  await title.locator('[data-role="continue"]').click();
+  await expect(page.locator('.rt-screen')).not.toHaveAttribute('data-rt-wait', '1', { timeout: 120_000 });
+  const events = await page.evaluate(() => (window as unknown as { __events: { what: string; at: number }[] }).__events);
+  const at = (what: string): number => events.find((e) => e.what === what)?.at ?? Infinity;
+  const waited = at('waited');
+  const ready = Math.max(at('data-assets'), at('data-painted'));
+  const order = JSON.stringify(events.map((e) => `${e.what} ${Math.round(e.at - at('press'))}`));
+  expect(at('wait'), order).toBeLessThan(waited);
+  if (!(at('data-drawn-all') < waited)) {
+    // The title went before the map was whole: only by the shell's limit, before the map could have been whole.
+    expect(waited - ready, `the title went before the map was whole (events in ms after the press): ${order}`).toBeLessThan(1000 + 400 + 1000);
+  }
+  // Things move on the map: this is the situation of the fault (the family at work; no `still`, no reduced motion).
+  const frames = Number(await data(page, 'frames'));
+  await expect.poll(async () => Number(await data(page, 'frames'))).toBeGreaterThan(frames);
+  await expect(map(page)).toHaveAttribute('data-drawn-all', '1', { timeout: 60_000 });
 });

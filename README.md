@@ -2,7 +2,7 @@
 
 Codename Project Tevah. A single-player builder game for the browser, on a 3D map, in real time with pause: time runs while the household works, and you can pause it at any moment to give orders. You direct Noah's household of eight through the decades between the commission and the Flood: they gather timber and tar, build the ark stage by stage as commanded, store food, and warn a violent world.
 
-**Status: unfinished prototype (tier 1, the construction phase). Its content has not yet been checked.**
+**Status: unfinished prototype (tier 1, the construction phase).**
 
 It is a game about resources, distance and time, not a 4X game: there are no rival nations, no expansion, no combat and no conversion. The lesson its rules carry is obedience in detail over a long time (Genesis 6:22).
 

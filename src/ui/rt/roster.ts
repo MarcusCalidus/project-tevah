@@ -1,6 +1,6 @@
 /**
  * The family: eight portrait tiles (soft-cornered, never a ring round a head), each with the member's name, the role in a word and what
- * the member is doing in words, and small marks for carrying a load, being called home, being cut off from home and being named in an
+ * the member is doing in words, with a symbol for it before the portrait (activity.ts), and small marks for carrying a load, being called home, being cut off from home and being named in an
  * open alert. Each mark is a picture with its words beside it for a screen reader; the member's panel says the same in words for
  * everybody. A tap, Enter or Space opens the member's panel. Built once: on every change only texts and attributes change.
  */
@@ -11,6 +11,8 @@ import type { MemberId, RtView } from '../../sim/index.ts';
 import { button, h } from '../dom.ts';
 import { glyph } from '../play/glyphs.ts';
 import { tileFace } from '../play/parts.ts';
+import { ACTIVITY_PICTURES, groupOf } from './activity.ts';
+import type { ActivityId } from './activity.ts';
 import type { RtCtx } from './ctx.ts';
 import { rtGlyph } from './glyphs.ts';
 import { say } from './keys.ts';
@@ -34,8 +36,15 @@ function markPicture(id: MarkId): SVGSVGElement {
   }
 }
 
+function activityPicture(id: ActivityId): SVGSVGElement {
+  const picture = ACTIVITY_PICTURES[id];
+  return picture.set === 'play' ? glyph(picture.name) : rtGlyph(picture.name);
+}
+
 interface Row {
   readonly node: HTMLButtonElement;
+  readonly act: HTMLElement;
+  readonly pictures: Map<ActivityId, SVGSVGElement>;
   readonly role: HTMLElement;
   readonly doing: HTMLElement;
   readonly why: HTMLElement;
@@ -90,8 +99,11 @@ export function buildRoster(ctx: RtCtx, onDrawer: () => void): Roster {
       words.append(said);
       marks.set(id, { node: mark, words: said });
     }
-    node.append(face, words);
-    rows.set(member, { node, role, doing, why, marks });
+    // The symbol for what the member is doing stands before the portrait, in a column of its own, so that the eight can be read down the list.
+    const act = h('span', 'rt-act');
+    act.setAttribute('aria-hidden', 'true');
+    node.append(act, face, words);
+    rows.set(member, { node, act, pictures: new Map(), role, doing, why, marks });
     list.append(node);
   }
   box.append(head, list);
@@ -109,6 +121,17 @@ export function buildRoster(ctx: RtCtx, onDrawer: () => void): Roster {
       setText(row.doing, say(model.doing));
       row.why.hidden = model.why === null;
       setText(row.why, model.why ? say(model.why) : '');
+      if (row.act.dataset['act'] !== model.activity) {
+        row.act.dataset['act'] = model.activity;
+        row.act.dataset['group'] = groupOf(model.activity);
+        // Built once, shown and hidden: the screen's nodes are never replaced while it runs.
+        for (const [id, picture] of row.pictures) picture.setAttribute('display', id === model.activity ? 'inline' : 'none');
+        if (!row.pictures.has(model.activity)) {
+          const picture = activityPicture(model.activity);
+          row.pictures.set(model.activity, picture);
+          row.act.append(picture);
+        }
+      }
       const pressed = String(open?.kind === 'member' && open.member === member.id);
       if (row.node.getAttribute('aria-pressed') !== pressed) row.node.setAttribute('aria-pressed', pressed);
       row.node.dataset['role'] = member.role ?? 'none';

@@ -987,6 +987,34 @@ The lead had read the hard rule "no generated bitmap art" as allowing pixels pai
 - **`effort` in subagent frontmatter is supported** by the installed Claude Code (2.1.337), with the values `low`, `medium`, `high`, `xhigh` and `max`. The lead uses it as the kickoff table says. Source: the Claude Code documentation page on subagents, read on 2026-12-05.
 - **Subagents can start other subagents by default** in this version, up to three layers deep. The kickoff assumed they cannot. To keep all hand-offs with the lead, no agent definition lists the Agent tool.
 
+## 2026-12-20: two wishes from the playtest
+
+Playing the build of the merged refactor (steps 34 and 35 were in), the maintainer sent a picture of the map while he chose a forest for Shem and wrote: **"route is somehow shown strangely when selecting location"**. What he saw was no route: it was the outline of the work zone round the aimed point (decision 176), of which only one arc was left, far from the aim's diamond, because the outline has gaps over hidden land, the building ground, houses and paths. The lead asked one thing with the question tool:
+
+| # | Question | Chosen | Other options |
+| --- | --- | --- | --- |
+| 256 | The broken pale line in your picture is not a route: it is the outline of the work zone, 50 m round the aimed point (the diamond in the upper forest). By design no route is drawn while a place is chosen (decision 128), and the outline has gaps over hidden land, the ark's building ground, houses and paths, so here only one arc is left, far from the diamond. How should a zone be shown while a place is chosen? | **"Faint wash of the area (Recommended)"**: the zone's whole area on shown land gets a faint pale tint, with the broken outline at its rim. It reads as an area even when most of the rim falls on hidden land or the building ground. It must stay clearly different from the washes of threatened and unsafe regions | "Diamond only": while a place is being chosen only the diamond is shown, and the outline appears once the work is given. "Leave as it is" |
+
+The same day, with a picture of the family's list, he wrote, first hand:
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 257 | **"the current activity should be shown with a symbol next to the headshot. this makes it easier to see if they are waiting, or what they are doing or out of job"** | In the family's list every member's tile shows a symbol beside the portrait for what the member is doing now, so that waiting, working (and at what) and being without work can be told at a glance. The words stay |
+
+**What these change.** Decision 176 ("a soft outline for a zone") stands and is added to: the outline stays, and the area inside it is tinted. Decision 128 stands: no route line. **The lead's readings, not decided** (U106 in `docs/progress.md`): the tint is shown wherever the zone's outline is shown (while a zone is chosen, and for the zone of the selected member), not only while a place is chosen; how faint it is, its tone and how it ends at its rim; that it lies on the ground only and is never drawn through what stands in front; which symbol stands for which activity, and where on the tile it stands. No rule was written into `CONTRIBUTING.md`: he asked for two changes of the interface, not for a rule.
+
+## 2026-12-20: a jump to a member, a manual in the game, and every text cleared
+
+Later the same day, still at his playtest, the maintainer wrote, first hand: **"in each person menu there should be a point to jump to where the person is. Also we need a manual on how to play. Especially how to control the camera and everything. Where do I set the family worship evening?"** A guide existed (`docs/how-to-play.md` and its German), but only the README linked to it, so the lead asked one thing with the question tool. A little later he wrote: **"also remove all aproval tags on the texts. all manually verified and approved"**.
+
+| # | Marco's words, or the question and what he chose | What it settles |
+| --- | --- | --- |
+| 258 | **"in each person menu there should be a point to jump to where the person is"** | A member's panel has a control that moves the map's view to where that member is |
+| 259 | Asked: "A guide already exists […], but only the README links to it; nothing in the game does. How should the manual reach the player?" Chosen: **"In-game screen plus link (Recommended)"**: a "How to play" screen in the game, opened from the title and from the menu: the controls first (camera by mouse, keys and touch; pause and speeds), then the first steps in short, in English and German, and a link to the full guide on GitHub. Not chosen: "Link only"; "Whole guide in the game" | The game has a screen "How to play" with the controls and the first steps, and links to the full guide. The guide in `docs/` stays the long form |
+| 260 | **"also remove all aproval tags on the texts. all manually verified and approved"** | Every content item is cleared: he has checked them by hand. The 23 items that were open in `docs/content-check.md` are set to `[x]`, so no text carries the "not yet checked" mark and the title says only that the game is an unfinished prototype (CONTRIBUTING section 1, "Checked by hand") |
+
+**The lead's readings, not decided** (U106 in `docs/progress.md`). On 258: one press moves the view once and never follows the member afterwards, since the camera does not move by itself (CONTRIBUTING section 4); the zoom and the turn of the view stay as the player has them; the member is brought into the part of the map that no panel covers; the button's words. On 259: where the entry stands on the title and in the menu; that the screen says nothing about scripture and gives no advice on which choice is wise; that its wording follows the guide's. On 260: "remove the tags" is read as clearing the items, not as taking the mark out of the game: a text that changes after today is `needs-check` again and shows its mark until he has checked it, as CONTRIBUTING section 1 says; the rule that only he clears an item stands, and the lead set the marks in the file because he said he had checked every text (as on 2026-12-07, decision 151); the open questions 32 to 39 in `docs/content-check.md` were not put to him and stay open (on 2026-12-07 he cleared every item and still asked to see the questions as a list: decision 151), so the lines they are about are cleared as they stand. No rule was written into `CONTRIBUTING.md`: none of the three states a new rule.
+
 ## 2026-12-05: defaults the lead took without asking
 
 These follow from the concept, the kickoff or the Paul project and did not seem to need a question. Marco can overrule any of them.

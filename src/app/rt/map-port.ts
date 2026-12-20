@@ -2,7 +2,8 @@ import { getMap, rt } from '../../sim/index.ts';
 import type { MemberId, RtPoint, RtRoleId, RtView } from '../../sim/index.ts';
 import type { RtController } from './types.ts';
 import { frameArkIn, freeBeside } from '../../ui/frame-ark.ts';
-import type { ArkRoom } from '../../ui/frame-ark.ts';
+import type { ArkRoom, FreeBox } from '../../ui/frame-ark.ts';
+import { showPointIn } from '../../ui/frame-point.ts';
 
 /*
  * Step 29b: the map of the game in real time behind its play screen. The play screen speaks to a map only through `RtMapPort`
@@ -50,6 +51,8 @@ export interface RtMapTap {
 export interface RtMapSurface {
   setRtView(view: RtView, time: { readonly running: boolean; readonly speed: 1 | 2 | 4 }): void;
   followMemberMark(key: string | null): void;
+  /** The figures as they are drawn now (millimetres); the renderer's `MapView` has it. A fake without it: the view's points are used. */
+  rtFigures?(): readonly { readonly key: string; readonly x: number; readonly y: number }[];
   setZoneMark(zone: { readonly centre: RtPoint; readonly reachMm: number } | null): void;
   setAimMark(point: RtPoint | null): void;
   onTap(fn: (tap: RtMapTap) => void): () => void;
@@ -58,6 +61,8 @@ export interface RtMapSurface {
   pickPoint(clientX: number, clientY: number): GroundPoint | null;
   screenOfPoint(point: RtPoint): { readonly x: number; readonly y: number; readonly visible: boolean } | null;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
+  /** Notes where the camera stands and returns what puts it back at once (the renderer's `MapView` has it; a fake may leave it out). */
+  holdCamera?(): () => void;
   /** Where a hex's middle is on the screen, CSS pixels of the container (the closing frames the ark with it). */
   screenOf(hex: number): { readonly x: number; readonly y: number; readonly visible: boolean } | null;
   /** Something covers the map: the player's input does not turn the view while held. */
@@ -87,6 +92,8 @@ export interface RtMapAdapterPort<C> {
   pickPoint(options?: { readonly aimed?: (point: RtPoint) => void }): Promise<RtPoint | null>;
   cancelPick(): void;
   moveTo(point: RtPoint, options?: { readonly instant?: boolean }): void;
+  /** "Show on the map" (decision 258): the member's figure as drawn now goes to the middle of the free part; the zoom and the yaw stay. */
+  showMember(member: MemberId, free: (frame: ArkFrameRect) => FreeBox | null): void;
   /** The closing: the camera on the whole ark in the room `room` names (`RtMapPort.frameArk`); true once the map has drawn it. */
   frameArk(room: (frame: ArkFrameRect) => ArkRoom | null): Promise<boolean>;
   /** Something covers the map (a panel over the game, the closing, another screen): the player's input does not turn the view while held. */
@@ -388,6 +395,16 @@ export function rtMapAdapter<C extends RtMapContainer>(deps: RtMapAdapterDeps<C>
     },
     cancelPick: () => endPick(null),
     moveTo: (point, options) => map.moveTo(rt.hexAt(point), options?.instant ? { instant: true } : {}),
+    showMember: (member, free) => {
+      // Where the figure is drawn now, or, with no figure drawn, where the view puts the member.
+      const drawn = map.rtFigures?.().find((f) => f.key === member);
+      const fromView = controller.view()?.members.find((m) => m.id === member)?.point;
+      const at = drawn ? { x: drawn.x, y: drawn.y } : fromView ? { x: fromView.x, y: fromView.y } : null;
+      const r = container.getBoundingClientRect();
+      const box = free({ left: r.left, top: r.top, width: r.width, height: r.height });
+      if (!at || !box || r.width < 1 || r.height < 1) return;
+      showPointIn(map, getMap().hexes.length, (p) => rt.hexAt(p), at, box);
+    },
     frameArk,
     holdTurn: (held) => map.holdTurn(held),
     get yaw() {

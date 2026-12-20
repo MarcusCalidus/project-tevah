@@ -30,12 +30,14 @@ interface MarksNow {
   aim: RtPoint | null;
   levels: { member: number; zone: number; aim: number };
   zoneStrokes: number;
+  zoneWash: number;
+  washLevel: number;
 }
 interface MapHook {
   rtFigures(): readonly Figure[];
   screenOfPoint(point: RtPoint): { x: number; y: number; visible: boolean } | null;
   pickPoint(clientX: number, clientY: number): { point: RtPoint; hex: number } | null;
-  stats(): { groundMarks: number };
+  stats(): { groundMarks: number; zoneWash: number };
   marksNow(): MarksNow;
   setMemberMark(point: RtPoint | null): void;
   setZoneMark(zone: { centre: RtPoint; reachMm: number } | null): void;
@@ -577,4 +579,30 @@ test('a zone at the ark’s ground (at least 2 strokes), by the river (at least 
     expect(strokes).toBeGreaterThanOrEqual(which === 'water' ? 4 : 2);
     await expect.poll(() => groundMarksDrawn(page)).toBe(6);
   }
+});
+
+// Decision 256: a zone's area is washed faintly on shown land wherever its outline shows, and the wash goes with it. Read from the map's own
+// numbers (marksNow: the points of the land the wash tints now, and how far it has come up; stats: the washes drawn), not from pixels.
+test('a zone’s area is washed while its outline shows, and the wash goes with the outline', async ({ page }) => {
+  await start(page, 'en', `&hex=${HOME_WOOD}&zoom=0.62`);
+  const wash = (): Promise<{ points: number; level: number; drawn: number; strokes: number }> =>
+    page.evaluate(() => {
+      const view = (window as unknown as Window).__tevahMap;
+      const m = view?.marksNow();
+      return { points: m?.zoneWash ?? -1, level: m?.washLevel ?? -1, drawn: view?.stats().zoneWash ?? -1, strokes: m?.zoneStrokes ?? -1 };
+    });
+  expect(await wash()).toEqual({ points: 0, level: 0, drawn: 0, strokes: 0 });
+  const centre = rt.centreOf(HOME_WOOD);
+  const reachMm = rt.zoneReachOf('feller');
+  expect(reachMm, 'a feller works in a zone').not.toBeNull();
+  await page.evaluate((zone) => (window as unknown as Window).__tevahMap?.setZoneMark(zone), { centre: { x: centre.x, y: centre.y }, reachMm: reachMm ?? 0 });
+  // A wood of the home valley, explored at the start: a good part of a zone of 50 m (some 2 000 points 2 m apart) lies on shown land
+  // (999 points at the start of seed 12, step 37).
+  await expect.poll(async () => (await wash()).level).toBe(1);
+  const shown = await wash();
+  expect(shown.points).toBeGreaterThan(500);
+  expect(shown.drawn).toBe(1);
+  expect(shown.strokes).toBeGreaterThanOrEqual(1);
+  await page.evaluate(() => (window as unknown as Window).__tevahMap?.setZoneMark(null));
+  await expect.poll(wash).toEqual({ points: 0, level: 0, drawn: 0, strokes: 0 });
 });
