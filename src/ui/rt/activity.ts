@@ -4,7 +4,7 @@
  * of the game's state is read. The words say what the symbol shows; the symbol is decoration (aria-hidden).
  *
  * Three groups, told apart first by shape and then by tone: no work (a member with no role: a dashed chip with a dash), waits (a member
- * with a role and nothing to do just now: an outlined chip with two bars) and works (a filled chip with the picture of the work). Where
+ * with a role and nothing to do just now: an outlined chip with three dots) and works (a filled chip with the picture of the work). Where
  * the interface already has a picture for the same thing it is the same picture: the orders' pictures for the work, the arrow for a walk.
  */
 import type { RtDoingId } from '../../sim/index.ts';

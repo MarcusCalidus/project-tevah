@@ -17,7 +17,8 @@ const RT_GLYPHS = {
   // a worship evening three figures side by side; comforting a larger figure and a smaller one close together; talking two bubbles, one
   // lower than the other, that do not touch. Faces are not drawn, and nobody holds a book, a light or a thing to be awarded.
   no_work: wrap('<path d="M7 12 H17"/>'),
-  waits: wrap('<rect x="7" y="7" width="3.2" height="10" rx="1.4" class="glyph-fill"/><rect x="13.8" y="7" width="3.2" height="10" rx="1.4" class="glyph-fill"/>'),
+  // Three dots in a row, not two upright bars: those are the pause sign of the time bar, and a member who waits is not the game paused.
+  waits: wrap('<circle cx="6.5" cy="12" r="1.8" class="glyph-fill"/><circle cx="12" cy="12" r="1.8" class="glyph-fill"/><circle cx="17.5" cy="12" r="1.8" class="glyph-fill"/>'),
   rest: wrap('<rect x="3" y="14" width="18" height="4.5" rx="2.2" class="glyph-fill"/><circle cx="7.5" cy="9.5" r="2.6" class="glyph-fill"/>'),
   worship: wrap(
     '<circle cx="5.5" cy="7" r="2" class="glyph-fill"/><rect x="3.3" y="11" width="4.4" height="9" rx="2.2" class="glyph-fill"/>' +
