@@ -257,8 +257,8 @@ test('close up at the medium level, the sharp picture round the view is taken by
  * that is with `data-drawn-all` already set. A slow runner whose map is not even painted when the shell's limit passes lets the title
  * go by that limit, which is no fault of the map: then the wait ended before `data-assets` and `data-painted` were both set, or within
  * the draw's own bound after they were (`DRAW_ALL_QUIET_MS` and the 400 ms between its tries in src/render/index.ts, with room for a
- * late timer), and `data-drawn-all` must follow. Before the cure the wait ended at the limit about 15 s after both marks here, and
- * `data-drawn-all` never came. One project is enough (the renderer's rule does not depend on the window's size): this one, which runs
+ * late timer), and `data-drawn-all` must follow. Before the cure the wait ended at the limit, 12 s after both marks in this test's browser (about 15 s
+ * on a graphics chip, as the lead measured it), and `data-drawn-all` never came. One project is enough (the renderer's rule does not depend on the window's size): this one, which runs
  * the heavy map tests one at a time.
  */
 test('after "Continue" over a game under way, with motion on, the map is drawn whole and the title goes because it is', async ({ page }) => {

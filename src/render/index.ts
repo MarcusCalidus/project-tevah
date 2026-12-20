@@ -470,8 +470,9 @@ const WARM_SLICE_MS = 3;
 const WARM_EVERY_MS = 20;
 /**
  * How long the one draw of everything waits for a quiet moment once the models are in and the ground is painted, milliseconds (step 36).
- * Its tries come 400 ms apart, so it runs at most about 1.4 s after that, moving or not: short beside the title's wait for it, and long
- * enough that a map that only settles after its last paint (a camera easing in, the last frames of the paint) gets its quiet moment.
+ * Counted from the first try that sees the ground painted (up to 400 ms after it was), and the tries come 400 ms apart: so, moving or
+ * not, it runs about 1.2 to 1.6 s after the ground is painted, later only if a timer is late. Short beside the title's wait for it, and
+ * long enough that a map that only settles after its last paint (a camera easing in, the last frames of the paint) gets its quiet moment.
  */
 const DRAW_ALL_QUIET_MS = 1000;
 /** Frames a second while a figure moves: on most devices, and at the low level. */
