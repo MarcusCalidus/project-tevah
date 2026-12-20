@@ -107,7 +107,7 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
   head.append(face, title, close);
   // "Show on the map" (decision 258): in the head with the name and the portrait, in every state of the panel, right after the close button
   // in the Tab order (the panel's first control stays the close button); one press moves the view once. It stands under the name, or at the
-  // end of the head's one row where the card is wide enough (rt.css), never in the body that scrolls.
+  // end of the head's one row where the card is wide enough and on the landscape phone (rt.css), never in the body that scrolls.
   if (ctx.showMember) head.append(button(t('ui.rt.member.show_on_map'), () => ctx.showMember?.(member), { className: 'btn rt-show-on-map', focus: 'member-show' }));
   nodes.push(head);
 

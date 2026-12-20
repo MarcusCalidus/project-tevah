@@ -364,6 +364,53 @@
   }
 }
 
+/*
+ * On a landscape phone whose card is narrower than that (a window of about 614 to 773 px wide), the head keeps the one row too, as high as
+ * it was before the control came (step 39): there the height is the limit and every pixel of the head is taken from the choices. The row
+ * is made to fit: the name is set as large as the buttons' words and without the heading's short rule, the buttons and the head's edges
+ * take less room, and the control's word wraps onto a second line inside its 44 px (in German „Auf der Karte / zeigen“). Where the card
+ * is narrower still (a window under about 664 px), the portrait leaves the head: the same portrait stands on the chosen tile beside the
+ * card. Under 280 px (a window under about 614 px) the three cannot stand in one row with the name whole, and the head takes the two rows
+ * of the narrower cards.
+ */
+@container rt-side (280px <= width < 440px) {
+  .rt-play[data-layout='phone'] .rt-member-head {
+    grid-template-columns: auto minmax(0, 1fr) auto fit-content(7.5em);
+    column-gap: 6px;
+    padding: 1px 6px 0 8px;
+  }
+
+  .rt-play[data-layout='phone'] .rt-member-head > .rt-face {
+    grid-row: 1;
+  }
+
+  .rt-play[data-layout='phone'] .rt-member-head > .hud-h {
+    font-size: 0.875rem;
+  }
+
+  /* The short rule after a heading would take the room of the name's longest word („Japhets“). */
+  .rt-play[data-layout='phone'] .rt-member-head > .hud-h::after {
+    display: none;
+  }
+
+  .rt-play[data-layout='phone'] .rt-member-head > .btn {
+    padding: 2px 8px;
+  }
+
+  .rt-play[data-layout='phone'] .rt-show-on-map {
+    grid-row: 1;
+    grid-column: 4;
+    white-space: normal;
+    text-wrap: balance;
+  }
+}
+
+@container rt-side (280px <= width < 330px) {
+  .rt-play[data-layout='phone'] .rt-member-head > .rt-face {
+    display: none;
+  }
+}
+
 /* The card's content lies in a box of its own (rebuilt when what it shows changed); its head and body are the card's rows. */
 .rt-side-content {
   display: contents;
