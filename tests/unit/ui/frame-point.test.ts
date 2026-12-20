@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { freeAmong, showPointIn } from '../../../src/ui/frame-point.ts';
 import type { PointMap } from '../../../src/ui/frame-point.ts';
 
-/** A flat map of square hexes, 100 px apart on the screen, whose camera stands on a hex and shows it at the middle of an 800 x 600 box. */
-function fake(columns: number): PointMap & { camera: number; eased: number[] } {
-  const middle = { x: 400, y: 300 };
-  const centre = (hex: number) => ({ x: (hex % columns) * 100, y: Math.floor(hex / columns) * 100 });
+/** A flat map of square hexes, `apart` px apart on the screen (100 unless said), whose camera stands on a hex and shows it at `middle`. */
+function fake(columns: number, apart = 100, middle = { x: 400, y: 300 }): PointMap & { camera: number; eased: number[] } {
+  const centre = (hex: number) => ({ x: (hex % columns) * apart, y: Math.floor(hex / columns) * apart });
   const view = {
     camera: 0,
     eased: [] as number[],
@@ -57,6 +56,30 @@ describe('the part of the map that nothing covers', () => {
     ];
     expect(freeAmong(tablet, covers, 0)).toEqual({ x0: 704, y0: 76, x1: 868, y1: 702 });
   });
+  // The boxes of the narrow desktop window (500 x 800, German, Ham's card open), as the browser test measured them (step 38). The strip, the
+  // family's row, the card, the time bar: the card is as wide as the window, so every cover is a band.
+  const narrow = { width: 500, height: 800 };
+  const strip = { left: 0, top: 0, right: 500, bottom: 136.09 };
+  const family = { left: 12, top: 508.05, right: 488, bottom: 673.81 };
+  const timeBar = { left: 12, top: 681.81, right: 488, bottom: 788 };
+  it('is the band between the card and the family\'s row in the narrow window, where the card ended right above the compass', () => {
+    // Before step 38 the card filled the column down to the compass: the band was 64 px high, lower than a row of hexes at the opening zoom.
+    const card = { left: 12, top: 144.09, right: 488, bottom: 444.05 };
+    expect(freeAmong(narrow, [strip, family, card, timeBar], 0)).toEqual({ x0: 0, y0: 444.05, x1: 500, y1: 508.05 });
+  });
+  it('is the band between the card and the family\'s row in the narrow window, now that the card ends above the middle', () => {
+    const card = { left: 12, top: 144.09, right: 488, bottom: 379.09 };
+    expect(freeAmong(narrow, [strip, family, card, timeBar], 0)).toEqual({ x0: 0, y0: 379.09, x1: 500, y1: 508.05 });
+  });
+  it('is the band between the card and the family\'s row in a narrow slide-over window on a tablet', () => {
+    const covers = [
+      { left: 0, top: 0, right: 320, bottom: 136.09 },
+      { left: 12, top: 770.05, right: 308, bottom: 935.81 },
+      { left: 12, top: 144.09, right: 308, bottom: 569.09 },
+      { left: 12, top: 943.81, right: 308, bottom: 1168 },
+    ];
+    expect(freeAmong({ width: 320, height: 1180 }, covers, 0)).toEqual({ x0: 0, y0: 569.09, x1: 320, y1: 770.05 });
+  });
   it('is the whole map below the top where the covers leave no room', () => {
     expect(freeAmong(size, [{ left: 0, top: 0, right: 990, bottom: 600 }], 40)).toEqual({ x0: 0, y0: 40, x1: 1000, y1: 600 });
   });
@@ -76,6 +99,20 @@ describe('showing a point on the map', () => {
     expect(shown.y).toBeLessThanOrEqual(free.y1);
     expect(Math.hypot(shown.x - 530, shown.y - 300)).toBeLessThanOrEqual(71);
     expect(map.eased).toHaveLength(1);
+  });
+  it('puts the point inside the narrow window\'s band when the band is higher than a row of hexes, wherever the point lies', () => {
+    // The opening zoom of the narrow window puts the rows of hexes about 68 px apart; the band the card leaves is about 129 px high.
+    const free = { x0: 0, y0: 379.09, x1: 500, y1: 508.05 };
+    for (let i = 0; i < 40; i++) {
+      const map = fake(20, 68, { x: 250, y: 400 });
+      const point = { x: 300 + ((i * 37) % 68), y: 500 + ((i * 53) % 68) };
+      showPointIn(map, 400, (p) => Math.round(p.y / 68) * 20 + Math.round(p.x / 68), point, free);
+      const shown = map.screenOfPoint(point)!;
+      expect(shown.y, `point ${i}`).toBeGreaterThanOrEqual(free.y0);
+      expect(shown.y, `point ${i}`).toBeLessThanOrEqual(free.y1);
+      expect(shown.x, `point ${i}`).toBeGreaterThanOrEqual(free.x0);
+      expect(shown.x, `point ${i}`).toBeLessThanOrEqual(free.x1);
+    }
   });
   it('puts the camera back where it stood before its one eased move, so that the move is seen from there', () => {
     const map = fake(10);
