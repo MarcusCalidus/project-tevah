@@ -631,7 +631,7 @@
   "ui.howto.mouse_select": ["Klick auf der Karte jemanden aus der Familie an, um das Fenster dieser Person zu öffnen. Ein Klick verschiebt die Karte nie.", "b5a81854"],
   "ui.howto.mouse_planning": ["Zoom mit dem Mausrad ganz heraus. Die Karte wird zu einer flachen Ansicht zum Planen.", "3271a4c1"],
   "ui.howto.mouse_pick": ["Drück in einer Liste von Orten auf {choose} und klick dann den Ort auf der Karte an.", "4f6bc7ff"],
-  "ui.howto.key_move": ["Drück die Pfeiltasten. Hast du zuletzt einen Knopf gedrückt, klick vorher auf die Karte.", "626bf896"],
+  "ui.howto.key_move": ["Drück die Pfeiltasten. Hast du zuletzt einen Knopf gedrückt, klick vorher auf die Karte oder spring mit Tab hin.", "b0a0d392"],
   "ui.howto.key_zoom": ["Mit Plus zoomst du hinein, mit Minus heraus.", "8a425f3b"],
   "ui.howto.key_turn": ["Q dreht die Ansicht nach links, E nach rechts. Halte die Taste gedrückt, um weiterzudrehen.", "1b58ea5c"],
   "ui.howto.key_pause": ["Die Leertaste hält an und lässt weiterlaufen.", "03b68139"],
