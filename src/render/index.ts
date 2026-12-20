@@ -26,7 +26,8 @@
  *                               often as the member moves: it is moved, not made anew, and does not fade
  *                               in again.
  *   view.setZoneMark(zone)      a work zone's outline, { centre, reachMm }, soft and uneven with gaps,
- *                               never over water or hidden land; null for none.
+ *                               never over water or hidden land, and a faint pale wash of the area inside
+ *                               it on shown land (zonewash.ts, decision 256); null for none.
  *   view.setAimMark(point)      the small hollow diamond of a path's end by itself, where an errand or a
  *                               zone is being aimed at; no route line leads to it (decision 128).
  *   view.pickPoint(cx, cy)      what lies under a point of the page (client pixels): { point, hex }, the
@@ -94,7 +95,7 @@
  * With MapOptions.marks (the page's `?marks=`, for pictures and tests only, marks-demo.ts) the new
  * marks are set at fixed places and the container also carries `data-member-mark`, `data-aim-mark`
  * (`x,y` in millimetres, or empty), `data-zone-mark` (`x,y,reach`, or empty), `data-zone-strokes` (the
- * outline's strokes drawn), `data-marks-level` (how far member, zone and aim have come up, two
+ * outline's strokes drawn), `data-zone-wash` (the points of the land its wash tints now, 0 while none is drawn), `data-marks-level` (how far member, zone and aim have come up, two
  * decimals each) and `data-ground-tap` (the last ground point tapped, `x,y`). Without it none of these.
  *
  * The renderer works from the map and a PlayerView only, never from the full game state.
@@ -235,6 +236,8 @@ export interface RenderStats {
   readonly arkFar: boolean;
   /** Meshes of the marks of the game in real time drawn now (groundmarks.ts): 0 while none is set. */
   readonly groundMarks: number;
+  /** The zone's washes drawn now (zonewash.ts; on the land by the ground's shader, no mesh of its own): 0 without a zone, 1 with one, 2 while one place gives way to another. */
+  readonly zoneWash: number;
 }
 
 /** The parts of a `setRtView` call that are timed (RtStats.parts). */
@@ -418,8 +421,8 @@ export interface MapView {
   figureAt(x: number, y: number, touch: boolean): string | null;
   /** The selected member's diamond at the feet of that member's figure as it is drawn, following it frame by frame; null: none. */
   followMemberMark(key: string | null): void;
-  /** For tests: where the marks of the game in real time stand now, millimetres (the member's where its figure was last drawn), and the figure the member's follows, with how far each mark has come up (levels, 0 to 1) and the strokes of the zone's outline (zoneStrokes, 0 without a zone). */
-  marksNow(): { readonly member: MmPoint | null; readonly follows: string | null; readonly zone: ZoneMark | null; readonly aim: MmPoint | null } & MarksReading;
+  /** For tests: where the marks of the game in real time stand now, millimetres (the member's where its figure was last drawn), and the figure the member's follows, with how far each mark has come up (levels, 0 to 1) and the strokes of the zone's outline (zoneStrokes, 0 without a zone), and the points of the land the zone's wash tints now (zoneWash, WASH_STEP apart, 0 while none is drawn) with how far it has come up (washLevel). */
+  marksNow(): { readonly member: MmPoint | null; readonly follows: string | null; readonly zone: ZoneMark | null; readonly aim: MmPoint | null; readonly zoneWash: number; readonly washLevel: number } & MarksReading;
   onCameraChanged(fn: (info: CameraInfo) => void): () => void;
   stats(): RenderStats;
   dispose(): void;
@@ -718,6 +721,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     put('aimMark', st.aim ? mmText(marksGiven.aim) : '');
     put('zoneMark', st.zone && marksGiven.zone ? `${mmText(marksGiven.zone.centre)},${marksGiven.zone.reachMm}` : '');
     put('zoneStrokes', String(st.zone ? st.zone.strokes : 0));
+    put('zoneWash', String(groundMarks.washReading.points));
     put('marksLevel', [st.levels.member, st.levels.zone, st.levels.aim].map((v) => v.toFixed(2)).join(','));
   };
   const validMm = (p: MmPoint | null): MmPoint | null => (p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null);
@@ -1606,7 +1610,8 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
     },
     marksNow() {
       const member = markFollows ? (markFollowAt ? mmOfScene(markFollowAt.x, markFollowAt.z) : null) : marksGiven.member;
-      return { member, follows: markFollows, zone: marksGiven.zone, aim: marksGiven.aim, ...readMarks(groundMarks.state) };
+      const wash = groundMarks.washReading;
+      return { member, follows: markFollows, zone: marksGiven.zone, aim: marksGiven.aim, zoneWash: wash.points, washLevel: wash.level, ...readMarks(groundMarks.state) };
     },
     figureAt(x: number, y: number, touch: boolean): string | null {
       if (disposed || !rtMode || planningAmount() >= 1) return null;
@@ -1795,6 +1800,7 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
         arkTriangles: ark.stats().triangles,
         arkFar: ark.stats().far,
         groundMarks: groundMarks.drawn,
+        zoneWash: groundMarks.washParts.drawn,
       };
     },
     dispose(): void {

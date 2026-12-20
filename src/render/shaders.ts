@@ -21,6 +21,9 @@ import { PLANNING_WATER_ALPHA } from '../art/ground.ts';
 import { MIST_CLEAR, MIST_DRIFT, MIST_EDGE_SPREAD, MIST_EDGE_TONGUE, MIST_FLOW, MIST_FULL, MIST_RANGE, PLAIN_CLEAR, PLAIN_FULL, threatInner, TONGUE_SCALE, WASH_INNER } from './fields.ts';
 import { FOLIAGE_LIT, FOLIAGE_SKY, FOLIAGE_TINT, FOLIAGE_TINT_UNDER } from './lighting.ts';
 import { threatLook } from './washstyle.ts';
+
+/** How much fainter a zone's wash (zonewash.ts) is over an unsafe region, as a share: its pale tint would lift the dark wash toward a haze. */
+export const ZONE_WASH_OVER_UNSAFE = 0.5;
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three';
 
 /** Uniforms shared by every patched material; set once, read by all. */
@@ -60,6 +63,17 @@ export const shared = {
   uGWeights2: { value: null as Texture | null },
   uGOn: { value: 0 },
   uGNormalOn: { value: 0 },
+  /**
+   * The faint wash of a work zone's area (zonewash.ts, decision 256), two of them while one place gives way to another: each a small
+   * picture of its share (R, 0 to 1) over a world rectangle (x0, z0, width, depth), and how strongly it is laid on the ground's colour
+   * now (x for the first, y for the second; 0: none). Its tone is the outline's paper tone (linear).
+   */
+  uZoneWashA: { value: null as Texture | null },
+  uZoneWashB: { value: null as Texture | null },
+  uZoneWashRectA: { value: new Vector4(0, 0, 1, 1) },
+  uZoneWashRectB: { value: new Vector4(0, 0, 1, 1) },
+  uZoneWashK: { value: new Vector2(0, 0) },
+  uZoneWashTone: { value: new Color() },
 };
 
 const NOISE = /* glsl */ `
@@ -319,6 +333,18 @@ uniform sampler2D uGWeights;
 uniform sampler2D uGWeights2;
 uniform float uGOn;
 uniform float uGNormalOn;
+uniform sampler2D uZoneWashA;
+uniform sampler2D uZoneWashB;
+uniform vec4 uZoneWashRectA;
+uniform vec4 uZoneWashRectB;
+uniform vec2 uZoneWashK;
+uniform vec3 uZoneWashTone;
+// A zone's wash at ground point p: its picture's share inside its rectangle, 0 outside.
+float zoneWashAt(sampler2D t, vec4 r, vec2 p) {
+  vec2 u = (p - r.xy) / r.zw;
+  if (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) return 0.0;
+  return texture2D(t, u).r;
+}
 #ifdef TEVAH_RICH
 // One layer of a photo array at ground point p and a tile of 1/scale world units, without visible
 // tiling: two lookups, the second turned and shifted, blended by a slow noise, so no repeat lines up.
@@ -453,6 +479,15 @@ float gPlain = 0.0;
     float lumW = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lumW), min(1.0, fld.b * ${(UNSAFE_GREY / WASH_INNER).toFixed(4)}));
     diffuseColor.rgb = mix(diffuseColor.rgb, uUnsafe, min(1.0, fld.b * ${(UNSAFE_STRENGTH / WASH_INNER).toFixed(4)}));
+  }
+  // A work zone's faint wash over the region washes (zonewash.ts): the ground's colour eased toward the paper tone, lit as the ground is.
+  if (uZoneWashK.x > 0.0 || uZoneWashK.y > 0.0) {
+    float zw = 0.0;
+    if (uZoneWashK.x > 0.0) zw += uZoneWashK.x * zoneWashAt(uZoneWashA, uZoneWashRectA, p);
+    if (uZoneWashK.y > 0.0) zw += uZoneWashK.y * zoneWashAt(uZoneWashB, uZoneWashRectB, p);
+    // Over an unsafe region half as strong, so that the dark wash stays dark and the pale tint never reads as haze over it.
+    zw *= 1.0 - ${ZONE_WASH_OVER_UNSAFE.toFixed(3)} * min(1.0, fld.b * ${(1 / WASH_INNER).toFixed(4)});
+    diffuseColor.rgb = mix(diffuseColor.rgb, uZoneWashTone, min(1.0, zw));
   }
 }`,
       )

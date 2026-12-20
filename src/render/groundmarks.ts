@@ -27,6 +27,11 @@
  *   house or under the ark, where its faint seen-through form would lie across a wall or the hull; and
  *   where it meets a worn path, both where it would cross it and where it would run along it as a
  *   second track.
+ * - **The zone's wash** (decision 256, zonewash.ts): with the outline, the area inside its curve is
+ *   tinted faintly in the same paper tone on shown land (washGround: not over the mist, the river or
+ *   off the map; built ground and paths are no gap for it), on the ground only, ending softly at the
+ *   curve, so that the zone reads as an area where most of its rim is cut. It comes and goes with the
+ *   outline; when the zone jumps to another place, the old wash fades out while the new one comes up.
  *
  * Both diamonds lie with a corner towards the view whichever way the view faces, so that they read
  * as diamonds at every yaw and none of their sides runs level behind a figure's legs; in the planning
@@ -53,6 +58,8 @@ import { hexAtPoint, hexCentre } from './coords.ts';
 import { fieldsFor, shownAtFor } from './explored.ts';
 import type { HeightGrid } from './heights.ts';
 import { tone } from './standins.ts';
+import { smoothRim, ZoneWash } from './zonewash.ts';
+import type { WashReading } from './zonewash.ts';
 
 /** How long a mark takes to come up or go, seconds (CONTRIBUTING section 4: at least 0.4). */
 export const FADE_TIME = 0.45;
@@ -735,11 +742,27 @@ export function zoneGround(map: GameMap, view: GroundView | null): ZoneGround {
   const ways = wornWays(map);
   const at = (x: number, z: number): boolean => hexAtPoint(map, x, z) >= 0 && shown(x, z) && !water(x, z) && !built(x, z) && !ways.on(x, z);
   // What it answers depends on the map and on the mist's fields alone (one object per set of flags).
-  return Object.assign(at, { source: { map, fields: fieldsFor(map, view) } });
+  return Object.assign(at, { source: { map, fields: fieldsFor(map, view), shown } });
 }
 
-/** Where an outline may lie, with what it was made from: the same map and fields give the same answers, so the marks need not cut the outline again. */
-export type ZoneGround = ((x: number, z: number) => boolean) & { readonly source?: { readonly map: GameMap; readonly fields: object } };
+/**
+ * Where an outline may lie, with what it was made from: the same map and fields give the same answers, so the marks need not cut the
+ * outline again. `shown` is the land that is shown and clear of the mist's edge, which the zone's wash may lie on (zonewash.ts).
+ */
+export type ZoneGround = ((x: number, z: number) => boolean) & { readonly source?: { readonly map: GameMap; readonly fields: object; readonly shown?: (x: number, z: number) => boolean } };
+
+/**
+ * Where the zone's wash may lie (zonewash.ts): on the map, on shown land clear of the mist's edge and off the river's water as drawn
+ * (with its bank). Built ground and worn paths are no gap for it: it lies under what stands there. Without what the ground was made
+ * from (a test's own rule), where the outline may lie.
+ */
+export function washGround(ground: ZoneGround): (x: number, z: number) => boolean {
+  const src = ground.source;
+  if (!src || !src.shown) return ground;
+  const { map, shown } = src;
+  const water = riverWater(map);
+  return (x, z) => hexAtPoint(map, x, z) >= 0 && shown(x, z) && !water(x, z);
+}
 
 /** Beyond a worn path's edge, how far it counts as the path for an outline that crosses it (world units: 1.2 m). */
 export const WAY_BANK = 0.06;
@@ -1079,6 +1102,8 @@ export class GroundMarks {
   private readonly member: MarkMeshes;
   private readonly aim: MarkMeshes;
   private readonly zone: MarkMeshes;
+  /** The faint wash of the zone's area (decision 256), shown and hidden with the outline. */
+  private readonly wash: ZoneWash;
   private readonly fades = { member: new Fade(), zone: new Fade(), aim: new Fade() };
   /**
    * The aim's diamond gives way where it would lie on the member's (two hollow diamonds over each
@@ -1120,6 +1145,8 @@ export class GroundMarks {
     this.aim = this.meshes(tone('paper', 'pale'), 16, true, true);
     this.member = this.meshes(tone('household', 'base'), 18, true);
     for (const m of [this.zone, this.aim, this.member]) this.group.add(m.draped, m.through, m.flat);
+    this.wash = new ZoneWash(flatY, tone('paper', 'pale'), washGround(ground));
+    this.group.add(...this.wash.flats);
     this.group.name = 'ground-marks';
   }
 
@@ -1167,6 +1194,7 @@ export class GroundMarks {
     if (!zone) {
       this.fades.zone.on = false;
       this.zoneAt = null;
+      this.wash.set(null);
       this.apply();
       return;
     }
@@ -1176,6 +1204,8 @@ export class GroundMarks {
     const map = (this.ground as ZoneGround).source?.map;
     const plan = map ? zoneSettled(zone.centre, zone.reach, zonePlan(zone.seed), map) : zonePlan(zone.seed);
     this.zoneAt = { centre: zone.centre, reach: zone.reach, plan, pattern: zoneDabPattern(zone.centre, zone.reach, plan) };
+    // The wash ends at the outline's own curve as the marks draw it (moved off the paths), smoothed so that it never follows a path's line.
+    this.wash.set({ centre: zone.centre, rim: smoothRim((angle) => zone.reach * zoneWander(plan, angle)) });
     this.fades.zone.on = true;
     this.zoneKey = '';
     this.buildZone();
@@ -1196,6 +1226,7 @@ export class GroundMarks {
     this.ground = ground;
     if (reshaped) this.zoneKey = '';
     if (this.zoneAt) this.buildZone();
+    this.wash.remask(washGround(ground));
     if (reshaped) {
       if (this.memberAt) this.placeDiamond(this.member, this.memberAt, MEMBER_DIAMOND);
       if (this.aimAt) this.placeDiamond(this.aim, this.aimAt, AIM_DIAMOND);
@@ -1251,6 +1282,7 @@ export class GroundMarks {
   step(dt: number, instant: boolean): boolean {
     let changing = false;
     for (const f of [this.fades.member, this.fades.zone, this.fades.aim, this.aimClear.near, this.aimClear.flat]) if (f.step(dt, instant)) changing = true;
+    if (this.wash.step(dt, instant)) changing = true;
     this.apply();
     return changing;
   }
@@ -1284,7 +1316,17 @@ export class GroundMarks {
     return { member: this.member, aim: this.aim, zone: this.zone };
   }
 
-  /** How many of the marks' meshes are drawn now. */
+  /** The zone's wash as drawn now: how far it has come up, and the points of the land it tints (0 when none is drawn). */
+  get washReading(): WashReading {
+    return this.wash.reading;
+  }
+
+  /** The zone's wash, for the tests and the map's counts: the washes drawn now (washParts.drawn: one, two while one place gives way to another) and its pictures made. */
+  get washParts(): ZoneWash {
+    return this.wash;
+  }
+
+  /** How many of the marks' meshes are drawn now (the wash's apart: washParts.drawn). */
   get drawn(): number {
     let n = 0;
     for (const m of [this.member, this.aim, this.zone]) for (const mesh of [m.draped, m.through, m.flat]) if (mesh.visible) n++;
@@ -1427,6 +1469,7 @@ export class GroundMarks {
     if (near <= 0) this.aim.draped.visible = this.aim.through.visible = false;
     if (flat <= 0) this.aim.flat.visible = false;
     show(this.zone, this.zoneAt || this.fades.zone.level > 0 ? this.fades.zone.level : 0, { ...ZONE_STRENGTH, draped: ZONE_STRENGTH.draped * zoneDrapedStrength(this.ppu) });
+    this.wash.apply(p, this.ppu);
   }
 
   dispose(): void {
@@ -1435,5 +1478,6 @@ export class GroundMarks {
       m.flat.geometry.dispose();
       for (const mesh of [m.draped, m.through, m.flat]) (mesh.material as MeshBasicMaterial).dispose();
     }
+    this.wash.dispose();
   }
 }
