@@ -304,12 +304,64 @@
   outline: none;
 }
 
-/* "Show on the map": one control under the name and the portrait, outside the body that scrolls, so that it stays in reach. */
-.rt-show-on-map {
+/*
+ * A member's head: the portrait beside the name, the close button at the right of the first row, and "Show on the map" under the name.
+ * The control stays outside the body that scrolls, so that it is always in reach. Where the card is wide enough (the landscape phone, the
+ * narrow window) the head keeps one row, so that the body keeps its room for the choices. The head is read in the order of the Tab key:
+ * the close button, then the control.
+ */
+.rt-side {
+  container: rt-side / inline-size;
+}
+
+.rt-member-head {
+  display: grid;
   flex: 0 0 auto;
-  align-self: flex-start;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  row-gap: 4px;
+}
+
+.rt-member-head > .rt-face {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+}
+
+.rt-member-head > .hud-h {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.rt-member-head > .rt-close {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+.rt-show-on-map {
+  grid-row: 2;
+  grid-column: 2 / -1;
+  justify-self: start;
   min-height: 44px;
-  margin: 2px 8px 0;
+  white-space: nowrap;
+}
+
+/* One row, as high as the head was before the control came (its buttons fill the band to its edge): 44 px and one pixel above them. The
+   longest name („Japhets Frau“) wraps between its words beside the two buttons, which stand in the order of the Tab key. */
+@container rt-side (min-width: 440px) {
+  .rt-member-head {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    padding-top: 1px;
+    padding-bottom: 0;
+  }
+
+  .rt-member-head > .rt-face {
+    grid-row: 1;
+  }
+
+  .rt-show-on-map {
+    grid-row: 1;
+    grid-column: 4;
+  }
 }
 
 /* The card's content lies in a box of its own (rebuilt when what it shows changed); its head and body are the card's rows. */
@@ -1038,6 +1090,14 @@
 .rt-play[data-layout='narrow'] .rt-member {
   flex: 0 0 220px;
   width: 220px;
+}
+
+/*
+ * A member's card ends above the middle of the map, as the notices do: the map keeps a band between the card and the family where "Show
+ * on the map" can put the member's figure (a band only as high as the compass is narrower than a row of hexes, step 38).
+ */
+.rt-play[data-layout='narrow'][data-side='member'] .rt-side {
+  max-height: calc(50% - var(--rt-strip) - 28px);
 }
 
 .rt-play[data-layout='narrow'][data-side='member'] .rt-notices,
