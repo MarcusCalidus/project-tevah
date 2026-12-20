@@ -262,7 +262,7 @@ test('close up at the medium level, the sharp picture round the view is taken by
  * the heavy map tests one at a time.
  */
 test('after "Continue" over a game under way, with motion on, the map is drawn whole and the title goes because it is', async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   const campaign = readFileSync(resolve('src', 'sim', 'fixture-records', 'midgame.json'), 'utf8');
   await openGame(page, 'lang=en');
   await page.evaluate(async (text) => {
@@ -323,5 +323,8 @@ test('after "Continue" over a game under way, with motion on, the map is drawn w
   // Things move on the map: this is the situation of the fault (the family at work; no `still`, no reduced motion).
   const frames = Number(await data(page, 'frames'));
   await expect.poll(async () => Number(await data(page, 'frames'))).toBeGreaterThan(frames);
-  await expect(map(page)).toHaveAttribute('data-drawn-all', '1', { timeout: 60_000 });
+  // A slow runner draws under two frames a second here and had not even painted the ground a minute after the title went by its limit
+  // (CI on main, 2026-12-20: 103 frames in that minute). What is held is that the draw comes while things move, not how soon on such a
+  // machine: the wait is long, and the assertions above hold the time where the map could have been whole.
+  await expect(map(page)).toHaveAttribute('data-drawn-all', '1', { timeout: 240_000 });
 });
