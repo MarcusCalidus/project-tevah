@@ -89,7 +89,7 @@
  * `data-sun` (where the sun's light comes from as drawn, east, up, south, two decimals),
  * `data-herds` (the herd animals standing on the map), `data-herds-moving` (how many moved in the
  * last frame drawn: 0 while they hold still) and `data-drawn-all` ('1' once everything in the scene has
- * been drawn once in a quiet moment, so that the first turn of the view does not stall).
+ * been drawn once, in a quiet moment if one comes within a second, so that the first turn of the view does not stall).
  *
  * With MapOptions.marks (the page's `?marks=`, for pictures and tests only, marks-demo.ts) the new
  * marks are set at fixed places and the container also carries `data-member-mark`, `data-aim-mark`
@@ -468,6 +468,12 @@ const MAX_TICKS_AT_ONCE = 8;
 /** The work done ahead between frames (the building ground's ground, the lines of the ways): milliseconds in one slice, and between slices. */
 const WARM_SLICE_MS = 3;
 const WARM_EVERY_MS = 20;
+/**
+ * How long the one draw of everything waits for a quiet moment once the models are in and the ground is painted, milliseconds (step 36).
+ * Its tries come 400 ms apart, so it runs at most about 1.4 s after that, moving or not: short beside the title's wait for it, and long
+ * enough that a map that only settles after its last paint (a camera easing in, the last frames of the paint) gets its quiet moment.
+ */
+const DRAW_ALL_QUIET_MS = 1000;
 /** Frames a second while a figure moves: on most devices, and at the low level. */
 const FIGURE_FPS = 30;
 const FIGURE_FPS_LOW = 20;
@@ -1193,16 +1199,29 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
    * of the view, which brings the land round the view into it at once, stalled for one to two seconds on the slow phone, and opening at
    * another yaw did not. Drawn with nothing left out and drawn again at once as it is, in one task: the screen only ever shows the
    * second picture, and no frame is counted.
+   *
+   * Step 36: a quiet moment is waited for at most DRAW_ALL_QUIET_MS once the models are in and the ground is painted, then it is drawn
+   * anyway. In a game under way with motion on the map never holds still (figures at work, herds, the water's shimmer), so the draw
+   * never ran: the stall it prevents was not prevented, and the title (which stands until the map shows whole, step 33, `data-drawn-all`)
+   * waited its whole limit of 20 s on every "Continue". Drawn while things move it costs the same once, in a timer's task between frames.
    */
   let drawAllTimer = 0;
   let drawnAll = false;
+  /** When the models were in and the ground painted (performance.now()), first seen by a try; null until then. */
+  let drawAllReadySince: number | null = null;
   const drawAllSoon = (): void => {
     if (drawAllTimer || drawnAll || disposed) return;
     drawAllTimer = window.setTimeout(() => {
       drawAllTimer = 0;
       if (disposed || drawnAll) return;
-      // Not while anything moves or is still being painted: then try again a little later.
-      if (pending || driver.busy || !terrain.refined) {
+      // Never before the ground is painted (the models are in: this is first asked once they are).
+      if (!terrain.refined) {
+        drawAllSoon();
+        return;
+      }
+      drawAllReadySince ??= performance.now();
+      // Not while anything moves, for a short while: then try again a little later; past the bound, now.
+      if ((pending || driver.busy) && performance.now() - drawAllReadySince < DRAW_ALL_QUIET_MS) {
         drawAllSoon();
         return;
       }
