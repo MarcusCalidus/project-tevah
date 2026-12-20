@@ -3,7 +3,7 @@ import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectMiddleFree, expectStockNames } from './hud-helpers.ts';
-import { LEAVING_TITLE, SEASON, leftTitle, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectSaved, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { LEAVING_TITLE, SEASON, leftTitle, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, expectSymbols, closePanel, dispatch, expectBelowStrip, expectSaved, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 // The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
@@ -37,6 +37,30 @@ for (const lang of languages) {
       await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
       await expect(screen(page)).toHaveAttribute('data-rt-tick', '0');
       await expectLayout(page, `${lang}: paused at the start`);
+    });
+
+    test('every tile shows a symbol that agrees with its words: without work, waiting, or what the member is doing', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      // Nobody has a role yet: eight tiles without work.
+      const start = await expectSymbols(page, lang, `${lang}: at the start`);
+      expect(new Set(Object.values(start))).toEqual(new Set(['no_work']));
+      await expectLayout(page, `${lang}: the symbols at the start`);
+      await expectTargets(page, `${lang}: the symbols at the start`);
+      for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife'] as const) await dispatch(page, { type: 'set_role', member, role: 'farmer' });
+      expect(await dispatch(page, { type: 'set_role', member: 'shem', role: 'hewer' })).toEqual({ ok: true });
+      const lower = rt.centreOf(254);
+      await dispatch(page, { type: 'order', member: 'ham', order: { kind: 'explore', x: lower.x, y: lower.y } });
+      await stepUntil(page, 121, 121);
+      await closeEvents(page);
+      // Seed 12 at tick 121: Ham is on his errand, Shem waits for logs, the others have work or wait; Japheth and his wife have no role.
+      const later = await expectSymbols(page, lang, `${lang}: at tick 121`);
+      expect(later['ham']).toBe('walk_to_errand');
+      expect(later['shem']).toBe('waits');
+      expect(later['japheth']).toBe('no_work');
+      expect(new Set(Object.values(later)).size).toBeGreaterThanOrEqual(3);
+      await expectLayout(page, `${lang}: the symbols at tick 121`);
+      await expectTargets(page, `${lang}: the symbols at tick 121`);
     });
 
     test('pause, resume and the speeds work by pointer and by keyboard, and a speed never starts time', async ({ page }) => {

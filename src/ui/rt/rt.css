@@ -152,6 +152,51 @@
 }
 
 /*
+ * The symbol for what the member is doing (activity.ts), in its own column before the portrait. Shape first: no work is a dashed chip, waiting
+ * an outlined one and work a filled one; tone second, from the palette. It changes without a transition and does not move the words.
+ */
+.rt-act {
+  display: grid;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -2px;
+  color: var(--ui-text);
+  border: 2px solid var(--ui-rim);
+  border-radius: 8px 9px 7px 9px;
+}
+
+.rt-act svg.glyph {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
+
+.rt-act[data-group='no_work'] {
+  color: var(--ui-text);
+  background: transparent;
+  border-style: dashed;
+  opacity: 0.8;
+}
+
+.rt-act[data-group='waits'] {
+  color: var(--ui-text);
+  background: var(--tevah-parchment-pale);
+}
+
+.rt-act[data-group='works'] {
+  color: var(--tevah-parchment-pale);
+  background: var(--ui-fired);
+  border-color: var(--ui-fired);
+}
+
+.rt-act[data-group='works'] svg.glyph .glyph-fill {
+  fill-opacity: 0.5;
+}
+
+/*
  * A tile's marks stand at the face's lower right corner and, where there are more, upwards along its right edge (step 32b): each stands
  * just right of the face (FACE_BOX in portraits.ts, whose right edge is at 77 % of the picture), whatever the tile's size, so that no
  * mark covers a face. They reach into the gap between the face and the words, never to the words: a mark's size (`--rt-mark`, its whole
@@ -852,7 +897,7 @@
 /* ---- Compact: a wide window that is low ---- */
 .rt-play[data-layout='compact'] {
   --tile: 44px;
-  --rt-roster-w: 270px;
+  --rt-roster-w: 290px;
 }
 
 .rt-play[data-layout='compact'] .rt-badges,
@@ -866,10 +911,16 @@
   padding-bottom: 2px;
 }
 
+.rt-play[data-layout='compact'] .rt-act,
+.rt-play[data-layout='mid'] .rt-act {
+  width: 26px;
+  height: 26px;
+}
+
 /* ---- Mid: an upright tablet, or a window 700 to 1099 px wide ---- */
 .rt-play[data-layout='mid'] {
   --rt-strip: 112px;
-  --rt-roster-w: 260px;
+  --rt-roster-w: 280px;
   --rt-notice-w: 260px;
   --tile: 46px;
 }
@@ -977,8 +1028,8 @@
 
 /* Wide enough for the longest word of a tile's line beside the face, also in a wide font: „Archenbaustelle.“ and „abgeschnitten,“. */
 .rt-play[data-layout='narrow'] .rt-member {
-  flex: 0 0 190px;
-  width: 190px;
+  flex: 0 0 220px;
+  width: 220px;
 }
 
 .rt-play[data-layout='narrow'][data-side='member'] .rt-notices,
@@ -989,7 +1040,7 @@
 /* ---- Phone held sideways: the height is the limit ---- */
 .rt-play[data-layout='phone'] {
   --rt-strip: 54px;
-  --rt-roster-w: 206px;
+  --rt-roster-w: 230px;
   --rt-notice-w: 250px;
   --rt-bar: 64px;
   --tile: 36px;
@@ -1029,6 +1080,18 @@
   gap: 8px;
   min-height: 44px;
   padding: 2px 6px 2px 2px;
+}
+
+.rt-play[data-layout='phone'] .rt-act {
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
+  border-width: 1.5px;
+}
+
+.rt-play[data-layout='phone'] .rt-act svg.glyph {
+  width: 16px;
+  height: 16px;
 }
 
 .rt-play[data-layout='phone'] .rt-badges {
