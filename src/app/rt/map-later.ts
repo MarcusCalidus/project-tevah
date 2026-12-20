@@ -125,6 +125,7 @@ export function laterMapPort<C>(deps: LaterMapDeps<C>): LaterMapPort<C> {
     pickPoint: (options) => make().pickPoint(options),
     cancelPick: () => real?.cancelPick(),
     moveTo: (point, options) => make().moveTo(point, options),
+    showMember: (member, free) => make().showMember(member, free),
     turnNorth: (options) => make().turnNorth(options),
     frameArk: (room) => {
       if (real) return real.frameArk(room);

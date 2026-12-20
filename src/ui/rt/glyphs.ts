@@ -13,6 +13,23 @@ const RT_GLYPHS = {
   resume: wrap('<path d="M8 5.2 L18.5 12 L8 18.8 Z" class="glyph-fill"/>'),
   cut_off: wrap('<path d="M3.5 15.5 L9 11.5"/><path d="M15 8.5 L20.5 4.5"/>'),
   danger: wrap('<path d="M12 4 L20 12 L12 20 L4 12 Z" class="glyph-fill"/>'),
+  // What a member is doing (activity.ts): without work a single short dash; waiting two short upright bars; resting a figure lying down;
+  // a worship evening three figures side by side; comforting a larger figure and a smaller one close together; talking two bubbles, one
+  // lower than the other, that do not touch. Faces are not drawn, and nobody holds a book, a light or a thing to be awarded.
+  no_work: wrap('<path d="M7 12 H17"/>'),
+  waits: wrap('<rect x="7" y="7" width="3.2" height="10" rx="1.4" class="glyph-fill"/><rect x="13.8" y="7" width="3.2" height="10" rx="1.4" class="glyph-fill"/>'),
+  rest: wrap('<rect x="3" y="14" width="18" height="4.5" rx="2.2" class="glyph-fill"/><circle cx="7.5" cy="9.5" r="2.6" class="glyph-fill"/>'),
+  worship: wrap(
+    '<circle cx="5.5" cy="7" r="2" class="glyph-fill"/><rect x="3.3" y="11" width="4.4" height="9" rx="2.2" class="glyph-fill"/>' +
+      '<circle cx="12" cy="6" r="2.2" class="glyph-fill"/><rect x="9.6" y="10.2" width="4.8" height="9.8" rx="2.4" class="glyph-fill"/>' +
+      '<circle cx="18.5" cy="7" r="2" class="glyph-fill"/><rect x="16.3" y="11" width="4.4" height="9" rx="2.2" class="glyph-fill"/>',
+  ),
+  comfort: wrap(
+    '<circle cx="8" cy="6.5" r="2.5" class="glyph-fill"/><rect x="5" y="10.5" width="6" height="10" rx="3" class="glyph-fill"/>' +
+      '<circle cx="17" cy="11" r="2" class="glyph-fill"/><rect x="14.6" y="14.5" width="4.8" height="6" rx="2.4" class="glyph-fill"/>' +
+      '<path d="M11 13 Q12.8 12 14.2 13.6"/>',
+  ),
+  talk: wrap('<rect x="3" y="4" width="11" height="7" rx="3.2"/><rect x="10" y="13" width="11" height="7" rx="3.2" class="glyph-fill"/>'),
 } as const;
 
 export type RtGlyphName = keyof typeof RT_GLYPHS;

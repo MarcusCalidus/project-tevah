@@ -1132,3 +1132,39 @@ export async function measureStayAsks(page: Page, campaignText: string, count: n
     return { answers, framesDuring, longestTask: Math.max(0, ...tasks), longestFrameGap, tasks: tasks.map(Math.round), steps: steps.map(Math.round) };
   }, count);
 }
+
+// ---- Step 37b: the symbol on each tile for what the member is doing.
+
+const DOINGS = ['idle', 'walk_home', 'walk_to_work', 'walk_to_pile', 'carry', 'fell', 'hew', 'join', 'gather_tar', 'boil_tar', 'coat', 'sow', 'tend', 'reap', 'store', 'walk_to_errand', 'warn', 'worship', 'rest', 'talk', 'comfort', 'hurry_home'] as const;
+
+/**
+ * Every tile's symbol agrees with its words: no role is "no_work", a role and nothing to do is "waits", and anything else is the doing
+ * the words tell. The words are read from the tile in the language of the test and matched to the key's text, never from the game's
+ * state. Returns what was seen, member by member, for the test to say what it covered.
+ */
+export async function expectSymbols(page: Page, lang: Lang, where: string): Promise<Record<string, string>> {
+  const seen: Record<string, string> = {};
+  const members = await page.locator('.rt-member').evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset['member'] ?? ''));
+  for (const member of members) {
+    const node = tile(page, member);
+    const chip = node.locator('.rt-act');
+    await expect(chip, `${where}: ${member} shows a symbol`).toBeVisible();
+    const box = await chip.boundingBox();
+    expect(box && box.width > 0 && box.height > 0, `${where}: ${member}'s symbol has a size`).toBe(true);
+    await expect(chip).toHaveAttribute('aria-hidden', 'true');
+    const doingWords = (await node.locator('.rt-doing').textContent()) ?? '';
+    const doing = DOINGS.find((id) => text(lang, `ui.rt.doing.${id}`) === doingWords);
+    expect(doing, `${where}: ${member}'s words "${doingWords}" are a doing`).toBeDefined();
+    const role = await node.getAttribute('data-role');
+    const expected = doing !== 'idle' ? doing : role === 'none' ? 'no_work' : 'waits';
+    await expect(chip, `${where}: ${member}`).toHaveAttribute('data-act', expected!);
+    await expect(chip).toHaveAttribute('data-group', expected === 'no_work' ? 'no_work' : expected === 'waits' ? 'waits' : 'works');
+    // The chip does not cover the portrait or the words.
+    const face = await node.locator('.rt-face').boundingBox();
+    const words = await node.locator('.rt-words').boundingBox();
+    expect(box && face && box.x + box.width <= face.x + 0.5, `${where}: ${member}'s symbol stands before the portrait`).toBe(true);
+    expect(box && words && face && box.x + box.width <= words.x, `${where}: ${member}'s symbol does not reach the words`).toBe(true);
+    seen[member] = expected!;
+  }
+  return seen;
+}

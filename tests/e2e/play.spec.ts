@@ -3,7 +3,7 @@ import { getMap, rt } from '../../src/sim/index.ts';
 import { expect, languages, test, withWideFont } from './fixtures.ts';
 import type { Lang } from './fixtures.ts';
 import { expectLayout, expectMiddleFree, expectStockNames } from './hud-helpers.ts';
-import { LEAVING_TITLE, SEASON, leftTitle, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, closePanel, dispatch, expectBelowStrip, expectSaved, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
+import { LEAVING_TITLE, SEASON, leftTitle, checkJoinerStageLine, checkOutlookLines, checkBothStayLines, checkFieldsOutOfReach, checkRestLine, checkStayComfort, checkStayEvening, checkTightLines, closeEvents, expectSymbols, closePanel, dispatch, expectBelowStrip, expectSaved, expectTargets, measureStayAsks, openFromStrip, openRt, preparedRestErrand, panel, play, readCommission, screen, side, stepToAlert, stepUntil, stepUntilStatus, text, tile, why } from './rt-helpers.ts';
 import type { Window } from './rt-helpers.ts';
 
 // The page of the game in real time mounts the 3D map on every visit, and a software renderer paints slowly: the longer limit of the specs
@@ -37,6 +37,71 @@ for (const lang of languages) {
       await expect(screen(page)).toHaveAttribute('data-rt-running', '0');
       await expect(screen(page)).toHaveAttribute('data-rt-tick', '0');
       await expectLayout(page, `${lang}: paused at the start`);
+    });
+
+    test('every tile shows a symbol that agrees with its words: without work, waiting, or what the member is doing', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      // Nobody has a role yet: eight tiles without work.
+      const start = await expectSymbols(page, lang, `${lang}: at the start`);
+      expect(new Set(Object.values(start))).toEqual(new Set(['no_work']));
+      await expectLayout(page, `${lang}: the symbols at the start`);
+      await expectTargets(page, `${lang}: the symbols at the start`);
+      for (const member of ['noah', 'noah_wife', 'shem_wife', 'ham_wife'] as const) await dispatch(page, { type: 'set_role', member, role: 'farmer' });
+      expect(await dispatch(page, { type: 'set_role', member: 'shem', role: 'hewer' })).toEqual({ ok: true });
+      const lower = rt.centreOf(254);
+      await dispatch(page, { type: 'order', member: 'ham', order: { kind: 'explore', x: lower.x, y: lower.y } });
+      await stepUntil(page, 121, 121);
+      await closeEvents(page);
+      // Seed 12 at tick 121: Ham is on his errand, Shem waits for logs, the others have work or wait; Japheth and his wife have no role.
+      const later = await expectSymbols(page, lang, `${lang}: at tick 121`);
+      expect(later['ham']).toBe('walk_to_errand');
+      expect(later['shem']).toBe('waits');
+      expect(later['japheth']).toBe('no_work');
+      expect(new Set(Object.values(later)).size).toBeGreaterThanOrEqual(3);
+      await expectLayout(page, `${lang}: the symbols at tick 121`);
+      await expectTargets(page, `${lang}: the symbols at tick 121`);
+    });
+
+    test('"Show on the map" moves the view so that the member\'s figure lies in the part of the map that nothing covers', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      expect(await dispatch(page, { type: 'set_role', member: 'shem', role: 'hewer' })).toEqual({ ok: true });
+      const lower = rt.centreOf(254);
+      await dispatch(page, { type: 'order', member: 'ham', order: { kind: 'explore', x: lower.x, y: lower.y } });
+      await stepUntil(page, 121, 121);
+      await closeEvents(page);
+      for (const member of ['ham', 'noah'] as const) {
+        await tile(page, member).click();
+        const button = side(page).locator('.rt-show-on-map');
+        await expect(button).toHaveText(text(lang, 'ui.rt.member.show_on_map'));
+        const box = await button.boundingBox();
+        expect(box && box.height >= 44, `${lang}: the control is at least 44 px high`).toBe(true);
+        await expectLayout(page, `${lang}: the panel with its control`);
+        await expectTargets(page, `${lang}: the panel with its control`);
+        await button.click();
+        // The map moves at once under ?still=1; wait for a frame that drew it, then read the figure's place on the screen.
+        await page.waitForTimeout(500);
+        const where = await page.evaluate((key) => {
+          type Hook = { rtFigures(): { key: string; x: number; y: number }[]; screenOfPoint(p: { x: number; y: number }): { x: number; y: number; visible: boolean } | null };
+          const map = (window as unknown as { __tevahMap: Hook }).__tevahMap;
+          const figure = map.rtFigures().find((f) => f.key === key);
+          const at = figure ? map.screenOfPoint(figure) : null;
+          const rect = (selector: string) => {
+            const r = document.querySelector(selector)?.getBoundingClientRect();
+            return r && r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+          };
+          const stage = document.querySelector('.rt-stage')?.getBoundingClientRect();
+          return { at, stage: stage ? { left: stage.left, top: stage.top } : null, covers: ['.rt-head', '.rt-roster', '.rt-side', '.rt-notices', '.rt-timebar'].map(rect) };
+        }, member);
+        expect(where.at, `${lang}: ${member}'s figure is drawn`).not.toBeNull();
+        expect(where.at!.visible, `${lang}: ${member}'s figure is on the screen`).toBe(true);
+        // The stage is the whole window, so the figure's place is a window place: it lies under none of the panels.
+        const x = where.at!.x + (where.stage?.left ?? 0);
+        const y = where.at!.y + (where.stage?.top ?? 0);
+        for (const c of where.covers) if (c) expect(x < c.left || x > c.right || y < c.top || y > c.bottom, `${lang}: ${member}'s figure (${Math.round(x)}, ${Math.round(y)}) is under a panel ${JSON.stringify(where.covers)}`).toBe(true);
+        await page.keyboard.press('Escape');
+      }
     });
 
     test('pause, resume and the speeds work by pointer and by keyboard, and a speed never starts time', async ({ page }) => {

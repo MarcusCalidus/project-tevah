@@ -8,6 +8,8 @@ import { FAILURE_HEADLINE_KEY, memberKey, regionInKey, sectionKey, seasonKey, sk
 import { rtCargoKey, rtDoingKey, rtEventTitleKey, rtRoleKey, rtWhyKey } from '../../i18n/rt-keys.ts';
 import { EVENT_IDS } from '../../sim/index.ts';
 import type { EventId, MemberId, RegionId, RtEvent, RtEventId, RtView, RtViewMember, SeasonId, SectionId, SkillId, StageId, ToolCondition, ToolSet, UnityWord } from '../../sim/index.ts';
+import { activityOf } from './activity.ts';
+import type { ActivityId } from './activity.ts';
 import { pauseKey, said } from './keys.ts';
 import type { Said } from './keys.ts';
 
@@ -91,6 +93,8 @@ export interface TileModel {
   readonly doing: Said;
   /** Why, where they wait, go home or have nothing to do; null when the doing says it all. */
   readonly why: Said | null;
+  /** The symbol beside the portrait: chosen from the same doing and role as the words above (activity.ts). */
+  readonly activity: ActivityId;
   readonly marks: readonly Mark[];
 }
 
@@ -110,7 +114,7 @@ export function tileModel(member: RtViewMember, view: Pick<RtView, 'alerts'>): T
   if (member.cutOff) marks.push({ id: 'cut_off', line: said('ui.rt.mark.cut_off') });
   const region = alertsNaming(view, member.id)[0];
   if (region !== undefined) marks.push({ id: 'alert', line: said('ui.rt.mark.in_danger', { region_in: said(regionInKey(region)) }) });
-  return { name: said(memberKey(member.id)), role: said(rtRoleKey(member.role)), doing: doingLine(member), why: whyLine(member), marks };
+  return { name: said(memberKey(member.id)), role: said(rtRoleKey(member.role)), doing: doingLine(member), why: whyLine(member), activity: activityOf(member), marks };
 }
 
 // ---------------------------------------------------------------- An event in one line

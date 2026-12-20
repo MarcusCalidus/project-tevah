@@ -8,7 +8,7 @@ import type { Layout } from '../play/logic.ts';
 import type { Said } from './keys.ts';
 import type { RtScreenName } from './shell-logic.ts';
 import type { StayLines } from './stay.ts';
-import type { ArkRoom } from '../frame-ark.ts';
+import type { ArkRoom, FreeBox } from '../frame-ark.ts';
 
 /**
  * The map, as far as the interface of the game in real time needs it (step 29b mounts the map behind this port; until then the screen
@@ -32,6 +32,12 @@ export interface RtMapPort {
   pickPoint(options?: { readonly aimed?: (point: RtPoint) => void }): Promise<RtPoint | null>;
   /** Ends a picking that is under way (it resolves with null). */
   cancelPick(): void;
+  /**
+   * "Show on the map" (decision 258): the player asks, and the camera moves (eased, at once for reduced motion) so that the member's figure,
+   * as it is drawn now, stands in the middle of the part of the map that `free` names (CSS pixels of the map's container, from its box in
+   * client pixels; null: nothing moves). The zoom and the yaw are kept. One call, one move: the view never follows the member afterwards.
+   */
+  showMember?(member: MemberId, free: (frame: { readonly left: number; readonly top: number; readonly width: number; readonly height: number }) => FreeBox | null): void;
   /** Moves the camera to a point, when the player asks for it (the camera never moves by itself). */
   moveTo(point: RtPoint, options?: { readonly instant?: boolean }): void;
   /**
@@ -169,6 +175,8 @@ export interface RtCtx {
   open(change: () => void): void;
   /** Closes it and gives the focus back to what opened it. */
   close(change: () => void): void;
+  /** "Show on the map" (decision 258): moves the view so that the member's figure stands in the part of the map that nothing covers. Left out where there is no map. */
+  showMember?(member: MemberId): void;
   /** Opens another screen over the play screen (the shell's, step 29c; the design at a section where one is named). Without a shell, nothing. */
   openScreen(screen: RtScreenName, section?: SectionId): void;
   /** Says a line to a screen reader, through the screen's live region (left out where there is none, as in a panel's own tests). */
