@@ -704,6 +704,56 @@ test("with a member chosen, enough of the panel's choices are in view: three row
   expect(inView).toBeGreaterThanOrEqual((await layoutOf(page)) === 'phone' ? 2 : 3);
 });
 
+/*
+ * Step 39: on the smaller landscape phones (667 x 375, an iPhone SE; 740 x 360, a common Android phone) the card is narrower than 440 px, and
+ * step 38's head took two rows there (103 px). The head keeps one row of 45 px, as before step 37, with "Show on the map" and "Close" whole
+ * and 44 px at least, and the name's words whole. The choices in view are those a 45 px head leaves: the first choice ends 93 px below the
+ * top of the body that scrolls and the second 178 px below it, and the body is 170 px high at 667 x 375 and 155 px at 740 x 360, so one.
+ */
+for (const lang of languages) {
+  test(`on a small landscape phone the member's head keeps one row, with its two buttons and the name whole, in ${lang}`, async ({ page }) => {
+    await openRtFixture(page, 'early', lang);
+    for (const [width, height] of [[667, 375], [740, 360]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(play(page)).toHaveAttribute('data-layout', 'phone');
+      for (const member of ['japheth_wife', 'noah_wife', 'ham'] as const) {
+        const where = `${lang}, ${width} x ${height}, ${member}`;
+        await tile(page, member).click();
+        await expect(side(page).locator('.rt-choice').first()).toBeVisible();
+        await expect(side(page).locator('.rt-side-head .hud-h')).toHaveText(text(lang, `member.${member}`));
+        await expect(side(page).locator('.rt-show-on-map')).toHaveText(text(lang, 'ui.rt.member.show_on_map'));
+        await expect(side(page).locator('.rt-close')).toHaveText(text(lang, 'ui.rt.panel.close'));
+        const found = await page.evaluate(() => {
+          const box = (selector: string) => {
+            const node = document.querySelector<HTMLElement>(`.rt-side ${selector}`)!;
+            const r = node.getBoundingClientRect();
+            return { width: r.width, height: r.height, left: r.left, right: r.right, cut: node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1 };
+          };
+          const scroller = document.querySelector<HTMLElement>('.rt-side .rt-side-body')!.getBoundingClientRect();
+          const inView = [...document.querySelectorAll<HTMLElement>('.rt-side .rt-choice')].filter((row) => { const r = row.getBoundingClientRect(); return r.height > 0 && r.top >= scroller.top - 0.5 && r.bottom <= scroller.bottom + 0.5; }).length;
+          return { head: box('.rt-side-head'), name: box('.rt-side-head .hud-h'), close: box('.rt-close'), show: box('.rt-show-on-map'), card: box(''), inView };
+        });
+        expect(found.head.height, `${where}: the head is one row`).toBeLessThanOrEqual(45.5);
+        for (const [what, b] of [['close', found.close], ['show', found.show]] as const) {
+          expect(Math.min(b.width, b.height), `${where}: ${what} is at least 44 px`).toBeGreaterThanOrEqual(44);
+          expect(b.cut, `${where}: ${what}'s word is whole`).toBe(false);
+        }
+        expect(found.name.cut, `${where}: the name is whole`).toBe(false);
+        expect(found.name.width, `${where}: the name has room`).toBeGreaterThan(40);
+        expect(found.show.right, `${where}: the buttons stay inside the card`).toBeLessThanOrEqual(found.card.right);
+        expect(await brokenWordsUnder(page, '.rt-side .rt-side-head'), where).toEqual([]);
+        expect(found.inView, `${where}: the choices in view`).toBeGreaterThanOrEqual(1);
+        // In the order of the Tab key the control comes right after the close button.
+        await side(page).locator('[data-focus="side-close"]').focus();
+        await page.keyboard.press('Tab');
+        await expect(side(page).locator('[data-focus="member-show"]'), where).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(side(page)).toBeHidden();
+      }
+    }
+  });
+}
+
 test("the chosen member stays at the top of the member's panel while its choices scroll under it, and the close button stays reachable", async ({ page }) => {
   await openRtFixture(page, 'midgame');
   await tile(page, 'noah').click();
