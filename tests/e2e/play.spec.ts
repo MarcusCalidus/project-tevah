@@ -63,6 +63,47 @@ for (const lang of languages) {
       await expectTargets(page, `${lang}: the symbols at tick 121`);
     });
 
+    test('"Show on the map" moves the view so that the member\'s figure lies in the part of the map that nothing covers', async ({ page }) => {
+      await openRt(page, lang);
+      await readCommission(page, lang);
+      expect(await dispatch(page, { type: 'set_role', member: 'shem', role: 'hewer' })).toEqual({ ok: true });
+      const lower = rt.centreOf(254);
+      await dispatch(page, { type: 'order', member: 'ham', order: { kind: 'explore', x: lower.x, y: lower.y } });
+      await stepUntil(page, 121, 121);
+      await closeEvents(page);
+      for (const member of ['ham', 'noah'] as const) {
+        await tile(page, member).click();
+        const button = side(page).locator('.rt-show-on-map');
+        await expect(button).toHaveText(text(lang, 'ui.rt.member.show_on_map'));
+        const box = await button.boundingBox();
+        expect(box && box.height >= 44, `${lang}: the control is at least 44 px high`).toBe(true);
+        await expectLayout(page, `${lang}: the panel with its control`);
+        await expectTargets(page, `${lang}: the panel with its control`);
+        await button.click();
+        // The map moves at once under ?still=1; wait for a frame that drew it, then read the figure's place on the screen.
+        await page.waitForTimeout(500);
+        const where = await page.evaluate((key) => {
+          type Hook = { rtFigures(): { key: string; x: number; y: number }[]; screenOfPoint(p: { x: number; y: number }): { x: number; y: number; visible: boolean } | null };
+          const map = (window as unknown as { __tevahMap: Hook }).__tevahMap;
+          const figure = map.rtFigures().find((f) => f.key === key);
+          const at = figure ? map.screenOfPoint(figure) : null;
+          const rect = (selector: string) => {
+            const r = document.querySelector(selector)?.getBoundingClientRect();
+            return r && r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+          };
+          const stage = document.querySelector('.rt-stage')?.getBoundingClientRect();
+          return { at, stage: stage ? { left: stage.left, top: stage.top } : null, covers: ['.rt-head', '.rt-roster', '.rt-side', '.rt-notices', '.rt-timebar'].map(rect) };
+        }, member);
+        expect(where.at, `${lang}: ${member}'s figure is drawn`).not.toBeNull();
+        expect(where.at!.visible, `${lang}: ${member}'s figure is on the screen`).toBe(true);
+        // The stage is the whole window, so the figure's place is a window place: it lies under none of the panels.
+        const x = where.at!.x + (where.stage?.left ?? 0);
+        const y = where.at!.y + (where.stage?.top ?? 0);
+        for (const c of where.covers) if (c) expect(x < c.left || x > c.right || y < c.top || y > c.bottom, `${lang}: ${member}'s figure (${Math.round(x)}, ${Math.round(y)}) is under a panel ${JSON.stringify(where.covers)}`).toBe(true);
+        await page.keyboard.press('Escape');
+      }
+    });
+
     test('pause, resume and the speeds work by pointer and by keyboard, and a speed never starts time', async ({ page }) => {
       await openRt(page, lang);
       await readCommission(page, lang);

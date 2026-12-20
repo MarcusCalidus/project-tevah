@@ -32,6 +32,7 @@ import { buildRoster } from './roster.ts';
 import { buildSide } from './side.ts';
 import { orderStroke, panelTexts } from './sound.ts';
 import { buildStrip } from './strip.ts';
+import { freeAmong } from '../frame-point.ts';
 import { stayLines } from './stay.ts';
 import { buildTimeBar } from './timebar.ts';
 import type { RtScreenName } from './shell-logic.ts';
@@ -235,6 +236,17 @@ export function mountRtScreen(host: HTMLElement, deps: RtScreenDeps): RtScreen {
       if (JSON.stringify(ui.side) !== sideBefore && ui.side) focusOn(ui.side.kind === 'member' && ui.side.list ? 'list-title' : 'side-title');
     },
     openScreen: (screen, section) => deps.openScreen?.(screen, section),
+    // "Show on the map" (decision 258): the part of the map that the strip, the family, the open panel, the notices and the time bar leave free (the compass is small and stays over the map: it is not counted).
+    showMember: (member) =>
+      map.showMember?.(member, (frame) => {
+        const covers = [head.getBoundingClientRect(), roster.node.getBoundingClientRect(), side.node.getBoundingClientRect(), notices.node.getBoundingClientRect(), timebar.node.getBoundingClientRect()].map((r) => ({
+          left: r.left - frame.left,
+          top: r.top - frame.top,
+          right: r.right - frame.left,
+          bottom: r.bottom - frame.top,
+        }));
+        return freeAmong(frame, covers, 0);
+      }),
     close: (change) => {
       change();
       update(true);

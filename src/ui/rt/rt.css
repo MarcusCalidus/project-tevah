@@ -304,6 +304,14 @@
   outline: none;
 }
 
+/* "Show on the map": one control under the name and the portrait, outside the body that scrolls, so that it stays in reach. */
+.rt-show-on-map {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  min-height: 44px;
+  margin: 2px 8px 0;
+}
+
 /* The card's content lies in a box of its own (rebuilt when what it shows changed); its head and body are the card's rows. */
 .rt-side-content {
   display: contents;

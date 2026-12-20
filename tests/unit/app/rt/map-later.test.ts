@@ -10,6 +10,7 @@ function recordingPort(calls: string[], yaw = 1): RtMapAdapterPort<unknown> {
     pickPoint: () => Promise.resolve(null),
     cancelPick: () => undefined,
     moveTo: () => void calls.push('move'),
+    showMember: () => void calls.push('show'),
     turnNorth: () => undefined,
     yaw,
     facingNorth: false,

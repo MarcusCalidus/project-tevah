@@ -432,6 +432,7 @@
   "ui.rt.pick.fits": "This place fits.",
   "ui.rt.pick.ended": "Choosing on the map has stopped: the map is covered here.",
   "ui.rt.member.recall": "Call {member} home",
+  "ui.rt.member.show_on_map": "Show on the map",
   "ui.rt.member.both_sets": "Both sets",
   "ui.rt.member.sets_label": "Which tools",
   "ui.rt.member.back": "Back",
