@@ -444,10 +444,10 @@ for (const lang of languages) {
 // its twin's.
 
 const SIDE_FIXTURES = ['start', 'midgame', 'late', 'complete'] as const;
-const SIDE = ['menu', 'notes', 'skills', 'restore', 'credits'] as const;
+const SIDE = ['menu', 'notes', 'skills', 'restore', 'credits', 'howto'] as const;
 type Side = (typeof SIDE)[number] | 'complete';
-/** The class of a screen's root: the menu and the credits are the title's (the credits open in its place). */
-const rootOf = (name: Side): string => `.aside-${name === 'menu' || name === 'credits' ? 'title' : name}`;
+/** The class of a screen's root: the menu, the credits and "How to play" are the title's (the last two open in its place). */
+const rootOf = (name: Side): string => `.aside-${name === 'menu' || name === 'credits' || name === 'howto' ? 'title' : name}`;
 
 /** A fixture carried over, with a side screen opened as the player opens it: the menu, notes and skills by their route; the earlier years and the credits from the menu; the closing by itself (the complete fixture). */
 async function openSide(page: Page, name: Side, fixture: string, lang: Lang | 'xx' = 'en'): Promise<void> {
@@ -455,6 +455,7 @@ async function openSide(page: Page, name: Side, fixture: string, lang: Lang | 'x
   await openGame(page, `lang=${lang}&fixture=${fixture}&quality=low&still=1${route}`);
   await expect(page.locator(SHELL)).toHaveAttribute('data-rt-ready', '1');
   if (name === 'credits') await page.locator('.aside-title [data-role="credits"]').click();
+  if (name === 'howto') await page.locator('.aside-title [data-role="how_to_play"]').click();
   if (name === 'restore') await page.locator('.aside-title [data-role="restore"]').click();
   await expect(page.locator(rootOf(name))).toBeVisible();
 }
@@ -505,6 +506,7 @@ test.describe('side screens', () => {
       test(`${name} opens from the ${fixture} fixture, fits, and has big enough targets`, async ({ page }) => {
         await openSide(page, name, fixture);
         if (name === 'credits') await expect(page.locator('.title-credits')).toBeVisible();
+        if (name === 'howto') await expect(page.locator('.title-howto')).toBeVisible();
         expect(await layoutProblems(page)).toEqual([]);
       });
     }
@@ -550,6 +552,7 @@ test.describe('in the pseudo-language', () => {
         await expect(page.locator('.title-credits details pre').first()).toBeVisible();
         await expect(page.locator('.title-credits .credits-notice p')).toHaveCount(1);
       }
+      if (name === 'howto') await expect(page.locator('.title-howto .howto-row')).not.toHaveCount(0);
       await expectOnlyTranslatedText(page, name);
       expect(await layoutProblems(page)).toEqual([]);
     });
@@ -896,6 +899,110 @@ for (const lang of languages) {
     expect(breakPlaces.length, 'the music brings one such title').toBeGreaterThan(0);
   });
 }
+
+/** The keys of the lines of "How to play" (read from the English file), to prove that no English line stands in the German screen. */
+const HOWTO_KEYS = Object.keys(JSON.parse(readFileSync('src/lang/en/ui.json', 'utf8')) as Record<string, string>).filter((key) => key.startsWith('ui.howto.'));
+
+test.describe('"How to play"', () => {
+  test('opens from the menu by pointer and closes back to it, with the focus on the button that opened it', async ({ page }) => {
+    await openSide(page, 'menu', 'start');
+    const opener = page.locator('[data-role="how_to_play"]');
+    await opener.click();
+    const screen = page.getByRole('region', { name: text('en', 'ui.howto.heading') });
+    await expect(screen).toBeVisible();
+    await expect(page.locator('.title-plaque')).toBeHidden();
+    await expect(page.locator('[data-role="howto_back"]')).toBeFocused();
+    // The answer to the question that sets most players off stands first, and holds Q, E and the right button.
+    await expect(screen.locator('.howto-sheet > :first-child .howto-answer')).toHaveText(text('en', 'ui.howto.camera_turn'));
+    await page.locator('[data-role="howto_back"]').click();
+    await expect(screen).toHaveCount(0);
+    await expect(page.locator('.title-plaque')).toBeVisible();
+    await expect(opener).toBeFocused();
+  });
+
+  test('opens and closes by keyboard; a game that runs is paused by the menu, stays paused under it, and the second Escape goes back to the game', async ({ page }) => {
+    await openGame(page, 'lang=de&fixture=midgame&quality=low&still=1');
+    await expect(page.locator(SHELL)).toHaveAttribute('data-rt-ready', '1');
+    await dispatch(page, { type: 'resume' });
+    await expect(page.locator(SHELL)).toHaveAttribute('data-rt-running', '1');
+    await openFromStrip(page, 'menu');
+    await expect(page.locator(SHELL)).toHaveAttribute('data-rt-running', '0');
+    const opener = page.locator('[data-role="how_to_play"]');
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.title-howto')).toBeVisible();
+    await expect(page.locator('[data-role="howto_back"]')).toBeFocused();
+    await expect(page.locator('.howto-head h1')).toHaveText(text('de', 'ui.howto.heading'));
+    await expect(page.locator(SHELL)).toHaveAttribute('data-rt-running', '0');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.title-howto')).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(play(page)).toBeVisible();
+    await expect(page.locator(SHELL)).toHaveAttribute('data-rt-running', '0');
+  });
+
+  for (const lang of languages) {
+    test(`links the full guide in ${lang} on the project's page, opens outside the game, and asks nothing of another address, with no line of the other language`, async ({ page }) => {
+      const asked: string[] = [];
+      page.on('request', (request) => asked.push(request.url()));
+      await openSide(page, 'howto', 'start', lang);
+      const link = page.locator('.title-howto a.howto-guide');
+      await expect(link).toHaveText(text(lang, 'ui.howto.guide_link'));
+      await expect(link).toHaveAttribute('href', `https://github.com/MarcusCalidus/project-tevah/blob/main/docs/${lang === 'de' ? 'how-to-play.de.md' : 'how-to-play.md'}`);
+      await expect(link).toHaveAttribute('target', '_blank');
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      const origin = new URL(page.url()).origin;
+      expect(asked.filter((url) => !url.startsWith(origin) && !/^(data|blob):/.test(url))).toEqual([]);
+      if (lang === 'de') {
+        // No English line of this screen stands in the German one (a line the two share, such as a key's letter, is no English line).
+        const shown = await page.locator('.title-howto').innerText();
+        for (const key of HOWTO_KEYS) {
+          const en = text('en', key);
+          if (en !== text('de', key) && !/\{/.test(en) && en.length > 12) expect(shown, key).not.toContain(en);
+        }
+      }
+    });
+
+    test(`nothing in it is clipped and it scrolls inside its own sheet, to its last line, in ${lang}`, async ({ page }) => {
+      await openSide(page, 'howto', 'start', lang);
+      const sheet = page.locator('.howto-scroll');
+      await expect(sheet).toBeVisible();
+      const check = async (): Promise<string[]> =>
+        page.evaluate(() => {
+          const out: string[] = [];
+          const root = document.documentElement;
+          if (root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth) out.push('the page scrolls');
+          const scroll = document.querySelector<HTMLElement>('.howto-scroll');
+          if (!scroll) return ['no sheet'];
+          if (scroll.scrollWidth > scroll.clientWidth + 1) out.push('the sheet scrolls sideways');
+          for (const box of document.querySelectorAll<HTMLElement>('.howto-head, .howto-scroll')) {
+            const r = box.getBoundingClientRect();
+            if (r.left < -0.5 || r.right > window.innerWidth + 0.5 || r.top < -0.5 || r.bottom > window.innerHeight + 0.5) out.push(`${box.className} is outside the window`);
+          }
+          for (const node of document.querySelectorAll<HTMLElement>('.title-howto p, .title-howto h1, .title-howto h2, .title-howto h3, .title-howto dt, .title-howto dd, .title-howto a, .title-howto button')) {
+            const n = node.getBoundingClientRect();
+            const row = (node.closest('.howto-row, .howto-camera, .howto-foot, .howto-head, .howto-group, .howto-section') ?? scroll).getBoundingClientRect();
+            if (n.width > 0 && (n.right > row.right + 0.5 || n.left < row.left - 0.5)) out.push(`${node.tagName} "${(node.textContent ?? '').slice(0, 24)}" sticks out sideways`);
+            if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== 'visible') out.push(`${node.tagName} "${(node.textContent ?? '').slice(0, 24)}" is cut`);
+          }
+          return out;
+        });
+      expect(await check()).toEqual([]);
+      await sheet.evaluate((node) => node.scrollTo({ top: node.scrollHeight }));
+      expect(await sheet.evaluate((node) => node.scrollTop > 0)).toBe(true);
+      const last = await page.locator('.howto-foot').boundingBox();
+      const frame = await sheet.boundingBox();
+      expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual((frame?.y ?? 0) + (frame?.height ?? 0) + 0.5);
+      expect(await check()).toEqual([]);
+      // The link and the button are targets of at least 44 px.
+      for (const target of [page.locator('.howto-guide'), page.locator('[data-role="howto_back"]')]) {
+        const box = await target.boundingBox();
+        expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.5);
+      }
+    });
+  }
+});
 
 test.describe('the credits', () => {
   test('open from the menu by pointer and close back to it, with the focus on the button that opened them', async ({ page }) => {

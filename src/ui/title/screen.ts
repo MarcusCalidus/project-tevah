@@ -345,7 +345,11 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
       restore.dataset['role'] = 'restore';
       actions.append(restore);
     }
-    // The notes, the credits and "How to play" side by side where they fit, in a second line where they do not (the row wraps).
+    // "How to play" has a row of its own (a new player's second stop); the notes and the credits side by side where both fit, one under
+    // the other where they do not (the row wraps).
+    const howToButton = button('aside-button', 'ui.title.how_to_play', openHowTo);
+    howToButton.dataset['role'] = 'how_to_play';
+    actions.append(howToButton);
     const pair = el('div', 'aside-actions is-pair');
     const notes = button('aside-button', 'ui.title.notes', () => {
       if (waiting === null) deps.onNotes();
@@ -353,9 +357,7 @@ export function mountTitle(host: HTMLElement, deps: TitleDeps): TitleMounted {
     notes.dataset['role'] = 'notes';
     const creditsButton = button('aside-button', 'ui.title.credits', openCredits);
     creditsButton.dataset['role'] = 'credits';
-    const howToButton = button('aside-button', 'ui.title.how_to_play', openHowTo);
-    howToButton.dataset['role'] = 'how_to_play';
-    pair.append(howToButton, notes, creditsButton);
+    pair.append(notes, creditsButton);
     actions.append(pair);
     box.append(actions);
     if (deps.extra) box.append(deps.extra);

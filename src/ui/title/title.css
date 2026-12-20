@@ -267,7 +267,7 @@
   font-size: 1.08em;
 }
 
-/* "How to play", the notes and the credits: side by side where they fit, else in a second line. Never a second such row: no four corners meet. */
+/* The notes and the credits: side by side where both fit, else one under the other. Never a second such row: no four corners meet. */
 .aside-title .aside-actions.is-pair {
   flex-direction: row;
   flex-wrap: wrap;

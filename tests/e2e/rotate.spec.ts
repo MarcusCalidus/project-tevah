@@ -37,7 +37,7 @@ async function openRt(page: Page, query: string): Promise<void> {
   await expect(screen(page)).toHaveAttribute('data-rt-ready', '1');
 }
 
-for (const name of ['menu', 'notes', 'skills', 'restore', 'credits', 'complete'] as const) {
+for (const name of ['menu', 'notes', 'skills', 'restore', 'credits', 'howto', 'complete'] as const) {
   for (const fixture of FIXTURES) {
     // The closing stands only over a finished ark.
     if (name === 'complete' && fixture !== 'complete') continue;
@@ -45,10 +45,12 @@ for (const name of ['menu', 'notes', 'skills', 'restore', 'credits', 'complete']
       const route = name === 'notes' || name === 'skills' ? `#${name}` : name === 'complete' ? '' : '#menu';
       await openRt(page, `lang=en&fixture=${fixture}${route}`);
       if (name === 'credits') await press(page, '.aside-title [data-role="credits"]');
+      if (name === 'howto') await press(page, '.aside-title [data-role="how_to_play"]');
       if (name === 'restore') await press(page, '.aside-title [data-role="restore"]');
-      const root = `.aside-${name === 'menu' || name === 'credits' ? 'title' : name}`;
+      const root = `.aside-${name === 'menu' || name === 'credits' || name === 'howto' ? 'title' : name}`;
       await expect(page.locator(root)).toHaveCount(1);
       if (name === 'credits') await expect(page.locator('.title-credits')).toHaveCount(1);
+      if (name === 'howto') await expect(page.locator('.title-howto')).toHaveCount(1);
       await expect(page.locator('.rotate-screen')).toBeVisible();
       await expect(page.locator('.aside-screen')).toBeHidden();
     });

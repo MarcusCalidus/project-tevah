@@ -116,7 +116,7 @@ const controlBoxes = (page: Page): Promise<string[]> =>
       }),
   );
 
-test('the title of a fresh visit makes nothing of the map, nor do the notes, the credits or the options opened from it; "New game" makes it, and nothing that can be clicked moves when it has drawn', async ({ page }) => {
+test('the title of a fresh visit makes nothing of the map, nor do the notes, the credits, "How to play" or the options opened from it; "New game" makes it, and nothing that can be clicked moves when it has drawn', async ({ page }) => {
   test.setTimeout(120_000);
   await countWebgl(page);
   await page.goto('/?lang=en&quality=low');
@@ -133,6 +133,10 @@ test('the title of a fresh visit makes nothing of the map, nor do the notes, the
   await expect(page.locator('.aside-title[data-credits]')).toBeVisible();
   await expectNoMap(page);
   await page.locator('[data-role="credits_back"]').click();
+  await title(page).locator('[data-role="how_to_play"]').click();
+  await expect(page.locator('.aside-title[data-howto]')).toBeVisible();
+  await expectNoMap(page);
+  await page.locator('[data-role="howto_back"]').click();
   await title(page).locator('[data-role="options"]').click();
   await expect(page.locator('.aside-screen[data-screen="options"]')).toBeVisible();
   await expectNoMap(page);
