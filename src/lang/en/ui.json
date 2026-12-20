@@ -634,7 +634,7 @@
   "ui.howto.mouse_pick": "In a list of places, press {choose}, then click the place on the map.",
   "ui.howto.key_move": "Press the arrow keys. If the last thing you pressed was a button, click the map or tab to it first.",
   "ui.howto.key_zoom": "Press + to zoom in and − to zoom out.",
-  "ui.howto.key_turn": "Q turns the view to the left, E to the right. Hold the key to keep turning.",
+  "ui.howto.key_turn": "Q turns the view to the left, E to the right.",
   "ui.howto.key_pause": "Space pauses and resumes.",
   "ui.howto.key_speed": "1, 2 and 3 choose the speeds 1×, 2× and 4×.",
   "ui.howto.key_close": "Escape closes what is open and takes you back to where you were.",

@@ -61,6 +61,8 @@ export interface RtMapSurface {
   pickPoint(clientX: number, clientY: number): GroundPoint | null;
   screenOfPoint(point: RtPoint): { readonly x: number; readonly y: number; readonly visible: boolean } | null;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
+  /** Notes where the camera stands and returns what puts it back at once (the renderer's `MapView` has it; a fake may leave it out). */
+  holdCamera?(): () => void;
   /** Where a hex's middle is on the screen, CSS pixels of the container (the closing frames the ark with it). */
   screenOf(hex: number): { readonly x: number; readonly y: number; readonly visible: boolean } | null;
   /** Something covers the map: the player's input does not turn the view while held. */

@@ -33,7 +33,7 @@ export interface RtMapPort {
   /** Ends a picking that is under way (it resolves with null). */
   cancelPick(): void;
   /**
-   * "Show on the map" (decision 258): the player asks, and the camera moves (eased, at once for reduced motion) so that the member's figure,
+   * "Show on the map" (decision 258): the player asks, and the camera moves once, eased from where it stood (at once for reduced motion) so that the member's figure,
    * as it is drawn now, stands in the middle of the part of the map that `free` names (CSS pixels of the map's container, from its box in
    * client pixels; null: nothing moves). The zoom and the yaw are kept. One call, one move: the view never follows the member afterwards.
    */

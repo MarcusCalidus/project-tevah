@@ -383,6 +383,11 @@ export interface MapView {
   /** Where a ground point (millimetres) is on screen, in CSS pixels of the container, and whether it is in view. */
   screenOfPoint(point: MmPoint): { x: number; y: number; visible: boolean } | null;
   moveTo(hex: number, options?: { zoom?: number; instant?: boolean }): void;
+  /**
+   * Notes where the camera stands and returns what puts it back there at once. A search that measures by instant moves (the jump to a
+   * member, step 37) puts it back before its one eased move, so that the player sees the map go from where it stood.
+   */
+  holdCamera(): () => void;
   /** Something covers the map (held) or not: while held the player's input does not turn the view, and a turn held by a key stops. */
   holdTurn(held: boolean): void;
   /** Which way the view faces now, radians in [0, 2π): 0 north, a quarter turn east (clockwise seen from above). */
@@ -1652,6 +1657,13 @@ export function mountMap(container: HTMLElement, options: MapOptions = {}): MapV
       // The view keeps facing the way the player turned it.
       driver.glide({ x: c.x, z: c.z, dist: opts?.zoom !== undefined ? rig.distAt(opts.zoom, driver.yaw) : driver.state.dist, yaw: driver.yaw }, opts?.instant === true || reduced());
       invalidate();
+    },
+    holdCamera(): () => void {
+      const stood = { ...driver.state };
+      return () => {
+        driver.jump(stood);
+        invalidate();
+      };
     },
     holdTurn(held: boolean): void {
       if (held === turnHeld) return;

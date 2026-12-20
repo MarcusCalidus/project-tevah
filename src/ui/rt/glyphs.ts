@@ -13,7 +13,7 @@ const RT_GLYPHS = {
   resume: wrap('<path d="M8 5.2 L18.5 12 L8 18.8 Z" class="glyph-fill"/>'),
   cut_off: wrap('<path d="M3.5 15.5 L9 11.5"/><path d="M15 8.5 L20.5 4.5"/>'),
   danger: wrap('<path d="M12 4 L20 12 L12 20 L4 12 Z" class="glyph-fill"/>'),
-  // What a member is doing (activity.ts): without work a single short dash; waiting two short upright bars; resting a figure lying down;
+  // What a member is doing (activity.ts): without work a single short dash; waiting three dots in a row; resting a figure lying down;
   // a worship evening three figures side by side; comforting a larger figure and a smaller one close together; talking two bubbles, one
   // lower than the other, that do not touch. Faces are not drawn, and nobody holds a book, a light or a thing to be awarded.
   no_work: wrap('<path d="M7 12 H17"/>'),

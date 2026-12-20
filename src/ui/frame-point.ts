@@ -68,6 +68,8 @@ type Screen = { readonly x: number; readonly y: number; readonly visible: boolea
 /** What the move needs of a map: the framing's, with the screen place of a ground point (millimetres). */
 export interface PointMap extends ArkFrameMap {
   screenOfPoint(point: { readonly x: number; readonly y: number }): Screen;
+  /** Notes where the camera stands and returns what puts it back at once. Without it the measuring leaves the camera where it last measured. */
+  holdCamera?(): () => void;
 }
 
 /** How many hexes nearest the wanted spot are tried by measuring. */
@@ -75,16 +77,21 @@ const TRIED = 14;
 
 /**
  * Moves the camera so that `point` stands in the middle of `free`, at the zoom the view has. The camera can only stand on a hex's middle:
- * the hex whose middle puts the point nearest the wanted spot is found by measuring (instant moves), and the last move eases (the map
- * goes at once for reduced motion). Returns the screen place the point ends at, or null where the map cannot say.
+ * the hex whose middle puts the point nearest the wanted spot is found by measuring (instant moves). The camera is then put back where
+ * it stood and makes one eased move from there, so that the player sees where the map goes (the map goes at once for reduced motion).
+ * Returns the screen place the point ends at, or null where the map cannot say; then the camera stays where it stood.
  */
 export function showPointIn(map: PointMap, hexes: number, hexOf: (point: { readonly x: number; readonly y: number }) => number, point: { readonly x: number; readonly y: number }, free: FreeBox): { readonly x: number; readonly y: number } | null {
   const aim = { x: (free.x0 + free.x1) / 2, y: (free.y0 + free.y1) / 2 };
   const home = hexOf(point);
+  const back = map.holdCamera?.();
   map.moveTo(home, { instant: true });
   const at = map.screenOfPoint(point);
   const middle = map.screenOf(home);
-  if (!at || !middle) return null;
+  if (!at || !middle) {
+    back?.();
+    return null;
+  }
   // With the camera on hex H the point stands at `middle + (at - screenOf(H))`: it stands at `aim` where screenOf(H) = middle + at - aim.
   const want = { x: middle.x + at.x - aim.x, y: middle.y + at.y - aim.y };
   const near: { hex: number; d: number }[] = [];
@@ -104,6 +111,7 @@ export function showPointIn(map: PointMap, hexes: number, hexOf: (point: { reado
     const d = outside * 100 + Math.hypot(p.x - aim.x, p.y - aim.y);
     if (d < best.d) best = { hex, d, x: p.x, y: p.y };
   }
+  back?.();
   map.moveTo(best.hex);
   return { x: best.x, y: best.y };
 }

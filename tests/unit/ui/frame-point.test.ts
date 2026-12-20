@@ -77,6 +77,34 @@ describe('showing a point on the map', () => {
     expect(Math.hypot(shown.x - 530, shown.y - 300)).toBeLessThanOrEqual(71);
     expect(map.eased).toHaveLength(1);
   });
+  it('puts the camera back where it stood before its one eased move, so that the move is seen from there', () => {
+    const map = fake(10);
+    const calls: string[] = [];
+    const moveTo = map.moveTo.bind(map);
+    const held: PointMap = {
+      moveTo: (hex, options) => {
+        calls.push(options?.instant ? 'instant' : 'eased');
+        moveTo(hex, options);
+      },
+      screenOf: (hex) => map.screenOf(hex),
+      screenOfPoint: (p) => map.screenOfPoint(p),
+      holdCamera: () => {
+        calls.push('held');
+        return () => calls.push('back');
+      },
+    };
+    showPointIn(held, 100, (p) => Math.round(p.y / 100) * 10 + Math.round(p.x / 100), { x: 640, y: 420 }, { x0: 300, y0: 60, x1: 760, y1: 540 });
+    expect(calls[0]).toBe('held');
+    expect(calls.slice(-2)).toEqual(['back', 'eased']);
+    expect(calls.filter((c) => c === 'eased')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'back')).toHaveLength(1);
+  });
+  it('leaves the camera where it stood where the map cannot say where the point is', () => {
+    let back = 0;
+    const map: PointMap = { moveTo: () => undefined, screenOf: () => null, screenOfPoint: () => null, holdCamera: () => () => void back++ };
+    expect(showPointIn(map, 10, () => 0, { x: 0, y: 0 }, { x0: 0, y0: 0, x1: 100, y1: 100 })).toBeNull();
+    expect(back).toBe(1);
+  });
   it('says nothing and moves nothing eased where the map cannot say where the point is', () => {
     const map = { moveTo: () => undefined, screenOf: () => null, screenOfPoint: () => null } as PointMap;
     expect(showPointIn(map, 10, () => 0, { x: 0, y: 0 }, { x0: 0, y0: 0, x1: 100, y1: 100 })).toBeNull();
