@@ -71,7 +71,7 @@ export interface PointMap extends ArkFrameMap {
 }
 
 /** How many hexes nearest the wanted spot are tried by measuring. */
-const TRIED = 6;
+const TRIED = 14;
 
 /**
  * Moves the camera so that `point` stands in the middle of `free`, at the zoom the view has. The camera can only stand on a hex's middle:
@@ -94,11 +94,14 @@ export function showPointIn(map: PointMap, hexes: number, hexOf: (point: { reado
   }
   near.sort((a, b) => a.d - b.d);
   let best = { hex: home, d: Infinity, x: at.x, y: at.y };
+  // The first measured place is the point's own hex, with the camera where it stands now.
   for (const { hex } of near.slice(0, TRIED)) {
     map.moveTo(hex, { instant: true });
     const p = map.screenOfPoint(point);
     if (!p) continue;
-    const d = Math.hypot(p.x - aim.x, p.y - aim.y);
+    // A place inside the free part beats any outside it (a narrow strip beside a card is easy to miss by a hex); then the nearer to the middle.
+    const outside = Math.max(free.x0 - p.x, 0, p.x - free.x1) + Math.max(free.y0 - p.y, 0, p.y - free.y1);
+    const d = outside * 100 + Math.hypot(p.x - aim.x, p.y - aim.y);
     if (d < best.d) best = { hex, d, x: p.x, y: p.y };
   }
   map.moveTo(best.hex);
