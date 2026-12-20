@@ -958,6 +958,22 @@ Written into `CONTRIBUTING.md` section 4 (music) and `AGENTS.md`: the recordings
 - **The credit's wording** follows his choice: Music: "Noah's Ark: Cubit by Cubit — Symphonic Album" by Marco Warm, German: Musik: „Noah's Ark: Cubit by Cubit — Symphonic Album“ von Marco Warm. That the German line gives the album's title as the album has it, untranslated, is the lead's reading too: a work's title is a name, and the lead knows of no German title of the album. The title holds the game's English title, so the browser test that the German credits hold no English line of ours leaves out that one title (U103).
 - **Decision 236 is still owed**: no real tablet has been measured, so devices that report under 4 GB keep the synthesized music.
 
+## 2026-12-19: a package for itch.io from CI
+
+While the music step was being built the maintainer wrote, first hand:
+
+| # | Marco's words | What it settles |
+| --- | --- | --- |
+| 254 | **"I would like the merge to main contain a ci step that will package the whole app for release on itch.io"** | On a push to `main`, CI packages the site it has checked as one ZIP that itch.io takes as an HTML5 game. Built in step 35 of the refactor |
+
+The lead asked one thing the same day:
+
+| # | Question | Chosen | Other options |
+| --- | --- | --- | --- |
+| 255 | After a merge into `main`, CI packages the checked site as one ZIP for itch.io. Should CI also upload it to itch.io by itself? | **"Package only (Recommended)"**: the ZIP is a download on the CI run, kept 90 days; he uploads it on itch.io by hand. Nothing of his itch.io account is stored on GitHub | "Package and upload": CI also pushes the ZIP with itch.io's butler tool, which needs an itch.io API key stored as a GitHub secret and the game's itch.io address; every merge into `main` would then publish there too |
+
+**The lead's readings, not decided** (U104 in `docs/progress.md`): the package is the very `dist/` that CI's gate checked, with nothing added and nothing left out; the job runs only after the gate, on a push to `main`, beside the job that publishes the site, and neither waits for the other; the package is refused when it breaks one of itch.io's limits for HTML5 games as its documentation gave them on 2026-12-19; the ZIP's name and that it is kept 90 days. No rule was written into `CONTRIBUTING.md`: he asked for a thing to build and stated no rule. What the README and `LICENSE` say about publishing a copy is unchanged: the maintainer publishes his own game.
+
 ## 2026-12-05: painting into a canvas
 
 The lead had read the hard rule "no generated bitmap art" as allowing pixels painted into a canvas by code at run time, and asked Marco to confirm. His answer, in his words: "confirmed, painting into a canvas by code is allowed".

@@ -26,6 +26,7 @@ concurrency:
 #            what it tests (clean, build, build:e2e, assets), as the gate does just before them
 #   gate     the one check the repository requires: red unless checks and every browser job succeeded
 #   deploy   after gate, on a push to main only
+#   itch     after gate, on a push to main only, independent of deploy: the ZIP for itch.io (docs/itch.md)
 #
 # The guard is tests/unit/ci-workflow.test.ts: the commands of `checks` equal the gate's, the browser jobs together run every
 # project exactly once, and `gate` needs every job and checks every result.
@@ -90,6 +91,17 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+      - name: Keep the site for the itch.io package
+        # The same dist/ a second time, as a plain artifact that the `itch` job can download (the Pages artifact is a tar for
+        # deploy-pages). On every run, so that the step is the same on a pull request and on main; one day is enough, the
+        # ZIP is the artifact that is kept.
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-site
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
   browser:
     name: browser (${{ matrix.name }})
@@ -233,3 +245,33 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  itch:
+    # The ZIP for itch.io (tools/itch, docs/itch.md), made from the dist/ that `checks` built and passed through the asset check
+    # (and that every browser job built the same, see `gate`), not from a build of its own. Like deploy it runs on a push to main
+    # only and only after the gate; neither waits for the other.
+    needs: gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # A limit against a hung run, not a check.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Fetch the site that was checked
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-site
+          path: dist
+      - run: npm run package:itch
+      # Not done on purpose: the upload to itch.io itself (butler, with an API key as a secret of the repository). It needs the
+      # maintainer's account and he has not asked for it; docs/itch.md says how to upload the ZIP by hand.
+      - name: Keep the ZIP for itch.io
+        uses: actions/upload-artifact@v4
+        with:
+          name: itch-${{ github.sha }}
+          path: out/itch/*.zip
+          if-no-files-found: error
+          retention-days: 90
