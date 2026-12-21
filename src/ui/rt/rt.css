@@ -411,6 +411,25 @@
   }
 }
 
+/*
+ * The two-row head of the smallest phones (a card under 280 px, a window under about 614 px): with the portrait beside it the name had
+ * so little room that its words broke inside ("Japheth's", „Noahs“). The name is set as small as the buttons' words, without its short
+ * rule, and the portrait leaves the head as it does one step up; the head keeps its two rows.
+ */
+@container rt-side (width < 280px) {
+  .rt-play[data-layout='phone'] .rt-member-head > .rt-face {
+    display: none;
+  }
+
+  .rt-play[data-layout='phone'] .rt-member-head > .hud-h {
+    font-size: 0.875rem;
+  }
+
+  .rt-play[data-layout='phone'] .rt-member-head > .hud-h::after {
+    display: none;
+  }
+}
+
 /* The card's content lies in a box of its own (rebuilt when what it shows changed); its head and body are the card's rows. */
 .rt-side-content {
   display: contents;
@@ -1296,6 +1315,18 @@
   min-height: 44px;
   padding: 2px 10px;
   font-size: 0.9375rem;
+}
+
+/*
+ * From 660 px of window the button's word stays whole: since the family's column grew by 20 px (step 37) „Fortsetzen“ broke inside the
+ * word at 667 px. Below 660 px the row has no room for the whole word beside the speeds and the year (measured: at 640 px the button
+ * would stand 22 px out of the bar), and the word breaks there as it did before.
+ */
+@media (min-width: 660px) {
+  .rt-play[data-layout='phone'] .rt-pause {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
 }
 
 .rt-play[data-layout='phone'] .rt-speed {

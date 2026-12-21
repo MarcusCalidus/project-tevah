@@ -713,7 +713,8 @@ test("with a member chosen, enough of the panel's choices are in view: three row
 for (const lang of languages) {
   test(`on a small landscape phone the member's head keeps one row, with its two buttons and the name whole, in ${lang}`, async ({ page }) => {
     await openRtFixture(page, 'early', lang);
-    for (const [width, height] of [[667, 375], [740, 360]] as const) {
+    // 640 x 360 is in the range where the portrait leaves the head (a card under 330 px).
+    for (const [width, height] of [[667, 375], [740, 360], [640, 360]] as const) {
       await page.setViewportSize({ width, height });
       await expect(play(page)).toHaveAttribute('data-layout', 'phone');
       for (const member of ['japheth_wife', 'noah_wife', 'ham'] as const) {
@@ -747,6 +748,54 @@ for (const lang of languages) {
         await side(page).locator('[data-focus="side-close"]').focus();
         await page.keyboard.press('Tab');
         await expect(side(page).locator('[data-focus="member-show"]'), where).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(side(page)).toBeHidden();
+      }
+    }
+  });
+}
+
+/*
+ * The smallest phones (568 x 320) keep the head's two rows: there the name and the two buttons keep their words whole. From 660 px of
+ * window the time bar's button does too („Fortsetzen“ broke inside the word at 667 x 375 since step 37; below 660 px the row has no room
+ * for the whole word, and it breaks there as before: open in the progress record).
+ */
+for (const lang of languages) {
+  test(`on the smallest landscape phones no word of the member's head is broken, nor the time bar's button's from 660 px, in ${lang}`, async ({ page }) => {
+    await openRtFixture(page, 'early', lang);
+    for (const [width, height] of [[568, 320], [600, 340], [640, 360], [667, 375]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(play(page)).toHaveAttribute('data-layout', 'phone');
+      if (width >= 660) {
+        // From 660 px the time bar's button keeps its word whole, and nothing of the bar is pushed out of it by that.
+        expect(await brokenWordsUnder(page, '.rt-pause'), `${lang}, ${width} x ${height}: the time bar's button`).toEqual([]);
+        const bar = await page.evaluate(() => {
+          const time = document.querySelector<HTMLElement>('.rt-timebar')!;
+          const frame = time.getBoundingClientRect();
+          const out = [...time.querySelectorAll<HTMLElement>('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && (r.left < frame.left - 0.5 || r.right > frame.right + 0.5); }).length;
+          return { out, right: frame.right, window: window.innerWidth };
+        });
+        expect(bar.out, `${lang}, ${width} x ${height}: every button of the time bar lies inside it`).toBe(0);
+        expect(bar.right, `${lang}, ${width} x ${height}: the time bar ends inside the window`).toBeLessThanOrEqual(bar.window + 0.5);
+      }
+      for (const member of ['japheth_wife', 'noah_wife', 'shem_wife', 'japheth'] as const) {
+        const where = `${lang}, ${width} x ${height}, ${member}`;
+        await tile(page, member).click();
+        await expect(side(page).locator('.rt-side-head .hud-h')).toHaveText(text(lang, `member.${member}`));
+        const found = await page.evaluate(() => {
+          const box = (selector: string) => {
+            const node = document.querySelector<HTMLElement>(`.rt-side ${selector}`)!;
+            const r = node.getBoundingClientRect();
+            return { width: r.width, height: r.height, cut: node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1 };
+          };
+          return { name: box('.rt-side-head .hud-h'), close: box('.rt-close'), show: box('.rt-show-on-map') };
+        });
+        expect(await brokenWordsUnder(page, '.rt-side .rt-side-head'), where).toEqual([]);
+        expect(found.name.cut, `${where}: the name is whole`).toBe(false);
+        for (const [what, b] of [['close', found.close], ['show', found.show]] as const) {
+          expect(Math.min(b.width, b.height), `${where}: ${what} is at least 44 px`).toBeGreaterThanOrEqual(44);
+          expect(b.cut, `${where}: ${what}'s word is whole`).toBe(false);
+        }
         await page.keyboard.press('Escape');
         await expect(side(page)).toBeHidden();
       }
