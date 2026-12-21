@@ -1317,18 +1317,6 @@
   font-size: 0.9375rem;
 }
 
-/*
- * From 660 px of window the button's word stays whole: since the family's column grew by 20 px (step 37) „Fortsetzen“ broke inside the
- * word at 667 px. Below 660 px the row has no room for the whole word beside the speeds and the year (measured: at 640 px the button
- * would stand 22 px out of the bar), and the word breaks there as it did before.
- */
-@media (min-width: 660px) {
-  .rt-play[data-layout='phone'] .rt-pause {
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-}
-
 .rt-play[data-layout='phone'] .rt-speed {
   min-width: 44px;
   padding: 2px 6px;
