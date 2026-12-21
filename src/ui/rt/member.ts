@@ -97,7 +97,7 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
   const live: Live[] = [];
   const nodes: Node[] = [];
 
-  const head = h('div', 'frame-head rt-side-head');
+  const head = h('div', 'frame-head rt-side-head rt-member-head');
   const face = h('span', 'rt-face rt-face-small');
   face.append(tileFace(member));
   const title = h('h2', 'hud-h', name);
@@ -105,12 +105,11 @@ export function buildMemberPanel(ctx: RtCtx, view: RtView, member: MemberId, lis
   title.dataset['focus'] = 'side-title';
   const close = button(t('ui.rt.panel.close'), () => ctx.close(() => (ctx.ui.side = null)), { className: 'btn rt-close', focus: 'side-close' });
   head.append(face, title, close);
+  // "Show on the map" (decision 258): in the head with the name and the portrait, in every state of the panel, right after the close button
+  // in the Tab order (the panel's first control stays the close button); one press moves the view once. It stands under the name, or at the
+  // end of the head's one row where the card is wide enough and on the landscape phone (rt.css), never in the body that scrolls.
+  if (ctx.showMember) head.append(button(t('ui.rt.member.show_on_map'), () => ctx.showMember?.(member), { className: 'btn rt-show-on-map', focus: 'member-show' }));
   nodes.push(head);
-  // "Show on the map" (decision 258): right under the name and the portrait, in every state of the panel; one press moves the view once.
-  if (ctx.showMember) {
-    const show = button(t('ui.rt.member.show_on_map'), () => ctx.showMember?.(member), { className: 'btn rt-show-on-map', focus: 'member-show' });
-    nodes.push(show);
-  }
 
   const body = h('div', 'rt-side-body');
   body.dataset['scroll'] = `member:${member}:${list ? list.kind : 'main'}`;
